@@ -20,6 +20,13 @@
 # and needs no other copy of it running; it is left out unless asked for.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Folders and files named by the caller are meant from where the caller stands.
+FROM="$PWD"
+from_caller() { case "$1" in /*) echo "$1" ;; *) echo "$FROM/$1" ;; esac; }
+[ -z "${WRITEON_APP:-}" ] || export WRITEON_APP="$(from_caller "$WRITEON_APP")"
+[ -z "${WRITEON_WEB_ROOT:-}" ] || export WRITEON_WEB_ROOT="$(from_caller "$WRITEON_WEB_ROOT")"
+# A build command with a slash in it is a path; one without is looked for on the PATH.
+case "${WRITEON_BUILD:-}" in */*) WRITEON_BUILD="$(from_caller "$WRITEON_BUILD")" ;; esac
 cd "$ROOT"
 APP="${WRITEON_APP:-$ROOT/build/Write_On.app}"
 BIN="$APP/Contents/MacOS/WriteOn"
@@ -34,7 +41,7 @@ mode=run
 asked=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --evidence) EVIDENCE="${2:?--evidence needs a folder}"; shift ;;
+    --evidence) EVIDENCE="$(from_caller "${2:?--evidence needs a folder}")"; shift ;;
     --no-build) build=0 ;;
     --no-unit) unit=0 ;;
     --launch) launch=1 ;;
@@ -48,7 +55,7 @@ while [ $# -gt 0 ]; do
 done
 
 features() { sed -n 's/^\([a-z][a-z0-9-]*\):.*/\1/p' "$MAP"; }
-scenarios_of() { sed -n "s/^$1: *//p" "$MAP"; }
+scenarios_of() { awk -v f="$1" 'index($0, f ": ") == 1 || $0 == f ":" { sub(/^[^:]*: */, ""); print }' "$MAP"; }
 feature_of() { awk -F': *' -v s="$1" '/^[a-z]/ { n = split($2, a, " "); for (i = 1; i <= n; i++) if (a[i] == s) { print $1; exit } }' "$MAP"; }
 all_scenarios() { ls tests/ui/*.js | xargs -n1 basename | sed 's/\.js$//' | grep -v '^_'; }
 unmapped() { for s in $(all_scenarios); do [ -n "$(feature_of "$s")" ] || echo "$s"; done; }
@@ -101,6 +108,10 @@ if [ "$mode" = doctor ]; then doctor; exit $?; fi
 wanted=()
 add() { # a scenario, after the one whose state it starts from, and once
   local s="$1" before
+  if [ "$s" = "$NEVER" ]; then
+    echo "verify: $NEVER asks a real service with a real key, and verify.sh never runs it. Run it yourself: scripts/ui-test.sh $NEVER --ai live" >&2
+    exit 2
+  fi
   [ -f "tests/ui/$s.js" ] || { echo "verify: no scenario tests/ui/$s.js (named in tests/ui/features.txt?)" >&2; exit 2; }
   case " ${wanted[*]-} " in *" $s "*) return ;; esac
   before="$(sed -n '1s|^// launch: .*--state build/results/ui/\([^/]*\)/state.*|\1|p' "tests/ui/$s.js")"
@@ -123,8 +134,8 @@ EVIDENCE="$(cd "$EVIDENCE" && pwd)"
 failed=()
 
 if [ "$unit" = 1 ]; then
-  if npm test --silent >"$EVIDENCE/unit.log" 2>&1; then :; else failed+=("unit tests"); fi
-  echo "unit: $(grep -E '^ℹ (tests|pass|fail)' "$EVIDENCE/unit.log" | sed 's/^ℹ //' | tr '\n' ' ')"
+  if npm test --silent >"$EVIDENCE/unit.log" 2>&1; then :; else failed+=("unit"); fi
+  echo "unit: $({ grep -E '^ℹ (tests|pass|fail)' "$EVIDENCE/unit.log" || echo "ℹ no count (see unit.log)"; } | sed 's/^ℹ //' | tr '\n' ' ')"
 fi
 
 if [ "$build" = 1 ]; then
@@ -138,15 +149,27 @@ if [ "$build" = 1 ]; then
 fi
 
 ready=1
-doctor | tee "$EVIDENCE/doctor.log"
-[ "${PIPESTATUS[0]}" -eq 0 ] || { ready=0; failed+=("doctor"); }
+status=0
+doctor >"$EVIDENCE/doctor.log" 2>&1 || status=$?
+cat "$EVIDENCE/doctor.log"
+[ "$status" -eq 0 ] || { ready=0; failed+=("doctor"); }
+ran=()
 
 if [ "$ready" = 1 ]; then
   for s in "${wanted[@]}"; do
     status=0
     scripts/ui-test.sh "$s" --ai mock >"$EVIDENCE/ui-run.log" 2>&1 || status=$?
-    head -1 "$EVIDENCE/ui-run.log"
-    [ "$status" -eq 0 ] || { sed -n '2,12p' "$EVIDENCE/ui-run.log"; failed+=("$s"); }
+    ran+=("$s")
+    # ui-test.sh prints the app's stderr before its own verdict, so the verdict is looked for.
+    verdict="$(grep -E '^(PASS|FAIL) ' "$EVIDENCE/ui-run.log" | tail -1 || true)"
+    if [ "$status" -eq 0 ]; then
+      echo "${verdict:-PASS $s}"
+    else
+      echo "${verdict:-FAIL $s: no verdict was printed (ui/$s/run.log)}"
+      why="$(grep '✖' "$EVIDENCE/ui-run.log" | head -12 || true)"
+      if [ -n "$why" ]; then echo "$why"; else tail -5 "$EVIDENCE/ui-run.log"; fi
+      failed+=("$s")
+    fi
     # What the run left goes with the proof. Its home folder goes too, so that anything the
     # app kept there can be seen (it should be empty).
     mkdir -p "$EVIDENCE/ui/$s"
@@ -160,10 +183,14 @@ if [ "$launch" = 1 ] && [ "$ready" = 1 ]; then
   cat "$EVIDENCE/launch.log"
 fi
 
-python3 -I - "$EVIDENCE" "$APP" "$MAP" "${failed[*]-}" "${wanted[@]}" <<'PY'
+# Only what ran is reported as run. If the doctor said no, nothing ran, and that is said.
+notrun=""
+[ "$ready" = 1 ] || notrun="${wanted[*]-}"
+python3 -I - "$EVIDENCE" "$APP" "$MAP" "${failed[*]-}" "$notrun" ${ran[@]+"${ran[@]}"} <<'PY'
 import json, os, plistlib, subprocess, sys, time
-evidence, app, feature_map, failed = sys.argv[1:5]
-wanted = sys.argv[5:]
+evidence, app, feature_map, failed, not_run = sys.argv[1:6]
+wanted = sys.argv[6:]
+not_run = not_run.split()
 def git(*a):
     try: return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
     except OSError: return ""
@@ -203,6 +230,7 @@ summary = {
     "macOS": subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip(),
     "unit": unit,
     "failed": failed,
+    "notRun": not_run,
     "scenarios": runs,
 }
 json.dump(summary, open(os.path.join(evidence, "summary.json"), "w"), indent=2, ensure_ascii=False)
@@ -213,6 +241,7 @@ lines = [f"# Write On verification: {'PASS' if ok else 'FAIL'}", "",
          f"- macOS: {summary['macOS']}"]
 if unit: lines.append(f"- unit tests: {unit.get('pass', 0)} of {unit.get('tests', 0)} pass, {unit.get('fail', 0)} fail (unit.log)")
 if failed: lines.append(f"- failed: {', '.join(failed)}")
+if not_run: lines.append(f"- not run, because the doctor found a problem (doctor.log): {', '.join(not_run)}")
 lines += ["", "| feature | scenario | result | ms | snapshots |", "|---|---|---|---|---|"]
 for r in runs:
     shots = " ".join(f"[{n}](ui/{r['scenario']}/{n})" for n in r["snapshots"])
@@ -226,8 +255,9 @@ open(os.path.join(evidence, "SUMMARY.md"), "w").write("\n".join(lines) + "\n")
 PY
 
 if [ ${#failed[@]} -eq 0 ]; then
-  echo "verify: all green (${#wanted[@]} scenario(s)); evidence in $EVIDENCE"
+  echo "verify: all green (${#ran[@]} scenario(s)); evidence in $EVIDENCE"
 else
+  [ "$ready" = 1 ] || echo "verify: no scenario was run: the doctor found a problem"
   echo "verify: FAILED: ${failed[*]}; evidence in $EVIDENCE"
   exit 1
 fi
