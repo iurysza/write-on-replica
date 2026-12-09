@@ -193,9 +193,9 @@ t.equal(text(0).startsWith('lhjdw'), true, 'keys type normally again after turni
   editor.setState({ html: '<p>word</p>', groups: {}, overflow: '' });
   await t.settle();
   editor.focus();
-  editor.select({ block: 0, offset: 4 });
+  editor.select({ block: 0, offset: 0 });
   await t.settle();
-  await t.key('i');
+  await t.key('A');
   await t.key('j');
   box.focus();
   await t.settle();
