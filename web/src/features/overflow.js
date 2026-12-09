@@ -115,10 +115,10 @@ export function createOverflow({ editor, ui, commands }) {
     reveal(landed.block);
   }
 
-  field.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
-    use(field.selectionStart, field.selectionEnd, caret);
+  // Ctrl+Return, while the keyboard is in here. Anywhere else the key is not this command's.
+  commands.register('use', () => use(field.selectionStart, field.selectionEnd, caret), {
+    enabled: () => document.activeElement === field,
+    yields: true,
   });
 
   field.addEventListener('dragstart', () => {

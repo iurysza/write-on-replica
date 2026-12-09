@@ -1,72 +1,156 @@
-// Keyboard shortcuts (design spec 6.13). As in the original they use Control, on the Mac
-// too; the menu bar adds the usual Command equivalents and runs the same commands.
+// The keyboard (design spec 6.13): every key that asks for a command comes through here.
+// Which key asks for which command is the keymap's to say (keys/keymap.js), from the
+// defaults (keys/defaults.js) and the person's own file (keybindings.json). The menu bar
+// shows the same keys and runs the same commands. docs/keybindings.md describes all of it.
 //
-// Every shortcut is taken here before the text sees the key, whether or not its command
-// can run, because WebKit binds some of these keys to editing: Ctrl+O opens a line,
-// Ctrl+D deletes forward, Ctrl+B moves back.
+// A key that has a command is taken here before the text sees it, whether or not the
+// command can run, because WebKit binds some of these keys to editing: Ctrl+O opens a
+// line, Ctrl+D deletes forward, Ctrl+B moves back.
 
-/** `feature`: using it turns the tools on, out of read mode. */
-export const SHORTCUTS = [
-  { keys: 'Ctrl+Shift+R', command: 'read', label: 'Read mode: just the text' },
-  { keys: 'Ctrl+Shift+A', command: 'alternatives', label: 'Alternatives for the selection or word', feature: true },
-  { keys: 'Ctrl+Shift+G', command: 'ai-alternatives', label: 'AI alternatives for the selection or word', feature: true },
-  { keys: 'Ctrl+/', command: 'ghost', label: 'Ghost it, or revive it', feature: true },
-  { keys: 'Ctrl+B', command: 'bold', label: 'Bold, or not', feature: true },
-  { keys: 'Ctrl+I', command: 'italic', label: 'Italic, or not', feature: true },
-  { keys: 'Ctrl+Shift+X', command: 'stash', label: 'Stash in Overflow', feature: true },
-  { keys: 'Ctrl+Shift+D', command: 'overflow', label: 'Overflow panel', feature: true },
-  { keys: 'Ctrl+U', command: 'source', label: 'The piece as Markdown, and its file', feature: true },
-  { keys: 'Ctrl+S', command: 'save', label: 'Save' },
-  { keys: 'Ctrl+O', command: 'open', label: 'Open' },
-  { keys: 'Ctrl+Shift+P', command: 'post', label: 'Post to X' },
-];
+import { chordOf, hasModifier } from '../keys/chord.js';
+import { createKeymap, GLOBAL } from '../keys/keymap.js';
+import { readConfig, template } from '../keys/config.js';
+import { DEFAULTS } from '../keys/defaults.js';
 
-const FEATURES = new Set(SHORTCUTS.filter((shortcut) => shortcut.feature).map((shortcut) => shortcut.command));
+/** The mode the keyboard starts in, and is in wherever writing is not the editor's. */
+export const INSERT = 'insert';
 
-const CODES = { '/': 'Slash' };
+const FEATURES = new Set(DEFAULTS.filter((entry) => entry.feature).map((entry) => entry.command));
+const NATIVE = new Set(DEFAULTS.filter((entry) => entry.native).map((entry) => entry.command));
+/** The controls whose label is the key of their command. */
+const TIPS = { 'open-source': 'source', save: 'save', open: 'open', 'post-x': 'post', 'toggle-overflow': 'overflow' };
+/** Without Ctrl, Cmd or Alt, the keys that write or rub out. */
+const WRITES = /^(Shift\+)?(Space|Return|Backspace|Delete|Tab)$/;
 
-function parse(keys) {
-  const parts = keys.split('+');
-  const key = parts[parts.length - 1].toLowerCase();
-  return { shift: parts.includes('Shift'), key, code: CODES[key] ?? `Key${key.toUpperCase()}` };
-}
+export function initShortcuts({ editor, ui, commands, native, keymap = createKeymap() }) {
+  keymap.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
+  const modes = new Map([[INSERT, {}]]);
+  const listeners = new Set();
+  let mode = INSERT;
+  let inMenu = {}; // command -> the key its menu item shows
+  let problems = [];
 
-export function initShortcuts({ ui, commands }) {
-  const table = SHORTCUTS.map((shortcut) => ({ ...shortcut, ...parse(shortcut.keys) }));
-  // With Control held a key can arrive as a control character; then the physical key decides.
-  const pressed = (event, wanted) => event.key.toLowerCase() === wanted.key || event.code === wanted.code;
+  const take = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  /** The mode holds in the text. A field elsewhere (a panel's row, Overflow) is written in as ever. */
+  function modeAt(target) {
+    if (mode === INSERT) return INSERT;
+    const field = target?.closest?.('textarea, input, [contenteditable]');
+    return field && field !== editor.root ? INSERT : mode;
+  }
 
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.altKey) return;
-
-      // Undo and redo are the document's, with Command or Control, wherever the focus is,
-      // except in a field that keeps a history of its own. (The Overflow text is not one:
-      // it is part of the document.)
-      if (event.metaKey !== event.ctrlKey && pressed(event, { key: 'z', code: 'KeyZ' })) {
-        if (event.target.closest?.('textarea, input') && !event.target.closest('#overflow')) return;
-        event.preventDefault();
-        commands.run(event.shiftKey ? 'redo' : 'undo');
+      if (event.isComposing) return;
+      const chord = chordOf(event);
+      if (!chord) return;
+      const at = modeAt(event.target);
+      const hit = keymap.feed(at, chord);
+      if (!hit) {
+        // Nothing has the key. In a mode where typing is not writing, it is not written either.
+        const { typing = true, unbound } = modes.get(at) ?? {};
+        if (unbound?.(chord, event) === true) take(event);
+        else if (!typing && !hasModifier(chord) && ([...chord].length === 1 || WRITES.test(chord))) take(event);
         return;
       }
+      if (hit.pending) return take(event);
+      const name = hit.command;
 
-      if (!event.ctrlKey || event.metaKey) return;
-      const shortcut = table.find((entry) => entry.shift === event.shiftKey && pressed(event, entry));
-      if (!shortcut) return;
-      event.preventDefault();
-      event.stopPropagation();
-      perform(shortcut.command);
+      // Undo and redo are the document's wherever the focus is, except in a field that
+      // keeps a history of its own. (The Overflow text is not one: it is part of the document.)
+      if ((name === 'undo' || name === 'redo') && event.target.closest?.('textarea, input') && !event.target.closest('#overflow')) return;
+      if (NATIVE.has(name)) {
+        // The shell's own. Where the menu shows this very key, the menu has it without the page.
+        if (inMenu[name] === chord) return;
+        take(event);
+        native.call('app.command', { name }).catch(() => {});
+        return;
+      }
+      if (!commands.has(name) || (commands.yields(name) && !commands.can(name))) return;
+      take(event);
+      perform(name);
     },
     true,
   );
 
-  /** Runs a command as its shortcut would. The menu bar comes this way too. */
-  function perform(command) {
+  /** Runs a command as its key would. The menu bar comes this way too. */
+  function perform(command, ...args) {
     // The command first: it may need to know that the tools were off when it was asked for.
-    commands.run(command);
+    commands.run(command, ...args);
     if (FEATURES.has(command)) ui.set({ read: false });
   }
 
-  return { perform };
+  /** The key to show for a command: the first it has, as "Ctrl+Shift+R", or '' for none. */
+  const label = (command) => keymap.keysFor(command, GLOBAL)[0] ?? '';
+
+  /** What the menu bar shows for each command: one press, with Command for choice. */
+  function menuKeys() {
+    return Object.fromEntries(
+      keymap.commands().map((command) => {
+        const single = keymap.keysFor(command, GLOBAL).filter((keys) => !keys.includes(' '));
+        return [command, single.find((keys) => /(^|\+)Cmd\+/.test(keys)) ?? single[0] ?? ''];
+      }),
+    );
+  }
+
+  function paint() {
+    for (const [id, command] of Object.entries(TIPS)) {
+      const control = document.getElementById(id);
+      if (label(command)) control.dataset.tip = label(command);
+      else delete control.dataset.tip;
+    }
+    document.getElementById('wordcount').title = label('read') ? `Read (${label('read')})` : 'Read';
+  }
+
+  /**
+   * Takes the person's keys, as the text of keybindings.json (null when there is no file),
+   * and tells the shell what the menu bar is to show and what in the file could not be used.
+   * Called once every feature has registered its commands, and again when the file changes.
+   */
+  function load(text) {
+    const read = readConfig(text);
+    problems = [...read.problems, ...keymap.configure(read.config, commands.has)];
+    inMenu = menuKeys();
+    paint();
+    for (const listener of listeners) listener();
+    native.call('keys.resolved', { menu: inMenu, problems, template: template(DEFAULTS) }).catch(() => {});
+    return problems;
+  }
+
+  return {
+    keymap,
+    perform,
+    load,
+    label,
+    /** The commands the card lists, with the key each has now: [{ command, keys, label }]. */
+    listed: () => DEFAULTS.filter((entry) => entry.card !== false && label(entry.command)).map((entry) => ({ command: entry.command, keys: label(entry.command), label: entry.label })),
+    /** What in the person's file could not be used, as sentences. */
+    problems: () => [...problems],
+    /**
+     * Says what a mode is like: `typing: false` keeps keys that have no command from being
+     * written, and `unbound(chord, event)` is asked about each such key (true: it was dealt with).
+     */
+    defineMode(name, { typing = true, unbound = null } = {}) {
+      modes.set(name, { typing, unbound });
+    },
+    get mode() {
+      return mode;
+    },
+    setMode(name) {
+      if (name === mode) return;
+      mode = name;
+      keymap.reset();
+      document.documentElement.dataset.keys = name;
+      for (const listener of listeners) listener();
+    },
+    /** Calls `listener` when the mode or the keys change. Returns a function that stops it. */
+    on(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
 }

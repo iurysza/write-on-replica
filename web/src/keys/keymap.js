@@ -1,0 +1,153 @@
+// Which keys ask for which command. There is a table of keys for each mode, and one,
+// `global`, that holds in every mode. A key is looked up in the table of the mode the
+// keyboard is in, then in `global`.
+//
+// The keys come from two places: the defaults, which the app and its features give, and
+// the person's own (keybindings.json), which for each command they name replace the
+// default keys of that command. A key of the person's is taken from any default that had it.
+//
+// Nothing here knows of the page: see features/shortcuts.js for that.
+
+import { parseKeys } from './chord.js';
+
+export const GLOBAL = 'global';
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function createKeymap() {
+  const defaults = new Map(); // mode -> Map(command -> [keys])
+  let own = new Map(); // the same, from the person's file
+  let tables = new Map(); // mode -> { byKeys, byCommand, starts }
+  let pending = '';
+
+  function build() {
+    tables = new Map();
+    for (const mode of new Set([...defaults.keys(), ...own.keys()])) {
+      const mine = own.get(mode) ?? new Map();
+      const byKeys = new Map();
+      const claim = (command, keys) => {
+        for (const key of keys) if (!byKeys.has(key)) byKeys.set(key, command);
+      };
+      for (const [command, keys] of mine) claim(command, keys);
+      for (const [command, keys] of defaults.get(mode) ?? []) if (!mine.has(command)) claim(command, keys);
+      const byCommand = new Map();
+      const starts = new Set();
+      for (const [key, command] of byKeys) {
+        byCommand.set(command, [...(byCommand.get(command) ?? []), key]);
+        const presses = key.split(' ');
+        for (let n = 1; n < presses.length; n += 1) starts.add(presses.slice(0, n).join(' '));
+      }
+      tables.set(mode, { byKeys, byCommand, starts });
+    }
+    pending = '';
+  }
+
+  const places = (mode) => (mode === GLOBAL ? [GLOBAL] : [mode, GLOBAL]).map((name) => tables.get(name)).filter(Boolean);
+
+  return {
+    /**
+     * Gives commands their default keys in a mode: `{ command: ['Ctrl+B', 'Cmd+B'] }`.
+     * A command with no keys is named with `[]`, so that it is known and can be given some.
+     * Throws if a key is misspelled: a default is the app's own, and has to be right.
+     */
+    addDefaults(mode, bindings) {
+      if (!defaults.has(mode)) defaults.set(mode, new Map());
+      for (const [command, keys] of Object.entries(bindings)) defaults.get(mode).set(command, [keys].flat().map(parseKeys));
+      build();
+    },
+
+    /**
+     * Takes the person's keys: `{ keys: { command: keys }, modes: { mode: { command: keys } } }`,
+     * where keys is one ("Ctrl+B"), a list, or null or [] for none. What cannot be used is
+     * left out and said in the list that comes back; the rest holds.
+     * @param known whether a name is a command, for one that has no default keys
+     */
+    configure(config, known = () => false) {
+      const problems = [];
+      own = new Map();
+      const named = (mode, command) => [...defaults.values()].some((table) => table.has(command)) || known(command) || (defaults.get(mode)?.has(command) ?? false);
+      const take = (mode, bindings, where) => {
+        if (!isObject(bindings)) return void problems.push(`${where} has to be a list of commands and their keys, in { }.`);
+        const table = new Map();
+        const taken = new Map();
+        for (const [command, value] of Object.entries(bindings)) {
+          if (!named(mode, command)) {
+            problems.push(`${where}: there is no command "${command}".`);
+            continue;
+          }
+          const written = value === null ? [] : [value].flat();
+          const keys = [];
+          for (const one of written) {
+            try {
+              const key = parseKeys(one);
+              if (taken.has(key)) problems.push(`${where}: ${key} is given to "${taken.get(key)}" and to "${command}". The first has it.`);
+              else if (!keys.includes(key)) keys.push(key);
+              if (!taken.has(key)) taken.set(key, command);
+            } catch (reason) {
+              problems.push(`${where}, "${command}": ${reason.message}.`);
+            }
+          }
+          // With nothing usable written for it, the command keeps the keys it had.
+          if (keys.length || !written.length) table.set(command, keys);
+        }
+        own.set(mode, table);
+      };
+      if (!isObject(config)) problems.push('The file has to be one { } with "keys" in it.');
+      else {
+        for (const name of Object.keys(config)) if (name !== 'keys' && name !== 'modes') problems.push(`"${name}" is not something the file can say: it has "keys" and "modes".`);
+        if ('keys' in config) take(GLOBAL, config.keys, '"keys"');
+        if ('modes' in config) {
+          if (!isObject(config.modes)) problems.push('"modes" has to be a list of modes, in { }.');
+          else for (const [mode, bindings] of Object.entries(config.modes)) take(mode, bindings, `"modes", "${mode}"`);
+        }
+      }
+      build();
+      for (const [mode, { byKeys, starts }] of tables) {
+        for (const start of starts) if (byKeys.has(start) && own.get(mode)?.size) problems.push(`${mode}: ${start} is a key of its own ("${byKeys.get(start)}") and the start of a longer one, which it keeps from being reached.`);
+      }
+      return problems;
+    },
+
+    /**
+     * The next key pressed, in a mode. Answers `{ command }` when that completes a key,
+     * `{ pending }` when it is the start of a longer one, and null when it is nothing.
+     */
+    feed(mode, chord) {
+      const tries = pending ? [`${pending} ${chord}`, chord] : [chord];
+      pending = '';
+      for (const keys of tries) {
+        for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return { command: byKeys.get(keys) };
+        if (places(mode).some(({ starts }) => starts.has(keys))) {
+          pending = keys;
+          return { pending };
+        }
+      }
+      return null;
+    },
+
+    /** Forgets the start of a longer key. */
+    reset() {
+      pending = '';
+    },
+
+    /** The keys pressed so far toward a longer one, or ''. */
+    get pending() {
+      return pending;
+    },
+
+    /** The keys a command has in a mode, its own first and then those it has in every mode. */
+    keysFor(command, mode = GLOBAL) {
+      return places(mode).flatMap(({ byCommand }) => byCommand.get(command) ?? []);
+    },
+
+    /** Every command that has, or could have, keys. */
+    commands() {
+      return [...new Set([...defaults.values(), ...own.values()].flatMap((table) => [...table.keys()]))];
+    },
+
+    /** The modes there are keys for, `global` among them. */
+    modes() {
+      return [...tables.keys()];
+    },
+  };
+}

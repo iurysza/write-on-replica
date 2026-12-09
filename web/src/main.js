@@ -33,8 +33,9 @@ if (!native.inApp) document.documentElement.spellcheck = false;
 // Start as the app was left, with the document the shell has for this window. The controls
 // stay out of sight until this is known, so that none of them flashes by on the way into
 // read mode.
-const [saved, start] = await Promise.all([
+const [saved, own, start] = await Promise.all([
   native.call('settings.get').catch(() => ({})),
+  native.call('keys.get').catch(() => ({})),
   native.call('doc.start').catch(() => ({ kind: 'welcome' })),
 ]);
 ui.set(Object.fromEntries(REMEMBERED.filter((name) => typeof saved?.[name] === 'boolean').map((name) => [name, saved[name]])));
@@ -45,13 +46,15 @@ ui.on((flags, patch) => {
   if (Object.keys(changed).length) native.call('settings.set', changed).catch(() => {});
 });
 
+// The keyboard: which keys ask for which command. The features below say what the commands do.
+const keys = initShortcuts({ editor, ui, commands, native });
 const decor = createDecor({ svg: document.getElementById('decor'), underlay: document.getElementById('underlay'), editor });
 const sound = createSound({ enabled: () => ui.get('sound') });
 const explosions = createExplosions({ canvas: document.getElementById('fx') });
 const alternatives = createAlternatives({ editor, ui, decor, sound, explosions });
 const panel = createPanel({ editor, ui, alternatives, commands, decor });
-const menu = createContextMenu({ editor, ui, alternatives, commands });
-const cards = createCards({ editor });
+const menu = createContextMenu({ editor, ui, alternatives, commands, keys });
+const cards = createCards({ editor, keys });
 const ai = createAIClient(native);
 initAIAlternatives({ editor, panel, alternatives, ai, commands });
 initGhost({ editor, commands });
@@ -66,9 +69,8 @@ const tooltips = initTooltips();
 initReach({ editor });
 initSharing({ editor, ui, commands, native, tooltips, sound, explosions, trimmed });
 const files = createFiles({ editor, ui, commands, native, tooltips });
-const shortcuts = initShortcuts({ ui, commands });
 // The menu bar's items run the same commands as the keys.
-native.on('menu.command', ({ name }) => shortcuts.perform(name));
+native.on('menu.command', ({ name }) => keys.perform(name));
 // The sound is turned on and off in the Settings window, for every window at once.
 native.on('settings.changed', ({ sound }) => ui.set({ sound }));
 
@@ -78,8 +80,13 @@ commands.register('redo', () => editor.redo());
 commands.register('shortcuts', () => cards.toggle('shortcuts'));
 document.getElementById('open-shortcuts').addEventListener('click', () => commands.run('shortcuts'));
 
+// Every command is registered: now the person's own keys for them (keybindings.json), and
+// again whenever the shell finds the file changed.
+keys.load(own?.text ?? null);
+native.on('keys.changed', ({ text }) => keys.load(text ?? null));
+
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files };
+window.writeOn = { editor, ui, native, commands, keys, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files };
 
 // Everything is listening: now the document.
 files.show(start);
