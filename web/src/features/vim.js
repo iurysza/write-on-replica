@@ -324,7 +324,8 @@ export function initVim({ editor, ui, keys, commands, menu, cards, lab }) {
     },
   });
 
-  const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady, yields: true });
+  // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
+  const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady });
 
   for (const [name, motion] of MOTION_COMMANDS) normalCmd(name, () => runMotion(motion));
 

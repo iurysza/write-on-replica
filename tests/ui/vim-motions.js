@@ -167,14 +167,23 @@ t.equal(editor.groups.w1.variants.includes('hj'), true, 'panel row types h/j as 
 await t.key('Escape');
 await t.until(() => !ui.get('panel'), 1500, 'panel closes on Esc');
 
-// --- key rebinding via keybindings.json (keys.load) -----------------------------------------
+// --- key rebinding via keybindings.json (test.keys + keys.changed) --------------------------
 
 editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
 t.equal(keys.mode, 'normal', 'back in normal mode');
-const problems = keys.load(JSON.stringify({ modes: { normal: { 'vim.wordForward': ['f'] } } }));
-t.equal(problems, [], 'rebinding a Vim command produces no config problems');
-await t.key('f');
-t.equal(pos(), { block: 0, offset: 2 }, 'rebound key f moves forward a word');
-keys.load(null);
+{
+  const writeKeys = async (content) => {
+    let heard = false;
+    const stop = keys.on(() => (heard = true));
+    await t.call('test.keys', { text: content });
+    await t.until(() => heard, 2000, 'the page to reload keybindings.json');
+    stop();
+  };
+  await writeKeys(JSON.stringify({ modes: { normal: { 'vim.wordForward': ['f'] } } }));
+  t.equal((await t.call('test.keys')).problems, [], 'rebinding a Vim command in keybindings.json produces no problems');
+  await t.key('f');
+  t.equal(pos(), { block: 0, offset: 2 }, 'rebound key f moves forward a word');
+  await writeKeys(null);
+}

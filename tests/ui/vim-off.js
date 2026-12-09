@@ -73,6 +73,19 @@ t.equal(cards.showing(), 'shortcuts', 'shortcuts card opens');
 await t.key('Escape');
 t.equal([cards.showing(), keys.mode], [null, 'insert'], 'Esc closes card without entering normal mode');
 
+// Shortcuts card open in normal mode: normal keys do not leak into the editor behind the card.
+await t.key('Escape');
+t.equal(keys.mode, 'normal', 'back in normal mode');
+const beforeCard = text(0);
+await t.click(...t.center('#open-shortcuts'));
+t.equal(cards.showing(), 'shortcuts', 'shortcuts card opens in normal mode');
+await t.key('h');
+await t.key('d');
+t.equal(text(0), beforeCard, 'normal-mode keys do not leak into editor while a card is open');
+await t.key('Escape');
+t.equal([cards.showing(), keys.mode], [null, 'normal'], 'Esc closes card and stays in normal mode');
+await t.key('i');
+
 // 4. Source view open in insert mode: Esc closes source view, stays in insert.
 await t.key('u', { ctrl: true });
 await t.until(() => ui.get('source'), 1500, 'source view to open');
