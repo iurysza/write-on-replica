@@ -12,6 +12,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private let onSound: (Bool) -> Void
     /// Vim mode was turned on or off: open windows are to follow.
     private let onVim: (Bool) -> Void
+    /// The size of the text was chosen here: open windows are to follow.
+    var onTextSize: ((Int) -> Void)?
     /// Why this copy cannot update itself, if it cannot (Updates).
     private let whyNoUpdates: () -> String?
 
@@ -27,6 +29,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let modelField = NSComboBox()
     let testButton = NSButton(title: "Test connection", target: nil, action: nil)
     let testNote = NSTextField(wrappingLabelWithString: "")
+    /// The size of the text of the piece, in px.
+    let textSizePopup = NSPopUpButton()
     let soundBox = NSButton(checkboxWithTitle: "Play sounds", target: nil, action: nil)
     let vimBox = NSButton(checkboxWithTitle: "Vim mode", target: nil, action: nil)
     let updatesBox = NSButton(checkboxWithTitle: "Check for updates automatically", target: nil, action: nil)
@@ -60,7 +64,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             formatPopup.addItem(withTitle: wire.title)
             formatPopup.lastItem?.representedObject = wire.rawValue
         }
+        for size in AppSettings.textSizes {
+            textSizePopup.addItem(withTitle: size == AppSettings.usualTextSize ? "\(size) (usual)" : "\(size)")
+            textSizePopup.lastItem?.tag = size
+        }
         for (control, action) in [
+            (textSizePopup as NSControl, #selector(saveTextSize(_:))),
             (keyField as NSControl, #selector(saveKey(_:))), (forgetButton, #selector(forgetKey(_:))),
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
             (testButton, #selector(test(_:))), (soundBox, #selector(saveSound(_:))), (vimBox, #selector(saveVim(_:))), (updatesBox, #selector(saveUpdates(_:))),
@@ -113,6 +122,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         formatPopup.selectItem(at: chosen.flatMap { formatPopup.indexOfItem(withRepresentedObject: $0.rawValue) } ?? 0)
         soundBox.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
         vimBox.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
+        showTextSize()
         showUpdates()
         showKey()
     }
@@ -220,6 +230,17 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onVim(on)
     }
 
+    @objc func saveTextSize(_ sender: Any?) {
+        guard let size = textSizePopup.selectedItem?.tag, size != settings.textSize else { return }
+        settings.textSize = size
+        onTextSize?(size)
+    }
+
+    /// Shows the size the text has now. It can be changed from the View menu too.
+    func showTextSize() {
+        textSizePopup.selectItem(withTag: settings.textSize)
+    }
+
     @objc func saveUpdates(_ sender: Any?) {
         settings.checksForUpdates = updatesBox.state == .on
     }
@@ -287,6 +308,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             [label("Model"), modelField],
             [NSGridCell.emptyContentView, testRow],
             [NSGridCell.emptyContentView, testNote],
+            [label("Text size"), textSizePopup],
             [NSGridCell.emptyContentView, soundBox],
             [NSGridCell.emptyContentView, vimBox],
             [NSGridCell.emptyContentView, updatesBox],

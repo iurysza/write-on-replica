@@ -12,6 +12,9 @@ release that brings it.
   motions, `dd cc yy`, `x`, `p P`), and `u` / `Ctrl+r` undo/redo. Built on the keymap
   layer so every Vim command can be rebound in `keybindings.json`, while keeping Esc
   priority for panels, menus, cards and source view.
+- The text of the piece can be larger or smaller: View ▸ Larger Text (⌘=), Smaller Text (⌘-)
+  and Usual Text Size (⌘0), or Settings ▸ Text size. From 12px to 40px, two at a time. It is
+  kept between launches, and every window follows.
 - Every key can be changed. Write On ▸ Open Keybindings File… makes
   `~/Library/Application Support/Write_On/keybindings.json`, with every command and its
   usual keys in it. A command can be given other keys, or none. The menu bar, the labels
