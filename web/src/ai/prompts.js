@@ -83,6 +83,7 @@ export function alternativesRequest({ scope, paragraph, start, end, existing = [
       '- Keep to about the same length, or shorter.',
       '- Write each version on a single line, with no line breaks inside it.',
       '- Make the versions clearly different from one another.',
+      alreadyHave(existing),
     ].join('\n');
   }
 

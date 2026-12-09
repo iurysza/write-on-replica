@@ -6,6 +6,11 @@ release that brings it.
 
 ## Unreleased
 
+- Pressing Esc now closes the alternatives panel even after clicking back into the page
+  (on the target word, a blank line or the margin). Topmost overlays still take Esc first.
+- AI alternatives for a paragraph now send the paragraph's existing versions in the prompt
+  so the model avoids repeating them.
+
 ## 1.3.0 (2026-12-01)
 
 - Write On runs on Apple silicon Macs only, because macOS is ending its support for Intel.

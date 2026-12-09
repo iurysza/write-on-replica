@@ -29,10 +29,14 @@ test('a sentence request asks for three and marks the whole sentence', () => {
 });
 
 test('a paragraph request asks for three single-line versions and allows room for them', () => {
-  const request = alternativesRequest({ scope: 'paragraph', paragraph: PARAGRAPH, start: 0, end: PARAGRAPH.length, existing: [PARAGRAPH] });
+  const existing = [PARAGRAPH, 'Every first draft fights itself because we expect polish too early. It never stops.'];
+  const request = alternativesRequest({ scope: 'paragraph', paragraph: PARAGRAPH, start: 0, end: PARAGRAPH.length, existing });
+  const user = request.messages.at(-1).content;
   assert.equal(request.count, 3);
   assert.ok(request.maxTokens >= 1500 + 1000, `room for the answer and for thinking first: ${request.maxTokens}`);
-  assert.match(request.messages.at(-1).content, /single line/i);
+  assert.match(user, /single line/i);
+  assert.ok(user.includes(`- ${existing[0]}`), 'lists the showing paragraph version');
+  assert.ok(user.includes(`- ${existing[1]}`), 'lists other paragraph versions the writer already has');
   const long = 'word '.repeat(1200).trim();
   assert.ok(alternativesRequest({ scope: 'paragraph', paragraph: long, start: 0, end: long.length, existing: [long] }).maxTokens > request.maxTokens);
 });
