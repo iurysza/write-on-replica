@@ -3,8 +3,12 @@ import AppKit
 /// The menu bar (design spec 6.13). The page's commands keep the Control shortcuts they have
 /// in the original, and show them here; files and editing get the usual Command keys.
 ///
-/// A Control shortcut never reaches its menu item from the keyboard: the page takes the key
-/// first, as WebKit gives it the chance to. The item is how the mouse gets to the command.
+/// An item that is a command (`named`, `command`) shows the key the command has. The keys
+/// written here are the ones the app comes with, the same as in web/src/keys/defaults.js;
+/// once a page has read the person's own (keybindings.json), `show` puts those in their place.
+///
+/// The key of a page's command never reaches its menu item from the keyboard: the page takes
+/// the key first, as WebKit gives it the chance to. The item is how the mouse gets to the command.
 ///
 /// What belongs to a document (its commands, saving it) goes to the app delegate, which
 /// passes it to the document in front. Editing commands go wherever the keyboard is, as
@@ -14,6 +18,20 @@ struct MainMenu {
 
     static func build(for app: AppDelegate) -> NSMenu {
         MainMenu(app: app).build()
+    }
+
+    private static let prefix = "command."
+
+    /// Gives every item that is a command the key it has now: `keys` is command to key, as
+    /// the page writes one ("Cmd+Shift+S"), or "" for none. A command it does not name is left alone.
+    static func show(_ keys: [String: String], in menu: NSMenu?) {
+        for item in menu?.items ?? [] {
+            if let submenu = item.submenu { show(keys, in: submenu) }
+            guard let id = item.identifier?.rawValue, id.hasPrefix(prefix), let written = keys[String(id.dropFirst(prefix.count))] else { continue }
+            let equivalent = KeyBindings.equivalent(written)
+            item.keyEquivalent = equivalent?.key ?? ""
+            item.keyEquivalentModifierMask = equivalent?.modifiers ?? []
+        }
     }
 
     private unowned let app: AppDelegate
@@ -42,7 +60,8 @@ struct MainMenu {
         menu.addItem(item("About Write On", #selector(AppDelegate.showAbout(_:))))
         menu.addItem(item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Settings…", #selector(AppDelegate.showSettings(_:)), ","))
+        menu.addItem(named("settings", item("Settings…", #selector(AppDelegate.showSettings(_:)), ",")))
+        menu.addItem(item("Open Keybindings File…", #selector(AppDelegate.openKeybindings(_:))))
         menu.addItem(.separator())
         let services = NSMenu(title: "Services")
         menu.addItem(submenu(services))
@@ -52,22 +71,22 @@ struct MainMenu {
         menu.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         menu.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Quit Write On", #selector(NSApplication.terminate(_:)), "q"))
+        menu.addItem(named("quit", item("Quit Write On", #selector(NSApplication.terminate(_:)), "q")))
         return menu
     }
 
     private func fileMenu() -> NSMenu {
         let menu = NSMenu(title: "File")
-        menu.addItem(item("New", #selector(AppDelegate.newDocument(_:)), "n"))
-        menu.addItem(item("Open…", #selector(AppDelegate.openDocument(_:)), "o"))
+        menu.addItem(named("new", item("New", #selector(AppDelegate.newDocument(_:)), "n")))
+        menu.addItem(named("open", item("Open…", #selector(AppDelegate.openDocument(_:)), "o")))
         // Filled in each time it opens, from the recent documents there are then.
         let recent = NSMenu(title: Self.openRecentTitle)
         recent.delegate = app
         menu.addItem(submenu(recent))
         menu.addItem(.separator())
-        menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
-        menu.addItem(forDocument(item("Save…", #selector(AppDelegate.saveDocument(_:)), "s")))
-        menu.addItem(forDocument(item("Save As…", #selector(AppDelegate.saveDocumentAs(_:)), "s", [.command, .shift])))
+        menu.addItem(named("close", item("Close", #selector(NSWindow.performClose(_:)), "w")))
+        menu.addItem(named("save", forDocument(item("Save…", #selector(AppDelegate.saveDocument(_:)), "s"))))
+        menu.addItem(named("save-as", forDocument(item("Save As…", #selector(AppDelegate.saveDocumentAs(_:)), "s", [.command, .shift]))))
         menu.addItem(.separator())
         menu.addItem(command("Post to X", "post", "p", [.control, .shift]))
         return menu
@@ -75,8 +94,8 @@ struct MainMenu {
 
     private func editMenu() -> NSMenu {
         let menu = NSMenu(title: "Edit")
-        menu.addItem(item("Undo", #selector(EditorWebView.undo(_:)), "z"))
-        menu.addItem(item("Redo", #selector(EditorWebView.redo(_:)), "z", [.command, .shift]))
+        menu.addItem(named("undo", item("Undo", #selector(EditorWebView.undo(_:)), "z")))
+        menu.addItem(named("redo", item("Redo", #selector(EditorWebView.redo(_:)), "z", [.command, .shift])))
         menu.addItem(.separator())
         menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
@@ -145,7 +164,7 @@ struct MainMenu {
 
     private func windowMenu() -> NSMenu {
         let menu = NSMenu(title: "Window")
-        menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
+        menu.addItem(named("minimize", item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
@@ -175,8 +194,14 @@ struct MainMenu {
 
     /// An item that has the page run one of its commands, in the document in front.
     private func command(_ title: String, _ name: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = []) -> NSMenuItem {
-        let item = forDocument(item(title, #selector(AppDelegate.pageCommand(_:)), key, modifiers))
+        let item = named(name, forDocument(item(title, #selector(AppDelegate.pageCommand(_:)), key, modifiers)))
         item.representedObject = name
+        return item
+    }
+
+    /// Says which command an item is, so that it shows the key the command has (`show`).
+    private func named(_ name: String, _ item: NSMenuItem) -> NSMenuItem {
+        item.identifier = NSUserInterfaceItemIdentifier(Self.prefix + name)
         return item
     }
 

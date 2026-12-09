@@ -109,6 +109,45 @@ As in the original, the app's own shortcuts use Control, on the Mac too. Everyth
 in the menu bar, and a right-click on the text gives Alternatives, AI alternatives, Ghost
 and Stash.
 
+### Your own keys
+
+Every key above can be changed, or taken away, in a file you edit by hand:
+
+```
+~/Library/Application Support/Write_On/keybindings.json
+```
+
+**Write On ▸ Open Keybindings File…** makes the file, with every command and its usual keys
+in it, each commented out, and shows it in Finder. Take the `//` off a line and edit it:
+
+```jsonc
+{
+  "keys": {
+    "bold": ["Cmd+B"],            // these keys and no others
+    "read": ["Ctrl+Shift+R", "F5"],
+    "post": []                    // no key at all
+  }
+}
+```
+
+- A key is `Ctrl`, `Cmd`, `Alt` and `Shift` with a key, joined by `+`. The keys with names
+  are `Return`, `Escape`, `Tab`, `Space`, `Backspace`, `Delete`, `Up`, `Down`, `Left`,
+  `Right`, `Home`, `End`, `PageUp`, `PageDown` and `F1` to `F12`.
+- A command you name gets exactly the keys you write. One you leave out keeps its own.
+  Without the file, every key is as in the table above.
+- The commands are `read`, `alternatives`, `ai-alternatives`, `ghost`, `bold`, `italic`,
+  `stash`, `overflow`, `source`, `save`, `save-as`, `open`, `post`, `use`, `alternates`,
+  `lab`, `shortcuts`, `undo`, `redo`, `new`, `close`, `settings`, `minimize` and `quit`.
+- Comments and a comma after the last entry are allowed.
+- The file is read when the app opens, and again each time you come back to the app. If
+  part of it cannot be used (a command that does not exist, a key that is not one), the
+  app says which part and uses the rest.
+- The menu bar, the labels on the controls and the card behind the keyboard icon show the
+  keys as you have them.
+
+The other keys in the menu bar (Cut, Copy, Paste, Hide, Full Screen) are the Mac's own and
+stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is put together.
+
 - **Under the pointer.** Rest the pointer on anything underlined and press the arrow keys to
   flip through its versions; Delete removes the one showing (and blows it up). Each change
   ticks, and the tick is lower when you land back on the version you started from.

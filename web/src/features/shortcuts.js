@@ -64,8 +64,9 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       // keeps a history of its own. (The Overflow text is not one: it is part of the document.)
       if ((name === 'undo' || name === 'redo') && event.target.closest?.('textarea, input') && !event.target.closest('#overflow')) return;
       if (NATIVE.has(name)) {
-        // The shell's own. Where the menu shows this very key, the menu has it without the page.
-        if (inMenu[name] === chord) return;
+        // The shell's own. A Command key that the menu shows is the menu's, without the page:
+        // it works with no window open. Any other key the page takes, as it does its own.
+        if (inMenu[name] === chord && /(^|\+)Cmd\+/.test(chord)) return;
         take(event);
         native.call('app.command', { name }).catch(() => {});
         return;

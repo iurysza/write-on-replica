@@ -6,6 +6,11 @@ release that brings it.
 
 ## Unreleased
 
+- Every key can be changed. Write On ▸ Open Keybindings File… makes
+  `~/Library/Application Support/Write_On/keybindings.json`, with every command and its
+  usual keys in it. A command can be given other keys, or none. The menu bar, the labels
+  and the shortcuts card show the keys as you have them. Without the file nothing changes.
+
 - Pressing Esc now closes the alternatives panel even after clicking back into the page
   (on the target word, a blank line or the margin), and from the Overflow field (returning
   focus to the page). Topmost overlays still take Esc first, and Esc during input-method
