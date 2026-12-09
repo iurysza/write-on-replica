@@ -146,6 +146,10 @@ struct MainMenu {
         menu.addItem(command("Overflow", "overflow", "d", [.control, .shift]))
         menu.addItem(command("Source", "source", "u", [.control]))
         menu.addItem(.separator())
+        menu.addItem(command("Larger Text", "view.fontLarger", "=", [.command]))
+        menu.addItem(command("Smaller Text", "view.fontSmaller", "-", [.command]))
+        menu.addItem(command("Usual Text Size", "view.fontReset", "0", [.command]))
+        menu.addItem(.separator())
         menu.addItem(item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
         return menu
     }

@@ -853,6 +853,12 @@ As shown in the original, including on the Mac, these use Control.
 The Mac menu bar adds the usual ⌘ equivalents: ⌘N, ⌘O, ⌘S, ⇧⌘S, ⌘W, ⌘Z, ⇧⌘Z, ⌘, and ⌘Q.
 Tooltips on the chrome show the Control shortcuts, as in the video.
 
+The text of the piece is 20px on lines 36px apart, as in the clips. A person can have it
+larger or smaller (⌘=, ⌘-, and ⌘0 for the usual size; View menu; Settings ▸ Text size), from
+12px to 40px in steps of two. Lines keep the same proportion, on whole pixels, and the
+marks of alternatives keep their place under the text. Nothing else changes size. The
+size is kept with the interface settings (`textSize`), for every window.
+
 These are the keys the app comes with. Each belongs to a named command, and a person can
 give any command other keys, or none, in `~/Library/Application Support/Write_On/keybindings.json`
 (Write On ▸ Open Keybindings File… makes it). The menu bar, the tooltips and the shortcut
@@ -866,7 +872,7 @@ The menu bar holds every command, the page's under the Control shortcuts they ha
 | Write On | About Write On, Check for Updates… (§6.14), Settings…, Open Keybindings File…, Services ▸, Hide Write On, Hide Others, Show All, Quit Write On |
 | File | New, Open…, Open Recent ▸ (newest first, Clear Menu), Close, Save…, Save As…, Post to X |
 | Edit | Undo and Redo (the document's own history, §5.3), Cut, Copy, Paste, Delete, Select All, and the standard Spelling and Grammar ▸, Substitutions ▸ and Speech ▸ |
-| View | Read Mode, Alternates, Overflow, Source, Enter Full Screen; the first three are ticked while on |
+| View | Read Mode, Alternates, Overflow, Source, Larger Text, Smaller Text, Usual Text Size, Enter Full Screen; the first three are ticked while on |
 | Tools | Alternatives, AI Alternatives, Ghost or Revive, Stash in Overflow, The Lab |
 | Window | Minimize, Zoom, Bring All to Front |
 | Help | Keyboard Shortcuts, The Welcome Piece |
