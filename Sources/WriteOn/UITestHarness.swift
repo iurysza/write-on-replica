@@ -322,6 +322,10 @@ final class UITestHarness {
                 panel.soundBox.state = sound ? .on : .off
                 send(panel.soundBox)
             }
+            if let vim = params["vim"] as? Bool {
+                panel.vimBox.state = vim ? .on : .off
+                send(panel.vimBox)
+            }
             if let updates = params["updates"] as? Bool {
                 panel.updatesBox.state = updates ? .on : .off
                 send(panel.updatesBox)
@@ -351,6 +355,7 @@ final class UITestHarness {
                     "modelHint": panel.modelField.placeholderString ?? "",
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
                     "sound": panel.soundBox.state == .on,
+                    "vim": panel.vimBox.state == .on,
                     "updates": panel.updatesBox.state == .on,
                     "updatesEnabled": panel.updatesBox.isEnabled,
                     "updatesNote": panel.updatesNote.stringValue,

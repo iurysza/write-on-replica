@@ -6,6 +6,12 @@ release that brings it.
 
 ## Unreleased
 
+- Optional Vim mode, off by default and toggled in Settings (⌘,). Adds normal and insert
+  modes with a quiet mode indicator under the word count, motions (`h j k l`, `w b e`,
+  `0 ^ $`, `gg G`, counts), insert entries (`i a I A o O`), operators (`d c y` with
+  motions, `dd cc yy`, `x`, `p P`), and `u` / `Ctrl+r` undo/redo. Built on the keymap
+  layer so every Vim command can be rebound in `keybindings.json`, while keeping Esc
+  priority for panels, menus, cards and source view.
 - Pressing Esc now closes the alternatives panel even after clicking back into the page
   (on the target word, a blank line or the margin), and from the Overflow field (returning
   focus to the page). Topmost overlays still take Esc first, and Esc during input-method

@@ -129,6 +129,15 @@ and Stash.
   asterisks go. Undo once to get the asterisks back. An asterisk between spaces stays, as
   in `5 * 3`. Text that you type at the edge of bold or italic text is plain. A copy and
   paste in Write On keeps bold and italic, and a paste from another app gives plain text.
+- **Vim mode.** Off by default. Turn it on in Settings (⌘,) with **Vim mode**. With it on,
+  a quiet mode label (`NORMAL` / `INSERT`) sits under the word count. Escape in the editor
+  enters normal mode (after closing any open panel, menu, card, source view or Lab popover
+  first). Supported keys: motions `h j k l`, `w b e`, `0 ^ $`, `gg G` with counts (`3w`);
+  insert entries `i a I A o O`; operators `d c y` with motions plus `dd cc yy`, `x`, `p P`,
+  `u` and `Ctrl+r` (using Write On's own undo/redo). Fields outside the page (alternatives
+  panel rows and Overflow) stay in insert mode. Every Vim command can be rebound under
+  `"modes": { "normal": { … }, "insert": { … } }` in `keybindings.json` (see
+  `docs/keybindings.md`).
 
 ### The file
 

@@ -1,0 +1,112 @@
+// Vim mode is off by default (app behaves as before), can be toggled in Settings, and
+// never steals Escape from panels, menus, cards, source view, Lab or Overflow.
+const { editor, ui, keys, panel, cards, vim } = window.writeOn;
+ui.set({ read: false });
+await document.fonts.ready;
+
+const indicator = document.getElementById('vim-mode');
+const text = (block) => editor.blocks[block].runs.map((r) => r.text).join('');
+
+// --- off by default -------------------------------------------------------------------------
+
+t.equal(ui.get('vim'), false, 'Vim mode starts off');
+t.equal(vim.enabled(), false, 'vim.enabled() is false');
+t.equal(keys.mode, 'insert', 'key layer stays in insert');
+t.equal(getComputedStyle(indicator).display, 'none', 'the mode indicator is hidden when off');
+t.equal((await t.call('test.settings', {})).vim, false, 'Settings shows Vim mode unchecked');
+
+editor.setState({
+  html: '<p>Most of the <span data-vid="w1">tension</span> in a draft is in one word.</p>',
+  groups: { w1: { scope: 'word', variants: ['tension', 'pressure'], active: 0 } },
+  overflow: 'Spare note.',
+});
+await t.settle();
+editor.focus();
+editor.select({ block: 0, offset: 0 });
+await t.settle();
+
+await t.key('h');
+await t.key('j');
+await t.key('Escape');
+await t.key('d');
+await t.key('w');
+t.equal(text(0).startsWith('hjdwMost'), true, 'with Vim off, h/j/Esc/d/w type normally and never enter normal mode');
+t.equal(keys.mode, 'insert', 'Esc leaves mode in insert when Vim is off');
+
+// --- turning on via Settings ----------------------------------------------------------------
+
+const on = await t.call('test.settings', { vim: true, picture: 'settings-vim' });
+t.equal(on.vim, true, 'Settings turns Vim mode on');
+await t.until(() => ui.get('vim') === true && keys.mode === 'normal', 1500, 'the page to enter Vim normal mode');
+t.equal(document.documentElement.dataset.keys, 'normal', 'html[data-keys] reflects normal mode');
+t.equal(getComputedStyle(indicator).display, 'block', 'the mode indicator shows when Vim is on');
+t.equal(indicator.textContent, 'NORMAL', 'the mode indicator reads NORMAL');
+await t.snap('vim-normal');
+
+// --- Escape priority with Vim mode ON -------------------------------------------------------
+
+// 1. Alternatives panel open with focus in the editor: Esc closes panel, stays in insert.
+await t.key('i');
+t.equal(keys.mode, 'insert', 'i enters insert mode');
+editor.select({ block: 0, offset: text(0).indexOf('tension') + 2 });
+await t.settle();
+t.equal(panel.open(), true, 'alternatives panel opens on tension');
+await t.until(() => ui.get('panel'), 1500, 'panel to open');
+await t.click(...t.pointOfText('tension'));
+t.equal([document.activeElement === editor.root, ui.get('panel')], [true, true], 'focus returns to editor with panel open');
+await t.key('Escape');
+await t.until(() => !ui.get('panel'), 1500, 'first Esc closes the panel');
+t.equal(keys.mode, 'insert', 'closing the panel does not steal Esc into normal mode');
+await t.key('Escape');
+t.equal(keys.mode, 'normal', 'second Esc with nothing open enters normal mode');
+
+// 2. Context menu open in insert mode: Esc closes menu, stays in insert.
+await t.key('i');
+await t.rightClick(...t.pointOfText('tension'));
+await t.until(() => document.getElementById('menu').classList.contains('is-open'), 1500, 'context menu to open');
+await t.key('Escape');
+t.equal([document.getElementById('menu').classList.contains('is-open'), keys.mode], [false, 'insert'], 'Esc closes context menu without entering normal mode');
+
+// 3. Shortcuts card open in insert mode: Esc closes card, stays in insert.
+await t.click(...t.center('#open-shortcuts'));
+t.equal(cards.showing(), 'shortcuts', 'shortcuts card opens');
+await t.key('Escape');
+t.equal([cards.showing(), keys.mode], [null, 'insert'], 'Esc closes card without entering normal mode');
+
+// 4. Source view open in insert mode: Esc closes source view, stays in insert.
+await t.key('u', { ctrl: true });
+await t.until(() => ui.get('source'), 1500, 'source view to open');
+await t.key('Escape');
+t.equal([ui.get('source'), keys.mode], [false, 'insert'], 'Esc closes source view without entering normal mode');
+
+// 5. Lab popover open in insert mode: Esc closes Lab popover, stays in insert.
+await t.click(...t.center('#lab'));
+await t.until(() => ui.get('lab'), 1500, 'Lab popover to open');
+await t.key('Escape');
+t.equal([ui.get('lab'), keys.mode], [false, 'insert'], 'Esc closes Lab popover without entering normal mode');
+
+// 6. Overflow textarea stays in insert mode and ignores Esc when no panel is open.
+ui.set({ overflow: true });
+await t.settle();
+const field = document.querySelector('#overflow textarea');
+field.focus();
+await t.settle();
+await t.key('Escape');
+t.equal([document.activeElement === field, keys.mode], [true, 'insert'], 'Esc in Overflow keeps focus in Overflow and stays in insert');
+ui.set({ overflow: false });
+await t.settle();
+
+// --- turning back off via Settings ----------------------------------------------------------
+
+editor.focus();
+await t.key('Escape');
+t.equal(keys.mode, 'normal', 'back in normal mode before turning off');
+
+const off = await t.call('test.settings', { vim: false });
+t.equal(off.vim, false, 'Settings turns Vim mode off');
+await t.until(() => ui.get('vim') === false && keys.mode === 'insert', 1500, 'the page to leave Vim mode');
+t.equal(getComputedStyle(indicator).display, 'none', 'the mode indicator hides again');
+editor.select({ block: 0, offset: 0 });
+await t.settle();
+await t.key('l');
+t.equal(text(0).startsWith('lhjdw'), true, 'keys type normally again after turning Vim off');

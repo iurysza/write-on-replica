@@ -10,10 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// The key for the AI service: from Settings (the keychain), the environment or the login shell.
     private(set) var credentials = Credentials(saved: KeychainSecret(service: "com.thesimhons.writeon", account: "LunaRoute API key"))
     private lazy var client = AIClient(credentials: credentials, settings: settings)
-    private(set) lazy var settingsPanel = SettingsWindowController(settings: settings, credentials: credentials, client: client, whyNoUpdates: { [weak self] in self?.updates.whyNot() }) { [weak self] on in
-        // Every open window hears that the sound was turned on or off.
-        self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
-    }
+    private(set) lazy var settingsPanel = SettingsWindowController(
+        settings: settings, credentials: credentials, client: client,
+        whyNoUpdates: { [weak self] in self?.updates.whyNot() },
+        onSound: { [weak self] on in
+            // Every open window hears that the sound was turned on or off.
+            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
+        },
+        onVim: { [weak self] on in
+            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["vim": on]) }
+        }
+    )
     private var launched = false
     /// Files handed over before the app was ready for them.
     private var waiting: [URL] = []

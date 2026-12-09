@@ -16,5 +16,6 @@ view: readmode remembered narrow source
 share: linkedin
 sound: sound
 updates: updates
+vim: vim-off vim-motions vim-operators
 performance: bigfile
 live: ai-live

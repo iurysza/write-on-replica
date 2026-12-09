@@ -9,6 +9,7 @@ const flags = {
   lab: false,
   source: false,
   sound: true,
+  vim: false,
 };
 const listeners = new Set();
 
