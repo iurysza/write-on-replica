@@ -76,6 +76,33 @@ body.is-read .chrome {
   color: var(--faint-lit);
 }
 
+/* --- vim mode indicator ----------------------------------------------------------------- */
+
+#vim-mode {
+  display: none;
+  position: fixed;
+  z-index: 20;
+  left: 16px;
+  top: 42px;
+  padding: 2px 8px;
+  font: 400 10.72px/16px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--faint-lit);
+  white-space: pre;
+  pointer-events: none;
+}
+body.is-vim #vim-mode {
+  display: block;
+}
+body.is-booting #vim-mode,
+body.is-read #vim-mode {
+  opacity: 0;
+  visibility: hidden;
+}
+[data-keys="normal"] #vim-mode {
+  color: var(--accent);
+}
+
 /* --- icons ------------------------------------------------------------------------------ */
 
 .icon {

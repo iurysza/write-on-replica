@@ -13,10 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private(set) var credentials = Credentials(saved: KeychainSecret(service: "com.thesimhons.writeon", account: "LunaRoute API key"))
     private lazy var client = AIClient(credentials: credentials, settings: settings)
     private(set) lazy var settingsPanel: SettingsWindowController = {
-        let panel = SettingsWindowController(settings: settings, credentials: credentials, client: client, whyNoUpdates: { [weak self] in self?.updates.whyNot() }) { [weak self] on in
-            // Every open window hears that the sound was turned on or off.
-            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
-        }
+        let panel = SettingsWindowController(
+            settings: settings, credentials: credentials, client: client,
+            whyNoUpdates: { [weak self] in self?.updates.whyNot() },
+            onSound: { [weak self] on in
+                // Every open window hears that the sound was turned on or off.
+                self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
+            },
+            onVim: { [weak self] on in
+                self?.controllers.forEach { $0.bridge.emit("settings.changed", ["vim": on]) }
+            }
+        )
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
         settingsMade = true
         return panel

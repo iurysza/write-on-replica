@@ -139,3 +139,20 @@ body:not(.is-alternates) #decor {
 #editor [data-ghost] {
   opacity: 0.11;
 }
+
+/* Vim normal mode: quiet block cursor painted outside #editor so the document DOM stays clean. */
+#vim-caret {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  background: rgba(var(--accent-rgb), 0.32);
+  border-bottom: 1.5px solid var(--accent);
+  border-radius: 1.5px;
+  box-sizing: border-box;
+}
+body.is-vim #vim-caret.is-showing {
+  display: block;
+}
+[data-keys="normal"] body.is-vim #editor {
+  caret-color: transparent;
+}

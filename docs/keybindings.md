@@ -142,3 +142,43 @@ with any other key the page takes it and asks the shell (`app.command`).
 
 To put a command in the menu, add it in `MainMenu.swift` with `command("Title", "name")`.
 Its key comes from the keymap, so it is given in `defaults.js` or `addDefaults`, not there.
+
+## Vim mode
+
+Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is built on this
+key layer and is off by default. Turn it on in Settings (⌘,) under **Vim mode**, or bind
+the global `vim.toggle` command in `keybindings.json`.
+
+When enabled, it defines the `normal` mode (`typing: false`) and registers its commands
+before `keys.load(...)`, so every Vim key can be rebound in `keybindings.json`:
+
+| Mode | Commands and default keys |
+| --- | --- |
+| `insert` | `vim.normal` (`Escape`) |
+| `normal` (motions) | `vim.left` (`h`), `vim.down` (`j`), `vim.up` (`k`), `vim.right` (`l`), `vim.wordForward` (`w`), `vim.wordBackward` (`b`), `vim.wordEnd` (`e`), `vim.lineStart` (`0`), `vim.firstNonBlank` (`^`), `vim.lineEnd` (`$`), `vim.top` (`g g`), `vim.bottom` (`G`) |
+| `normal` (insert) | `vim.insert` (`i`), `vim.append` (`a`), `vim.insertLineStart` (`I`), `vim.appendLineEnd` (`A`), `vim.openBelow` (`o`), `vim.openAbove` (`O`) |
+| `normal` (operators and edits) | `vim.delete` (`d`), `vim.change` (`c`), `vim.yank` (`y`), `vim.deleteChar` (`x`), `vim.putAfter` (`p`), `vim.putBefore` (`P`), `vim.undo` (`u`), `vim.redo` (`Ctrl+R`), `vim.cancel` (`Escape`) |
+| `global` | `vim.toggle` (unbound by default) |
+
+Counts (`3w`, `10j`, `2dd`, `d2w`) and operator doubling (`dd`, `cc`, `yy`) work through
+the same commands, so rebinding a motion or operator automatically updates combinations
+like `d <motion>`. Example `keybindings.json` entry:
+
+```jsonc
+{
+  "keys": {
+    "vim.toggle": ["Ctrl+Shift+V"]
+  },
+  "modes": {
+    "insert": { "vim.normal": ["Escape", "j k"] },
+    "normal": { "vim.wordForward": ["f"] }
+  }
+}
+```
+
+`vim.normal` and `vim.cancel` register with `yields: true` so Escape still closes open
+panels, menus, cards, source view and Lab popovers/walkthroughs first. Fields outside
+`#editor` (panel rows and Overflow) use global shortcuts only and stay in insert typing.
+In a typing mode like `insert`, a printable key that starts a multi-key sequence (such as
+`j` in `j k`) is written back if the next key does not complete the sequence or after a
+short pause, and insert-mode bindings are ignored while Vim mode is off.

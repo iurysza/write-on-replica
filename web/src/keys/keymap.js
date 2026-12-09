@@ -31,11 +31,15 @@ export function createKeymap() {
       for (const [command, keys] of mine) claim(command, keys);
       for (const [command, keys] of defaults.get(mode) ?? []) if (!mine.has(command)) claim(command, keys);
       const byCommand = new Map();
-      const starts = new Set();
+      const starts = new Map(); // prefix -> Set(command)
       for (const [key, command] of byKeys) {
         byCommand.set(command, [...(byCommand.get(command) ?? []), key]);
         const presses = key.split(' ');
-        for (let n = 1; n < presses.length; n += 1) starts.add(presses.slice(0, n).join(' '));
+        for (let n = 1; n < presses.length; n += 1) {
+          const prefix = presses.slice(0, n).join(' ');
+          if (!starts.has(prefix)) starts.set(prefix, new Set());
+          starts.get(prefix).add(command);
+        }
       }
       tables.set(mode, { byKeys, byCommand, starts });
     }
@@ -103,7 +107,7 @@ export function createKeymap() {
       }
       build();
       for (const [mode, { byKeys, starts }] of tables) {
-        for (const start of starts) if (byKeys.has(start) && own.get(mode)?.size) problems.push(`${mode}: ${start} is a key of its own ("${byKeys.get(start)}") and the start of a longer one, which it keeps from being reached.`);
+        for (const start of starts.keys()) if (byKeys.has(start) && own.get(mode)?.size) problems.push(`${mode}: ${start} is a key of its own ("${byKeys.get(start)}") and the start of a longer one, which it keeps from being reached.`);
       }
       return problems;
     },
@@ -133,6 +137,21 @@ export function createKeymap() {
     /** The keys pressed so far toward a longer one, or ''. */
     get pending() {
       return pending;
+    },
+
+    /** The command bound to the exact `keys` sequence in `mode` (or global), or null. */
+    commandFor(mode, keys) {
+      for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return byKeys.get(keys);
+      return null;
+    },
+
+    /** Commands in `mode` (or global) whose binding starts with `prefix`. */
+    completions(mode, prefix) {
+      const found = new Set();
+      for (const { starts } of places(mode)) {
+        for (const command of starts.get(prefix) ?? []) found.add(command);
+      }
+      return [...found];
     },
 
     /** The keys a command has in a mode, its own first and then those it has in every mode. */

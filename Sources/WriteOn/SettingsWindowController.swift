@@ -10,6 +10,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private let client: AIClient
     /// The sound was turned on or off: open windows are to follow.
     private let onSound: (Bool) -> Void
+    /// Vim mode was turned on or off: open windows are to follow.
+    private let onVim: (Bool) -> Void
     /// The size of the text was chosen here: open windows are to follow.
     var onTextSize: ((Int) -> Void)?
     /// Why this copy cannot update itself, if it cannot (Updates).
@@ -30,6 +32,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// The size of the text of the piece, in px.
     let textSizePopup = NSPopUpButton()
     let soundBox = NSButton(checkboxWithTitle: "Play sounds", target: nil, action: nil)
+    let vimBox = NSButton(checkboxWithTitle: "Vim mode", target: nil, action: nil)
     let updatesBox = NSButton(checkboxWithTitle: "Check for updates automatically", target: nil, action: nil)
     let updatesNote = NSTextField(wrappingLabelWithString: "")
 
@@ -42,12 +45,13 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// The same, for the list of models.
     private var listings = 0
 
-    init(settings: AppSettings, credentials: Credentials, client: AIClient, whyNoUpdates: @escaping () -> String?, onSound: @escaping (Bool) -> Void) {
+    init(settings: AppSettings, credentials: Credentials, client: AIClient, whyNoUpdates: @escaping () -> String?, onSound: @escaping (Bool) -> Void, onVim: @escaping (Bool) -> Void = { _ in }) {
         self.settings = settings
         self.credentials = credentials
         self.client = client
         self.whyNoUpdates = whyNoUpdates
         self.onSound = onSound
+        self.onVim = onVim
         super.init()
         keyField.placeholderString = "Paste a key to save it in your keychain"
         addressField.placeholderString = AIClient.defaultAddress
@@ -68,7 +72,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             (textSizePopup as NSControl, #selector(saveTextSize(_:))),
             (keyField as NSControl, #selector(saveKey(_:))), (forgetButton, #selector(forgetKey(_:))),
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
-            (testButton, #selector(test(_:))), (soundBox, #selector(saveSound(_:))), (updatesBox, #selector(saveUpdates(_:))),
+            (testButton, #selector(test(_:))), (soundBox, #selector(saveSound(_:))), (vimBox, #selector(saveVim(_:))), (updatesBox, #selector(saveUpdates(_:))),
         ] {
             control.target = self
             control.action = action
@@ -117,6 +121,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let chosen = AIWire(named: settings.aiFormat)
         formatPopup.selectItem(at: chosen.flatMap { formatPopup.indexOfItem(withRepresentedObject: $0.rawValue) } ?? 0)
         soundBox.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
+        vimBox.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
         showTextSize()
         showUpdates()
         showKey()
@@ -219,6 +224,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onSound(on)
     }
 
+    @objc func saveVim(_ sender: Any?) {
+        let on = vimBox.state == .on
+        settings.updateInterface(["vim": on])
+        onVim(on)
+    }
+
     @objc func saveTextSize(_ sender: Any?) {
         guard let size = textSizePopup.selectedItem?.tag, size != settings.textSize else { return }
         settings.textSize = size
@@ -299,6 +310,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             [NSGridCell.emptyContentView, testNote],
             [label("Text size"), textSizePopup],
             [NSGridCell.emptyContentView, soundBox],
+            [NSGridCell.emptyContentView, vimBox],
             [NSGridCell.emptyContentView, updatesBox],
             [NSGridCell.emptyContentView, updatesNote],
         ])

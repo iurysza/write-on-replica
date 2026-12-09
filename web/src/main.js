@@ -4,6 +4,7 @@ import { commands } from './commands.js';
 import { createEditor } from './editor/editor.js';
 import { createDecor } from './editor/decor.js';
 import { initReadMode } from './features/readmode.js';
+import { initVim } from './features/vim.js';
 import { initTooltips } from './features/tooltips.js';
 import { createAlternatives } from './features/alternatives.js';
 import { createPanel } from './features/panel.js';
@@ -25,7 +26,7 @@ import { createSound } from './fx/sound.js';
 import { createExplosions } from './fx/explosion.js';
 
 // What the shell keeps between launches.
-const REMEMBERED = ['read', 'alternates', 'sound'];
+const REMEMBERED = ['read', 'alternates', 'sound', 'vim'];
 
 const editor = createEditor(document.getElementById('editor'));
 // A browser checks spelling unless told not to. In the app that is the Edit menu's to say.
@@ -72,9 +73,10 @@ initSharing({ editor, ui, commands, native, tooltips, sound, explosions, trimmed
 const files = createFiles({ editor, ui, commands, native, tooltips });
 // The menu bar's items run the same commands as the keys.
 native.on('menu.command', ({ name }) => keys.perform(name));
-// The sound is turned on and off in the Settings window, for every window at once.
-native.on('settings.changed', ({ sound }) => {
-  if (typeof sound === 'boolean') ui.set({ sound });
+// Settings changed in the Settings window apply to every open window at once.
+native.on('settings.changed', (changed) => {
+  const patch = Object.fromEntries(REMEMBERED.filter((name) => typeof changed?.[name] === 'boolean').map((name) => [name, changed[name]]));
+  if (Object.keys(patch).length) ui.set(patch);
 });
 // The size of the text, as it was left.
 const textSize = initTextSize({ commands, native, decor, saved: saved?.textSize });
@@ -85,6 +87,9 @@ commands.register('redo', () => editor.redo());
 commands.register('shortcuts', () => cards.toggle('shortcuts'));
 document.getElementById('open-shortcuts').addEventListener('click', () => commands.run('shortcuts'));
 
+// Optional Vim mode: registered before keys.load so keybindings.json can rebind its commands.
+const vim = initVim({ editor, ui, keys, commands, cards });
+
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.
 keys.listen();
@@ -92,7 +97,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files };
+window.writeOn = { editor, ui, native, commands, keys, textSize, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
 
 // Everything is listening: now the document.
 files.show(start);

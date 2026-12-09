@@ -322,6 +322,10 @@ final class UITestHarness {
                 panel.soundBox.state = sound ? .on : .off
                 send(panel.soundBox)
             }
+            if let vim = params["vim"] as? Bool {
+                panel.vimBox.state = vim ? .on : .off
+                send(panel.vimBox)
+            }
             if let size = params["textSize"] as? Int {
                 guard panel.textSizePopup.selectItem(withTag: size) else { return reply(.failure(Bridge.Failure("test.settings knows no text size \(size)"))) }
                 send(panel.textSizePopup)
@@ -355,6 +359,7 @@ final class UITestHarness {
                     "modelHint": panel.modelField.placeholderString ?? "",
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
                     "sound": panel.soundBox.state == .on,
+                    "vim": panel.vimBox.state == .on,
                     "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
                     "updates": panel.updatesBox.state == .on,
