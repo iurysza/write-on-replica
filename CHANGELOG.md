@@ -7,7 +7,9 @@ release that brings it.
 ## Unreleased
 
 - Pressing Esc now closes the alternatives panel even after clicking back into the page
-  (on the target word, a blank line or the margin). Topmost overlays still take Esc first.
+  (on the target word, a blank line or the margin), and from the Overflow field (returning
+  focus to the page). Topmost overlays still take Esc first, and Esc during input-method
+  composition is ignored.
 - AI alternatives for a paragraph now send the paragraph's existing versions in the prompt
   so the model avoids repeating them.
 - For those who work on the app: `scripts/bench-all.sh` measures typing, launch and the

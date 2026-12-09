@@ -364,10 +364,10 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     }
   });
   // On the window in the bubble phase so overlays above the panel (context menu, cards,
-  // source view, Lab popover) take Escape first, while Esc still closes the panel after
-  // focus has moved back to the page.
+  // source view, Lab popover and walkthrough) take Escape first, while Esc still closes
+  // the panel after focus has moved back to the page (and never interrupts IME composition).
   window.addEventListener('keydown', (event) => {
-    if (!vid || event.defaultPrevented || event.key !== 'Escape') return;
+    if (!vid || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
     event.preventDefault();
     close();
   });
