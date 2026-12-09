@@ -82,6 +82,7 @@ document.getElementById('open-shortcuts').addEventListener('click', () => comman
 
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.
+keys.listen();
 keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 

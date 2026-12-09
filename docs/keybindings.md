@@ -79,11 +79,16 @@ keys.keymap.addDefaults('insert', { 'vim.normal': ['Escape'] });
 // 3. Going in and out.
 keys.setMode('normal');
 keys.mode; // 'normal'
-keys.on(() => paint(keys.mode, keys.keymap.pending)); // the mode or the keys changed
+keys.on(() => paint(keys.mode, keys.keymap.pending)); // the mode, the keys, or a key part-way changed
 ```
 
 What to know:
 
+- **What is open over the page has its keys first.** The context menu, the cards, the source
+  view and the Lab's menu take Escape (and the menu the arrows and Return) while they are
+  open, before the keymap is asked, whatever a mode binds. `main.js` calls `keys.listen()`
+  after all of them are made for that reason; a feature that takes keys while open the same
+  way (a capture listener on `window` that stops the key) must be made before it too.
 - **Register in `main.js` before `keys.load(…)`**, as the features there do. That is where
   the person's file is read, and a command it names has to exist by then.
 - A mode's keys win over `global` ones, so `Escape` in `insert` is taken before the panels

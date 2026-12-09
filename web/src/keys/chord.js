@@ -49,6 +49,7 @@ export function parseChord(text) {
   const written = text.trim();
   // The plus key is the one key that is also the sign between keys.
   const plus = written === '+' || written.endsWith('++');
+  if (written === '++') throw new Error(`"${written}" is not a key`);
   const parts = (plus ? written.slice(0, -1).replace(/\+$/, '') : written).split('+').filter((part, i, all) => part || all.length > 1);
   let key = plus ? '+' : parts.pop();
   if (!key || parts.some((part) => !part.trim())) throw new Error(`"${written}" is not a key`);

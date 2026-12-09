@@ -133,27 +133,66 @@ t.equal((await told()).length, 2, 'and nothing more is said');
 
 // A mode has keys of its own, looked up before the ones that hold everywhere.
 const ran = [];
-for (const name of ['test.left', 'test.top', 'test.insert']) commands.register(name, () => ran.push(name));
+for (const name of ['test.left', 'test.top', 'test.insert', 'test.down', 'test.escape']) commands.register(name, () => ran.push(name));
 commands.register('test.insert', () => keys.setMode('insert'));
 const unbound = [];
-keys.defineMode('normal', { typing: false, unbound: (chord) => void unbound.push(chord) });
-keys.keymap.addDefaults('normal', { 'test.left': ['h'], 'test.top': ['g g'], 'test.insert': ['i'] });
+keys.defineMode('custom', { typing: false, unbound: (chord) => void unbound.push(chord) });
+keys.keymap.addDefaults('custom', { 'test.left': ['h'], 'test.top': ['g g'], 'test.insert': ['i'] });
 await fresh();
 await t.type('h');
 t.equal(html(), '<p>One plhain word here.</p>', 'in insert, a letter is written');
-keys.setMode('normal');
-t.equal([keys.mode, document.documentElement.dataset.keys], ['normal', 'normal'], 'the mode is set, and the page says so');
+keys.setMode('custom');
+t.equal([keys.mode, document.documentElement.dataset.keys], ['custom', 'custom'], 'the mode is set, and the page says so');
 await t.type('h');
-t.equal([ran.splice(0), html()], [['test.left'], '<p>One plhain word here.</p>'], 'in normal, h runs its command and writes nothing');
+t.equal([ran.splice(0), html()], [['test.left'], '<p>One plhain word here.</p>'], 'in the mode, h runs its command and writes nothing');
+// Whoever shows a key that is part-way is told when it begins and when it ends.
+const heard = [];
+const stopHearing = keys.on(() => heard.push(keys.keymap.pending));
 await t.type('g');
-t.equal([keys.keymap.pending, ran.length], ['g', 0], 'g waits for what comes next');
+t.equal([keys.keymap.pending, ran.length, heard.splice(0)], ['g', 0, ['g']], 'g waits for what comes next, and the listeners hear of it');
 await t.type('g');
-t.equal([ran.splice(0), keys.keymap.pending], [['test.top'], ''], 'and g g runs its command');
+t.equal([ran.splice(0), keys.keymap.pending, heard.splice(0)], [['test.top'], '', ['']], 'g g runs its command, and they hear that it is over');
+await t.type('g');
+await t.type('x');
+t.equal([heard.splice(0), ran.length], [['g', ''], 0], 'as they do when it comes to nothing');
+await t.type('h');
+t.equal([heard.splice(0), ran.splice(0)], [[], ['test.left']], 'a key that is whole in one press tells them nothing');
+stopHearing();
+unbound.splice(0);
 await t.type('x');
 await t.key('Backspace');
 t.equal([unbound.splice(0), html()], [['x', 'Backspace'], '<p>One plhain word here.</p>'], 'a key with no command is offered to the mode, and not written');
 await t.key('b', { ctrl: true });
 t.equal(html(), '<p>One <strong>plhain</strong> word here.</p>', 'the keys that hold everywhere still do');
+// What is open over the page has its keys first: with Escape and an arrow bound in the mode,
+// a press does the one thing, and the mode's command does not run behind it.
+keys.keymap.addDefaults('custom', { 'test.down': ['Down'], 'test.escape': ['Escape'] });
+keys.load((await t.call('test.keys')).text);
+await t.key('ArrowDown');
+await t.key('Escape');
+t.equal(ran.splice(0), ['test.down', 'test.escape'], 'with nothing open, Down and Escape are the mode’s');
+{
+  const menu = document.getElementById('menu');
+  const word = editor.root.querySelector('strong').getBoundingClientRect();
+  editor.root.querySelector('strong').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: word.left + 4, clientY: word.top + 4, button: 2 }));
+  const isOpen = () => window.writeOn.menu.isOpen();
+  await t.until(isOpen, 1500, 'the context menu to open');
+  const lit = () => [...menu.querySelectorAll('.item')].findIndex((row) => row.classList.contains('is-current'));
+  const before = lit();
+  await t.key('ArrowDown');
+  t.assert(isOpen() && lit() !== before, 'Down moves along the open menu');
+  t.equal(ran.splice(0), [], 'and does not run the mode’s command as well');
+  await t.key('Escape');
+  t.equal([isOpen(), ran.splice(0)], [false, []], 'Escape closes the menu, and that is all it does');
+  commands.run('shortcuts');
+  const carded = () => document.body.classList.contains('is-card');
+  await t.until(carded, 1500, 'the card to open');
+  await t.key('Escape');
+  t.equal([carded(), ran.splice(0)], [false, []], 'the same with a card open');
+  editor.focus();
+  await t.key('Escape');
+  t.equal(ran.splice(0), ['test.escape'], 'and with both gone the key is the mode’s again');
+}
 // A field of its own is written in, whatever the mode.
 ui.set({ overflow: true });
 await t.settle();
