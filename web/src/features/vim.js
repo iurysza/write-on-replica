@@ -42,7 +42,7 @@ const MOTION_COMMANDS = [
   ['vim.bottom', 'bottom', ['G']],
 ];
 
-export function initVim({ editor, ui, keys, commands, menu, cards, lab }) {
+export function initVim({ editor, ui, keys, commands, cards }) {
   const indicator = document.getElementById('vim-mode');
   const caretEl = document.getElementById('vim-caret');
   const page = document.getElementById('page');
@@ -55,11 +55,12 @@ export function initVim({ editor, ui, keys, commands, menu, cards, lab }) {
   let register = null; // { text, runs, linewise } | null
 
   const inEditor = () => document.activeElement === editor.root;
-  const hasModalOverlay = () => menu.isOpen() || Boolean(cards.showing()) || ui.get('source') || ui.get('lab');
-  // Everything that claims Escape before Vim does (see tests/ui/panel-escape.js).
-  const hasAnyEscTarget = () => hasModalOverlay() || lab.pass() === 'walking' || ui.get('panel');
-  const normalReady = () => Boolean(ui.get('vim')) && keys.mode === NORMAL && inEditor() && !hasModalOverlay();
-  const insertEscReady = () => Boolean(ui.get('vim')) && keys.mode === INSERT && inEditor() && !hasAnyEscTarget();
+  // Overlays (menu, cards, source, Lab) take Escape before keys.listen(), so only the
+  // bubble-phase alternatives panel needs Escape yielded here. Cards and popovers leave
+  // non-Escape keys alone, so normalReady still checks them to avoid editing behind one.
+  const hasOverlay = () => Boolean(cards.showing()) || ui.get('source') || ui.get('lab');
+  const normalReady = () => Boolean(ui.get('vim')) && keys.mode === NORMAL && inEditor() && !hasOverlay();
+  const insertEscReady = () => Boolean(ui.get('vim')) && keys.mode === INSERT && inEditor() && !ui.get('panel');
   const hasPending = () => pendingOp !== null || count !== '' || opCount !== '';
 
   function clearPending() {
@@ -471,7 +472,7 @@ export function initVim({ editor, ui, keys, commands, menu, cards, lab }) {
       paintIndicator();
     },
     {
-      enabled: () => Boolean(ui.get('vim')) && keys.mode === NORMAL && !hasAnyEscTarget() && hasPending(),
+      enabled: () => Boolean(ui.get('vim')) && keys.mode === NORMAL && !ui.get('panel') && hasPending(),
       yields: true,
     },
   );
@@ -506,16 +507,6 @@ export function initVim({ editor, ui, keys, commands, menu, cards, lab }) {
   });
 
   // --- listeners ----------------------------------------------------------------------------
-
-  // Keep the indicator in sync with multi-key sequences (`g` of `g g`): `shortcuts.js` runs
-  // its capture listener before this one and calls stopPropagation (not stopImmediatePropagation).
-  window.addEventListener(
-    'keydown',
-    () => {
-      if (ui.get('vim')) paintIndicator();
-    },
-    true,
-  );
 
   keys.on(() => {
     paintIndicator();
