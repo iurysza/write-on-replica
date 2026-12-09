@@ -2,7 +2,7 @@
 // The text at its smallest and its largest in the narrowest window (design spec 4.4): the
 // marks of a sentence and of a paragraph keep their places, and the gutter still holds a
 // paragraph's bar and dots.
-const { editor, ui, textSize, decor } = window.writeOn;
+const { editor, ui, textSize, decor, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
 const root = document.getElementById('editor');
@@ -74,8 +74,38 @@ const marksAt = async (size) => {
   t.assert(boxes.length >= 9 && left >= 4 && right <= innerWidth - 4, `no mark is cut off by the window's edge, ${at}: they run from ${left.toFixed(1)} to ${right.toFixed(1)}`);
 };
 
+// The card that lists the shortcuts, at a size: it is no larger for larger text, stays inside
+// the window, and what the window is too low to show of it can be scrolled to.
+const cardAt = async (size) => {
+  const at = `at ${size}px in a window ${innerWidth}px wide`;
+  const card = document.getElementById('card');
+  commands.run('shortcuts');
+  await t.settle();
+  const box = card.getBoundingClientRect();
+  const rows = [...card.querySelectorAll('.shortcut')];
+  t.equal(rows.slice(-3).map((row) => row.querySelector('.keys').textContent), ['Cmd+=', 'Cmd+-', 'Cmd+0'], `the card ends with the keys for the size of the text, ${at}`);
+  t.equal([box.width, getComputedStyle(rows[0]).fontSize], [500, '13px'], `the card and its type are the size they always are, ${at}`);
+  t.assert(box.left >= 40 && box.right <= innerWidth - 40 && box.top >= 40 && box.bottom <= innerHeight - 40, `the card is inside the window, ${at}: ${box.left},${box.top} to ${box.right},${box.bottom}`);
+  const inner = box.right - parseFloat(getComputedStyle(card).paddingRight);
+  t.assert(
+    rows.every((row) => row.querySelector('.keys').getBoundingClientRect().right <= inner + 0.5 && row.querySelector('.label').getBoundingClientRect().right < row.querySelector('.keys').getBoundingClientRect().left),
+    `every row fits inside it, the key clear of what it does, ${at}`,
+  );
+  t.equal(card.scrollWidth <= card.clientWidth, true, `nothing runs out of it sideways, ${at}`);
+  card.scrollTop = card.scrollHeight;
+  await t.settle();
+  const last = card.lastElementChild.getBoundingClientRect();
+  t.assert(rows.at(-1).getBoundingClientRect().top >= box.top && last.bottom <= box.bottom, `and its end can be scrolled to, ${at}`);
+  if (size === 40) await t.snap('shortcuts-narrow');
+  commands.run('shortcuts');
+  await t.settle();
+};
+
 await marksAt(12);
+await cardAt(12);
 await marksAt(40);
+await cardAt(40);
 t.assert(document.documentElement.scrollWidth <= innerWidth, 'nothing reaches past the window');
 await t.snap('largest-narrow');
 await marksAt(20);
+await cardAt(20);

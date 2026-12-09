@@ -282,14 +282,24 @@ editor.focus();
   const rows = [...card.querySelectorAll('.shortcut')].map((row) => [row.querySelector('.keys').textContent, row.querySelector('.label').textContent]);
   t.equal(
     rows.map(([k]) => k),
-    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return'],
+    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return', 'Cmd+=', 'Cmd+-', 'Cmd+0'],
     'it lists every shortcut',
+  );
+  t.equal(
+    rows.slice(-3),
+    [
+      ['Cmd+=', 'Larger text'],
+      ['Cmd+-', 'Smaller text'],
+      ['Cmd+0', 'Text at its usual size'],
+    ],
+    'the three for the size of the text among them',
   );
   t.assert(rows.every(([, label]) => label.length > 3), 'each with what it does');
   t.assert(/arrow/i.test(card.textContent) && /delete/i.test(card.textContent), 'and the keys that work under the pointer');
   const box = card.getBoundingClientRect();
   t.near(box.left + box.width / 2, innerWidth / 2, 1, 'the card is centered');
   t.assert(box.top > 40 && box.bottom < innerHeight - 40, 'and fits the window');
+  t.assert(card.scrollHeight <= card.clientHeight, `with all of it showing: ${card.scrollHeight} in ${card.clientHeight}`);
   const inner = box.right - parseFloat(getComputedStyle(card).paddingRight);
   t.assert([...card.querySelectorAll('.shortcut .keys')].every((k) => k.getBoundingClientRect().right <= inner + 0.5), 'every row fits inside it');
   await t.snap('shortcuts');
