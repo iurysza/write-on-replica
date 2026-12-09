@@ -103,11 +103,21 @@ off. Every window after the first starts blank; Help ▸ The Welcome Piece bring
 | Ctrl+U, or the M↓ icon | The piece as Markdown, to copy; and the file as saved |
 | Ctrl+S, Ctrl+O | Save, Open |
 | Ctrl+Shift+P | Post to X |
+| ⌘=, ⌘-, ⌘0 | Larger text, smaller text, text at its usual size |
 | ⌘N, ⌘O, ⌘S, ⇧⌘S, ⌘W, ⌘Z, ⇧⌘Z, ⌘, | New, Open, Save, Save As, Close, Undo, Redo, Settings |
 
 As in the original, the app's own shortcuts use Control, on the Mac too. Everything is also
 in the menu bar, and a right-click on the text gives Alternatives, AI alternatives, Ghost
 and Stash.
+
+### The size of the text
+
+The text of the piece comes at 20px. **View ▸ Larger Text** (⌘=) and **Smaller Text** (⌘-)
+change it two px at a time, from 12px to 40px, and **Usual Text Size** (⌘0) puts it back.
+**Settings ▸ Text size** offers the same sizes. The lines keep their proportion and the
+marks of alternatives stay under their words. The size holds for every window and from one
+launch to the next. Only the text of the piece changes: the panels, Overflow and the
+Markdown view stay as they are.
 
 ### Your own keys
 
@@ -137,7 +147,8 @@ in it, each commented out, and shows it in Finder. Take the `//` off a line and 
   Without the file, every key is as in the table above.
 - The commands are `read`, `alternatives`, `ai-alternatives`, `ghost`, `bold`, `italic`,
   `stash`, `overflow`, `source`, `save`, `save-as`, `open`, `post`, `use`, `alternates`,
-  `lab`, `shortcuts`, `undo`, `redo`, `new`, `close`, `settings`, `minimize` and `quit`.
+  `lab`, `shortcuts`, `undo`, `redo`, `view.fontLarger`, `view.fontSmaller`,
+  `view.fontReset`, `new`, `close`, `settings`, `minimize` and `quit`.
 - Comments and a comma after the last entry are allowed.
 - The file is read when the app opens, and again each time you come back to the app. If
   part of it cannot be used (a command that does not exist, a key that is not one), the

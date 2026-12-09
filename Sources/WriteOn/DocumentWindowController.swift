@@ -96,6 +96,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onOpenRequest: ((DocumentWindowController) -> Void)?
     /// The page has worked out the keys: which the menu bar shows, and what it could not use.
     var onKeysResolved: ((_ untold: [String], DocumentWindowController) -> Void)?
+    /// The size of the text was changed in this window: the others are to follow.
+    var onTextSize: ((DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
 
@@ -303,6 +305,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         })
         bridge.on("settings.set", sync: { [weak self] params in
             self?.settings.updateInterface(params)
+            if let self, params["textSize"] != nil { self.onTextSize?(self) }
             return nil
         })
         bridge.on("clipboard.write", sync: { [weak self] params in

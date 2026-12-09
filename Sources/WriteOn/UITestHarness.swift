@@ -281,7 +281,7 @@ final class UITestHarness {
 
     // MARK: Settings
 
-    /// test.settings { key?, forget?, address?, format?, model?, pick?, sound?, updates?, test?, environment?, picture? } -> what the
+    /// test.settings { key?, forget?, address?, format?, model?, pick?, sound?, textSize?, updates?, test?, environment?, picture? } -> what the
     /// Settings window shows afterward. Each change is made the way a person makes it: the
     /// control is given its value and sends its action. The window itself is never put up.
     private func registerSettings() {
@@ -322,6 +322,10 @@ final class UITestHarness {
                 panel.soundBox.state = sound ? .on : .off
                 send(panel.soundBox)
             }
+            if let size = params["textSize"] as? Int {
+                guard panel.textSizePopup.selectItem(withTag: size) else { return reply(.failure(Bridge.Failure("test.settings knows no text size \(size)"))) }
+                send(panel.textSizePopup)
+            }
             if let updates = params["updates"] as? Bool {
                 panel.updatesBox.state = updates ? .on : .off
                 send(panel.updatesBox)
@@ -351,6 +355,8 @@ final class UITestHarness {
                     "modelHint": panel.modelField.placeholderString ?? "",
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
                     "sound": panel.soundBox.state == .on,
+                    "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
+                    "textSizes": panel.textSizePopup.itemArray.map(\.title),
                     "updates": panel.updatesBox.state == .on,
                     "updatesEnabled": panel.updatesBox.isEnabled,
                     "updatesNote": panel.updatesNote.stringValue,

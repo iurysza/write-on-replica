@@ -12,7 +12,7 @@ overflow: overflow
 lab: lab-marks lab-trim
 files: files files-notes blank recover-1-crash recover-2-relaunch
 menus: menu menubar keys
-view: readmode remembered narrow source
+view: readmode remembered narrow source textsize textsize-kept
 share: linkedin
 sound: sound
 updates: updates

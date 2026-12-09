@@ -12,10 +12,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// The key for the AI service: from Settings (the keychain), the environment or the login shell.
     private(set) var credentials = Credentials(saved: KeychainSecret(service: "com.thesimhons.writeon", account: "LunaRoute API key"))
     private lazy var client = AIClient(credentials: credentials, settings: settings)
-    private(set) lazy var settingsPanel = SettingsWindowController(settings: settings, credentials: credentials, client: client, whyNoUpdates: { [weak self] in self?.updates.whyNot() }) { [weak self] on in
-        // Every open window hears that the sound was turned on or off.
-        self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
-    }
+    private(set) lazy var settingsPanel: SettingsWindowController = {
+        let panel = SettingsWindowController(settings: settings, credentials: credentials, client: client, whyNoUpdates: { [weak self] in self?.updates.whyNot() }) { [weak self] on in
+            // Every open window hears that the sound was turned on or off.
+            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
+        }
+        panel.onTextSize = { [weak self] _ in self?.showTextSize() }
+        settingsMade = true
+        return panel
+    }()
+    /// Whether the Settings window's controls exist yet. They are made when first asked for.
+    private var settingsMade = false
     private var launched = false
     /// Files handed over before the app was ready for them.
     private var waiting: [URL] = []
@@ -176,6 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if !untold.isEmpty {
                 self.asking.tell("Some of your keys could not be used.", detail: untold.joined(separator: "\n") + "\n\nThe rest of \(KeyBindings.fileName) is in use. Write On ▸ Open Keybindings File… shows it.", for: from.window)
             }
+        }
+        controller.onTextSize = { [weak self] from in
+            self?.showTextSize(except: from)
         }
         controller.onAppCommand = { [weak self] name, from in
             switch name {
@@ -348,6 +358,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if !scripted { settingsPanel.show() }
     }
 
+    /// The size of the text has changed, in a window or in Settings: every other window
+    /// follows, and Settings if it is there to be seen.
+    private func showTextSize(except source: DocumentWindowController? = nil) {
+        let size = settings.textSize
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", ["textSize": size])
+        }
+        if settingsMade { settingsPanel.showTextSize() }
+    }
+
     /// Write On ▸ Open Keybindings File…: makes the file if there is none, with every default
     /// in it, and shows it in Finder, to be opened in whatever editor the person uses.
     @objc func openKeybindings(_ sender: Any?) {
@@ -381,7 +401,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // Not while the document is waiting on a panel: there is nothing to do it to yet.
             guard let front, !front.isAsking else { return false }
             if let name = item.representedObject as? String, let on = front.isOn(name) { item.state = on ? .on : .off }
-            return true
+            // The text is as large, as small or as usual as it can be.
+            switch item.representedObject as? String {
+            case "view.fontLarger": return settings.textSize < AppSettings.textSizes.last ?? 0
+            case "view.fontSmaller": return settings.textSize > AppSettings.textSizes.first ?? 0
+            case "view.fontReset": return settings.textSize != AppSettings.usualTextSize
+            default: return true
+            }
         case #selector(openDocument(_:)):
             return !choosing
         case #selector(checkForUpdates(_:)):

@@ -92,6 +92,15 @@ function lineBoxes(rects) {
  */
 export function createDecor({ svg, underlay, editor }) {
   const ascents = new Map(); // kind of line -> ascent
+  // The measurements above are for text at its usual size. For larger or smaller text
+  // (features/textsize.js) the distances from the text grow or shrink with it; the dots
+  // stay the size they are.
+  let scale = 1;
+  let word = WORD;
+  let sentence = SENTENCE;
+  let paragraph = PARAGRAPH;
+  let tint = TINT;
+  const scaled = (shape) => Object.fromEntries(Object.entries(shape).map(([name, value]) => [name, value * scale]));
   // The marks as they stand, by group: { key, node }. A mark is drawn again only when its
   // key changes, which is everything its shape depends on. Most keystrokes move nothing.
   const drawn = new Map();
@@ -140,12 +149,12 @@ export function createDecor({ svg, underlay, editor }) {
 
   function drawWord(group, model, vid, lines, ascent, grid, count) {
     lines.forEach((line, index) => {
-      stroke(group, { from: line.left, to: line.right - 0.5, across: line.top + ascent + WORD.line, seed: `${vid}:${index}`, lead: WORD.lead, trail: WORD.trail });
+      stroke(group, { from: line.left, to: line.right - 0.5, across: line.top + ascent + word.line, seed: `${vid}:${index}`, lead: word.lead, trail: word.trail });
     });
     // Dots sit in 5px cells, the row of cells centered under the last line of the word.
     const last = lines[lines.length - 1];
     const first = (last.left + last.right) / 2 - (count * DOT_PITCH) / 2 + DOT_SIZE / 2;
-    dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + WORD.dots]);
+    dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + word.dots]);
   }
 
   function drawSentence(group, model, vid, lines, ascent, grid, count) {
@@ -155,26 +164,26 @@ export function createDecor({ svg, underlay, editor }) {
       const final = index === lines.length - 1;
       stroke(group, {
         from: line.left,
-        to: final ? line.right - reserved - SENTENCE.gap : line.right,
-        across: line.top + ascent + SENTENCE.line,
+        to: final ? line.right - reserved - sentence.gap : line.right,
+        across: line.top + ascent + sentence.line,
         seed: `${vid}:${index}`,
-        lead: index === 0 ? SENTENCE.lead : SENTENCE.trail,
-        trail: SENTENCE.trail,
+        lead: index === 0 ? sentence.lead : sentence.trail,
+        trail: sentence.trail,
         amp: 0.25,
       });
     });
     const last = lines[lines.length - 1];
     const first = last.right - reserved + DOT_SIZE / 2;
-    dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + SENTENCE.dots]);
+    dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + sentence.dots]);
   }
 
   function drawParagraph(group, model, vid, lines, ascent, grid, count) {
-    const x = lines.reduce((left, line) => Math.min(left, line.left), Infinity) - PARAGRAPH.left;
-    const top = lines[0].top + ascent - PARAGRAPH.above;
-    const bottom = lines[lines.length - 1].top + ascent + PARAGRAPH.below;
-    stroke(group, { from: top, to: bottom, across: x, seed: vid, lead: PARAGRAPH.lead, trail: PARAGRAPH.trail, vertical: true, amp: 0.4 });
-    const first = (top + bottom) / 2 + PARAGRAPH.dotsDown - ((count - 1) * DOT_PITCH) / 2;
-    dots(group, model, count, grid, (index) => [x - PARAGRAPH.dots, first + index * DOT_PITCH]);
+    const x = lines.reduce((left, line) => Math.min(left, line.left), Infinity) - paragraph.left;
+    const top = lines[0].top + ascent - paragraph.above;
+    const bottom = lines[lines.length - 1].top + ascent + paragraph.below;
+    stroke(group, { from: top, to: bottom, across: x, seed: vid, lead: paragraph.lead, trail: paragraph.trail, vertical: true, amp: 0.4 });
+    const first = (top + bottom) / 2 + paragraph.dotsDown - ((count - 1) * DOT_PITCH) / 2;
+    dots(group, model, count, grid, (index) => [x - paragraph.dots, first + index * DOT_PITCH]);
   }
 
   // One range for every measurement: a live Range costs each later change to the text
@@ -214,7 +223,7 @@ export function createDecor({ svg, underlay, editor }) {
       return [{ name: 'paragraph', left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top, lead: 0, trail: 0 }];
     }
     // One piece per line; only the outer ends of the whole run fade.
-    const shape = TINT[scope];
+    const shape = tint[scope];
     return lines.map((line, index) => {
       const first = index === 0;
       const last = index === lines.length - 1;
@@ -267,7 +276,7 @@ export function createDecor({ svg, underlay, editor }) {
       const layout = target && layoutOf(target, model, origin);
       if (!layout) continue;
       present.add(vid);
-      const key = `${layout.scope}|${dotsFor(vid, model)}|${model.active}|${fixed(layout.ascent)}|${seating}|${layout.lines.map((line) => `${fixed(line.left)},${fixed(line.right)},${fixed(line.top)}`).join(';')}`;
+      const key = `${scale}|${layout.scope}|${dotsFor(vid, model)}|${model.active}|${fixed(layout.ascent)}|${seating}|${layout.lines.map((line) => `${fixed(line.left)},${fixed(line.right)},${fixed(line.top)}`).join(';')}`;
       const was = drawn.get(vid);
       if (!was || was.key !== key) {
         const node = mark(vid, model, layout, grid);
@@ -335,6 +344,18 @@ export function createDecor({ svg, underlay, editor }) {
     setRows(vid, rows = 0) {
       if (vid === listed.vid && rows === listed.rows) return;
       listed = { vid, rows };
+      schedule();
+    },
+
+    /** The text is `next` times its usual size: the marks keep their place under it. */
+    setScale(next) {
+      if (next === scale) return;
+      scale = next;
+      word = scaled(WORD);
+      sentence = scaled(SENTENCE);
+      paragraph = scaled(PARAGRAPH);
+      tint = { word: scaled(TINT.word), sentence: scaled(TINT.sentence) };
+      ascents.clear();
       schedule();
     },
 

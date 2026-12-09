@@ -114,6 +114,19 @@ final class AppSettings {
         }
     }
 
+    /// The sizes the text of the piece can have, in px (web/src/textsize.js says the same).
+    static let usualTextSize = 20
+    static let textSizes = Array(stride(from: 12, through: 40, by: 2))
+
+    /// The size of the text of the piece. The usual one unless another has been chosen.
+    var textSize: Int {
+        get {
+            guard let saved = (interface["textSize"] as? NSNumber)?.doubleValue, saved.isFinite else { return Self.usualTextSize }
+            return Self.textSizes.min { abs(Double($0) - saved) < abs(Double($1) - saved) } ?? Self.usualTextSize
+        }
+        set { updateInterface(["textSize": newValue]) }
+    }
+
     /// Merges `changes` into the interface settings. Only flags, numbers and text are kept.
     func updateInterface(_ changes: [String: Any]) {
         var next = interface
