@@ -1,6 +1,6 @@
 // The harness itself, as scripts/verify.sh relies on it: a shortcut written out as a chord
 // reaches the page and the menu bar, the menu bar's state can be read, Settings can be
-// driven, and the run keeps to a home folder of its own.
+// driven, and the run keeps its files to a home folder of its own.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -16,7 +16,7 @@ const load = (h) => {
 
 const outside = await t.call('test.environment');
 t.assert(/\/results\/ui\/verify-harness\/home$/.test(outside.home), `the run's home folder is its own: ${outside.home}`);
-t.assert(outside.settingsFile.startsWith(outside.home + '/'), 'and its saved settings would go there, not to yours');
+t.assert(outside.support.startsWith(outside.home + '/'), 'and Application Support is in it, not yours');
 t.equal((await t.call('test.shell')).drafts, [], 'it starts with no drafts, whatever yours are');
 
 // --- chords -----------------------------------------------------------------------------------------

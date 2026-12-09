@@ -251,11 +251,11 @@ final class UITestHarness {
                 "alpha": Double(window.alphaValue),
                 "ignoresMouse": window.ignoresMouseEvents,
                 "ownPasteboard": self.controller.pasteboard.name != NSPasteboard.general.name,
-                // The home folder the run sees, and where its settings would be saved if it
-                // saved any. scripts/ui-test.sh gives each run a home of its own.
+                // The home folder the run sees, and where it would keep files under ~/Library.
+                // scripts/ui-test.sh gives each run a home of its own. (Saved settings are not
+                // files to the app: macOS keeps them for it, by its identifier, home or no home.)
                 "home": NSHomeDirectory(),
-                "settingsFile": (FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
-                    .appendingPathComponent("Preferences/\(Bundle.main.bundleIdentifier ?? "").plist").path) ?? NSNull(),
+                "support": FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path ?? NSNull(),
                 // The kinds of Mac the app is built for.
                 "architectures": Self.builtFor,
                 // Where the build came from, as git named it, and its commit (scripts/build-app.sh),

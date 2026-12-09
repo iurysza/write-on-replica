@@ -34,7 +34,8 @@ folder), the notes Settings shows, the picture of the Settings window, and the p
 
 ## Gotchas
 
-- Settings live in memory in a run. A run that changes the saved settings fails.
+- Settings live in memory in a run. A run fails if the saved settings changed while it ran,
+  whoever changed them: a real copy of Write On that is open can cause this. Run it again.
 - A key given in a run is kept in memory, never in the keychain. Use fake keys only.
 - `ui-test.sh` drops `WRITEON_API_KEY` and its neighbours from the environment unless the
   run is `--ai live`.

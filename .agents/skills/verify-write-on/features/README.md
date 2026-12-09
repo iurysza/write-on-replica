@@ -29,5 +29,10 @@ of each, both ways, 9 Dec 2026). They are findings, not noise to hide:
   `challenge`), or a group made by adding to a target is not as expected. Run it again
   before reading anything into a failure.
 
-Both look like typed keys that are dropped now and then. A new scenario that types should
+- any scenario, rarely: "the run changed the app's saved settings (interface)". Seen once,
+  in `ai-alts`, while a real copy of Write On was open. The run's home folder does not
+  move saved settings (see SKILL.md, Launch), so another copy saving one mid-run fails
+  the run. It passed when run again.
+
+The first two look like typed keys that are dropped now and then. A new scenario that types should
 check the text with `t.until`, and say so here if it sees the same.

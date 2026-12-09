@@ -34,7 +34,14 @@ under `Sources/` or `packaging/` need one, and the doctor says so.
 A run is ready when the page has loaded; the harness waits for that itself. Each run starts
 from nothing: settings in memory, drafts in `build/results/ui/<scenario>/state`, and a home
 folder of its own in `build/results/ui/<scenario>/home` (`CFFIXED_USER_HOME`), so the real
-`~/Library/Application Support/Write_On` and the saved settings are never read or written.
+`~/Library/Application Support/Write_On` is never read or written.
+
+Saved settings (`defaults read com.thesimhons.writeon`) are NOT moved by the home folder:
+macOS keeps them by the app's identifier. A run never writes them (its settings are in
+memory) and the harness fails any run during which they changed. That check cannot tell
+who changed them, so if a real copy of Write On is open and saves a setting mid-run, the
+run fails with "the run changed the app's saved settings". The doctor notes an open copy.
+Run the scenario again; never quit the open copy.
 
 ## Doctor
 

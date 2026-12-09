@@ -84,9 +84,11 @@ if [ -n "$RELEASES" ]; then
   export WRITEON_UPDATES_URL="http://127.0.0.1:$PORT/current/releases/latest"
 fi
 
-# The run is given a home folder of its own, so whatever the app might keep under ~/Library
-# (saved settings, Application Support) is kept there and yours is neither read nor written.
-# Only the app is told of it; the stand-ins above run as you.
+# The run is given a home folder of its own, so any file the app might keep under ~/Library
+# (Application Support, for one) is kept there and yours is neither read nor written. Saved
+# settings are another matter: macOS keeps those by the app's identifier, whatever its home,
+# so a run keeps its settings in memory, and the harness fails a run during which the saved
+# ones changed. Only the app is told of the home; the stand-ins above run as you.
 mkdir -p "$OUT/home"
 # The page is read from the working copy, so page-only changes need no rebuild.
 CFFIXED_USER_HOME="$OUT/home" WRITEON_WEB_ROOT="${WRITEON_WEB_ROOT:-$ROOT/web}" "$BIN" --ui-test "$SCENARIO" --out "$OUT" ${OWN[@]+"${OWN[@]}"} "$@" 2>"$OUT/app.log" || status=$?

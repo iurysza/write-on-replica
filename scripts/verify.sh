@@ -83,6 +83,11 @@ doctor() {
   local runs
   runs="$(pgrep -f -- "$BIN --ui-test" || true)"
   [ -z "$runs" ] || { say "PROBLEM a scripted run of this build is going already (pid $(echo $runs)): two runs of one scenario share a results folder"; bad=1; }
+  # Saved settings belong to every copy of the app at once. A run fails if they change while
+  # it goes, and a copy that someone has open may change them.
+  local open
+  open="$(pgrep -f "Write_On.app/Contents/MacOS/WriteOn" | while read -r pid; do ps -o args= -p "$pid" | grep -qv -- "--ui-test" && echo "$pid"; done || true)"
+  [ -z "$open" ] || say "note: a copy of Write On is open (pid $(echo $open)). If it saves a setting during a run, that run fails with \"changed the app's saved settings\": run it again, and leave the open copy alone"
   local left
   left="$(unmapped | tr '\n' ' ')"
   [ -z "$left" ] || say "note: no feature in tests/ui/features.txt names: $left"
