@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run one UI scenario from tests/ui through the built app's harness, in the real web view.
 #   scripts/ui-test.sh <scenario> [--zoom 2] [--size 1548x976] [--ai mock] [--timeout 60]
-# Snapshots and result.json land in build/results/ui/<scenario>/. Exit status is the scenario's.
+# Snapshots, result.json and app.log (what the app wrote to stderr) land in
+# build/results/ui/<scenario>/. Exit status is the scenario's.
 # WRITEON_APP names the bundle to run, if not build/Write_On.app.
 # A scenario can ask for launch options of its own on its first line:
 #   // launch: --setting read=false
@@ -83,8 +84,15 @@ if [ -n "$RELEASES" ]; then
   export WRITEON_UPDATES_URL="http://127.0.0.1:$PORT/current/releases/latest"
 fi
 
+# The run is given a home folder of its own, so any file the app might keep under ~/Library
+# (Application Support, for one) is kept there and yours is neither read nor written. Saved
+# settings are another matter: macOS keeps those by the app's identifier, whatever its home,
+# so a run keeps its settings in memory, and the harness fails a run during which the saved
+# ones changed. Only the app is told of the home; the stand-ins above run as you.
+mkdir -p "$OUT/home"
 # The page is read from the working copy, so page-only changes need no rebuild.
-WRITEON_WEB_ROOT="${WRITEON_WEB_ROOT:-$ROOT/web}" "$BIN" --ui-test "$SCENARIO" --out "$OUT" ${OWN[@]+"${OWN[@]}"} "$@" || status=$?
+CFFIXED_USER_HOME="$OUT/home" WRITEON_WEB_ROOT="${WRITEON_WEB_ROOT:-$ROOT/web}" "$BIN" --ui-test "$SCENARIO" --out "$OUT" ${OWN[@]+"${OWN[@]}"} "$@" 2>"$OUT/app.log" || status=$?
+cat "$OUT/app.log" >&2
 if [ -f "$OUT/result.json" ]; then
   python3 -I -c '
 import json, sys

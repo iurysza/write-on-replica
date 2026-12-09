@@ -439,6 +439,7 @@ scripts/build-app.sh         # build build/Write_On.app with SwiftPM
 scripts/package.sh           # make the copy a release carries: build/releases/<version>/
 scripts/release.sh patch     # make a release: see Versions
 scripts/check.sh             # everything: unit tests, a look for keys, a build, every UI scenario
+scripts/verify.sh files --evidence /tmp/proof   # the same for one feature, and what it left, kept
 scripts/ui-test.sh files     # one scenario from tests/ui, in the app's own web view
 scripts/ui-test.sh smoke --zoom 2
 scripts/launch-check.sh      # start the real app once, hidden, and see that it comes up
