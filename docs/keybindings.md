@@ -132,8 +132,8 @@ to the front and the file has changed, the shell sends the text again (`keys.cha
 An item shows the key of its command: one press, the one with Command if there are several.
 The page still gets a key first, as WebKit lets it, and runs the command. The exceptions
 are the commands the shell does itself (`new`, `close`, `settings`, `minimize`, `quit`):
-with the key the menu shows, the menu has them, so they work with no window open; with any
-other key the page asks the shell (`app.command`).
+with a Command key that the menu shows, the menu has them, so they work with no window open;
+with any other key the page takes it and asks the shell (`app.command`).
 
 To put a command in the menu, add it in `MainMenu.swift` with `command("Title", "name")`.
 Its key comes from the keymap, so it is given in `defaults.js` or `addDefaults`, not there.

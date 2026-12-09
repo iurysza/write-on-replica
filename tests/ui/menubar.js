@@ -20,7 +20,7 @@ const text = (block) => editor.blocks[block].runs.map((run) => run.text).join(''
 t.equal(titles(await menu()), ['Write On', 'File', 'Edit', 'Format', 'View', 'Tools', 'Window', 'Help'], 'the menus');
 t.equal(
   titles(await menu('Write On')),
-  ['About Write On', 'Check for Updates…', '-', 'Settings… ⌘,', '-', 'Services', '-', 'Hide Write On ⌘H', 'Hide Others ⌥⌘H', 'Show All', '-', 'Quit Write On ⌘Q'],
+  ['About Write On', 'Check for Updates…', '-', 'Settings… ⌘,', 'Open Keybindings File…', '-', 'Services', '-', 'Hide Write On ⌘H', 'Hide Others ⌥⌘H', 'Show All', '-', 'Quit Write On ⌘Q'],
   'the app’s own',
 );
 t.equal(

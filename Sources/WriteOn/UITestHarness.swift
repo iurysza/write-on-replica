@@ -546,6 +546,24 @@ final class UITestHarness {
                 return found.map { type in types.contains { type.conforms(to: $0) } } ?? false
             }
         })
+        // test.keys { text? } -> { path, text, problems }: the person's file of keys. With `text`
+        // it is first written (null takes it away) and read again, as on coming back to the app.
+        bridge.on("test.keys", sync: { [weak self] params in
+            guard let self else { return nil }
+            let keys = self.app.keys
+            if let text = params["text"] as? String {
+                try? FileManager.default.createDirectory(at: keys.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: keys.fileURL)
+            } else if params["text"] is NSNull {
+                try? FileManager.default.removeItem(at: keys.fileURL)
+            }
+            if params["text"] != nil { self.app.reloadKeysIfChanged() }
+            return [
+                "path": keys.fileURL.path,
+                "text": (try? String(contentsOf: keys.fileURL, encoding: .utf8)) ?? NSNull(),
+                "problems": keys.problems,
+            ] as [String: Any]
+        })
         // test.shell -> what the shell knows of the document and keeps about it.
         bridge.on("test.shell", sync: { [weak self] _ in
             guard let self else { return nil }
