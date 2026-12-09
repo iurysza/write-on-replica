@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var webRoot: URL?
     private(set) var settings = AppSettings.standard
     private(set) var store = FileStore()
+    /// The person's own keys (keybindings.json).
+    private(set) var keys = KeyBindings()
     private var asking: Asking = Panels()
     /// The key for the AI service: from Settings (the keychain), the environment or the login shell.
     private(set) var credentials = Credentials(saved: KeychainSecret(service: "com.thesimhons.writeon", account: "LunaRoute API key"))
@@ -65,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if initial["sound"] == nil { initial["sound"] = false }
             settings = AppSettings(defaults: nil, initial: initial)
             store = FileStore(stateDirectory: test.state)
+            keys = KeyBindings(directory: test.state)
             let answers = ScriptedAsking(folder: test.output)
             asking = answers
             UserDefaults.standard.setVolatileDomain(Self.typingDefaults, forName: UserDefaults.argumentDomain)
@@ -102,6 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Finder or the Dock, and leaves one alone that was asked to open in the background.
         // A check by itself waits until the app is open, and says nothing unless it has an update.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.checkAutomatically() }
+    }
+
+    /// Coming back to the app, from the editor the keys were changed in, say: they are read again.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        reloadKeysIfChanged()
+    }
+
+    func reloadKeysIfChanged() {
+        guard keys.hasChanged else { return }
+        let text = keys.read()
+        controllers.forEach { $0.keysChanged(text) }
     }
 
     /// A click on the Dock icon with no window to show: a new one, which is the app's to
@@ -147,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return nil
         }
         let controller = DocumentWindowController(
-            webRoot: webRoot, settings: settings, store: store, asking: asking, ai: client,
+            webRoot: webRoot, settings: settings, store: store, keys: keys, asking: asking, ai: client,
             start: start, pageSize: pageSize, scripted: scripted
         )
         controller.onClosed = { [weak self] closed in
@@ -155,6 +169,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controller.onOpenRequest = { [weak self] from in
             self?.chooseAndOpen(from: from)
+        }
+        controller.onKeysResolved = { [weak self] untold, from in
+            guard let self else { return }
+            MainMenu.show(self.keys.menu, in: NSApp.mainMenu)
+            if !untold.isEmpty {
+                self.asking.tell("Some of your keys could not be used.", detail: untold.joined(separator: "\n") + "\n\nThe rest of \(KeyBindings.fileName) is in use. Write On ▸ Open Keybindings File… shows it.", for: from.window)
+            }
+        }
+        controller.onAppCommand = { [weak self] name, from in
+            switch name {
+            case "new": self?.newDocument(nil)
+            case "close": from.window.performClose(nil)
+            case "settings": self?.showSettings(nil)
+            case "minimize": from.window.performMiniaturize(nil)
+            case "quit": NSApp.terminate(nil)
+            default: break
+            }
         }
         if let before = controllers.last, !scripted {
             // A step down and to the right of the window before, so both can be seen.
@@ -315,6 +346,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func showSettings(_ sender: Any?) {
         // A scripted run works the Settings controls without a window (test.settings).
         if !scripted { settingsPanel.show() }
+    }
+
+    /// Write On ▸ Open Keybindings File…: makes the file if there is none, with every default
+    /// in it, and shows it in Finder, to be opened in whatever editor the person uses.
+    @objc func openKeybindings(_ sender: Any?) {
+        do {
+            try keys.make()
+        } catch {
+            asking.tell("The keybindings file could not be made.", detail: error.localizedDescription, for: front?.window)
+            return
+        }
+        // A scripted run shows nothing: its scenario reads the file.
+        if !scripted { NSWorkspace.shared.activateFileViewerSelecting([keys.fileURL]) }
     }
 
     // What belongs to a document goes to the one in front.

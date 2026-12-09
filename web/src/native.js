@@ -31,6 +31,10 @@ const shim = {
     return null;
   },
   'ai.cancel': () => null,
+  // A browser has no file of keys, no menu bar to show them in and no shell to ask.
+  'keys.get': () => ({ text: null }),
+  'keys.resolved': () => null,
+  'app.command': () => null,
   'clipboard.write': ({ text }) => navigator.clipboard.writeText(text).then(() => null),
   'browser.open': ({ url }) => {
     window.open(url, '_blank', 'noopener');

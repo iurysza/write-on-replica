@@ -1,0 +1,144 @@
+# Commands, keys and modes
+
+How a key press becomes something the app does, and how to add to it. For the person
+using the app, the README's [Your own keys](../README.md#your-own-keys) says how to change
+the keys.
+
+```
+key press ─▶ chord ("Ctrl+Shift+R") ─▶ keymap (mode, then global) ─▶ command name ─▶ commands.run
+                                                                          ▲
+menu bar item ────────────────────────────────────────────────────────────┘
+```
+
+| Part | File | What it is |
+| --- | --- | --- |
+| Commands | `web/src/commands.js` | Names and what they do. Knows nothing of keys. |
+| Chords | `web/src/keys/chord.js` | How a key is written, and read off a key event. Pure. |
+| Keymap | `web/src/keys/keymap.js` | Keys to commands, a table for each mode. Pure. |
+| Defaults | `web/src/keys/defaults.js` | The keys the app comes with. |
+| The file | `web/src/keys/config.js` | Reads `keybindings.json`, and writes the one to start from. Pure. |
+| The keyboard | `web/src/features/shortcuts.js` | The one `keydown` listener that asks the keymap. |
+| The shell | `Sources/WriteOn/KeyBindings.swift` | Where the file is, and the menu bar's keys. |
+
+The page has all of it as `window.writeOn.commands` and `window.writeOn.keys`.
+
+## Commands
+
+```js
+commands.register('view.fontLarger', () => grow(), { enabled: () => size < MAX });
+commands.run('view.fontLarger'); // false if there is no such command, or it cannot run now
+commands.can(name); commands.has(name); commands.names();
+```
+
+A command is a name and a function. The names the app began with are single words
+(`bold`, `save`, `ghost`) and stay as they are, since files of keys name them. A new one
+says where it belongs: `view.fontLarger`, `vim.wordForward`.
+
+`yields: true` is for a command that holds in one place only (`use`, Overflow's
+Ctrl+Return): when it cannot run, its key goes on to whatever else would have it. Any other
+command keeps its key from the text whether or not it can run.
+
+## Keys
+
+A chord is one press, written `Ctrl+Shift+R`, `Cmd+B`, `Alt+Left`, `Escape`, `F5`.
+
+- The modifiers are `Ctrl`, `Cmd`, `Alt` and `Shift`. Case does not matter, and `Control`,
+  `Command`, `Meta`, `Option` are read too.
+- The named keys are `Return`, `Escape`, `Tab`, `Space`, `Backspace`, `Delete`, `Up`,
+  `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `F1` to `F12`.
+- With Ctrl, Cmd or Alt, the key is the key and Shift is said: `Ctrl+Shift+/`. (`Ctrl+?`
+  is read as the same thing.)
+- Without them the chord is the character typed, so Shift is in the character: `g`, `G`,
+  `$`, `?`. These are for a mode in which typing is not writing.
+- Several presses in a row have spaces between them: `g g`, `d w`, `Ctrl+X Ctrl+S`.
+
+`parseKeys(text)` gives a key its one spelling or throws saying what is wrong, and
+`chordOf(event)` gives the chord of a `keydown` in the same spelling.
+
+## Modes
+
+The keymap has a table of keys for each mode, and one, `global`, that holds in every mode.
+A key is looked up in the table of the mode the keyboard is in, then in `global`. The app
+has one mode, `insert`, with nothing in it: all its keys are in `global`.
+
+```js
+const { keys, commands } = window.writeOn; // in a feature: initX({ keys, commands, … })
+
+// 1. What the mode is like. typing: false keeps a key that has no command from being written.
+keys.defineMode('normal', {
+  typing: false,
+  unbound: (chord, event) => false, // asked about each key nothing has; true: dealt with
+});
+
+// 2. Its commands, and their default keys in it.
+commands.register('vim.left', () => move(-1));
+commands.register('vim.insert', () => keys.setMode('insert'));
+keys.keymap.addDefaults('normal', { 'vim.left': ['h', 'Left'], 'vim.insert': ['i'], 'vim.top': ['g g'] });
+keys.keymap.addDefaults('insert', { 'vim.normal': ['Escape'] });
+
+// 3. Going in and out.
+keys.setMode('normal');
+keys.mode; // 'normal'
+keys.on(() => paint(keys.mode, keys.keymap.pending)); // the mode, the keys, or a key part-way changed
+```
+
+What to know:
+
+- **What is open over the page has its keys first.** The context menu, the cards, the source
+  view and the Lab's menu take Escape (and the menu the arrows and Return) while they are
+  open, before the keymap is asked, whatever a mode binds. `main.js` calls `keys.listen()`
+  after all of them are made for that reason; a feature that takes keys while open the same
+  way (a capture listener on `window` that stops the key) must be made before it too.
+- **Register in `main.js` before `keys.load(…)`**, as the features there do. That is where
+  the person's file is read, and a command it names has to exist by then.
+- A mode's keys win over `global` ones, so `Escape` in `insert` is taken before the panels
+  see it. Give a command like that `yields: true` and an `enabled` that says when it is
+  wanted, and the key goes on to them the rest of the time.
+- The mode holds in the text. In a field of its own (a row of the panel, Overflow, the
+  Lab's box) the keyboard is in `insert` whatever the mode, so those are written in as ever.
+- `document.documentElement.dataset.keys` is the mode, for CSS: `[data-keys='normal'] #editor { … }`.
+- While a longer key is part-way (`g` of `g g`), `keys.keymap.pending` is `'g'`. The next
+  press completes it, or starts again as a key of its own.
+- `unbound` is where a count goes (`3 w`), or anything else that is not one key to one command.
+- A command is run with no arguments from a key. `keys.perform(name, ...args)` passes some.
+
+## The person's file
+
+`~/Library/Application Support/Write_On/keybindings.json`, made by
+Write On ▸ Open Keybindings File… with every default in it, commented out.
+
+```jsonc
+{
+  "keys": {
+    "bold": ["Cmd+B"],          // these and no others
+    "post": [],                 // none
+    "read": "F5"                // one may be written without the [ ]
+  },
+  "modes": {
+    "normal": { "vim.left": ["h", "Left"] }
+  }
+}
+```
+
+- `keys` is the `global` table, `modes` the others. Comments and a comma after the last
+  entry are allowed.
+- A command that is named gets exactly the keys written for it, in place of its defaults.
+  One that is not named keeps its defaults.
+- A key the person gives to a command is taken from any default that had it.
+- What cannot be used (a command that does not exist, a key that is not one, a key given
+  twice, a file that is not JSON) is said in a message and left out. The rest holds.
+
+The shell reads the file's text and hands it over (`keys.get`); the page works out the
+keys and tells the shell what the menu bar is to show (`keys.resolved`). When the app comes
+to the front and the file has changed, the shell sends the text again (`keys.changed`).
+
+## The menu bar
+
+An item shows the key of its command: one press, the one with Command if there are several.
+The page still gets a key first, as WebKit lets it, and runs the command. The exceptions
+are the commands the shell does itself (`new`, `close`, `settings`, `minimize`, `quit`):
+with a Command key that the menu shows, the menu has them, so they work with no window open;
+with any other key the page takes it and asks the shell (`app.command`).
+
+To put a command in the menu, add it in `MainMenu.swift` with `command("Title", "name")`.
+Its key comes from the keymap, so it is given in `defaults.js` or `addDefaults`, not there.

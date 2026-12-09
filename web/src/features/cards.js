@@ -1,8 +1,6 @@
 // Cards: a small sheet of text over the page. The keyboard icon opens the one that
 // lists the shortcuts.
 
-import { SHORTCUTS } from './shortcuts.js';
-
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -10,21 +8,21 @@ const el = (tag, className, text) => {
   return node;
 };
 
-function shortcutsCard() {
+function shortcutsCard(keys) {
   const list = el('div', 'list');
-  for (const { keys, label } of [...SHORTCUTS, { keys: 'Ctrl+Return', label: 'In Overflow: use it in the page' }]) {
+  for (const shortcut of keys.listed()) {
     const row = el('div', 'shortcut');
-    row.append(el('span', 'label', label), el('span', 'keys', keys));
+    row.append(el('span', 'label', shortcut.label), el('span', 'keys', shortcut.keys));
     list.append(row);
   }
   const note = el('p', 'note', 'With the pointer on anything underlined, the arrow keys show its other versions and Delete removes the one showing.');
   return [el('h2', 'title', 'Shortcuts'), list, note];
 }
 
-export function createCards({ editor }) {
+export function createCards({ editor, keys }) {
   const card = document.getElementById('card');
   const scrim = document.getElementById('scrim');
-  const makers = { shortcuts: shortcutsCard };
+  const makers = { shortcuts: () => shortcutsCard(keys) };
   let showing = null;
 
   function close() {

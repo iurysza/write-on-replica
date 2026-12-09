@@ -6,7 +6,7 @@ import { ghostPlan } from '../doc/ghost.js';
 
 const MARGIN = 8; // how near the edge of the window the menu may come
 
-export function createContextMenu({ editor, ui, alternatives, commands }) {
+export function createContextMenu({ editor, ui, alternatives, commands, keys }) {
   const menu = document.getElementById('menu');
   let open = false;
   let pressed = null; // the selection as it was when the right button went down
@@ -25,10 +25,10 @@ export function createContextMenu({ editor, ui, alternatives, commands }) {
     const what = ranged ? ' for selection' : target ? ` for “${target.text}”` : '';
     const ghost = ghostPlan(editor.blocks, selection);
     return [
-      { command: 'alternatives', label: `Alternatives${what}`, keys: 'Ctrl+Shift+A', enabled: Boolean(target) },
-      { command: 'ai-alternatives', label: `AI alternatives${what}`, keys: 'Ctrl+Shift+G', enabled: Boolean(target) },
-      { command: 'ghost', label: ghost?.revive ? 'Revive it' : 'Ghost it', keys: 'Ctrl+/', enabled: Boolean(ghost) },
-      { command: 'stash', label: 'Stash this in Overflow', keys: 'Ctrl+Shift+X', enabled: commands.can('stash') },
+      { command: 'alternatives', label: `Alternatives${what}`, keys: keys.label('alternatives'), enabled: Boolean(target) },
+      { command: 'ai-alternatives', label: `AI alternatives${what}`, keys: keys.label('ai-alternatives'), enabled: Boolean(target) },
+      { command: 'ghost', label: ghost?.revive ? 'Revive it' : 'Ghost it', keys: keys.label('ghost'), enabled: Boolean(ghost) },
+      { command: 'stash', label: 'Stash this in Overflow', keys: keys.label('stash'), enabled: commands.can('stash') },
     ];
   }
 
@@ -47,10 +47,10 @@ export function createContextMenu({ editor, ui, alternatives, commands }) {
         const label = document.createElement('span');
         label.className = 'label';
         label.textContent = item.label;
-        const keys = document.createElement('span');
-        keys.className = 'keys';
-        keys.textContent = item.keys;
-        row.append(label, keys);
+        const shortcut = document.createElement('span');
+        shortcut.className = 'keys';
+        shortcut.textContent = item.keys;
+        row.append(label, shortcut);
         return row;
       }),
     );

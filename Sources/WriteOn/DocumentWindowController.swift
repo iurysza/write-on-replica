@@ -94,6 +94,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
     /// Open… was chosen in this window.
     var onOpenRequest: ((DocumentWindowController) -> Void)?
+    /// The page has worked out the keys: which the menu bar shows, and what it could not use.
+    var onKeysResolved: ((_ untold: [String], DocumentWindowController) -> Void)?
+    /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
+    var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
 
     /// Under which this document's unsaved work is copied aside.
     let id: String
@@ -120,6 +124,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private let scripted: Bool
     private let settings: AppSettings
     private let store: FileStore
+    private let keys: KeyBindings
     private let asking: Asking
     private let ai: AIClient
     /// Where Copy puts text. A scripted run has a pasteboard of its own, so it never
@@ -135,12 +140,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     ///   - scripted: a UI test run. Keeps `pageSize` exactly, and makes the page behave as
     ///     visible and focused even when the Mac is locked.
     init(
-        webRoot: URL, settings: AppSettings, store: FileStore, asking: Asking, ai: AIClient,
+        webRoot: URL, settings: AppSettings, store: FileStore, keys: KeyBindings, asking: Asking, ai: AIClient,
         start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false
     ) {
         self.scripted = scripted
         self.settings = settings
         self.store = store
+        self.keys = keys
         self.asking = asking
         self.ai = ai
         self.start = start
@@ -354,6 +360,18 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             guard let self else { return reply(.success(nil)) }
             self.ai.model { name in reply(.success(["model": name])) }
         }
+        // The person's own keys: the file's text for the page to read, and what it made of it.
+        bridge.on("keys.get", sync: { [weak self] _ in
+            ["text": self?.keys.read() ?? NSNull()] as [String: Any]
+        })
+        bridge.on("keys.resolved", sync: { [weak self] params in
+            if let self { self.onKeysResolved?(self.keys.resolved(params), self) }
+            return nil
+        })
+        bridge.on("app.command", sync: { [weak self] params in
+            if let self, let name = params["name"] as? String { self.onAppCommand?(name, self) }
+            return nil
+        })
         bridge.on("log", sync: { [weak self] params in
             let level = params["level"] as? String ?? "log"
             let message = params["message"] as? String ?? ""
@@ -574,6 +592,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     /// Has the page run one of its commands, as its shortcut would.
     func command(_ name: String) {
         bridge.emit("menu.command", ["name": name])
+    }
+
+    /// Has the page read the person's keys again: the file has changed.
+    func keysChanged(_ text: String?) {
+        bridge.emit("keys.changed", ["text": text ?? NSNull()] as [String: Any])
     }
 
     /// Whether the page has said `name` ("undo", "redo") can be done just now.
