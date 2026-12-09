@@ -60,6 +60,28 @@ t.assert((await t.menu('File')).some((item) => item.title === 'Save…' && item.
   t.equal(seen, ['F5 false false', 'PageDown true false'], 'function keys and Page Down reach the page, with what is held');
 }
 
+// --- typing is over when the page has had every key ------------------------------------------------
+
+// The app answers for a key before the page has it. Here the page is slow with each one, as
+// it is where a key does a lot (the alternatives panel): the text must still be whole as
+// soon as t.type and t.key come back.
+{
+  const slow = () => {
+    const until = performance.now() + 8;
+    while (performance.now() < until);
+  };
+  addEventListener('keydown', slow, true);
+  load('<p><br></p>');
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+  await t.type('every key lands');
+  const typed = html();
+  await t.key('!');
+  const keyed = html();
+  removeEventListener('keydown', slow, true);
+  t.equal([typed, keyed], ['<p>every key lands</p>', '<p>every key lands!</p>'], 'what was typed is in the page when typing comes back');
+}
+
 // --- Settings ---------------------------------------------------------------------------------------
 
 {
