@@ -6,6 +6,10 @@ release that brings it.
 
 ## Unreleased
 
+- For those who work on the app: `scripts/bench-all.sh` measures typing, launch and the
+  scrolling of a long piece several times over and gives the median of each. Nothing in the
+  app changed.
+
 ## 1.3.0 (2026-12-01)
 
 - Write On runs on Apple silicon Macs only, because macOS is ending its support for Intel.

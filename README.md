@@ -443,6 +443,7 @@ scripts/ui-test.sh files     # one scenario from tests/ui, in the app's own web 
 scripts/ui-test.sh smoke --zoom 2
 scripts/launch-check.sh      # start the real app once, hidden, and see that it comes up
 scripts/bench.sh typing      # one measurement from tests/perf, out of sight (see Speed)
+scripts/bench-all.sh         # typing, launch and scroll, five times over, with medians (see Speed)
 scripts/dev-server.sh        # serve the page at http://127.0.0.1:4173 for work in a browser
 scripts/screenshots.sh       # take the pictures in docs/images again, out of sight
 scripts/check-secrets.sh     # look for keys in the repository and its history
@@ -585,7 +586,33 @@ with nothing on screen, and prints what it found:
 | `typing` | From a key being sent to the frame that shows the letter, in pieces of up to 50,000 words |
 | `interact` | The same for the tint under the pointer, flipping a word, moving the caret, Return; and whether every frame of the panel sliding and of the page scrolling is drawn |
 | `launch` | How long opening takes, the memory the app and WebKit's processes hold, and what five idle seconds cost |
+| `scroll` | How long a piece of 20,000 and of 50,000 words takes to show, from a turn of the wheel to the frame that shows the page moved, whether every frame is drawn while the wheel turns, and a jump to a far place |
 | `wasm` | The same word count three ways: as the app does it, as a plain loop, and in WebAssembly |
+
+`scripts/bench-all.sh` is the one to run before and after a change that might cost speed.
+It runs `launch`, `typing` and `scroll` several times over, starting the app afresh for
+each, and puts the runs side by side:
+
+```sh
+scripts/bench-all.sh                          # five runs, into build/results/bench-all/
+scripts/bench-all.sh --runs 9 --out ~/speed   # more runs, somewhere else
+WRITEON_APP=/Applications/Write_On.app WRITEON_WEB_ROOT=/Applications/Write_On.app/Contents/Resources/web scripts/bench-all.sh
+```
+
+| It writes | |
+| --- | --- |
+| `raw/run-N/<name>.json` | What each measurement logged in run N, as the harness wrote it |
+| `summary.json` | For every number a measurement reported, the median, the least and the most across the runs, and each run's value |
+| `summary.md` | The numbers to look at first, as tables, with the build, the Mac and its load when the runs began |
+| `about.json` | The build, the page, the Mac and its load, on their own |
+
+`WRITEON_APP` names the app to measure, if not `build/Write_On.app`, and `WRITEON_WEB_ROOT`
+the page it shows, if not this working copy's `web/`. The measurements ask only for what
+the harness in 1.3.0 has, so the same command measures any build from 1.3.0 on: an old
+one beside a new one, each with its own page. Five runs take about four minutes. Keep the
+Mac quiet meanwhile and use the same display for both: a keystroke is timed to the frame
+that shows it, and the display sets how often a frame comes. A difference smaller than
+the gap between a number's least and most is not one.
 
 `node tests/perf/doc.bench.mjs` times the document's own functions away from any browser,
 and `swift -O tests/perf/native-baseline.swift` does the typing measurement in AppKit's own
