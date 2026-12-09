@@ -14,7 +14,6 @@ await t.settle();
 await t.wait(300);
 
 const scroller = document.getElementById('scroll');
-const round = (value) => Math.round(value * 100) / 100;
 /** How long `change` takes to reach the screen, by the page's clock, which ticks once a millisecond. */
 async function shown(change) {
   const from = performance.now();

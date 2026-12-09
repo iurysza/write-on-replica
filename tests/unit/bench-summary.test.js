@@ -46,3 +46,10 @@ test('markdown shows the headline numbers and what the run was', () => {
   assert.match(page, /\| `scroll\.20000\.wheel\.p95` \| 9 /);
   assert.doesNotMatch(page, /typing\.5000\.blocks/);
 });
+
+test('markdown gives the gaps between frames in ms, and the long ones as a count', () => {
+  const page = markdown(summarize([{ 'scroll.50000.frames.median': 6, 'scroll.50000.frames.max': 11, 'scroll.50000.frames.over25ms': 1 }]));
+  assert.match(page, /\| `scroll\.50000\.frames\.median` \| 6 \| 6 \| 6 \| ms \|/);
+  assert.match(page, /\| `scroll\.50000\.frames\.max` \| 11 \| 11 \| 11 \| ms \|/);
+  assert.match(page, /\| `scroll\.50000\.frames\.over25ms` \| 1 \| 1 \| 1 \|  \|/);
+});

@@ -69,7 +69,8 @@ const HEADLINES = [
   [/^launch\.idleCpuMsOver5s\.(app|web|gpu)$/, 'ms'],
   [/^scroll\.[^.]+\.render\.median$/, 'ms'],
   [/^scroll\.[^.]+\.wheel\.(median|p95)$/, 'ms'],
-  [/^scroll\.[^.]+\.frames\.(median|max|over25ms)$/, ''],
+  [/^scroll\.[^.]+\.frames\.(median|max)$/, 'ms'],
+  [/^scroll\.[^.]+\.frames\.over25ms$/, ''],
   [/^scroll\.[^.]+\.jump\.(median|p95)$/, 'ms'],
 ];
 
