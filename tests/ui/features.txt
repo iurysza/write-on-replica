@@ -1,0 +1,20 @@
+# Which scenarios prove which feature, for scripts/verify.sh:
+#   feature: scenario scenario …
+# A scenario for something new goes on its feature's line, or on a new line of its own.
+# Scenarios run in the order given here. ai-live asks a real service and is never run by
+# verify.sh; it is listed so that it is not taken for one that was forgotten.
+harness: smoke verify-harness
+typing: typing caret paste drag emphasis
+alternatives: marks cycle panel pointed explode group-edits
+ai: ai-alts ai-gateway ai-anthropic ai-guard
+ghost: ghost
+overflow: overflow
+lab: lab-marks lab-trim
+files: files files-notes blank recover-1-crash recover-2-relaunch
+menus: menu menubar
+view: readmode remembered narrow source
+share: linkedin
+sound: sound
+updates: updates
+performance: bigfile
+live: ai-live

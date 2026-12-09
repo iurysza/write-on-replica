@@ -118,6 +118,42 @@
       await call('test.key', { key, ...mods(o) });
       await t.settle();
     },
+    /**
+     * A shortcut as it is written: 'Cmd+Shift+Z', 'Ctrl+/', 'Alt+ArrowLeft', 'F5'. The last
+     * part is the key, by the names t.key takes; the parts before it are held down.
+     */
+    async chord(shortcut) {
+      const held = { cmd: 'meta', command: 'meta', meta: 'meta', '⌘': 'meta', ctrl: 'ctrl', control: 'ctrl', '⌃': 'ctrl', alt: 'alt', option: 'alt', opt: 'alt', '⌥': 'alt', shift: 'shift', '⇧': 'shift' };
+      // 'Ctrl++' is Control and the plus key.
+      const parts = shortcut.endsWith('++') ? [...shortcut.slice(0, -2).split('+'), '+'] : shortcut.split('+');
+      // A letter is written as on its keycap: 'Cmd+B' is Command and b, with no Shift.
+      const last = parts.pop();
+      const key = /^[A-Z]$/.test(last) ? last.toLowerCase() : last;
+      const o = {};
+      for (const part of parts) {
+        const name = held[part.trim().toLowerCase()];
+        if (!name) throw new Error(`t.chord: ${part} is not a key that is held down (in ${shortcut})`);
+        o[name] = true;
+      }
+      await t.key(key, o);
+    },
+    // The menu bar, which a scripted run never shows. A path is the titles on the way:
+    // t.menu('File', 'Open Recent').
+    /** The items of the menu there, as it would open now: { title, key, enabled, on, separator, submenu, alternate }. */
+    async menu(...path) {
+      return (await call('test.menu', { path })).items;
+    },
+    /** One item, by the path to it, or null: t.item('View', 'Read Mode').on */
+    async item(...path) {
+      const title = path.pop();
+      return (await t.menu(...path)).find((item) => item.title === title) ?? null;
+    },
+    /** Chooses the item there as a click on it would. False if it is dimmed. */
+    async pick(...path) {
+      const { picked } = await call('test.pick', { path });
+      await t.settle();
+      return picked;
+    },
     async type(text) {
       for (const ch of text) await call('test.key', { key: ch === '\n' ? 'Enter' : ch });
       await t.settle();

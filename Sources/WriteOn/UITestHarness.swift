@@ -251,6 +251,11 @@ final class UITestHarness {
                 "alpha": Double(window.alphaValue),
                 "ignoresMouse": window.ignoresMouseEvents,
                 "ownPasteboard": self.controller.pasteboard.name != NSPasteboard.general.name,
+                // The home folder the run sees, and where its settings would be saved if it
+                // saved any. scripts/ui-test.sh gives each run a home of its own.
+                "home": NSHomeDirectory(),
+                "settingsFile": (FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
+                    .appendingPathComponent("Preferences/\(Bundle.main.bundleIdentifier ?? "").plist").path) ?? NSNull(),
                 // The kinds of Mac the app is built for.
                 "architectures": Self.builtFor,
                 // Where the build came from, as git named it, and its commit (scripts/build-app.sh),
@@ -1024,6 +1029,11 @@ private struct KeyMap {
         "ArrowLeft": (123, "\u{f702}", [.numericPad, .function]), "ArrowRight": (124, "\u{f703}", [.numericPad, .function]),
         "ArrowDown": (125, "\u{f701}", [.numericPad, .function]), "ArrowUp": (126, "\u{f700}", [.numericPad, .function]),
         "Home": (115, "\u{f729}", .function), "End": (119, "\u{f72b}", .function),
+        "PageUp": (116, "\u{f72c}", .function), "PageDown": (121, "\u{f72d}", .function),
+        "F1": (122, "\u{f704}", .function), "F2": (120, "\u{f705}", .function), "F3": (99, "\u{f706}", .function),
+        "F4": (118, "\u{f707}", .function), "F5": (96, "\u{f708}", .function), "F6": (97, "\u{f709}", .function),
+        "F7": (98, "\u{f70a}", .function), "F8": (100, "\u{f70b}", .function), "F9": (101, "\u{f70c}", .function),
+        "F10": (109, "\u{f70d}", .function), "F11": (103, "\u{f70e}", .function), "F12": (111, "\u{f70f}", .function),
     ]
 
     static func lookup(_ name: String) -> KeyMap? {
