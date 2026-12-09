@@ -6,6 +6,7 @@ under the pointer, edited in a side panel, deleted with an explosion.
 ## Sub-features
 
 - Marks for word, sentence and paragraph alternatives (`marks`)
+- Escape closes the panel from anywhere, after any overlay above it has had its own Escape (`panel-escape`)
 - Cycling with the wheel or keys under the pointer (`cycle`)
 - The panel: Ctrl+Shift+A, add, edit, choose (`panel`, `pointed`)
 - Deleting an alternative blows it up; undo restores it (`explode`)

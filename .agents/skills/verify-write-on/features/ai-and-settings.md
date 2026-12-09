@@ -6,6 +6,7 @@ and the Settings window: key, address, format, model, sound, automatic updates.
 ## Sub-features
 
 - AI alternatives against a scripted provider (`ai-alts`)
+- A paragraph's existing versions are listed in the prompt (`ai-paragraph-alts`)
 - The real client over HTTP against a stand-in gateway, and Settings (`ai-gateway`, `ai-anthropic`)
 - A scripted run cannot reach a real service (`ai-guard`)
 - The real service, only when asked: `scripts/ui-test.sh ai-live --ai live` (never by `verify.sh`)

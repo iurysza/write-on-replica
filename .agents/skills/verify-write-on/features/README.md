@@ -7,10 +7,10 @@ it. `tests/ui/features.txt` is the list that `scripts/verify.sh` runs from
 | Feature | `verify.sh` name | Scenarios | File |
 |---|---|---|---|
 | Typing and emphasis | `typing` | typing caret paste drag emphasis | [typing.md](typing.md) |
-| Alternatives | `alternatives` | marks cycle panel pointed explode group-edits | [alternatives.md](alternatives.md) |
+| Alternatives | `alternatives` | marks cycle panel panel-escape pointed explode group-edits | [alternatives.md](alternatives.md) |
 | Files and recovery | `files` | files files-notes blank recover-1-crash recover-2-relaunch | [files.md](files.md) |
 | Menu bar, context menu, shortcuts | `menus` | menu menubar | [menus-and-shortcuts.md](menus-and-shortcuts.md) |
-| AI and Settings | `ai` | ai-alts ai-gateway ai-anthropic ai-guard | [ai-and-settings.md](ai-and-settings.md) |
+| AI and Settings | `ai` | ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard | [ai-and-settings.md](ai-and-settings.md) |
 
 Mapped in `features.txt` with no file here yet: `ghost`, `overflow`, `lab`, `view`
 (read mode, narrow window, source view, remembered settings), `share`, `sound`, `updates`,
