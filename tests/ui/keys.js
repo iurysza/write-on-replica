@@ -54,8 +54,10 @@ t.equal(await pick('Write On', 'Open Keybindings File…'), true, 'Write On ▸ 
 // --- keys of one's own -----------------------------------------------------------------------------
 
 await write(`{
-  // bold moves, read mode moves, Post to X has no key, New is asked for with Control
+  // bold moves, read mode moves, Post to X has no key, New is asked for with Control,
+  // larger text moves
   "keys": {
+    "view.fontLarger": ["Ctrl+Shift+L"],
     "bold": ["Cmd+Shift+B"],
     "read": "Ctrl+Shift+E",
     "post": [],
@@ -114,6 +116,7 @@ commands.run('shortcuts');
 {
   const rows = [...document.querySelectorAll('#card .shortcut')].map((row) => `${row.querySelector('.label').textContent}: ${row.querySelector('.keys').textContent}`);
   t.assert(rows.includes('Bold, or not: Cmd+Shift+B') && rows.includes('Read mode: just the text: Ctrl+Shift+E'), `the card lists the new keys: ${rows.join(' | ')}`);
+  t.assert(rows.includes('Larger text: Ctrl+Shift+L') && rows.includes('Smaller text: Cmd+-'), `the keys for the size of the text too, moved or not: ${rows.join(' | ')}`);
   t.assert(!rows.some((row) => row.startsWith('Post to X')), 'and leaves out what has none');
 }
 await t.key('Escape');
