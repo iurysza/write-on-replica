@@ -28,11 +28,14 @@ t.equal(
   ['New ⌘N', 'Open… ⌘O', 'Open Recent', '-', 'Close ⌘W', 'Save… ⌘S', 'Save As… ⇧⌘S', '-', 'Post to X ⌃⇧P'],
   'File, with the usual Command keys',
 );
-t.equal(
-  titles(await menu('Edit')).slice(0, 12),
-  ['Undo ⌘Z', 'Redo ⇧⌘Z', '-', 'Cut ⌘X', 'Copy ⌘C', 'Paste ⌘V', 'Delete', 'Select All ⌘A', '-', 'Spelling and Grammar', 'Substitutions', 'Speech'],
-  'Edit',
-);
+{
+  // macOS 26 puts Writing Tools into every Edit menu, above the checking. Where it is there
+  // it has that one place; nothing else is let in with it.
+  const edit = titles(await menu('Edit'));
+  const fromMacOS = edit.includes('Writing Tools') ? ['Writing Tools'] : [];
+  const expected = ['Undo ⌘Z', 'Redo ⇧⌘Z', '-', 'Cut ⌘X', 'Copy ⌘C', 'Paste ⌘V', 'Delete', 'Select All ⌘A', '-', ...fromMacOS, 'Spelling and Grammar', 'Substitutions', 'Speech'];
+  t.equal(edit.slice(0, expected.length), expected, 'Edit');
+}
 t.equal(
   titles(await menu('Edit', 'Spelling and Grammar')),
   ['Show Spelling and Grammar ⌘:', 'Check Document Now ⌘;', '-', 'Check Spelling While Typing', 'Check Grammar With Spelling', 'Correct Spelling Automatically'],
