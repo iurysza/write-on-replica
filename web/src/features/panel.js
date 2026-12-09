@@ -363,8 +363,11 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
       focusRow(at - 1);
     }
   });
-  root.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+  // On the window in the bubble phase so overlays above the panel (context menu, cards,
+  // source view, Lab popover) take Escape first, while Esc still closes the panel after
+  // focus has moved back to the page.
+  window.addEventListener('keydown', (event) => {
+    if (!vid || event.defaultPrevented || event.key !== 'Escape') return;
     event.preventDefault();
     close();
   });
