@@ -118,12 +118,22 @@ final class AppSettings {
     static let usualTextSize = 20
     static let textSizes = Array(stride(from: 12, through: 40, by: 2))
 
+    /// A size the app can show, from what was kept: a whole step between the smallest and
+    /// the largest, a half going up. Anything that is not a number is the usual size. The
+    /// page reads the same value with `sizeFrom` (web/src/textsize.js) and must agree.
+    static func textSize(from kept: Any?) -> Int {
+        // A flag is an NSNumber too, and is not a size.
+        guard let number = kept as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return usualTextSize }
+        let value = number.doubleValue
+        guard value.isFinite else { return usualTextSize }
+        let step = 2.0
+        let stepped = Double(usualTextSize) + (((value - Double(usualTextSize)) / step) + 0.5).rounded(.down) * step
+        return Int(min(Double(textSizes.last ?? usualTextSize), max(Double(textSizes.first ?? usualTextSize), stepped)))
+    }
+
     /// The size of the text of the piece. The usual one unless another has been chosen.
     var textSize: Int {
-        get {
-            guard let saved = (interface["textSize"] as? NSNumber)?.doubleValue, saved.isFinite else { return Self.usualTextSize }
-            return Self.textSizes.min { abs(Double($0) - saved) < abs(Double($1) - saved) } ?? Self.usualTextSize
-        }
+        get { Self.textSize(from: interface["textSize"]) }
         set { updateInterface(["textSize": newValue]) }
     }
 

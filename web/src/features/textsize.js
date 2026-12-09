@@ -2,9 +2,8 @@
 // kept with the other settings, so it holds from one launch to the next, and every open
 // window follows when it is changed in one of them or in Settings.
 //
-// The stylesheets take the size from three properties on <html>: --size, --line (the
-// distance between lines) and --scale (how much larger than usual, for what is measured
-// from the text). The marks are drawn from the same scale (editor/decor.js).
+// The stylesheets take the size from two properties on <html>: --size and --line (the
+// distance between lines). The marks are drawn to the same scale (editor/decor.js).
 
 import { USUAL, sizeFrom, larger, smaller, scaleOf, lineOf } from '../textsize.js';
 
@@ -16,11 +15,10 @@ export function initTextSize({ commands, native, decor, saved = undefined }) {
   function show(next) {
     size = sizeFrom(next);
     if (size === USUAL) {
-      for (const name of ['--size', '--line', '--scale']) root.style.removeProperty(name);
+      for (const name of ['--size', '--line']) root.style.removeProperty(name);
     } else {
       root.style.setProperty('--size', `${size}px`);
       root.style.setProperty('--line', `${lineOf(size)}px`);
-      root.style.setProperty('--scale', String(scaleOf(size)));
     }
     decor?.setScale(scaleOf(size));
     for (const listener of listeners) listener(size);

@@ -565,6 +565,11 @@ final class UITestHarness {
                 "problems": keys.problems,
             ] as [String: Any]
         })
+        // test.textSize { kept } -> { size }: the size the shell makes of a kept value, which
+        // has to be the size the page makes of it (sizeFrom in web/src/textsize.js).
+        bridge.on("test.textSize", sync: { params in
+            ["size": AppSettings.textSize(from: params["kept"])] as [String: Any]
+        })
         // test.shell -> what the shell knows of the document and keeps about it.
         bridge.on("test.shell", sync: { [weak self] _ in
             guard let self else { return nil }

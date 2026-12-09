@@ -353,7 +353,9 @@ export function createDecor({ svg, underlay, editor }) {
       scale = next;
       word = scaled(WORD);
       sentence = scaled(SENTENCE);
-      paragraph = scaled(PARAGRAPH);
+      // A paragraph's bar and dots stand in the gutter left of the text, which is as wide
+      // at any size: they keep their distance from the text, and only their height follows.
+      paragraph = { ...scaled(PARAGRAPH), left: PARAGRAPH.left, dots: PARAGRAPH.dots };
       tint = { word: scaled(TINT.word), sentence: scaled(TINT.sentence) };
       ascents.clear();
       schedule();

@@ -11,6 +11,8 @@ test('the usual size is the one the app comes with', () => {
 test('a size is a whole step within the limits, and anything else is the usual', () => {
   assert.equal(sizeFrom(22), 22);
   assert.equal(sizeFrom(21.2), 22);
+  // A half goes up, below the usual size as above it (AppSettings.textSize(from:) does the same).
+  assert.deepEqual([21, 19, 20.9, 13, 11, 41].map(sizeFrom), [22, 20, 20, 14, 12, 40]);
   assert.equal(sizeFrom(4), SMALLEST);
   assert.equal(sizeFrom(400), LARGEST);
   for (const odd of [undefined, null, '24', NaN, Infinity, true, {}]) assert.equal(sizeFrom(odd), USUAL);
