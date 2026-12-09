@@ -189,3 +189,101 @@ await t.key('Tab');
 t.equal(text(1), 'A second line here.', 'and Tab does not swap');
 ui.set({ read: false });
 await t.settle();
+
+// --- a selection over more than one paragraph is not a target -----------------------------------
+
+{
+  const { commands, vim, overflow } = window.writeOn;
+  const plainDoc = async () => {
+    editor.setState({ html: '<p>The quick brown fox.</p><p>A second line here.</p><p>Third.</p>', groups: {}, overflow: 'Spare note.' });
+    await t.settle();
+    editor.focus();
+    editor.select({ block: 0, offset: 4 });
+    await t.settle();
+  };
+  for (const [start, chord, name] of [['v', 'a', 'Ctrl+Shift+A'], ['V', 'a', 'Ctrl+Shift+A'], ['v', 'g', 'Ctrl+Shift+G'], ['V', 'g', 'Ctrl+Shift+G']]) {
+    await plainDoc();
+    // The pointer rests on a word: a refusal must not fall back to it.
+    await t.hover(...t.pointOfText('Third'));
+    await t.key(start);
+    await t.key('j');
+    const before = editor.selection();
+    await t.key(chord, { ctrl: true, shift: true });
+    await t.settle();
+    t.equal([ui.get('panel'), Object.keys(editor.groups).length], [false, 0], `${start} j then ${name}: no panel and no group, not even for the word under the pointer`);
+    t.equal([keys.mode, vim.visual()?.linewise, editor.selection()], ['visual', start === 'V', before], 'and the selection is still there, in visual mode');
+    await t.key('Escape');
+    t.equal([keys.mode, editor.selection().collapsed], ['normal', true], 'Esc leaves it');
+  }
+  await t.hover(700, 700);
+
+  // --- Tab away from the text is not the mode's ---------------------------------------------------
+
+  /** Presses a key with `element` focused, and says whether anything kept it from the browser. */
+  const kept = async (element, key, options) => {
+    element.focus();
+    await t.settle();
+    t.assert(document.activeElement === element, `focus is on ${element.id || element.className}`);
+    let prevented = null;
+    const see = (event) => (prevented = event.defaultPrevented);
+    document.addEventListener('keydown', see);
+    await t.key(key, options);
+    document.removeEventListener('keydown', see);
+    return prevented;
+  };
+  await plainDoc();
+  t.equal(keys.mode, 'normal', 'normal mode');
+  await t.key('a', { ctrl: true, shift: true });
+  t.assert(ui.get('panel'), 'the panel is open');
+  {
+    const tab = document.querySelector('#panel .tab[data-scope="sentence"]');
+    t.equal([await kept(tab, 'Tab'), await kept(tab, 'Tab', { shift: true })], [false, false], 'on a tab of the panel, Tab and Shift+Tab are left to the browser');
+    const row = document.querySelector('#panel .row .text');
+    t.equal([await kept(row, 'Tab'), await kept(row, 'Tab', { shift: true })], [false, false], 'and in a row of it');
+  }
+  await t.key('Escape');
+  if (ui.get('panel')) await t.key('Escape');
+  ui.set({ overflow: true });
+  await t.settle();
+  {
+    const field = document.querySelector('#overflow textarea, #overflow [contenteditable]');
+    t.equal([await kept(field, 'Tab'), await kept(field, 'Tab', { shift: true })], [false, false], 'in Overflow too');
+  }
+  ui.set({ overflow: false });
+  await t.settle();
+  t.equal([await kept(document.getElementById('open-shortcuts'), 'Tab'), await kept(document.getElementById('lab'), 'Tab', { shift: true })], [false, false], 'and on a button of the chrome');
+  commands.run('source');
+  await t.settle();
+  {
+    const body = document.querySelector('#source .body');
+    t.equal([ui.get('source'), await kept(body, 'Tab'), await kept(body, 'Tab', { shift: true })], [true, false, false], 'and in the source view');
+    t.equal(await kept(document.querySelector('#source .copy'), 'Tab'), false, 'and on its Copy button');
+  }
+  await t.key('Escape');
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 1, offset: 2 });
+  await t.settle();
+  t.equal(keys.mode, 'normal', 'back in the text, in normal mode');
+  await t.key('Tab');
+  t.equal([document.activeElement === editor.root, editor.blocks[1].runs.map((r) => r.text).join('')], [true, 'A second line here.'], 'where Tab off any group writes nothing and goes nowhere');
+
+  // --- insert mode: typed, the panel, Esc, Tab ----------------------------------------------------
+
+  await plainDoc();
+  await t.key('G');
+  await t.key('A');
+  t.equal(keys.mode, 'insert', 'A: insert mode at the end of the last line');
+  await t.type(' Done');
+  await t.until(() => editor.blocks[2].runs.map((r) => r.text).join('') === 'Third. Done', 2000, 'the word to be typed');
+  await t.key('a', { ctrl: true, shift: true });
+  t.assert(ui.get('panel') && document.activeElement.closest('#panel'), 'Ctrl+Shift+A from insert mode opens the panel on the word just typed');
+  const vid = panel.target();
+  await t.type('Over');
+  await t.until(() => editor.groups[vid]?.variants.includes('Over'), 2000, 'the variant to be typed');
+  await t.key('Escape');
+  await t.settle();
+  t.equal([document.activeElement === editor.root, alternatives.careted(), document.querySelectorAll('#underlay .tint').length], [true, vid, 1], 'Esc: back in the text with the caret on the group, tinted');
+  await t.key('Tab');
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Done', 'and Tab goes through it');
+}

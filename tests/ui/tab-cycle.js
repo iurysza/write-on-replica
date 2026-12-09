@@ -132,3 +132,55 @@ ui.set({ read: false });
   await t.key('Tab');
   t.equal([inText(), showing('w1')], [false, 'pressure'], 'and Tab, taken from it, leaves the text');
 }
+
+// --- typed, then the panel by its key: the caret comes back on the group -------------------------
+
+await t.call('test.keys', { text: null });
+await t.until(() => keys.keymap.keysFor('alternatives.next').includes('Tab'), 2000, 'Tab to be the command’s again');
+{
+  editor.setState({ html: '<p>A plain </p><p>Second.</p>', groups: {}, overflow: '' });
+  await t.settle();
+  await t.hover(700, 700);
+  editor.focus();
+  editor.select({ block: 0, offset: 8 });
+  await t.settle();
+  await t.type('word');
+  await t.until(() => text(0) === 'A plain word', 2000, 'the word to be typed');
+  t.equal(tints(), 0, 'a word just typed, nothing tinted');
+  await t.key('a', { ctrl: true, shift: true });
+  t.assert(ui.get('panel') && document.activeElement.closest('#panel'), 'Ctrl+Shift+A straight after typing opens the panel on it');
+  const vid = panel.target();
+  await t.type('term');
+  await t.until(() => editor.groups[vid]?.variants.includes('term'), 2000, 'the variant to be typed');
+  await t.key('Escape');
+  await t.settle();
+  t.equal([inText(), alternatives.careted(), tints()], [true, vid, 1], 'Esc: the caret is on the group, and it is tinted, though the last key in the text was a letter');
+  await t.key('Tab');
+  t.equal([showing(vid), inText()], ['word', true], 'and Tab goes through it');
+  await t.key('Tab', { shift: true });
+  t.equal(showing(vid), 'term', 'Shift+Tab back');
+}
+
+// --- an arrow that turns the group under the pointer does not tint the one under the caret -------
+
+{
+  editor.setState({
+    html: '<p>One <span data-vid="a1">first</span> and <span data-vid="b1">second</span> here.</p><p>Plain.</p>',
+    groups: {
+      a1: { scope: 'word', variants: ['first', 'prime'], active: 0 },
+      b1: { scope: 'word', variants: ['second', 'other'], active: 0 },
+    },
+    overflow: '',
+  });
+  await t.settle();
+  const rb = editor.elementFor('b1').getClientRects()[0];
+  await t.click(rb.left + 14, rb.top + rb.height / 2); // the caret in b1, put there by the pointer
+  const ra = editor.elementFor('a1').getClientRects()[0];
+  await t.hover(ra.left + 10, ra.top + ra.height / 2);
+  t.equal([alternatives.hovered(), alternatives.careted(), tints()], ['a1', 'b1', 1], 'the pointer on one group, the caret in another: only the pointer’s is tinted');
+  await t.key('ArrowRight');
+  t.equal([showing('a1'), showing('b1'), tints()], ['prime', 'second', 1], 'an arrow turns the pointer’s group, and the caret’s is still not tinted');
+  t.equal(commands.can('alternatives.next'), false, 'nor is Tab the caret’s group’s');
+  await t.hover(700, 700);
+  t.equal(tints(), 0, 'the pointer gone, nothing is tinted');
+}

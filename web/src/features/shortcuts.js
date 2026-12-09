@@ -93,10 +93,16 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     return keymap.completions(at, prefix).some((name) => NATIVE.has(name) || (commands.has(name) && (!commands.yields(name) || commands.can(name))));
   }
 
-  /** The mode holds in the text. A field elsewhere (a panel's row, Overflow) uses global keys only. */
+  /**
+   * The mode holds in the text. A field elsewhere (a panel's row, Overflow) uses global keys
+   * only, and so does any other control that has the keyboard (a button, the source view):
+   * its Tab, Space and Return are its own, whatever the mode keeps from being written.
+   */
   function modeAt(target) {
     const field = target?.closest?.('textarea, input, [contenteditable]');
     if (field && field !== editor.root) return GLOBAL;
+    const control = target?.closest?.('button, a[href], select, summary, [tabindex]');
+    if (control && !editor.root.contains(control)) return GLOBAL;
     return mode;
   }
 

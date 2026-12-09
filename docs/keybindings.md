@@ -96,6 +96,8 @@ What to know:
   wanted, and the key goes on to them the rest of the time.
 - The mode holds in the text. In a field of its own (a row of the panel, Overflow, the
   Lab's box) the keyboard is in `insert` whatever the mode, so those are written in as ever.
+  A button or the source view that has the keyboard uses `global` keys only too: its Tab,
+  Space and Return are its own.
 - `document.documentElement.dataset.keys` is the mode, for CSS: `[data-keys='normal'] #editor { … }`.
 - While a longer key is part-way (`g` of `g g`), `keys.keymap.pending` is `'g'`. The next
   press completes it, or starts again as a key of its own.

@@ -488,6 +488,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
    * line at its end. The tint follows at once, not when the browser reports the selection.
    */
   function rest(where) {
+    led = true; // only a key brings the caret here: Esc in the panel, Tab, the end of an AI batch
     editor.select({ block: where.block, offset: onCharacter() ? where.start : where.end });
     follow();
   }
@@ -518,6 +519,9 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     'keydown',
     (event) => {
       // A modifier going down is not yet a key: Shift on the way to a capital is typing.
+      // Nor is a key something else has had already: an arrow that turned the group under
+      // the pointer did not move the caret.
+      if (event.defaultPrevented) return;
       if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) led = true;
     },
     true,
