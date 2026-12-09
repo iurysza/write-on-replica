@@ -11,6 +11,7 @@ import { chordOf, hasModifier } from '../keys/chord.js';
 import { createKeymap, GLOBAL } from '../keys/keymap.js';
 import { readConfig, template } from '../keys/config.js';
 import { DEFAULTS } from '../keys/defaults.js';
+import { deleteRange, insertText, lengthOf } from '../doc/blocks.js';
 
 /** The mode the keyboard starts in, and is in wherever writing is not the editor's. */
 export const INSERT = 'insert';
@@ -46,6 +47,14 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     held = null;
   }
 
+  function clampRange(blocks, range) {
+    const pos = (p) => {
+      const block = Math.max(0, Math.min(p.block, blocks.length - 1));
+      return { block, offset: Math.max(0, Math.min(p.offset, lengthOf(blocks[block]))) };
+    };
+    return { start: pos(range.start), end: pos(range.end) };
+  }
+
   /** Writes held printable keys back into the editor when a sequence does not complete or times out. */
   function flushHeld({ resetPending = false } = {}) {
     const pending = held;
@@ -56,9 +65,27 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     }
     if (!pending) return;
     if (document.activeElement === editor.root) {
-      const selection = editor.selection();
-      if (selection) editor.replace(selection, pending.text, 'type');
+      const selection = editor.selection() ?? pending.selection;
+      if (selection) editor.replace(clampRange(editor.blocks, selection), pending.text, 'type');
+      return;
     }
+    if (!pending.selection) return;
+    // Focus already moved away (e.g. programmatically within the timeout): write the held text
+    // at its saved caret without touching DOM selection or taking focus back.
+    editor.change(
+      'type',
+      (draft) => {
+        const range = clampRange(draft.blocks, pending.selection);
+        let at = range.start;
+        if (range.start.block !== range.end.block || range.start.offset !== range.end.offset) {
+          const cut = deleteRange(draft.blocks, range.start, range.end);
+          draft.blocks = cut.blocks;
+          at = cut.caret;
+        }
+        draft.blocks = insertText(draft.blocks, at, pending.text).blocks;
+      },
+      { coalesceKey: 'type' },
+    );
   }
 
   /** Whether at least one command reachable from `prefix` in `at` can take a key right now. */
@@ -101,9 +128,10 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       const ch = typing && document.activeElement === editor.root ? printableOf(chord) : null;
       if (ch !== null) {
         const text = (extended && held ? held.text : '') + ch;
+        const selection = (extended && held ? held.selection : null) ?? editor.selection();
         clearHeld();
         const timer = setTimeout(() => flushHeld({ resetPending: true }), PENDING_TIMEOUT_MS);
-        held = { text, timer };
+        held = { text, selection, timer };
       } else {
         clearHeld();
       }
@@ -197,6 +225,9 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       window.addEventListener('keydown', onKey, true);
       window.addEventListener('mousedown', () => flushHeld({ resetPending: true }), true);
       editor.root.addEventListener('blur', () => flushHeld({ resetPending: true }));
+      // Flush in capture phase so a held key lands before a menu-driven paste or IME composition.
+      editor.root.addEventListener('paste', () => flushHeld({ resetPending: true }), true);
+      editor.root.addEventListener('compositionstart', () => flushHeld({ resetPending: true }), true);
     },
     load,
     label,

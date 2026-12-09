@@ -43,13 +43,17 @@ t.equal(getComputedStyle(indicator).display, 'block', 'the mode indicator shows 
 t.equal(indicator.textContent, 'NORMAL', 'the mode indicator reads NORMAL');
 await t.snap('vim-normal');
 
-// Read mode stays just the text: the mode label hides in read mode and returns with the tools.
+// Read mode stays just the text: both the mode label and block caret hide in read mode and return with the tools.
+const vimCaret = document.getElementById('vim-caret');
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [true, 'block'], 'block caret shows in normal mode with tools on');
 ui.set({ read: true });
 await t.settle();
 t.equal(getComputedStyle(indicator).visibility, 'hidden', 'mode indicator hides in read mode');
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [false, 'none'], 'block caret hides in read mode');
 ui.set({ read: false });
 await t.settle();
 t.equal(getComputedStyle(indicator).visibility, 'visible', 'mode indicator returns when tools show');
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [true, 'block'], 'block caret returns when tools show');
 
 // --- Escape priority with Vim mode ON -------------------------------------------------------
 
@@ -184,8 +188,49 @@ t.equal(text(0).startsWith('lhjdw'), true, 'keys type normally again after turni
   await t.settle();
   for (const ch of 'jar') await t.key(ch);
   t.equal(box.value, 'jar', 'Overflow field types jar without swallowing j');
+
+  // 4. Programmatic focus move within 400 ms flushes the held `j` without losing it or stealing focus back.
+  editor.setState({ html: '<p>word</p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+  await t.key('A');
+  await t.key('j');
+  box.focus();
+  await t.settle();
+  t.equal([text(0), document.activeElement === box], ['wordj', true], 'programmatic focus move flushes held j and keeps focus on the new field');
   ui.set({ overflow: false });
   await t.settle();
+
+  // 5. Paste with no keydown (e.g. Edit -> Paste) flushes the held `j` before the pasted text.
+  editor.setState({ html: '<p>pre </p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 4 });
+  await t.settle();
+  await t.key('j');
+  const paste = new Event('paste', { bubbles: true, cancelable: true });
+  paste.clipboardData = { getData: (type) => (type === 'text/plain' ? 'PASTE' : '') };
+  editor.root.dispatchEvent(paste);
+  await t.settle();
+  t.equal(text(0), 'pre jPASTE', 'held j flushes before a menu-driven paste');
+
+  // 6. compositionstart flushes the held `j` immediately and cancels the timeout during composition.
+  editor.setState({ html: '<p>pre </p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 4 });
+  await t.settle();
+  await t.key('j');
+  editor.root.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  t.equal([text(0), keys.keymap.pending], ['pre j', ''], 'compositionstart flushes held j immediately');
+  let changedDuringComp = false;
+  const stopChange = editor.on('change', () => (changedDuringComp = true));
+  await t.wait(500);
+  stopChange();
+  editor.root.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  t.equal([changedDuringComp, text(0)], [false, 'pre j'], 'timeout does not write during active composition');
 
   await writeKeys(null);
   await t.call('test.settings', { vim: false });

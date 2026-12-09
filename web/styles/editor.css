@@ -150,9 +150,9 @@ body:not(.is-alternates) #decor {
   border-radius: 1.5px;
   box-sizing: border-box;
 }
-body.is-vim #vim-caret.is-showing {
+body.is-vim:not(.is-read) #vim-caret.is-showing {
   display: block;
 }
-[data-keys="normal"] body.is-vim #editor {
+[data-keys="normal"] body.is-vim:not(.is-read) #editor {
   caret-color: transparent;
 }
