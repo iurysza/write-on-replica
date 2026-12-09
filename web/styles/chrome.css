@@ -99,7 +99,8 @@ body.is-read #vim-mode {
   opacity: 0;
   visibility: hidden;
 }
-[data-keys="normal"] #vim-mode {
+[data-keys="normal"] #vim-mode,
+[data-keys="visual"] #vim-mode {
   color: var(--accent);
 }
 

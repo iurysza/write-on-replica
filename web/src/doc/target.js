@@ -94,3 +94,24 @@ export function resolveTarget(blocks, groups, selection, scope = null) {
   const kind = scopeOfSelection(text, grown.start, grown.end);
   return kind === 'paragraph' ? fresh('paragraph', 0, text.length) : fresh(kind, grown.start, grown.end);
 }
+
+/**
+ * The group a caret is on, or null.
+ * @param position { block, offset }
+ * @param onCharacter the caret is a block that stands on the character after `offset`
+ *   (Vim's normal mode), so it is on a group only when that character is in it. Otherwise
+ *   it is a line between two characters, and is on a group from its one edge to the other.
+ */
+export function groupAtCaret(blocks, groups, position, { onCharacter = false } = {}) {
+  const block = position ? blocks[position.block] : null;
+  if (!block) return null;
+  if (block.vid && groups[block.vid]) return block.vid;
+  if (!onCharacter) return inlineGroupAt(block, groups, position.offset);
+  let at = 0;
+  for (const piece of block.runs) {
+    const end = at + piece.text.length;
+    if (piece.vid && groups[piece.vid] && at <= position.offset && position.offset < end) return piece.vid;
+    at = end;
+  }
+  return null;
+}

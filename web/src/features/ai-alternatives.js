@@ -15,8 +15,12 @@ const MIN_DANCE_MS = 750;
 const BETWEEN_MS = 140; // from one suggestion's arrival to the next
 const NOTHING_NEW = 'The AI had nothing new to offer.';
 
-export function initAIAlternatives({ editor, panel, alternatives, ai, commands }) {
+export function initAIAlternatives({ editor, panel, alternatives, ai, commands, keys }) {
   let current = null; // the request under way
+  // The command was asked for from the text in a mode where typing is not writing (Vim's
+  // normal or visual mode): when the batch is in, the panel closes and the caret is back on
+  // the group, so that Tab goes through what came.
+  let returning = false;
 
   function stop() {
     if (!current) return;
@@ -38,7 +42,8 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
     const shown = [];
     const began = performance.now();
     let ended = null; // null while the answer is still coming, then {} or { error }
-    const mine = { stream: null, timer: 0 };
+    const mine = { stream: null, timer: 0, returning };
+    returning = false;
     current = mine;
 
     const take = (found) => {
@@ -64,7 +69,10 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
         current = null;
         if (ended.error) panel.ai.fail(ended.error);
         else if (shown.length === 0) panel.ai.fail(NOTHING_NEW);
-        else panel.ai.finish(() => alternatives.addMany(vid, shown, { ai: true }));
+        else {
+          panel.ai.finish(() => alternatives.addMany(vid, shown, { ai: true }));
+          if (mine.returning && panel.target() === vid) panel.close();
+        }
       }
     };
     const wake = () => {
@@ -95,6 +103,9 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
   // The command opens the panel on the selection or word, or stays on the target it has,
   // and asks at once.
   commands.register('ai-alternatives', () => {
-    if (panel.open() || panel.isOpen()) panel.ai.begin();
+    const fromText = !keys.typing && document.activeElement === editor.root;
+    if (!(panel.open() || panel.isOpen())) return;
+    returning = fromText;
+    if (!panel.ai.begin()) returning = false;
   });
 }

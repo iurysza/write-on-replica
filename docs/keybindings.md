@@ -149,7 +149,7 @@ Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is buil
 key layer and is off by default. Turn it on in Settings (⌘,) under **Vim mode**, or bind
 the global `vim.toggle` command in `keybindings.json`.
 
-When enabled, it defines the `normal` mode (`typing: false`) and registers its commands
+When enabled, it defines the `normal` and `visual` modes (`typing: false`) and registers its commands
 before `keys.load(...)`, so every Vim key can be rebound in `keybindings.json`:
 
 | Mode | Commands and default keys |
@@ -158,6 +158,8 @@ before `keys.load(...)`, so every Vim key can be rebound in `keybindings.json`:
 | `normal` (motions) | `vim.left` (`h`), `vim.down` (`j`), `vim.up` (`k`), `vim.right` (`l`), `vim.wordForward` (`w`), `vim.wordBackward` (`b`), `vim.wordEnd` (`e`), `vim.lineStart` (`0`), `vim.firstNonBlank` (`^`), `vim.lineEnd` (`$`), `vim.top` (`g g`), `vim.bottom` (`G`) |
 | `normal` (insert) | `vim.insert` (`i`), `vim.append` (`a`), `vim.insertLineStart` (`I`), `vim.appendLineEnd` (`A`), `vim.openBelow` (`o`), `vim.openAbove` (`O`) |
 | `normal` (operators and edits) | `vim.delete` (`d`), `vim.change` (`c`), `vim.yank` (`y`), `vim.deleteChar` (`x`), `vim.putAfter` (`p`), `vim.putBefore` (`P`), `vim.undo` (`u`), `vim.redo` (`Ctrl+R`), `vim.cancel` (`Escape`) |
+| `normal` (visual) | `vim.visual` (`v`), `vim.visualLine` (`V`) |
+| `visual` | every motion above with the same keys, `vim.delete` (`d`, `x`), `vim.change` (`c`), `vim.yank` (`y`), `vim.visual` (`v`), `vim.visualLine` (`V`), `vim.visualExit` (`Escape`) |
 | `global` | `vim.toggle` (unbound by default) |
 
 Counts (`3w`, `10j`, `2dd`, `d2w`) and operator doubling (`dd`, `cc`, `yy`) work through
@@ -171,10 +173,32 @@ like `d <motion>`. Example `keybindings.json` entry:
   },
   "modes": {
     "insert": { "vim.normal": ["Escape", "j k"] },
-    "normal": { "vim.wordForward": ["f"] }
+    "normal": { "vim.wordForward": ["f"] },
+    "visual": { "vim.visualExit": ["Escape", "q"] }
   }
 }
 ```
+
+### Visual mode
+
+`v` and `V` in normal mode start a selection by character or by line; in visual mode the
+same key ends it and the other changes its kind. A motion moves the cursor end, with counts
+as in normal mode. An operator acts on the selection at once and the mode is over: `d` and
+`y` return to normal mode, `c` goes to insert. The selection is the page's own, so every
+command that acts on a selection (`alternatives`, `ai-alternatives`, `bold`, `ghost`,
+`stash`) acts on exactly it, and the mode ends when one of them takes the keyboard or
+changes the text. A motion is bound in `normal` and in `visual` separately: a key changed in
+one is not changed in the other.
+
+### Tab on a group
+
+`alternatives.next` (`Tab`) and `alternatives.previous` (`Shift+Tab`) are `global` commands
+with `yields: true`. They are enabled only while the caret is on a group that a key put it
+on, with nothing open over the page; the rest of the time Tab goes on to do what it does.
+In normal mode the caret is on a group when the character under it is in one; as a line
+(insert mode, or Vim mode off) from the group's one edge to the other. That group is tinted
+as the one under the pointer is. After the panel or an AI batch started from the keyboard,
+the caret is put on the group it was for.
 
 `vim.normal` and `vim.cancel` register with `yields: true` so Escape still closes open
 panels, menus, cards, source view and Lab popovers/walkthroughs first. Fields outside

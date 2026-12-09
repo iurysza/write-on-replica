@@ -158,7 +158,13 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       native.call('app.command', { name }).catch(() => {});
       return;
     }
-    if (!commands.has(name) || (commands.yields(name) && !commands.can(name))) return;
+    if (!commands.has(name) || (commands.yields(name) && !commands.can(name))) {
+      // The key is left to whatever else would have it. In a mode where typing is not
+      // writing, that is not the text: Tab in `normal`, off any group, writes no tab.
+      if (unbound?.(chord, event) === true) take(event);
+      else if (!typing && !hasModifier(chord) && ([...chord].length === 1 || WRITES.test(chord))) take(event);
+      return;
+    }
     take(event);
     perform(name);
   };
@@ -244,6 +250,10 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     },
     get mode() {
       return mode;
+    },
+    /** Whether a key with no command is written in the mode the keyboard is in. */
+    get typing() {
+      return modes.get(mode)?.typing ?? true;
     },
     setMode(name) {
       if (name === mode) return;

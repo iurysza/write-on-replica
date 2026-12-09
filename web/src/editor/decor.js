@@ -107,7 +107,8 @@ export function createDecor({ svg, underlay, editor }) {
   let tintKey = '';
   let queued = false;
   let serial = 0;
-  let hovered = null; // id of the group to tint
+  let hovered = null; // id of the group to tint: the one under the pointer
+  let careted = null; // and the one the caret is on
   // The group the panel is working on has a dot for every row of the panel's list, which
   // can be longer than the group: the empty row, the row that is asking, suggestions
   // arriving. In the clips the dots under the word keep step with that list.
@@ -270,7 +271,7 @@ export function createDecor({ svg, underlay, editor }) {
     }
 
     const present = new Set();
-    let tinted = [];
+    const tinted = [];
     for (const [vid, model] of Object.entries(editor.groups)) {
       const target = targets.get(vid);
       const layout = target && layoutOf(target, model, origin);
@@ -284,7 +285,7 @@ export function createDecor({ svg, underlay, editor }) {
         else svg.append(node);
         drawn.set(vid, { key, node });
       }
-      if (vid === hovered) tinted = tintBoxes(layout, origin);
+      if (vid === hovered || vid === careted) tinted.push(...tintBoxes(layout, origin));
     }
     for (const [vid, was] of drawn) {
       if (present.has(vid)) continue;
@@ -365,6 +366,13 @@ export function createDecor({ svg, underlay, editor }) {
     setHover(vid) {
       if (vid === hovered) return;
       hovered = vid;
+      schedule();
+    },
+
+    /** Tints the group the caret is on, in the same way; null for none. */
+    setCaret(vid) {
+      if (vid === careted) return;
+      careted = vid;
       schedule();
     },
   };

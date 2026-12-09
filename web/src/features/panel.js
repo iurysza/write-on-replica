@@ -305,7 +305,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     list.replaceChildren();
     ui.set({ panel: false });
     editor.focus();
-    if (where) editor.select({ block: where.block, offset: where.end });
+    if (where) alternatives.rest(where);
   }
 
   /** The Word, Sentence and Paragraph tabs: the same spot, read at another scope. */

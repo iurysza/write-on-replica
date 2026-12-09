@@ -9,6 +9,8 @@ export const DEFAULTS = [
   { command: 'read', keys: ['Ctrl+Shift+R'], label: 'Read mode: just the text' },
   { command: 'alternatives', keys: ['Ctrl+Shift+A'], label: 'Alternatives for the selection or word', feature: true },
   { command: 'ai-alternatives', keys: ['Ctrl+Shift+G'], label: 'AI alternatives for the selection or word', feature: true },
+  { command: 'alternatives.next', keys: ['Tab'], label: 'With the caret on anything underlined: its next version' },
+  { command: 'alternatives.previous', keys: ['Shift+Tab'], label: 'With the caret on anything underlined: the one before' },
   { command: 'ghost', keys: ['Ctrl+/'], label: 'Ghost it, or revive it', feature: true },
   { command: 'bold', keys: ['Ctrl+B', 'Cmd+B'], label: 'Bold, or not', feature: true },
   { command: 'italic', keys: ['Ctrl+I', 'Cmd+I'], label: 'Italic, or not', feature: true },

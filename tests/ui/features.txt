@@ -5,7 +5,7 @@
 # verify.sh; it is listed so that it is not taken for one that was forgotten.
 harness: smoke verify-harness
 typing: typing caret paste drag emphasis
-alternatives: marks cycle panel panel-escape pointed explode group-edits
+alternatives: marks cycle panel panel-escape pointed explode group-edits tab-cycle
 ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard
 ghost: ghost
 overflow: overflow
@@ -16,6 +16,6 @@ view: readmode remembered narrow source textsize textsize-kept textsize-narrow
 share: linkedin
 sound: sound
 updates: updates
-vim: vim-off vim-motions vim-operators
+vim: vim-off vim-motions vim-operators vim-visual vim-visual-alts vim-visual-ai
 performance: bigfile
 live: ai-live

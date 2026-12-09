@@ -13,6 +13,8 @@ import {
   prevGraphemeOffset,
   applyMotion,
   operatorRange,
+  visualRange,
+  rangeSpan,
   yankRange,
   deleteMotionRange,
   deleteLines,
@@ -24,6 +26,7 @@ import {
 import { INSERT } from './shortcuts.js';
 
 export const NORMAL = 'normal';
+export const VISUAL = 'visual';
 
 const MAX_COUNT_DIGITS = 4;
 const SCROLL_TOP_PAD = 132;
@@ -55,13 +58,20 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   let pendingOp = null; // 'd' | 'c' | 'y' | null
   let goalCol = null;
   let register = null; // { text, runs, linewise } | null
+  // The visual selection: where `v` or `V` was pressed, where the cursor is now, and which of
+  // the two it was. The page's own selection shows it, so every command that acts on the
+  // selection (alternatives, bold, ghost) acts on exactly this.
+  let visual = null; // { anchor, cursor, linewise } | null
 
   const inEditor = () => document.activeElement === editor.root;
   // Overlays (menu, cards, source, Lab) take Escape before keys.listen(), so only the
   // bubble-phase alternatives panel needs Escape yielded here. Cards and popovers leave
   // non-Escape keys alone, so normalReady still checks them to avoid editing behind one.
   const hasOverlay = () => Boolean(cards.showing()) || ui.get('source') || ui.get('lab');
-  const normalReady = () => Boolean(ui.get('vim')) && keys.mode === NORMAL && inEditor() && !hasOverlay();
+  const ready = (mode) => Boolean(ui.get('vim')) && keys.mode === mode && inEditor() && !hasOverlay();
+  const normalReady = () => ready(NORMAL);
+  const visualReady = () => visual !== null && ready(VISUAL);
+  const modalReady = () => normalReady() || visualReady();
   const insertEscReady = () => Boolean(ui.get('vim')) && keys.mode === INSERT && inEditor() && !ui.get('panel');
   const hasPending = () => pendingOp !== null || count !== '' || opCount !== '';
 
@@ -72,6 +82,7 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   }
 
   function currentPos() {
+    if (visual) return clampNormal(editor.blocks, visual.cursor);
     const selection = editor.selection();
     return clampNormal(editor.blocks, selection ? selection.start : { block: 0, offset: 0 });
   }
@@ -106,6 +117,9 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     if (keys.mode === NORMAL) {
       const seq = pendingSequence();
       indicator.textContent = seq ? `NORMAL · ${seq}` : 'NORMAL';
+    } else if (keys.mode === VISUAL) {
+      const name = visual?.linewise ? 'VISUAL LINE' : 'VISUAL';
+      indicator.textContent = count ? `${name} · ${count}` : name;
     } else {
       indicator.textContent = 'INSERT';
     }
@@ -128,17 +142,14 @@ export function initVim({ editor, ui, keys, commands, cards }) {
 
   function paintCaret() {
     if (!caretEl) return;
-    if (!normalReady() || ui.get('read')) {
-      caretEl.classList.remove('is-showing');
-      return;
+    let pos = null;
+    if (ui.get('read')) pos = null;
+    else if (visualReady()) pos = clampNormal(editor.blocks, visual.cursor);
+    else if (normalReady()) {
+      const selection = editor.selection();
+      if (selection?.collapsed) pos = clampNormal(editor.blocks, selection.start);
     }
-    const selection = editor.selection();
-    if (!selection || !selection.collapsed) {
-      caretEl.classList.remove('is-showing');
-      return;
-    }
-    const pos = clampNormal(editor.blocks, selection.start);
-    const rect = caretRect(pos);
+    const rect = pos && caretRect(pos);
     if (!rect) {
       caretEl.classList.remove('is-showing');
       return;
@@ -196,6 +207,47 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     paintCaret();
   }
 
+  // --- visual mode --------------------------------------------------------------------------
+
+  /** Shows the visual selection as the page's selection, with the block caret on its cursor. */
+  function paintVisual() {
+    const span = rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise));
+    editor.select(span.start, span.end);
+    revealCaret(clampNormal(editor.blocks, visual.cursor));
+    paintCaret();
+  }
+
+  /**
+   * Leaves visual mode for normal mode.
+   * @param collapse puts the caret where the cursor was; false leaves the selection to
+   *   whatever has taken it (the panel, an edit)
+   */
+  function exitVisual({ collapse = true } = {}) {
+    const at = visual?.cursor ?? null;
+    visual = null;
+    clearPending();
+    if (keys.mode === VISUAL) keys.setMode(NORMAL);
+    if (collapse && at && inEditor()) moveTo(clampNormal(editor.blocks, at));
+    paintIndicator();
+    paintCaret();
+  }
+
+  /** `v` and `V`: starts a selection, changes its kind, or (the same key again) ends it. */
+  function toggleVisual(linewise) {
+    if (cancelIfPendingOp()) return;
+    consumeCount();
+    if (visual) {
+      if (visual.linewise === linewise) return exitVisual();
+      visual = { ...visual, linewise };
+    } else {
+      const pos = currentPos();
+      visual = { anchor: pos, cursor: pos, linewise };
+      keys.setMode(VISUAL);
+    }
+    paintVisual();
+    paintIndicator();
+  }
+
   // --- motions & operators ------------------------------------------------------------------
 
   function runOperatorOnRange(op, range) {
@@ -228,8 +280,18 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   function runMotion(motion) {
     // When `0` is bound to `vim.lineStart`, typing `10j` or `d10w` reaches this command with
     // digits already accumulated: append `0` to the count rather than jumping to column 0.
-    if (motion === 'lineStart' && count !== '' && keys.keymap.keysFor('vim.lineStart', NORMAL).includes('0')) {
+    if (motion === 'lineStart' && count !== '' && keys.keymap.keysFor('vim.lineStart', keys.mode).includes('0')) {
       if (count.length < MAX_COUNT_DIGITS) count += '0';
+      paintIndicator();
+      return;
+    }
+
+    if (visual) {
+      const n = consumeCount();
+      const moved = applyMotion(editor.blocks, currentPos(), motion, n, motion === 'down' || motion === 'up' ? goalCol : null);
+      goalCol = moved.goalCol;
+      visual = { ...visual, cursor: moved.pos };
+      paintVisual();
       paintIndicator();
       return;
     }
@@ -254,6 +316,16 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   }
 
   function runOperator(op) {
+    if (visual) {
+      // The selection is the range: the operator acts at once, and the mode is over.
+      const range = visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise);
+      visual = null;
+      clearPending();
+      keys.setMode(NORMAL);
+      runOperatorOnRange(op, range);
+      paintIndicator();
+      return;
+    }
     if (pendingOp === op) {
       const n = effectiveCount() ?? 1;
       pendingOp = null;
@@ -312,10 +384,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
 
   // --- mode definition & command registration -----------------------------------------------
 
-  keys.defineMode(NORMAL, {
+  const modal = {
     typing: false,
     unbound(chord) {
-      if (!normalReady()) return false;
+      if (!modalReady()) return false;
       if (/^[1-9]$/.test(chord) || (chord === '0' && count !== '')) {
         if (count.length < MAX_COUNT_DIGITS) count += chord;
         paintIndicator();
@@ -328,16 +400,25 @@ export function initVim({ editor, ui, keys, commands, cards }) {
       }
       return false;
     },
-  });
+  };
+  keys.defineMode(NORMAL, modal);
+  keys.defineMode(VISUAL, modal);
 
   // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
   const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady });
 
-  for (const [name, motion] of MOTION_COMMANDS) normalCmd(name, () => runMotion(motion));
+  // Motions and operators hold in visual mode too: there a motion moves the end of the selection.
+  const modalCmd = (name, run) => commands.register(name, run, { enabled: modalReady });
 
-  normalCmd('vim.delete', () => runOperator('d'));
-  normalCmd('vim.change', () => runOperator('c'));
-  normalCmd('vim.yank', () => runOperator('y'));
+  for (const [name, motion] of MOTION_COMMANDS) modalCmd(name, () => runMotion(motion));
+
+  modalCmd('vim.delete', () => runOperator('d'));
+  modalCmd('vim.change', () => runOperator('c'));
+  modalCmd('vim.yank', () => runOperator('y'));
+
+  modalCmd('vim.visual', () => toggleVisual(false));
+  modalCmd('vim.visualLine', () => toggleVisual(true));
+  commands.register('vim.visualExit', () => exitVisual(), { enabled: visualReady });
 
   normalCmd('vim.insert', () => {
     if (cancelIfPendingOp()) return;
@@ -505,6 +586,17 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     'vim.undo': ['u'],
     'vim.redo': ['Ctrl+R'],
     'vim.cancel': ['Escape'],
+    'vim.visual': ['v'],
+    'vim.visualLine': ['V'],
+  });
+  keys.keymap.addDefaults(VISUAL, {
+    ...Object.fromEntries(MOTION_COMMANDS.map(([name, , defaults]) => [name, defaults])),
+    'vim.delete': ['d', 'x'],
+    'vim.change': ['c'],
+    'vim.yank': ['y'],
+    'vim.visual': ['v'],
+    'vim.visualLine': ['V'],
+    'vim.visualExit': ['Escape'],
   });
   keys.keymap.addDefaults(INSERT, {
     'vim.normal': ['Escape'],
@@ -524,9 +616,11 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     if ('vim' in patch) {
       clearPending();
       goalCol = null;
+      visual = null;
       if (flags.vim) enterNormal({ stepBack: false });
       else keys.setMode(INSERT);
     } else if (patch.source || patch.lab) {
+      if (visual) exitVisual({ collapse: false });
       clearPending();
     }
     paintIndicator();
@@ -539,15 +633,22 @@ export function initVim({ editor, ui, keys, commands, cards }) {
       clearPending();
       goalCol = null;
     }
+    // The text changed under a selection (the panel made a group of it, an undo): what was
+    // selected is no longer what the anchor and cursor say.
+    if (visual) exitVisual({ collapse: false });
     paintCaret();
   });
   editor.root.addEventListener('mousedown', () => {
+    if (visual) exitVisual({ collapse: false });
     clearPending();
     goalCol = null;
     paintIndicator();
   });
   editor.root.addEventListener('focus', paintCaret);
   editor.root.addEventListener('blur', () => {
+    // The keyboard has gone elsewhere in the page (a row of the panel, Overflow). When it is
+    // the window that lost it, the text is still the focus and the selection stays.
+    if (visual && document.activeElement !== editor.root) exitVisual({ collapse: false });
     clearPending();
     paintIndicator();
     paintCaret();
@@ -563,6 +664,8 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     enabled: () => Boolean(ui.get('vim')),
     mode: () => keys.mode,
     pending: pendingSequence,
+    /** The visual selection as { anchor, cursor, linewise }, or null. */
+    visual: () => (visual ? { ...visual } : null),
     register: () => (register ? { text: register.text, linewise: register.linewise } : null),
   };
 }

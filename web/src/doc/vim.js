@@ -415,6 +415,28 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
   return null;
 }
 
+// --- visual mode ---------------------------------------------------------------------------
+
+/**
+ * What a visual selection covers, in the shape `operatorRange` gives: from `anchor` (where
+ * `v` or `V` was pressed) to `cursor`, in either order. Charwise it includes the grapheme
+ * under whichever of the two comes last; linewise it is whole lines.
+ */
+export function visualRange(blocks, anchor, cursor, linewise = false) {
+  const a = clampNormal(blocks, anchor);
+  const c = clampNormal(blocks, cursor);
+  if (linewise) return { kind: 'line', from: Math.min(a.block, c.block), to: Math.max(a.block, c.block) };
+  const [start, last] = order(a, c);
+  const text = textOf(blocks[last.block]);
+  return { kind: 'char', start, end: { block: last.block, offset: text.length ? nextGraphemeOffset(text, last.offset, 1) : 0 } };
+}
+
+/** The `{ start, end }` positions a resolved range spans, for showing it as a selection. */
+export function rangeSpan(blocks, range) {
+  if (range.kind === 'line') return { start: { block: range.from, offset: 0 }, end: { block: range.to, offset: lengthOf(blocks[range.to]) } };
+  return { start: range.start, end: range.end };
+}
+
 // --- edits & register ----------------------------------------------------------------------
 
 function cloneGroup(group) {

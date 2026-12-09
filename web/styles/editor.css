@@ -153,6 +153,7 @@ body:not(.is-alternates) #decor {
 body.is-vim:not(.is-read) #vim-caret.is-showing {
   display: block;
 }
-[data-keys="normal"] body.is-vim:not(.is-read) #editor {
+[data-keys="normal"] body.is-vim:not(.is-read) #editor,
+[data-keys="visual"] body.is-vim:not(.is-read) #editor {
   caret-color: transparent;
 }
