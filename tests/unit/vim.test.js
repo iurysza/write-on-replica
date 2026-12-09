@@ -16,6 +16,8 @@ import {
   putRegister,
   openLineBelow,
   openLineAbove,
+  visualRange,
+  rangeSpan,
 } from '../../web/src/doc/vim.js';
 
 const doc = (...lines) =>
@@ -414,4 +416,48 @@ test('dd then p preserves alternatives, ghosted text and headings while yy p doe
   assert.equal(tidy2.groups.w1.variants[0], 'tension');
   assert.equal(tidy2.blocks[2].runs.some((r) => r.vid), false);
   assert.equal(tidy2.blocks[2].runs.some((r) => r.ghost), true);
+});
+
+// --- visual mode ---------------------------------------------------------------------------
+
+test('visualRange charwise takes the character under the cursor, whichever way it was drawn', () => {
+  const blocks = doc('one two three', '', 'last');
+  const at = (block, offset) => ({ block, offset });
+  assert.deepEqual(visualRange(blocks, at(0, 4), at(0, 4)), { kind: 'char', start: at(0, 4), end: at(0, 5) });
+  assert.deepEqual(visualRange(blocks, at(0, 4), at(0, 6)), { kind: 'char', start: at(0, 4), end: at(0, 7) });
+  assert.deepEqual(visualRange(blocks, at(0, 6), at(0, 4)), { kind: 'char', start: at(0, 4), end: at(0, 7) });
+  assert.deepEqual(visualRange(blocks, at(0, 8), at(2, 1)), { kind: 'char', start: at(0, 8), end: at(2, 2) });
+  // A blank line has no character to take.
+  assert.deepEqual(visualRange(blocks, at(0, 8), at(1, 0)), { kind: 'char', start: at(0, 8), end: at(1, 0) });
+  // Positions past the last character are brought back onto it.
+  assert.deepEqual(visualRange(blocks, at(2, 0), at(2, 99)), { kind: 'char', start: at(2, 0), end: at(2, 4) });
+});
+
+test('visualRange takes whole graphemes', () => {
+  const blocks = doc('a👩‍👩‍👧b');
+  const range = visualRange(blocks, { block: 0, offset: 0 }, { block: 0, offset: 1 });
+  assert.equal(textOf(blocks[0]).slice(range.start.offset, range.end.offset), 'a👩‍👩‍👧');
+});
+
+test('visualRange linewise covers whole lines in either direction', () => {
+  const blocks = doc('one', 'two', 'three');
+  assert.deepEqual(visualRange(blocks, { block: 1, offset: 2 }, { block: 1, offset: 0 }, true), { kind: 'line', from: 1, to: 1 });
+  assert.deepEqual(visualRange(blocks, { block: 2, offset: 1 }, { block: 0, offset: 2 }, true), { kind: 'line', from: 0, to: 2 });
+});
+
+test('rangeSpan gives the positions a range covers', () => {
+  const blocks = doc('one', 'two two', '');
+  assert.deepEqual(rangeSpan(blocks, { kind: 'line', from: 0, to: 1 }), { start: { block: 0, offset: 0 }, end: { block: 1, offset: 7 } });
+  assert.deepEqual(rangeSpan(blocks, { kind: 'line', from: 2, to: 2 }), { start: { block: 2, offset: 0 }, end: { block: 2, offset: 0 } });
+  const char = { kind: 'char', start: { block: 0, offset: 1 }, end: { block: 1, offset: 3 } };
+  assert.deepEqual(rangeSpan(blocks, char), { start: char.start, end: char.end });
+});
+
+test('a visual range works with the operators as a motion range does', () => {
+  const blocks = doc('one two three', 'last');
+  const range = visualRange(blocks, { block: 0, offset: 4 }, { block: 0, offset: 6 });
+  const yanked = yankRange(blocks, range, { groups: {} });
+  assert.deepEqual([yanked.text, yanked.linewise], ['two', false]);
+  const lines = visualRange(blocks, { block: 0, offset: 4 }, { block: 1, offset: 0 }, true);
+  assert.equal(yankRange(blocks, lines, { groups: {} }).linewise, true);
 });

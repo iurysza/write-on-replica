@@ -15,7 +15,7 @@ function shortcutsCard(keys) {
     row.append(el('span', 'label', shortcut.label), el('span', 'keys', shortcut.keys));
     list.append(row);
   }
-  const note = el('p', 'note', 'With the pointer on anything underlined, the arrow keys show its other versions and Delete removes the one showing.');
+  const note = el('p', 'note', 'With the pointer on anything underlined, the arrow keys show its other versions and Delete removes the one showing. With the caret on it, Tab and Shift+Tab do.');
   return [el('h2', 'title', 'Shortcuts'), list, note];
 }
 

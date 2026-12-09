@@ -1,12 +1,12 @@
 // Alternatives in the page (design spec 6.3 and 6.4): what a command would act on, showing
 // another variant of a group, and cycling through the variants of the group under the
-// pointer with the arrow keys.
+// pointer with the arrow keys, or of the group the caret is on with Tab.
 
 import { ToneSession } from '../doc/tone.js';
 import { newId } from '../doc/ids.js';
 import { makeGroup, addVariant, setActive, setVariantText, removeVariant } from '../doc/model.js';
 import { showVariant, clearGroup, wrapInline, setBlockGroup, locateGroup, lengthOf, carryCaret } from '../doc/blocks.js';
-import { resolveTarget } from '../doc/target.js';
+import { resolveTarget, groupAtCaret } from '../doc/target.js';
 
 const HOVER_IDLE_MS = 1750; // a pause this long ends a run of arrow presses
 // New text arrives soft and dim. The softness clears in the first third of the time (WebKit
@@ -29,7 +29,7 @@ const RETURN_IN = [
 const THUMP_AFTER_MS = 140; // the thump's own run-up is 140 ms; it lands as the burst closes
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function createAlternatives({ editor, ui, decor, sound, explosions }) {
+export function createAlternatives({ editor, ui, decor, sound, explosions, keys, commands }) {
   const hoverSession = new ToneSession({ idleMs: HOVER_IDLE_MS });
   let hovered = null; // id of the group under the pointer
   let pointer = null; // where the pointer last was in the window, or null when it has left
@@ -371,6 +371,10 @@ export function createAlternatives({ editor, ui, decor, sound, explosions }) {
     if (pointer && pointer.x === event.clientX && pointer.y === event.clientY) return;
     pointer = { x: event.clientX, y: event.clientY };
     point(groupAt(event));
+    if (led) {
+      led = false; // the pointer is at work now (see `led`, below)
+      follow();
+    }
   });
 
   // The page can also scroll under a pointer at rest. What was under it is no longer. What
@@ -449,6 +453,94 @@ export function createAlternatives({ editor, ui, decor, sound, explosions }) {
     true,
   );
 
+  // --- at the caret ----------------------------------------------------------------------------
+
+  // The group the caret is on is tinted as the one under the pointer is, and Tab and
+  // Shift+Tab show its other variants. Where the caret is a block on a character (a mode
+  // in which typing is not writing: Vim's normal mode) that holds whenever it is on a group.
+  // Where it is a line in the text, it holds while the keyboard is what moved it there: a
+  // key that writes nothing has been pressed since the last character was typed and since
+  // the pointer last moved or pressed. So a word being typed in is not tinted, and what the
+  // pointer does looks as it always has.
+  let led = false;
+  const onCharacter = () => !keys.typing;
+
+  /** The id of the group the caret is on, or null: no caret in the text, text selected, read mode. */
+  function careted() {
+    if (ui.get('read') || document.activeElement !== editor.root) return null;
+    const selection = editor.selection();
+    if (!selection || !selection.collapsed) return null;
+    return groupAtCaret(editor.blocks, editor.groups, selection.start, { onCharacter: onCharacter() });
+  }
+
+  /** The group the caret is on and that Tab would go through, which is the one tinted for it. */
+  function marked() {
+    const vid = careted();
+    return vid && (onCharacter() || led) ? vid : null;
+  }
+
+  function follow() {
+    decor.setCaret(marked());
+  }
+
+  /**
+   * Puts the caret on a group (`where` from locateGroup): on its first character, or as a
+   * line at its end. The tint follows at once, not when the browser reports the selection.
+   */
+  function rest(where) {
+    led = true; // only a key brings the caret here: Esc in the panel, Tab, the end of an AI batch
+    editor.select({ block: where.block, offset: onCharacter() ? where.start : where.end });
+    follow();
+  }
+
+  /** Tab or Shift+Tab: the next or previous variant of the group the caret is on. */
+  function step(direction) {
+    const vid = marked();
+    if (!vid || cycle(vid, direction) < 0) return;
+    // The swap leaves the caret at the end of the new text. A block there would stand on
+    // the character after the group, and the next Tab would find no group under it.
+    const where = onCharacter() ? locateGroup(editor.blocks, vid) : null;
+    led = true;
+    if (where) rest(where);
+    else follow();
+  }
+
+  // Nothing open over the page, and a group with something else to show under the caret.
+  // Anywhere else Tab is left to whatever had it: the text, a row of the panel, Overflow.
+  const canStep = () => {
+    if (ui.get('source') || ui.get('lab') || document.body.classList.contains('is-card')) return false;
+    const vid = marked();
+    return Boolean(vid) && editor.groups[vid].variants.length > 1;
+  };
+  commands.register('alternatives.next', () => step(1), { enabled: canStep, yields: true });
+  commands.register('alternatives.previous', () => step(-1), { enabled: canStep, yields: true });
+
+  editor.root.addEventListener(
+    'keydown',
+    (event) => {
+      // A modifier going down is not yet a key: Shift on the way to a capital is typing.
+      // Nor is a key something else has had already: an arrow that turned the group under
+      // the pointer did not move the caret.
+      if (event.defaultPrevented) return;
+      if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) led = true;
+    },
+    true,
+  );
+  editor.root.addEventListener('beforeinput', () => {
+    led = false;
+    follow();
+  });
+  document.addEventListener('mousedown', () => {
+    led = false;
+    follow();
+  });
+  editor.root.addEventListener('focus', follow);
+  editor.root.addEventListener('blur', follow);
+  editor.on('selection', follow);
+  editor.on('change', follow);
+  keys.on(follow);
+  ui.on(follow);
+
   return {
     target,
     targetAt,
@@ -467,5 +559,8 @@ export function createAlternatives({ editor, ui, decor, sound, explosions }) {
     hovered: () => hovered,
     /** Whether the arrow keys act on the hovered group just now. */
     armed: () => live && hovered !== null,
+    /** The id of the group the caret is on, or null. */
+    careted,
+    rest,
   };
 }

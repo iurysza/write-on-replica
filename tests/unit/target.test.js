@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTarget } from '../../web/src/doc/target.js';
+import { resolveTarget, groupAtCaret } from '../../web/src/doc/target.js';
 import { htmlToBlocks } from '../../web/src/doc/format.js';
 import { textOf } from '../../web/src/doc/blocks.js';
 
@@ -127,4 +127,29 @@ test('positions hold for text outside the basic plane', () => {
   const text = textOf(blocks[0]);
   const target = resolveTarget(blocks, {}, caret(0, text.indexOf('café') + 2));
   assert.deepEqual([target.text, target.start], ['café', text.indexOf('café')]);
+});
+
+// --- the group a caret is on -----------------------------------------------------------------
+
+test('a line caret is on an inline group from one edge to the other', () => {
+  const blocks = B('<p>Make <span data-vid="w">tough calls</span> now.</p>');
+  const on = (offset) => groupAtCaret(blocks, GROUPS, { block: 0, offset });
+  assert.deepEqual([on(4), on(5), on(10), on(16), on(17)], [null, 'w', 'w', 'w', null]);
+});
+
+test('a block caret is on an inline group only when the character under it is in it', () => {
+  const blocks = B('<p>Make <span data-vid="w">tough calls</span> now.</p>');
+  const on = (offset) => groupAtCaret(blocks, GROUPS, { block: 0, offset }, { onCharacter: true });
+  assert.deepEqual([on(4), on(5), on(15), on(16)], [null, 'w', 'w', null]);
+});
+
+test('a caret anywhere in a paragraph group is on it, and one nowhere is on nothing', () => {
+  const blocks = B('<p data-vid="para">A whole paragraph. In two sentences.</p><p>Plain.</p>');
+  assert.equal(groupAtCaret(blocks, GROUPS, { block: 0, offset: 3 }), 'para');
+  assert.equal(groupAtCaret(blocks, GROUPS, { block: 0, offset: 3 }, { onCharacter: true }), 'para');
+  assert.equal(groupAtCaret(blocks, GROUPS, { block: 1, offset: 2 }), null);
+  assert.equal(groupAtCaret(blocks, GROUPS, null), null);
+  assert.equal(groupAtCaret(blocks, GROUPS, { block: 9, offset: 0 }), null);
+  // A mark whose group is gone is not a group.
+  assert.equal(groupAtCaret(B('<p>A <span data-vid="gone">word</span>.</p>'), GROUPS, { block: 0, offset: 3 }), null);
 });

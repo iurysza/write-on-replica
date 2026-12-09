@@ -95,6 +95,7 @@ off. Every window after the first starts blank; Help ▸ The Welcome Piece bring
 | Ctrl+Shift+R, or click the word count | Read mode: just the text |
 | Ctrl+Shift+A | Alternatives for the selection, or the word at the caret; with the caret on no word, the word under the pointer |
 | Ctrl+Shift+G | AI alternatives, for the same |
+| Tab, Shift+Tab | With the caret on anything underlined: its next version, or the one before |
 | Ctrl+/ | Ghost it, or revive it |
 | Ctrl+B, Ctrl+I (or ⌘B, ⌘I) | Bold or italic for the selection, or the word at the caret; again to take it off |
 | Ctrl+Shift+X | Stash the selection (or the paragraph) in Overflow |
@@ -162,6 +163,9 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
 - **Under the pointer.** Rest the pointer on anything underlined and press the arrow keys to
   flip through its versions; Delete removes the one showing (and blows it up). Each change
   ticks, and the tick is lower when you land back on the version you started from.
+- **Under the caret.** Move the caret onto anything underlined with the keys and it is
+  tinted: Tab shows its next version and Shift+Tab the one before, and they wrap. A caret
+  that a click put there leaves Tab alone, as does one in plain text.
 - **The panel.** Alternatives opens a panel on the left with a row for each version. Type a
   new one in the empty row; type `??` there to have the AI suggest some. A robot marks the
   ones it wrote. ([Picture](docs/images/panel.png).)
@@ -180,16 +184,20 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   in `5 * 3`. Text that you type at the edge of bold or italic text is plain. A copy and
   paste in Write On keeps bold and italic, and a paste from another app gives plain text.
 - **Vim mode.** Off by default. Turn it on in Settings (⌘,) with **Vim mode**. With it on
-  and the tools showing, a quiet mode label (`NORMAL` / `INSERT`) sits under the word count
+  and the tools showing, a quiet mode label (`NORMAL` / `INSERT` / `VISUAL`) sits under the word count
   (hidden in read mode, which stays just the text). Escape in the editor enters normal mode
   (after closing any open panel, menu, card, source view or Lab popover first). Supported
   keys: motions `h j k l`, `w b e`, `0 ^ $`, `gg G` with counts (`3w`); insert entries
   `i a I A o O`; operators `d c y` with motions plus `dd cc yy`, `x`, `p P`, `u` and
-  `Ctrl+r` (using Write On's own undo/redo). Moving a line with `dd` then `p` keeps its
+  `Ctrl+r` (using Write On's own undo/redo). `v` starts a selection by character and `V` by
+  line: the motions extend it, `d` (or `x`), `c` and `y` act on it, and Esc or the same key
+  again leaves it. Ctrl+Shift+A and Ctrl+Shift+G give alternatives to exactly what is
+  selected; Esc in the panel puts the caret back on the group in normal mode, where Tab and
+  Shift+Tab go through its versions. Moving a line with `dd` then `p` keeps its
   heading, ghosted text and alternatives; duplicating a line (`yy` then `p`, or pasting a
   second time) keeps formatting and ghosted text without duplicating alternative groups.
   Fields outside the page (alternatives panel rows and Overflow) stay in insert mode. Every
-  Vim command can be rebound under `"modes": { "normal": { … }, "insert": { … } }` in
+  Vim command can be rebound under `"modes": { "normal": { … }, "visual": { … }, "insert": { … } }` in
   `keybindings.json` (see `docs/keybindings.md`).
 
 ### The file
@@ -441,7 +449,8 @@ sentences a sentence group, anything else a word group. Under the pointer → an
 forward, ← and ↑ back, and they wrap. The arrows are the underlined text's while the
 pointer is what you last used: it has moved, clicked or scrolled since you last typed.
 The text is tinted while that is so. Typing gives the arrows back to the caret until the
-pointer moves again. Which version shows is not a step to undo. Five AI suggestions
+pointer moves again. With the caret on underlined text, Tab goes forward and Shift+Tab
+back, once a key has moved it there. Which version shows is not a step to undo. Five AI suggestions
 for a word, three for a sentence or paragraph. In the panel, ↑ and ↓ do not wrap, an
 emptied row removes its version, and the last version cannot be removed.
 

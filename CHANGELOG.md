@@ -6,6 +6,16 @@ release that brings it.
 
 ## Unreleased
 
+- Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
+  Tab shows its next version, Shift+Tab the one before. The caret has to have been put there
+  by a key: after a click, and anywhere else, Tab does what it did before. Both are commands
+  (`alternatives.next`, `alternatives.previous`) whose keys can be changed.
+- Vim mode has a visual mode: `v` selects by character and `V` by line, the motions extend
+  the selection, `d` (or `x`), `c` and `y` act on it, and Esc leaves it with nothing
+  changed. The mode label reads `VISUAL` or `VISUAL LINE`. Alternatives (Ctrl+Shift+A) and
+  AI alternatives (Ctrl+Shift+G) take exactly what is selected; when the panel closes, the
+  caret is on the new group in normal mode, ready for Tab. Its keys are in a `visual` table
+  in `keybindings.json`.
 - Optional Vim mode, off by default and toggled in Settings (⌘,). Adds normal and insert
   modes with a quiet mode indicator under the word count, motions (`h j k l`, `w b e`,
   `0 ^ $`, `gg G`, counts), insert entries (`i a I A o O`), operators (`d c y` with

@@ -1,0 +1,289 @@
+// launch: --setting vim=true --setting read=false
+// The alternatives flow by keys alone, Vim mode on: a visual selection (v, V and motions),
+// the panel opened on exactly that range, variants typed and added with Return, Escape back
+// to the text with the caret on the new group in normal mode, and Tab to go through them.
+const { editor, keys, ui, panel, vim, alternatives } = window.writeOn;
+await document.fonts.ready;
+
+const text = (block) => editor.blocks[block].runs.map((r) => r.text).join('');
+const indicator = () => document.getElementById('vim-mode').textContent;
+const selected = () => {
+  const s = editor.selection();
+  return s.start.block === s.end.block ? text(s.start.block).slice(s.start.offset, s.end.offset) : `${s.start.block}:${s.start.offset}-${s.end.block}:${s.end.offset}`;
+};
+const rows = () => [...document.querySelectorAll('#panel .row .text')].map((r) => r.textContent);
+const tints = () => document.querySelectorAll('#underlay .tint').length;
+const showing = (vid) => editor.groups[vid].variants[editor.groups[vid].active];
+// Keys sent to a row of the panel can land a moment after t.type returns.
+const typed = (what) => t.until(() => rows().includes(what), 2000, `"${what}" to be typed into the panel`);
+const groupOf = (word) => Object.keys(editor.groups).find((vid) => editor.groups[vid].variants.includes(word));
+
+const fresh = async () => {
+  editor.setState({ html: '<p>The quick brown fox jumps over the lazy dog.</p><p>A second line here.</p><p>Third and last.</p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+};
+await fresh();
+
+// --- v: charwise, with every motion -----------------------------------------------------------
+
+await t.key('w');
+await t.key('v');
+t.equal([keys.mode, indicator(), selected()], ['visual', 'VISUAL', 'q'], 'v starts a selection of the character under the caret');
+await t.key('e');
+t.equal(selected(), 'quick', 'e extends it to the end of the word');
+await t.key('w');
+t.equal(selected(), 'quick b', 'w to the start of the next');
+await t.key('2');
+t.equal(indicator(), 'VISUAL · 2', 'a count shows while it is typed');
+await t.key('e');
+t.equal(selected(), 'quick brown fox', 'and 2e takes two more words');
+await t.key('b');
+t.equal(selected(), 'quick brown f', 'b goes back');
+await t.key('h');
+await t.key('h');
+t.equal(selected(), 'quick brown', 'h shrinks it');
+await t.key('l');
+t.equal(selected(), 'quick brown ', 'l grows it');
+await t.key('$');
+t.equal(selected(), 'quick brown fox jumps over the lazy dog.', '$ to the end of the line');
+await t.key('0');
+t.equal(selected(), 'The q', '0 crosses the anchor: the selection turns round, and keeps the character it began on');
+await t.key('j');
+t.equal(selected(), '0:4-1:1', 'j takes it into the next line');
+await t.key('G');
+t.equal(selected(), '0:4-2:1', 'G to the last line');
+await t.key('g');
+await t.key('g');
+t.equal(selected(), 'The q', 'gg back to the first');
+t.equal(vim.visual().anchor, { block: 0, offset: 4 }, 'the anchor has not moved');
+const beforeEsc = editor.getState().html;
+await t.key('Escape');
+t.equal([keys.mode, indicator(), editor.selection().collapsed, editor.selection().start], ['normal', 'NORMAL', true, { block: 0, offset: 0 }], 'Esc leaves it, the caret where the cursor was');
+t.equal([editor.getState().html, editor.canUndo], [beforeEsc, false], 'with nothing changed');
+
+// --- V: linewise ------------------------------------------------------------------------------
+
+await t.key('V');
+t.equal([keys.mode, indicator(), selected()], ['visual', 'VISUAL LINE', text(0)], 'V selects the whole line');
+await t.key('j');
+t.equal(selected(), `0:0-1:${text(1).length}`, 'j takes the next line whole');
+await t.key('v');
+t.equal([indicator(), selected()], ['VISUAL', '0:0-1:1'], 'v turns it charwise, between the same two places');
+await t.key('v');
+t.equal(keys.mode, 'normal', 'and v again ends it');
+
+// --- d, c, y on the selection -----------------------------------------------------------------
+
+await t.key('g');
+await t.key('g');
+await t.key('w');
+await t.key('v');
+await t.key('e');
+await t.key('d');
+t.equal([keys.mode, text(0)], ['normal', 'The  brown fox jumps over the lazy dog.'], 'd deletes what is selected and is back in normal');
+await t.key('u');
+t.equal(text(0), 'The quick brown fox jumps over the lazy dog.', 'u undoes it');
+await t.key('v');
+await t.key('e');
+await t.key('y');
+t.equal([keys.mode, vim.register().text, editor.selection().start], ['normal', 'quick', { block: 0, offset: 4 }], 'y yanks it, the caret at its start');
+await t.key('v');
+await t.key('e');
+await t.key('c');
+t.equal([keys.mode, text(0)], ['insert', 'The  brown fox jumps over the lazy dog.'], 'c deletes it and goes to insert');
+await t.type('slow');
+await t.key('Escape');
+t.equal([keys.mode, text(0)], ['normal', 'The slow brown fox jumps over the lazy dog.'], 'what is typed takes its place');
+await t.key('j');
+await t.key('V');
+await t.key('d');
+t.equal([editor.blocks.length, text(1), vim.register().linewise], [2, 'Third and last.', true], 'V d deletes the line');
+await fresh();
+
+// --- the panel on exactly the selection, by keys ------------------------------------------------
+
+await t.key('w');
+await t.key('v');
+await t.key('e');
+await t.key('e');
+t.equal(selected(), 'quick brown', 'two words selected');
+await t.key('a', { ctrl: true, shift: true });
+t.assert(ui.get('panel'), 'Ctrl+Shift+A opens the panel');
+const vid = panel.target();
+t.equal([editor.groups[vid].variants, editor.groups[vid].scope], [['quick brown'], 'word'], 'on exactly what was selected');
+t.equal(rows(), ['quick brown', ''], 'its text in the first row, and an empty one');
+t.assert(document.activeElement.closest('#panel .row'), 'the keyboard is in the panel');
+t.equal(keys.mode, 'normal', 'the selection is over: the mode is normal');
+await t.type('fast red');
+await typed('fast red');
+await t.key('Enter');
+await t.type('nimble');
+await typed('nimble');
+await t.key('Enter');
+await t.type('swift tawny');
+await typed('swift tawny');
+t.equal(editor.groups[vid].variants, ['quick brown', 'fast red', 'nimble', 'swift tawny'], 'each Return adds another');
+await t.snap('panel-from-visual');
+await t.key('Escape');
+t.assert(!ui.get('panel'), 'Esc closes the panel');
+t.equal([document.activeElement === editor.root, keys.mode, indicator()], [true, 'normal', 'NORMAL'], 'the keyboard is the text’s again, in normal mode');
+t.equal([editor.selection().collapsed, editor.selection().start, alternatives.careted()], [true, { block: 0, offset: 4 }, vid], 'the caret is on the group');
+t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'which shows the last one typed');
+t.equal(tints(), 1, 'and the group is tinted, as under the pointer');
+await t.snap('caret-on-group');
+
+// --- Tab and Shift+Tab --------------------------------------------------------------------------
+
+await t.key('Tab');
+t.equal([showing(vid), editor.selection().start, tints()], ['quick brown', { block: 0, offset: 4 }, 1], 'Tab shows the next, the caret still on the group');
+await t.key('Tab');
+await t.key('Tab');
+t.equal([showing(vid), alternatives.careted()], ['nimble', vid], 'and goes on');
+await t.key('Tab', { shift: true });
+t.equal([showing(vid), text(0)], ['fast red', 'The fast red fox jumps over the lazy dog.'], 'Shift+Tab shows the one before');
+await t.key('Tab', { shift: true });
+await t.key('Tab', { shift: true });
+t.equal(showing(vid), 'swift tawny', 'round the other way');
+t.equal(editor.canUndo, true, 'the variants are steps to undo');
+await t.key('w');
+await t.key('w');
+t.equal([alternatives.careted(), tints()], [null, 0], 'moving the caret off the group drops the tint');
+const off = editor.getState().html;
+await t.key('Tab');
+t.equal([editor.getState().html, keys.mode], [off, 'normal'], 'and Tab there does nothing in normal mode: no tab is written');
+await t.key('b');
+t.equal([alternatives.careted(), tints()], [vid, 1], 'back on it, it is tinted again');
+
+// A word under the caret, with no selection.
+await t.key('$');
+await t.key('b');
+await t.key('a', { ctrl: true, shift: true });
+t.equal(rows(), ['dog', ''], 'with no selection the panel is on the word under the caret');
+await t.type('hound');
+await typed('hound');
+await t.key('Escape');
+t.equal([alternatives.careted(), groupOf('hound') !== undefined, keys.mode], [groupOf('hound'), true, 'normal'], 'and Esc leaves the caret on that group');
+await t.key('Tab');
+t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'Tab turns it back');
+
+// V and the panel: a whole line.
+await t.key('j');
+await t.key('V');
+await t.key('a', { ctrl: true, shift: true });
+t.equal([rows(), editor.groups[panel.target()].scope], [['A second line here.', ''], 'sentence'], 'V then the command takes the whole line');
+await t.type('Another line.');
+await typed('Another line.');
+await t.key('Escape');
+t.equal([text(1), alternatives.careted() !== null, tints()], ['Another line.', true, 1], 'and the caret is on it afterward');
+await t.key('Tab');
+t.equal(text(1), 'A second line here.', 'Tab turns it back too');
+
+// Read mode: nothing is tinted, and Tab does not cycle.
+ui.set({ read: true });
+await t.settle();
+t.equal([tints(), alternatives.careted()], [0, null], 'read mode tints nothing');
+await t.key('Tab');
+t.equal(text(1), 'A second line here.', 'and Tab does not swap');
+ui.set({ read: false });
+await t.settle();
+
+// --- a selection over more than one paragraph is not a target -----------------------------------
+
+{
+  const { commands, vim, overflow } = window.writeOn;
+  const plainDoc = async () => {
+    editor.setState({ html: '<p>The quick brown fox.</p><p>A second line here.</p><p>Third.</p>', groups: {}, overflow: 'Spare note.' });
+    await t.settle();
+    editor.focus();
+    editor.select({ block: 0, offset: 4 });
+    await t.settle();
+  };
+  for (const [start, chord, name] of [['v', 'a', 'Ctrl+Shift+A'], ['V', 'a', 'Ctrl+Shift+A'], ['v', 'g', 'Ctrl+Shift+G'], ['V', 'g', 'Ctrl+Shift+G']]) {
+    await plainDoc();
+    // The pointer rests on a word: a refusal must not fall back to it.
+    await t.hover(...t.pointOfText('Third'));
+    await t.key(start);
+    await t.key('j');
+    const before = editor.selection();
+    await t.key(chord, { ctrl: true, shift: true });
+    await t.settle();
+    t.equal([ui.get('panel'), Object.keys(editor.groups).length], [false, 0], `${start} j then ${name}: no panel and no group, not even for the word under the pointer`);
+    t.equal([keys.mode, vim.visual()?.linewise, editor.selection()], ['visual', start === 'V', before], 'and the selection is still there, in visual mode');
+    await t.key('Escape');
+    t.equal([keys.mode, editor.selection().collapsed], ['normal', true], 'Esc leaves it');
+  }
+  await t.hover(700, 700);
+
+  // --- Tab away from the text is not the mode's ---------------------------------------------------
+
+  /** Presses a key with `element` focused, and says whether anything kept it from the browser. */
+  const kept = async (element, key, options) => {
+    element.focus();
+    await t.settle();
+    t.assert(document.activeElement === element, `focus is on ${element.id || element.className}`);
+    let prevented = null;
+    const see = (event) => (prevented = event.defaultPrevented);
+    document.addEventListener('keydown', see);
+    await t.key(key, options);
+    document.removeEventListener('keydown', see);
+    return prevented;
+  };
+  await plainDoc();
+  t.equal(keys.mode, 'normal', 'normal mode');
+  await t.key('a', { ctrl: true, shift: true });
+  t.assert(ui.get('panel'), 'the panel is open');
+  {
+    const tab = document.querySelector('#panel .tab[data-scope="sentence"]');
+    t.equal([await kept(tab, 'Tab'), await kept(tab, 'Tab', { shift: true })], [false, false], 'on a tab of the panel, Tab and Shift+Tab are left to the browser');
+    const row = document.querySelector('#panel .row .text');
+    t.equal([await kept(row, 'Tab'), await kept(row, 'Tab', { shift: true })], [false, false], 'and in a row of it');
+  }
+  await t.key('Escape');
+  if (ui.get('panel')) await t.key('Escape');
+  ui.set({ overflow: true });
+  await t.settle();
+  {
+    const field = document.querySelector('#overflow textarea, #overflow [contenteditable]');
+    t.equal([await kept(field, 'Tab'), await kept(field, 'Tab', { shift: true })], [false, false], 'in Overflow too');
+  }
+  ui.set({ overflow: false });
+  await t.settle();
+  t.equal([await kept(document.getElementById('open-shortcuts'), 'Tab'), await kept(document.getElementById('lab'), 'Tab', { shift: true })], [false, false], 'and on a button of the chrome');
+  commands.run('source');
+  await t.settle();
+  {
+    const body = document.querySelector('#source .body');
+    t.equal([ui.get('source'), await kept(body, 'Tab'), await kept(body, 'Tab', { shift: true })], [true, false, false], 'and in the source view');
+    t.equal(await kept(document.querySelector('#source .copy'), 'Tab'), false, 'and on its Copy button');
+  }
+  await t.key('Escape');
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 1, offset: 2 });
+  await t.settle();
+  t.equal(keys.mode, 'normal', 'back in the text, in normal mode');
+  await t.key('Tab');
+  t.equal([document.activeElement === editor.root, editor.blocks[1].runs.map((r) => r.text).join('')], [true, 'A second line here.'], 'where Tab off any group writes nothing and goes nowhere');
+
+  // --- insert mode: typed, the panel, Esc, Tab ----------------------------------------------------
+
+  await plainDoc();
+  await t.key('G');
+  await t.key('A');
+  t.equal(keys.mode, 'insert', 'A: insert mode at the end of the last line');
+  await t.type(' Done');
+  await t.until(() => editor.blocks[2].runs.map((r) => r.text).join('') === 'Third. Done', 2000, 'the word to be typed');
+  await t.key('a', { ctrl: true, shift: true });
+  t.assert(ui.get('panel') && document.activeElement.closest('#panel'), 'Ctrl+Shift+A from insert mode opens the panel on the word just typed');
+  const vid = panel.target();
+  await t.type('Over');
+  await t.until(() => editor.groups[vid]?.variants.includes('Over'), 2000, 'the variant to be typed');
+  await t.key('Escape');
+  await t.settle();
+  t.equal([document.activeElement === editor.root, alternatives.careted(), document.querySelectorAll('#underlay .tint').length], [true, vid, 1], 'Esc: back in the text with the caret on the group, tinted');
+  await t.key('Tab');
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Done', 'and Tab goes through it');
+}

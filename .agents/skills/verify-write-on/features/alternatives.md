@@ -11,6 +11,8 @@ under the pointer, edited in a side panel, deleted with an explosion.
 - The panel: Ctrl+Shift+A, add, edit, choose (`panel`, `pointed`)
 - Deleting an alternative blows it up; undo restores it (`explode`)
 - Edits through groups keep them whole (`group-edits`)
+- Tab and Shift+Tab on the group the caret is on, tinted (`tab-cycle`)
+- By keys alone in Vim mode: a visual selection, the panel or AI, back on the group, Tab (`vim-visual-alts`, `vim-visual-ai`, listed under `vim`)
 
 ## How to get to it (user POV)
 
@@ -34,6 +36,8 @@ snapshot. `scripts/verify.sh alternatives --evidence DIR`.
 
 ## Gotchas
 
+- Keys typed into a row of the panel can land after `t.type` returns. Wait for the row's
+  text (`t.until`) before the next key, as `vim-visual-alts` does.
 - `panel` is flaky on the baseline, about one run in five (typed letters go missing).
   Run it again before reading anything into a failure.
 - A right-click where the page leaves the menu to the system fails the run; the harness
