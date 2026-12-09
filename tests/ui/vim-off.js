@@ -43,6 +43,14 @@ t.equal(getComputedStyle(indicator).display, 'block', 'the mode indicator shows 
 t.equal(indicator.textContent, 'NORMAL', 'the mode indicator reads NORMAL');
 await t.snap('vim-normal');
 
+// Read mode stays just the text: the mode label hides in read mode and returns with the tools.
+ui.set({ read: true });
+await t.settle();
+t.equal(getComputedStyle(indicator).visibility, 'hidden', 'mode indicator hides in read mode');
+ui.set({ read: false });
+await t.settle();
+t.equal(getComputedStyle(indicator).visibility, 'visible', 'mode indicator returns when tools show');
+
 // --- Escape priority with Vim mode ON -------------------------------------------------------
 
 // 1. Alternatives panel open with focus in the editor: Esc closes panel, stays in insert.
@@ -123,3 +131,63 @@ editor.select({ block: 0, offset: 0 });
 await t.settle();
 await t.key('l');
 t.equal(text(0).startsWith('lhjdw'), true, 'keys type normally again after turning Vim off');
+
+// --- printable insert-mode sequence (`j k`) safety: Vim off, insert typing, timeout, Overflow ---
+
+{
+  const writeKeys = async (content) => {
+    let heard = false;
+    const stop = keys.on(() => (heard = true));
+    await t.call('test.keys', { text: content });
+    await t.until(() => heard, 2000, 'the page to reload keybindings.json');
+    stop();
+  };
+  await writeKeys(JSON.stringify({ modes: { insert: { 'vim.normal': ['Escape', 'j k'] } } }));
+
+  // 1. With Vim OFF, `j k` in insert bindings never swallows `j` or enters normal mode.
+  editor.setState({ html: '<p><br></p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+  for (const ch of 'jog jk') await t.key(ch);
+  t.equal([text(0), keys.mode], ['jog jk', 'insert'], 'with Vim off, j k binding does not swallow j or trigger normal mode');
+
+  // 2. With Vim ON in insert mode: `just a jam` replays every non-matching `j`, pause flushes `j`, and `j k` enters normal.
+  await t.call('test.settings', { vim: true });
+  await t.until(() => ui.get('vim') === true && keys.mode === 'normal', 1500, 'Vim to turn on');
+  editor.setState({ html: '<p><br></p>', groups: {}, overflow: '' });
+  await t.settle();
+  editor.focus();
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+  await t.key('i');
+  for (const ch of 'just a jam') await t.key(ch);
+  t.equal(text(0), 'just a jam', 'non-completing j replays cleanly in insert mode ("just a jam")');
+
+  // Timeout flushes a lone trailing `j`.
+  await t.key(' ');
+  await t.key('j');
+  await t.wait(500);
+  t.equal(text(0), 'just a jam j', 'pending printable j flushes after timeout');
+
+  // `j` then `k` enters normal mode without writing j or k.
+  await t.key('j');
+  await t.key('k');
+  t.equal([keys.mode, text(0)], ['normal', 'just a jam j'], 'j k enters normal mode without inserting j or k');
+
+  // 3. Overflow field ignores insert-mode bindings and never swallows `j`.
+  ui.set({ overflow: true });
+  await t.settle();
+  const box = document.querySelector('#overflow textarea');
+  box.focus();
+  await t.settle();
+  for (const ch of 'jar') await t.key(ch);
+  t.equal(box.value, 'jar', 'Overflow field types jar without swallowing j');
+  ui.set({ overflow: false });
+  await t.settle();
+
+  await writeKeys(null);
+  await t.call('test.settings', { vim: false });
+  await t.until(() => ui.get('vim') === false, 1500, 'Vim to turn off again');
+}

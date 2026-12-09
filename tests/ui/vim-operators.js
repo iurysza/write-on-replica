@@ -145,6 +145,47 @@ t.assert(editor.getState().html.includes('<span data-ghost>noise</span>'), 'ghos
 await t.key('u');
 t.equal(editor.groups.w1.variants, ['tension', 'pressure'], 'u restores deleted alternative group');
 
+// dd then p moves a line with its alternatives and ghosted text intact; a second p does not duplicate group ids.
+editor.select({ block: 1, offset: 0 });
+await t.settle();
+await t.key('d');
+await t.key('d');
+t.equal(editor.groups.w1, undefined, 'dd removes line and drops its group while deleted');
+await t.key('p');
+t.equal(editor.groups.w1.variants, ['tension', 'pressure'], 'dd then p restores the moved line alternatives');
+t.assert(editor.getState().html.includes('<span data-ghost>noise</span>'), 'dd then p keeps ghosted text');
+await t.key('p');
+t.equal(editor.groups.w1.variants, ['tension', 'pressure'], 'a second p leaves the original group intact');
+await t.key('d');
+await t.key('d');
+await t.key('u');
+await t.key('u');
+await t.key('u');
+await t.key('u');
+
+// Emoji / grapheme safety: l steps over whole emoji, x deletes whole emoji, and Ctrl+S writes valid UTF-8 with no U+FFFD.
+editor.setState({ html: '<p>a😀b 👨‍👩‍👧‍👦 caf\u0065\u0301 end</p>', groups: {}, overflow: '' });
+await t.settle();
+editor.focus();
+editor.select({ block: 0, offset: 0 });
+await t.settle();
+await t.key('l');
+t.equal(pos(), { block: 0, offset: 1 }, 'l lands on start of emoji');
+await t.key('l');
+t.equal(pos(), { block: 0, offset: 3 }, 'second l steps past the whole surrogate pair onto b');
+await t.key('h');
+t.equal(pos(), { block: 0, offset: 1 }, 'h steps back onto emoji');
+await t.key('x');
+t.equal(text(0), 'ab 👨‍👩‍👧‍👦 caf\u0065\u0301 end', 'x removes whole emoji without leaving a lone surrogate');
+await t.call('test.dialogs', { answers: [{ save: 'emoji-vim.md' }] });
+await t.key('s', { ctrl: true });
+await t.until(async () => (await t.call('test.shell')).file === 'emoji-vim.md', 2500, 'Ctrl+S to save after emoji edit');
+{
+  const saved = (await t.call('test.readFile', { name: 'emoji-vim.md' })).text;
+  t.equal(saved.includes('\uFFFD'), false, 'saved file contains no U+FFFD replacement character');
+  t.equal(saved.trim(), 'ab 👨‍👩‍👧‍👦 caf\u0065\u0301 end', 'saved file preserves remaining emoji and combining mark cleanly');
+}
+
 // Autosave / dirty tracking sees Vim edits.
 editor.select({ block: 0, offset: 0 });
 await t.settle();

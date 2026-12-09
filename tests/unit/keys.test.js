@@ -111,6 +111,10 @@ test('several presses in a row', () => {
   map.feed('normal', 'g');
   map.reset();
   assert.deepEqual(map.feed('normal', 'e'), null);
+  assert.deepEqual(map.completions('normal', 'g').sort(), ['end', 'top']);
+  assert.deepEqual(map.completions('normal', 'x'), []);
+  assert.equal(map.commandFor('normal', 'g g'), 'top');
+  assert.equal(map.commandFor('normal', 'g x'), null);
 });
 
 test('the person’s keys replace the defaults of the commands they name', () => {

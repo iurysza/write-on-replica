@@ -1,8 +1,10 @@
 // Pure Vim motions and edits over Write On's block document model.
 //
-// Each block is one logical line (see doc/blocks.js); a position is { block, offset }.
-// Nothing here touches the DOM or editor state: every edit returns new blocks, a caret
-// position and (when it removes or yanks text) the register entry to keep.
+// Each block is one logical line (see doc/blocks.js); a position is { block, offset } in
+// UTF-16 code units, always stepped and clamped on grapheme cluster boundaries so emoji,
+// ZWJ sequences, flags and combining marks are never split. Nothing here touches the DOM or
+// editor state: every edit returns new blocks, a caret position and (when it removes or
+// yanks text) the register entry to keep.
 
 import {
   textOf,
@@ -16,37 +18,89 @@ import {
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-const WORD = /[\p{L}\p{N}_]/u;
-const SPACE = /\s/;
+const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const WORD = /^[\p{L}\p{N}_]/u;
+const SPACE = /^\s+$/;
 
-export function charClass(ch) {
-  if (!ch) return 'space';
-  if (SPACE.test(ch)) return 'space';
-  if (WORD.test(ch)) return 'word';
-  return 'punct';
+/** Grapheme segments of `text`: `[{ start, end, text }, ...]`. */
+export function graphemes(text) {
+  if (!text) return [];
+  const out = [];
+  for (const { segment, index } of SEGMENTER.segment(text)) {
+    out.push({ start: index, end: index + segment.length, text: segment });
+  }
+  return out;
 }
 
-/** Offset of the first non-whitespace character in `text`, or 0 if blank/all spaces. */
-export function firstNonBlank(text) {
-  for (let i = 0; i < text.length; i++) {
-    if (!SPACE.test(text[i])) return i;
+/** Index of the grapheme containing `offset`, clamped to `0 .. segs.length - 1`. */
+function graphemeIndexAt(segs, offset) {
+  if (!segs.length || offset <= 0) return 0;
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (segs[i].start <= offset) return i;
   }
   return 0;
 }
 
-/** Clamps a position into normal-mode bounds: 0..len-1 on non-empty lines, 0 on empty lines. */
+/** UTF-16 offset `steps` graphemes after `offset`, clamped to `text.length`. */
+export function nextGraphemeOffset(text, offset, steps = 1) {
+  const segs = graphemes(text);
+  if (!segs.length) return 0;
+  if (offset >= text.length) return text.length;
+  const idx = graphemeIndexAt(segs, offset);
+  const next = idx + Math.max(1, steps);
+  return next >= segs.length ? text.length : segs[next].start;
+}
+
+/** UTF-16 offset `steps` graphemes before `offset`, clamped to `0`. */
+export function prevGraphemeOffset(text, offset, steps = 1) {
+  const segs = graphemes(text);
+  if (!segs.length || offset <= 0) return 0;
+  const n = Math.max(1, steps);
+  if (offset >= text.length) return segs[Math.max(0, segs.length - n)].start;
+  const idx = graphemeIndexAt(segs, offset);
+  // If offset sat mid-grapheme, the first step snaps to that grapheme's start.
+  const target = segs[idx].start < offset ? idx - (n - 1) : idx - n;
+  return segs[Math.max(0, target)].start;
+}
+
+function lastGraphemeStart(text) {
+  const segs = graphemes(text);
+  return segs.length ? segs[segs.length - 1].start : 0;
+}
+
+export function charClass(grapheme) {
+  if (!grapheme) return 'space';
+  if (SPACE.test(grapheme)) return 'space';
+  if (WORD.test(grapheme)) return 'word';
+  return 'punct';
+}
+
+/** UTF-16 offset of the first non-whitespace grapheme in `text`, or 0 if blank/all spaces. */
+export function firstNonBlank(text) {
+  for (const seg of graphemes(text)) {
+    if (charClass(seg.text) !== 'space') return seg.start;
+  }
+  return 0;
+}
+
+/** Clamps a position into normal-mode bounds on a grapheme start (0 on empty lines). */
 export function clampNormal(blocks, pos) {
   if (!blocks.length) return { block: 0, offset: 0 };
   const block = clamp(pos.block, 0, blocks.length - 1);
-  const len = lengthOf(blocks[block]);
-  return { block, offset: len === 0 ? 0 : clamp(pos.offset, 0, len - 1) };
+  const segs = graphemes(textOf(blocks[block]));
+  if (!segs.length) return { block, offset: 0 };
+  return { block, offset: segs[graphemeIndexAt(segs, pos.offset)].start };
 }
 
-/** Clamps a position into insert-mode bounds: 0..len. */
+/** Clamps a position into insert-mode bounds on a grapheme boundary: 0..len. */
 export function clampInsert(blocks, pos) {
   if (!blocks.length) return { block: 0, offset: 0 };
   const block = clamp(pos.block, 0, blocks.length - 1);
-  return { block, offset: clamp(pos.offset, 0, lengthOf(blocks[block])) };
+  const text = textOf(blocks[block]);
+  if (pos.offset <= 0) return { block, offset: 0 };
+  if (pos.offset >= text.length) return { block, offset: text.length };
+  const segs = graphemes(text);
+  return { block, offset: segs[graphemeIndexAt(segs, pos.offset)].start };
 }
 
 const precedes = (a, b) => a.block < b.block || (a.block === b.block && a.offset < b.offset);
@@ -56,17 +110,26 @@ function order(a, b) {
   return precedes(b, a) ? [b, a] : [a, b];
 }
 
-// --- single-step word helpers --------------------------------------------------------------
+function graphemeCol(text, offset) {
+  const segs = graphemes(text);
+  return segs.length ? graphemeIndexAt(segs, offset) : 0;
+}
 
-/**
- * One step of `w`. When `forOperator` is true, returns `{ pos, crossed, reachedEol }` so
- * `dw`/`yw` can stop at the end of the line instead of joining with the next line.
- */
+function offsetAtCol(text, col) {
+  const segs = graphemes(text);
+  if (!segs.length) return 0;
+  if (col === Infinity) return segs[segs.length - 1].start;
+  return segs[clamp(col, 0, segs.length - 1)].start;
+}
+
+// --- single-step word helpers (grapheme-based) ---------------------------------------------
+
 function stepWordForward(blocks, pos) {
   const text = textOf(blocks[pos.block]);
+  const segs = graphemes(text);
   const lastBlock = blocks.length - 1;
 
-  if (text.length === 0) {
+  if (!segs.length) {
     if (pos.block < lastBlock) {
       const nextBlock = pos.block + 1;
       const nextText = textOf(blocks[nextBlock]);
@@ -79,15 +142,15 @@ function stepWordForward(blocks, pos) {
     return { pos: { block: pos.block, offset: 0 }, crossedFrom: null, reachedEol: true };
   }
 
-  let i = Math.min(pos.offset, text.length - 1);
-  const cls = charClass(text[i]);
+  let i = graphemeIndexAt(segs, pos.offset);
+  const cls = charClass(segs[i].text);
   if (cls !== 'space') {
-    while (i < text.length && charClass(text[i]) === cls) i += 1;
+    while (i < segs.length && charClass(segs[i].text) === cls) i += 1;
   }
-  while (i < text.length && charClass(text[i]) === 'space') i += 1;
+  while (i < segs.length && charClass(segs[i].text) === 'space') i += 1;
 
-  if (i < text.length) {
-    return { pos: { block: pos.block, offset: i }, crossedFrom: null, reachedEol: false };
+  if (i < segs.length) {
+    return { pos: { block: pos.block, offset: segs[i].start }, crossedFrom: null, reachedEol: false };
   }
 
   if (pos.block < lastBlock) {
@@ -102,7 +165,7 @@ function stepWordForward(blocks, pos) {
   }
 
   return {
-    pos: { block: pos.block, offset: Math.max(0, text.length - 1) },
+    pos: { block: pos.block, offset: segs[segs.length - 1].start },
     crossedFrom: null,
     reachedEol: true,
   };
@@ -110,46 +173,45 @@ function stepWordForward(blocks, pos) {
 
 function stepWordBackward(blocks, pos) {
   let block = pos.block;
-  let text = textOf(blocks[block]);
-  let i = pos.offset - 1;
+  let segs = graphemes(textOf(blocks[block]));
+  let i = segs.length ? graphemeIndexAt(segs, pos.offset) - 1 : -1;
 
-  while (i >= 0 && charClass(text[i]) === 'space') i -= 1;
+  while (i >= 0 && charClass(segs[i].text) === 'space') i -= 1;
 
   if (i < 0) {
     if (block === 0) return { block: 0, offset: 0 };
     block -= 1;
-    text = textOf(blocks[block]);
-    if (text.length === 0) return { block, offset: 0 };
-    i = text.length - 1;
-    while (i >= 0 && charClass(text[i]) === 'space') i -= 1;
+    segs = graphemes(textOf(blocks[block]));
+    if (!segs.length) return { block, offset: 0 };
+    i = segs.length - 1;
+    while (i >= 0 && charClass(segs[i].text) === 'space') i -= 1;
     if (i < 0) return { block, offset: 0 };
   }
 
-  const cls = charClass(text[i]);
-  while (i > 0 && charClass(text[i - 1]) === cls) i -= 1;
-  return { block, offset: i };
+  const cls = charClass(segs[i].text);
+  while (i > 0 && charClass(segs[i - 1].text) === cls) i -= 1;
+  return { block, offset: segs[i].start };
 }
 
 function stepWordEnd(blocks, pos) {
   let block = pos.block;
-  let text = textOf(blocks[block]);
-  let i = pos.offset + 1;
+  let segs = graphemes(textOf(blocks[block]));
+  let i = segs.length ? graphemeIndexAt(segs, pos.offset) + 1 : 0;
 
-  // Move off the current character, crossing into following lines if needed.
   while (true) {
-    while (i < text.length && charClass(text[i]) === 'space') i += 1;
-    if (i < text.length) break;
+    while (i < segs.length && charClass(segs[i].text) === 'space') i += 1;
+    if (i < segs.length) break;
     if (block >= blocks.length - 1) {
-      return { block, offset: Math.max(0, text.length - 1) };
+      return { block, offset: segs.length ? segs[segs.length - 1].start : 0 };
     }
     block += 1;
-    text = textOf(blocks[block]);
+    segs = graphemes(textOf(blocks[block]));
     i = 0;
   }
 
-  const cls = charClass(text[i]);
-  while (i + 1 < text.length && charClass(text[i + 1]) === cls) i += 1;
-  return { block, offset: i };
+  const cls = charClass(segs[i].text);
+  while (i + 1 < segs.length && charClass(segs[i + 1].text) === cls) i += 1;
+  return { block, offset: segs[i].start };
 }
 
 // --- motions -------------------------------------------------------------------------------
@@ -157,82 +219,82 @@ function stepWordEnd(blocks, pos) {
 /**
  * Computes the destination of a normal-mode motion.
  * `count` is null when the user typed no explicit count (matters for `G` vs `3G`, `gg` vs `3gg`).
+ * `goalCol` is a grapheme column index (or `Infinity` after `$`).
  * Returns `{ pos, goalCol }`.
  */
 export function applyMotion(blocks, pos, motion, count = null, goalCol = null) {
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count ?? 1);
   const lastBlock = Math.max(0, blocks.length - 1);
+  const fromText = textOf(blocks[from.block]);
 
   switch (motion) {
     case 'left': {
-      const next = { block: from.block, offset: Math.max(0, from.offset - n) };
-      return { pos: next, goalCol: next.offset };
+      const next = { block: from.block, offset: prevGraphemeOffset(fromText, from.offset, n) };
+      return { pos: next, goalCol: graphemeCol(fromText, next.offset) };
     }
     case 'right': {
-      const len = lengthOf(blocks[from.block]);
-      const next = { block: from.block, offset: len === 0 ? 0 : Math.min(len - 1, from.offset + n) };
-      return { pos: next, goalCol: next.offset };
+      const segs = graphemes(fromText);
+      const nextIdx = segs.length ? Math.min(segs.length - 1, graphemeIndexAt(segs, from.offset) + n) : 0;
+      const next = { block: from.block, offset: segs.length ? segs[nextIdx].start : 0 };
+      return { pos: next, goalCol: nextIdx };
     }
     case 'down': {
-      const want = goalCol ?? from.offset;
+      const want = goalCol ?? graphemeCol(fromText, from.offset);
       const block = Math.min(lastBlock, from.block + n);
-      const len = lengthOf(blocks[block]);
-      const offset = len === 0 ? 0 : want === Infinity ? len - 1 : Math.min(len - 1, want);
-      return { pos: { block, offset }, goalCol: want };
+      return { pos: { block, offset: offsetAtCol(textOf(blocks[block]), want) }, goalCol: want };
     }
     case 'up': {
-      const want = goalCol ?? from.offset;
+      const want = goalCol ?? graphemeCol(fromText, from.offset);
       const block = Math.max(0, from.block - n);
-      const len = lengthOf(blocks[block]);
-      const offset = len === 0 ? 0 : want === Infinity ? len - 1 : Math.min(len - 1, want);
-      return { pos: { block, offset }, goalCol: want };
+      return { pos: { block, offset: offsetAtCol(textOf(blocks[block]), want) }, goalCol: want };
     }
     case 'lineStart':
       return { pos: { block: from.block, offset: 0 }, goalCol: 0 };
     case 'firstNonBlank': {
-      const offset = firstNonBlank(textOf(blocks[from.block]));
-      return { pos: { block: from.block, offset }, goalCol: offset };
+      const offset = firstNonBlank(fromText);
+      return { pos: { block: from.block, offset }, goalCol: graphemeCol(fromText, offset) };
     }
     case 'lineEnd': {
       const block = Math.min(lastBlock, from.block + n - 1);
-      const len = lengthOf(blocks[block]);
-      return { pos: { block, offset: Math.max(0, len - 1) }, goalCol: Infinity };
+      return { pos: { block, offset: lastGraphemeStart(textOf(blocks[block])) }, goalCol: Infinity };
     }
     case 'wordForward': {
       let at = from;
       for (let step = 0; step < n; step++) at = stepWordForward(blocks, at).pos;
-      return { pos: at, goalCol: at.offset };
+      return { pos: at, goalCol: graphemeCol(textOf(blocks[at.block]), at.offset) };
     }
     case 'wordBackward': {
       let at = from;
       for (let step = 0; step < n; step++) at = stepWordBackward(blocks, at);
-      return { pos: at, goalCol: at.offset };
+      return { pos: at, goalCol: graphemeCol(textOf(blocks[at.block]), at.offset) };
     }
     case 'wordEnd': {
       let at = from;
       for (let step = 0; step < n; step++) at = stepWordEnd(blocks, at);
-      return { pos: at, goalCol: at.offset };
+      return { pos: at, goalCol: graphemeCol(textOf(blocks[at.block]), at.offset) };
     }
     case 'top': {
       const block = clamp((count ?? 1) - 1, 0, lastBlock);
-      const offset = firstNonBlank(textOf(blocks[block]));
-      return { pos: { block, offset }, goalCol: offset };
+      const text = textOf(blocks[block]);
+      const offset = firstNonBlank(text);
+      return { pos: { block, offset }, goalCol: graphemeCol(text, offset) };
     }
     case 'bottom': {
       const block = count !== null ? clamp(count - 1, 0, lastBlock) : lastBlock;
-      const offset = firstNonBlank(textOf(blocks[block]));
-      return { pos: { block, offset }, goalCol: offset };
+      const text = textOf(blocks[block]);
+      const offset = firstNonBlank(text);
+      return { pos: { block, offset }, goalCol: graphemeCol(text, offset) };
     }
     default:
-      return { pos: from, goalCol: goalCol ?? from.offset };
+      return { pos: from, goalCol: goalCol ?? graphemeCol(fromText, from.offset) };
   }
 }
 
 /**
  * Computes the range an operator (`'d'`, `'c'`, `'y'`) acts on for `motion`.
  * Returns:
- *   - `{ kind: 'char', start, end }` (half-open `[start, end)`)
+ *   - `{ kind: 'char', start, end }` (half-open `[start, end)` on grapheme boundaries)
  *   - `{ kind: 'line', from, to }` (inclusive block indices `from..to`)
  *   - `null` when the range is empty (no-op)
  */
@@ -240,6 +302,7 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count ?? 1);
   const lastBlock = Math.max(0, blocks.length - 1);
+  const fromText = textOf(blocks[from.block]);
 
   // Linewise motions
   if (motion === 'down') {
@@ -262,12 +325,11 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
   // Characterwise motions
   if (motion === 'left') {
     if (from.offset === 0) return null;
-    return { kind: 'char', start: { block: from.block, offset: Math.max(0, from.offset - n) }, end: from };
+    return { kind: 'char', start: { block: from.block, offset: prevGraphemeOffset(fromText, from.offset, n) }, end: from };
   }
   if (motion === 'right') {
-    const len = lengthOf(blocks[from.block]);
-    if (len === 0) return null;
-    const endOffset = Math.min(len, from.offset + n);
+    if (!fromText.length) return null;
+    const endOffset = nextGraphemeOffset(fromText, from.offset, n);
     if (endOffset <= from.offset) return null;
     return { kind: 'char', start: from, end: { block: from.block, offset: endOffset } };
   }
@@ -276,7 +338,7 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
     return { kind: 'char', start: { block: from.block, offset: 0 }, end: from };
   }
   if (motion === 'firstNonBlank') {
-    const target = { block: from.block, offset: firstNonBlank(textOf(blocks[from.block])) };
+    const target = { block: from.block, offset: firstNonBlank(fromText) };
     if (samePos(from, target)) return null;
     const [start, end] = order(from, target);
     return { kind: 'char', start, end };
@@ -293,31 +355,33 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
     return { kind: 'char', start: target, end: from };
   }
   if (motion === 'wordEnd') {
-    const len = lengthOf(blocks[from.block]);
-    if (len === 0 && from.block === lastBlock) return null;
+    if (fromText.length === 0 && from.block === lastBlock) return null;
     const target = applyMotion(blocks, from, 'wordEnd', n).pos;
-    const targetLen = lengthOf(blocks[target.block]);
-    const end = { block: target.block, offset: Math.min(targetLen, target.offset + 1) };
+    const targetText = textOf(blocks[target.block]);
+    const end = { block: target.block, offset: nextGraphemeOffset(targetText, target.offset, 1) };
     if (samePos(from, end) || precedes(end, from)) return null;
     return { kind: 'char', start: from, end };
   }
   if (motion === 'wordForward') {
-    const text = textOf(blocks[from.block]);
-    // Vim rule: `cw` on a non-whitespace character changes to the end of the word,
+    const fromSegs = graphemes(fromText);
+    const fromSeg = fromSegs[graphemeIndexAt(fromSegs, from.offset)];
+    // Vim rule: `cw` on a non-whitespace grapheme changes to the end of the word,
     // keeping trailing spaces (same as `ce`). On whitespace, it changes the whitespace.
-    if (operator === 'c' && text.length > 0 && charClass(text[from.offset]) !== 'space') {
+    if (operator === 'c' && fromSeg && charClass(fromSeg.text) !== 'space') {
       let at = from;
       for (let step = 0; step < n - 1; step++) at = stepWordForward(blocks, at).pos;
       const atText = textOf(blocks[at.block]);
-      if (atText.length > 0 && charClass(atText[at.offset]) !== 'space') {
-        const cls = charClass(atText[at.offset]);
-        let end = at.offset;
-        while (end < atText.length && charClass(atText[end]) === cls) end += 1;
-        return { kind: 'char', start: from, end: { block: at.block, offset: end } };
+      const atSegs = graphemes(atText);
+      const atIdx = graphemeIndexAt(atSegs, at.offset);
+      if (atSegs.length && charClass(atSegs[atIdx].text) !== 'space') {
+        const cls = charClass(atSegs[atIdx].text);
+        let endIdx = atIdx;
+        while (endIdx < atSegs.length && charClass(atSegs[endIdx].text) === cls) endIdx += 1;
+        return { kind: 'char', start: from, end: { block: at.block, offset: atSegs[endIdx - 1].end } };
       }
-      // Last step landed on spaces or empty line: take up to the end of that word.
       const target = stepWordEnd(blocks, at);
-      const end = { block: target.block, offset: Math.min(lengthOf(blocks[target.block]), target.offset + 1) };
+      const targetText = textOf(blocks[target.block]);
+      const end = { block: target.block, offset: nextGraphemeOffset(targetText, target.offset, 1) };
       if (samePos(from, end)) return null;
       return { kind: 'char', start: from, end };
     }
@@ -340,7 +404,6 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
       const prev = lastStep.crossedFrom;
       const end = { block: prev, offset: lengthOf(blocks[prev]) };
       if (samePos(from, end)) {
-        // Started on a blank line: delete up to the start of the next line.
         return { kind: 'char', start: from, end: at };
       }
       return { kind: 'char', start: from, end };
@@ -354,21 +417,47 @@ export function operatorRange(blocks, pos, motion, count = null, operator = 'd')
 
 // --- edits & register ----------------------------------------------------------------------
 
-function linesOf(blocks, from, to) {
+function cloneGroup(group) {
+  return {
+    scope: group.scope,
+    variants: [...group.variants],
+    active: group.active,
+    ...(group.ai ? { ai: [...group.ai] } : {}),
+  };
+}
+
+function cloneBlock(block) {
+  const copy = { kind: block.kind, runs: block.runs.map((r) => ({ ...r })) };
+  if (block.kind === 'h') copy.level = block.level;
+  if (block.vid) copy.vid = block.vid;
+  return copy;
+}
+
+function linesOf(blocks, from, to, groups = null) {
+  const savedBlocks = [];
   const runs = [];
   const texts = [];
+  const savedGroups = {};
   for (let b = from; b <= to; b++) {
-    const len = lengthOf(blocks[b]);
+    const block = blocks[b];
+    savedBlocks.push(cloneBlock(block));
+    if (groups) {
+      if (block.vid && groups[block.vid]) savedGroups[block.vid] = cloneGroup(groups[block.vid]);
+      for (const piece of block.runs) {
+        if (piece.vid && groups[piece.vid]) savedGroups[piece.vid] = cloneGroup(groups[piece.vid]);
+      }
+    }
+    const len = lengthOf(block);
     runs.push(extractRuns(blocks, { block: b, offset: 0 }, { block: b, offset: len })[0]);
-    texts.push(textOf(blocks[b]));
+    texts.push(textOf(block));
   }
-  return { text: texts.join('\n'), runs, linewise: true };
+  return { text: texts.join('\n'), runs, blocks: savedBlocks, groups: savedGroups, linewise: true };
 }
 
 /** Yanks a resolved `operatorRange` without modifying the document. */
-export function yankRange(blocks, range) {
+export function yankRange(blocks, range, { groups = null } = {}) {
   if (!range) return null;
-  if (range.kind === 'line') return linesOf(blocks, range.from, range.to);
+  if (range.kind === 'line') return linesOf(blocks, range.from, range.to, groups);
   return {
     text: extractText(blocks, range.start, range.end),
     runs: extractRuns(blocks, range.start, range.end),
@@ -377,10 +466,10 @@ export function yankRange(blocks, range) {
 }
 
 /** Deletes (or prepares to change) whole lines `from..to` inclusive. */
-export function deleteLines(blocks, from, to, { forChange = false } = {}) {
+export function deleteLines(blocks, from, to, { forChange = false, groups = null } = {}) {
   const start = clamp(from, 0, blocks.length - 1);
   const end = clamp(to, start, blocks.length - 1);
-  const register = linesOf(blocks, start, end);
+  const register = linesOf(blocks, start, end, groups);
 
   if (forChange) {
     const next = [...blocks.slice(0, start), { kind: 'blank', runs: [] }, ...blocks.slice(end + 1)];
@@ -400,21 +489,21 @@ export function deleteLines(blocks, from, to, { forChange = false } = {}) {
 }
 
 /** Deletes (or prepares to change) a resolved `operatorRange`. */
-export function deleteMotionRange(blocks, range, { forChange = false } = {}) {
+export function deleteMotionRange(blocks, range, { forChange = false, groups = null } = {}) {
   if (!range) return null;
-  if (range.kind === 'line') return deleteLines(blocks, range.from, range.to, { forChange });
-  const register = yankRange(blocks, range);
+  if (range.kind === 'line') return deleteLines(blocks, range.from, range.to, { forChange, groups });
+  const register = yankRange(blocks, range, { groups });
   const cut = deleteRange(blocks, range.start, range.end);
   const caret = forChange ? cut.caret : clampNormal(cut.blocks, cut.caret);
   return { blocks: cut.blocks, caret, register };
 }
 
-/** `x`: deletes up to `count` characters starting at `pos` on the current line. */
+/** `x`: deletes up to `count` graphemes starting at `pos` on the current line. */
 export function deleteChars(blocks, pos, count = 1) {
   const from = clampNormal(blocks, pos);
-  const len = lengthOf(blocks[from.block]);
-  if (len === 0) return null;
-  const end = { block: from.block, offset: Math.min(len, from.offset + Math.max(1, count)) };
+  const text = textOf(blocks[from.block]);
+  if (!text.length) return null;
+  const end = { block: from.block, offset: nextGraphemeOffset(text, from.offset, Math.max(1, count)) };
   return deleteMotionRange(blocks, { kind: 'char', start: from, end }, { forChange: false });
 }
 
@@ -422,26 +511,62 @@ function makePlainBlocks(lines) {
   return lines.map((runs) => (runs.length ? { kind: 'p', runs: runs.map((r) => ({ ...r })) } : { kind: 'blank', runs: [] }));
 }
 
+/**
+ * Rebuilds a saved block for linewise paste: restores its alternative groups when those ids
+ * are no longer in the document (e.g. `dd` then `p` moving a line), and strips group ids
+ * when duplicating (`yy p` or pasting a second time) while keeping heading, ghost and style.
+ */
+function materializeLineBlock(saved, savedGroups, activeGroups) {
+  const copy = cloneBlock(saved);
+  const takeGroup = (vid) => {
+    if (!vid || !activeGroups || !savedGroups?.[vid] || activeGroups[vid]) return false;
+    activeGroups[vid] = cloneGroup(savedGroups[vid]);
+    return true;
+  };
+  if (copy.vid && !takeGroup(copy.vid)) delete copy.vid;
+  const claimed = new Set();
+  copy.runs = copy.runs.map((piece) => {
+    if (!piece.vid) return piece;
+    if (claimed.has(piece.vid) || takeGroup(piece.vid)) {
+      claimed.add(piece.vid);
+      return piece;
+    }
+    const { vid: _dropped, ...rest } = piece;
+    return rest;
+  });
+  return copy;
+}
+
 /** `p` / `P`: pastes `register` after (`before: false`) or before (`before: true`) `pos`, `count` times. */
-export function putRegister(blocks, pos, register, { before = false, count = 1 } = {}) {
+export function putRegister(blocks, pos, register, { before = false, count = 1, groups = null } = {}) {
   if (!register) return null;
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count);
 
   if (register.linewise) {
-    const lines = register.runs ?? register.text.split('\n').map((line) => (line ? [{ text: line }] : []));
+    const nextGroups = groups ? { ...groups } : null;
     const added = [];
-    for (let k = 0; k < n; k++) added.push(...makePlainBlocks(lines));
+    for (let k = 0; k < n; k++) {
+      if (register.blocks) {
+        for (const saved of register.blocks) {
+          added.push(materializeLineBlock(saved, register.groups, nextGroups));
+        }
+      } else {
+        const lines = register.runs ?? register.text.split('\n').map((line) => (line ? [{ text: line }] : []));
+        added.push(...makePlainBlocks(lines));
+      }
+    }
     const at = before ? from.block : from.block + 1;
     const next = [...blocks.slice(0, at), ...added, ...blocks.slice(at)];
     return {
       blocks: next,
       caret: { block: at, offset: firstNonBlank(textOf(next[at])) },
+      ...(nextGroups ? { groups: nextGroups } : {}),
     };
   }
 
-  const len = lengthOf(blocks[from.block]);
-  const insertAt = before || len === 0 ? from : { block: from.block, offset: Math.min(len, from.offset + 1) };
+  const fromText = textOf(blocks[from.block]);
+  const insertAt = before || fromText.length === 0 ? from : { block: from.block, offset: nextGraphemeOffset(fromText, from.offset, 1) };
   let next = blocks;
   let caret = insertAt;
   for (let k = 0; k < n; k++) {
@@ -449,7 +574,8 @@ export function putRegister(blocks, pos, register, { before = false, count = 1 }
     next = placed.blocks;
     caret = placed.caret;
   }
-  const land = caret.offset > 0 ? { block: caret.block, offset: caret.offset - 1 } : caret;
+  const destText = textOf(next[caret.block]);
+  const land = caret.offset > 0 ? { block: caret.block, offset: prevGraphemeOffset(destText, caret.offset, 1) } : caret;
   return { blocks: next, caret: clampNormal(next, land) };
 }
 

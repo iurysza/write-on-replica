@@ -178,4 +178,7 @@ like `d <motion>`. Example `keybindings.json` entry:
 
 `vim.normal` and `vim.cancel` register with `yields: true` so Escape still closes open
 panels, menus, cards, source view and Lab popovers/walkthroughs first. Fields outside
-`#editor` (panel rows and Overflow) remain in `insert` mode.
+`#editor` (panel rows and Overflow) use global shortcuts only and stay in insert typing.
+In a typing mode like `insert`, a printable key that starts a multi-key sequence (such as
+`j` in `j k`) is written back if the next key does not complete the sequence or after a
+short pause, and insert-mode bindings are ignored while Vim mode is off.

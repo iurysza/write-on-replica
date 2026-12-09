@@ -5,6 +5,8 @@ import { textOf, normalizeBlocks } from '../../web/src/doc/blocks.js';
 import {
   clampNormal,
   firstNonBlank,
+  nextGraphemeOffset,
+  prevGraphemeOffset,
   applyMotion,
   operatorRange,
   yankRange,
@@ -295,4 +297,121 @@ test('deletions through normalizeBlocks keep alternative groups and ghosted text
   const tidyPut = normalizeBlocks(put.blocks, groups);
   assert.equal(tidyPut.groups.w1.variants[0], 'tension');
   assert.equal(clampNormal(tidyPut.blocks, put.caret).block, 0);
+});
+
+// --- grapheme safety: emoji, ZWJ/flag emoji, combining marks -------------------------------
+
+const hasLoneSurrogate = (s) => {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = s.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+};
+
+test('h, l, x, d-motions and p step by whole emoji without leaving lone surrogates', () => {
+  const blocks = doc('a😀b end');
+  // 'a' (0..1), '😀' (1..3), 'b' (3..4)
+  const p1 = applyMotion(blocks, { block: 0, offset: 0 }, 'right', 1).pos;
+  assert.deepEqual(p1, { block: 0, offset: 1 });
+  const p2 = applyMotion(blocks, p1, 'right', 1).pos;
+  assert.deepEqual(p2, { block: 0, offset: 3 }, 'l steps over the whole surrogate pair');
+  assert.deepEqual(applyMotion(blocks, p2, 'left', 1).pos, { block: 0, offset: 1 }, 'h steps back to start of emoji');
+
+  // x on emoji removes the entire emoji cleanly.
+  const x = deleteChars(blocks, p1, 1);
+  assert.equal(texts(x.blocks)[0], 'ab end');
+  assert.equal(x.register.text, '😀');
+  assert.equal(hasLoneSurrogate(texts(x.blocks)[0]), false);
+
+  // dl on emoji removes the entire emoji; dh from 'b' removes the entire emoji.
+  const dl = deleteMotionRange(blocks, operatorRange(blocks, p1, 'right', 1, 'd'));
+  assert.equal(texts(dl.blocks)[0], 'ab end');
+  const dh = deleteMotionRange(blocks, operatorRange(blocks, p2, 'left', 1, 'd'));
+  assert.equal(texts(dh.blocks)[0], 'ab end');
+
+  // p after emoji inserts after the whole emoji and lands on a grapheme start.
+  const y = yankRange(blocks, operatorRange(blocks, p1, 'right', 1, 'y'));
+  const put = putRegister(blocks, p1, y, { before: false });
+  assert.equal(texts(put.blocks)[0], 'a😀😀b end');
+  assert.deepEqual(put.caret, { block: 0, offset: 3 });
+  assert.equal(hasLoneSurrogate(texts(put.blocks)[0]), false);
+});
+
+test('ZWJ emoji, flag emoji, and combining marks step and delete as single graphemes', () => {
+  const family = '👨‍👩‍👧‍👦'; // 11 UTF-16 code units, 1 grapheme
+  const flag = '🇧🇷'; // 4 UTF-16 code units, 1 grapheme
+  const combined = 'e\u0301'; // 2 UTF-16 code units, 1 grapheme ('é')
+
+  // ZWJ emoji
+  const zwjBlocks = doc(`x${family}y`);
+  const onFamily = applyMotion(zwjBlocks, { block: 0, offset: 0 }, 'right', 1).pos;
+  assert.deepEqual(onFamily, { block: 0, offset: 1 });
+  const afterFamily = applyMotion(zwjBlocks, onFamily, 'right', 1).pos;
+  assert.deepEqual(afterFamily, { block: 0, offset: 1 + family.length });
+  assert.deepEqual(applyMotion(zwjBlocks, afterFamily, 'left', 1).pos, onFamily);
+  const xZwj = deleteChars(zwjBlocks, onFamily, 1);
+  assert.equal(texts(xZwj.blocks)[0], 'xy');
+  assert.equal(xZwj.register.text, family);
+
+  // Flag emoji
+  const flagBlocks = doc(`a${flag}b`);
+  const onFlag = applyMotion(flagBlocks, { block: 0, offset: 0 }, 'right', 1).pos;
+  assert.deepEqual(applyMotion(flagBlocks, onFlag, 'right', 1).pos, { block: 0, offset: 1 + flag.length });
+  assert.equal(texts(deleteChars(flagBlocks, onFlag, 1).blocks)[0], 'ab');
+
+  // Combining mark stays inside words and deletes whole grapheme
+  const combBlocks = doc(`caf${combined} test`);
+  // 'c'(0) 'a'(1) 'f'(2) 'e\u0301'(3..5) ' '(5) 't'(6)
+  const onE = applyMotion(combBlocks, { block: 0, offset: 0 }, 'right', 3).pos;
+  assert.deepEqual(onE, { block: 0, offset: 3 });
+  assert.deepEqual(applyMotion(combBlocks, onE, 'right', 1).pos, { block: 0, offset: 5 });
+  assert.equal(texts(deleteChars(combBlocks, onE, 1).blocks)[0], 'caf test');
+  assert.deepEqual(applyMotion(combBlocks, { block: 0, offset: 0 }, 'wordEnd', 1).pos, { block: 0, offset: 3 });
+  const de = deleteMotionRange(combBlocks, operatorRange(combBlocks, { block: 0, offset: 0 }, 'wordEnd', 1, 'd'));
+  assert.equal(texts(de.blocks)[0], ' test');
+  const cw = deleteMotionRange(combBlocks, operatorRange(combBlocks, { block: 0, offset: 0 }, 'wordForward', 1, 'c'), { forChange: true });
+  assert.equal(texts(cw.blocks)[0], ' test');
+
+  // next/prev grapheme helpers for `a` and `Esc` step-back
+  assert.equal(nextGraphemeOffset(`a${family}b`, 1, 1), 1 + family.length);
+  assert.equal(prevGraphemeOffset(`a${family}b`, 1 + family.length, 1), 1);
+
+  // Vertical j/k across emoji lines never lands mid-surrogate
+  const multi = doc('a😀b', '1234');
+  const down = applyMotion(multi, { block: 0, offset: 3 }, 'down', 1, null); // col 2 ('b')
+  assert.deepEqual(down.pos, { block: 1, offset: 2 });
+  const up = applyMotion(multi, down.pos, 'up', 1, down.goalCol);
+  assert.deepEqual(up.pos, { block: 0, offset: 3 });
+});
+
+test('dd then p preserves alternatives, ghosted text and headings while yy p does not duplicate group ids', () => {
+  const blocks = htmlToBlocks('<p># Title</p><p>Most of the <span data-vid="w1">tension</span> and <span data-ghost>noise</span> here.</p>');
+  const groups = { w1: { scope: 'word', variants: ['tension', 'pressure'], active: 0 } };
+
+  // dd removes line 1; normalizeBlocks drops w1 from document groups
+  const dd = deleteLines(blocks, 1, 1, { groups });
+  const afterDd = normalizeBlocks(dd.blocks, groups);
+  assert.equal(afterDd.groups.w1, undefined);
+
+  // p restores the moved line with its group w1 and ghosted span intact
+  const put1 = putRegister(afterDd.blocks, { block: 0, offset: 0 }, dd.register, { before: false, groups: afterDd.groups });
+  const tidy1 = normalizeBlocks(put1.blocks, put1.groups);
+  assert.equal(tidy1.groups.w1.variants[0], 'tension');
+  assert.equal(tidy1.groups.w1.variants[1], 'pressure');
+  assert.equal(blocksToHtml(tidy1.blocks), '<p># Title</p><p>Most of the <span data-vid="w1">tension</span> and <span data-ghost>noise</span> here.</p>');
+
+  // Pasting a second time (or yy p) does NOT duplicate w1, keeping ghosted text and leaving original w1 intact
+  const put2 = putRegister(tidy1.blocks, { block: 1, offset: 0 }, dd.register, { before: false, groups: tidy1.groups });
+  const tidy2 = normalizeBlocks(put2.blocks, put2.groups);
+  assert.equal(tidy2.blocks.length, 3);
+  assert.equal(tidy2.groups.w1.variants[0], 'tension');
+  assert.equal(tidy2.blocks[2].runs.some((r) => r.vid), false);
+  assert.equal(tidy2.blocks[2].runs.some((r) => r.ghost), true);
 });

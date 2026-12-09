@@ -94,7 +94,9 @@ body.is-read .chrome {
 body.is-vim #vim-mode {
   display: block;
 }
-body.is-booting #vim-mode {
+body.is-booting #vim-mode,
+body.is-read #vim-mode {
+  opacity: 0;
   visibility: hidden;
 }
 [data-keys="normal"] #vim-mode {

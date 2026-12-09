@@ -21,6 +21,10 @@ const NATIVE = new Set(DEFAULTS.filter((entry) => entry.native).map((entry) => e
 const TIPS = { 'open-source': 'source', save: 'save', open: 'open', 'post-x': 'post', 'toggle-overflow': 'overflow' };
 /** Without Ctrl, Cmd or Alt, the keys that write or rub out. */
 const WRITES = /^(Shift\+)?(Space|Return|Backspace|Delete|Tab)$/;
+/** How long a typing mode waits for the next press of a printable sequence (e.g. `j k`) before writing it. */
+const PENDING_TIMEOUT_MS = 400;
+/** The character a printable single-press chord would type, or null. */
+const printableOf = (chord) => (chord === 'Space' ? ' ' : !hasModifier(chord) && [...chord].length === 1 ? chord : null);
 
 export function initShortcuts({ editor, ui, commands, native, keymap = createKeymap() }) {
   keymap.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
@@ -29,17 +33,44 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   let mode = INSERT;
   let inMenu = {}; // command -> the key its menu item shows
   let problems = [];
+  let held = null; // { text, timer } for printable keys held during a pending sequence in a typing mode
 
   const take = (event) => {
     event.preventDefault();
     event.stopPropagation();
   };
 
-  /** The mode holds in the text. A field elsewhere (a panel's row, Overflow) is written in as ever. */
+  function clearHeld() {
+    if (!held) return;
+    clearTimeout(held.timer);
+    held = null;
+  }
+
+  /** Writes held printable keys back into the editor when a sequence does not complete or times out. */
+  function flushHeld({ resetPending = false } = {}) {
+    const pending = held;
+    clearHeld();
+    if (resetPending && keymap.pending) {
+      keymap.reset();
+      for (const listener of listeners) listener();
+    }
+    if (!pending) return;
+    if (document.activeElement === editor.root) {
+      const selection = editor.selection();
+      if (selection) editor.replace(selection, pending.text, 'type');
+    }
+  }
+
+  /** Whether at least one command reachable from `prefix` in `at` can take a key right now. */
+  function canComplete(at, prefix) {
+    return keymap.completions(at, prefix).some((name) => NATIVE.has(name) || (commands.has(name) && (!commands.yields(name) || commands.can(name))));
+  }
+
+  /** The mode holds in the text. A field elsewhere (a panel's row, Overflow) uses global keys only. */
   function modeAt(target) {
-    if (mode === INSERT) return INSERT;
     const field = target?.closest?.('textarea, input, [contenteditable]');
-    return field && field !== editor.root ? INSERT : mode;
+    if (field && field !== editor.root) return GLOBAL;
+    return mode;
   }
 
   const onKey = (event) => {
@@ -47,19 +78,46 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     const chord = chordOf(event);
     if (!chord) return;
     const at = modeAt(event.target);
+    const { typing = true, unbound } = modes.get(at) ?? {};
     const waiting = keymap.pending;
-    const hit = keymap.feed(at, chord);
+    let hit = keymap.feed(at, chord);
+    // Do not hold a key for a prefix whose only reachable commands yield and cannot run (e.g. Vim off).
+    if (hit?.pending && !canComplete(at, hit.pending)) {
+      keymap.reset();
+      hit = null;
+    }
     // A longer key has begun, gone on or ended: whoever shows it is told.
     if (keymap.pending !== waiting) for (const listener of listeners) listener();
     if (!hit) {
+      flushHeld();
       // Nothing has the key. In a mode where typing is not writing, it is not written either.
-      const { typing = true, unbound } = modes.get(at) ?? {};
       if (unbound?.(chord, event) === true) take(event);
       else if (!typing && !hasModifier(chord) && ([...chord].length === 1 || WRITES.test(chord))) take(event);
       return;
     }
-    if (hit.pending) return take(event);
+    if (hit.pending) {
+      const extended = Boolean(waiting) && hit.pending === `${waiting} ${chord}`;
+      if (!extended) flushHeld();
+      const ch = typing && document.activeElement === editor.root ? printableOf(chord) : null;
+      if (ch !== null) {
+        const text = (extended && held ? held.text : '') + ch;
+        clearHeld();
+        const timer = setTimeout(() => flushHeld({ resetPending: true }), PENDING_TIMEOUT_MS);
+        held = { text, timer };
+      } else {
+        clearHeld();
+      }
+      return take(event);
+    }
     const name = hit.command;
+    const completed = Boolean(waiting) && keymap.commandFor(at, `${waiting} ${chord}`) === name;
+    if (completed) {
+      const willRun = NATIVE.has(name) || (commands.has(name) && (!commands.yields(name) || commands.can(name)));
+      if (willRun) clearHeld();
+      else flushHeld();
+    } else {
+      flushHeld();
+    }
 
     // Undo and redo are the document's wherever the focus is, except in a field that
     // keeps a history of its own. (The Overflow text is not one: it is part of the document.)
@@ -113,6 +171,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
    * Called once every feature has registered its commands, and again when the file changes.
    */
   function load(text) {
+    clearHeld();
     const read = readConfig(text);
     problems = [...read.problems, ...keymap.configure(read.config, commands.has)];
     inMenu = menuKeys();
@@ -136,6 +195,8 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       if (listening) return;
       listening = true;
       window.addEventListener('keydown', onKey, true);
+      window.addEventListener('mousedown', () => flushHeld({ resetPending: true }), true);
+      editor.root.addEventListener('blur', () => flushHeld({ resetPending: true }));
     },
     load,
     label,
@@ -155,6 +216,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     },
     setMode(name) {
       if (name === mode) return;
+      flushHeld();
       mode = name;
       keymap.reset();
       document.documentElement.dataset.keys = name;

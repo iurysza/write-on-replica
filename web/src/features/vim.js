@@ -9,6 +9,8 @@ import { lengthOf, textOf } from '../doc/blocks.js';
 import {
   clampNormal,
   firstNonBlank,
+  nextGraphemeOffset,
+  prevGraphemeOffset,
   applyMotion,
   operatorRange,
   yankRange,
@@ -112,8 +114,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   function caretRect(pos) {
     const block = editor.blocks[pos.block];
     if (!block) return null;
-    if (lengthOf(block) > 0) {
-      const rect = editor.rangeFor(pos.block, pos.offset, pos.offset + 1).getBoundingClientRect();
+    const text = textOf(block);
+    if (text.length > 0) {
+      const end = nextGraphemeOffset(text, pos.offset, 1);
+      const rect = editor.rangeFor(pos.block, pos.offset, end).getBoundingClientRect();
       if (rect.height > 0) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
     }
     const p = editor.blockElement(pos.block);
@@ -170,9 +174,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     if (inEditor()) {
       const selection = editor.selection();
       if (selection) {
+        const blockText = textOf(editor.blocks[selection.start.block] ?? { runs: [] });
         const target =
           stepBack && selection.collapsed && selection.start.offset > 0
-            ? { block: selection.start.block, offset: selection.start.offset - 1 }
+            ? { block: selection.start.block, offset: prevGraphemeOffset(blockText, selection.start.offset, 1) }
             : selection.start;
         editor.select(clampNormal(editor.blocks, target));
       }
@@ -196,7 +201,7 @@ export function initVim({ editor, ui, keys, commands, cards }) {
   function runOperatorOnRange(op, range) {
     if (!range) return;
     if (op === 'y') {
-      register = yankRange(editor.blocks, range);
+      register = yankRange(editor.blocks, range, { groups: editor.groups });
       const start = range.kind === 'line' ? { block: range.from, offset: firstNonBlank(textOf(editor.blocks[range.from])) } : range.start;
       moveTo(clampNormal(editor.blocks, start));
       return;
@@ -204,7 +209,7 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     const forChange = op === 'c';
     let result = null;
     editor.change(forChange ? 'vim-change' : 'vim-delete', (draft) => {
-      result = deleteMotionRange(draft.blocks, range, { forChange });
+      result = deleteMotionRange(draft.blocks, range, { forChange, groups: draft.groups });
       if (!result) return;
       draft.blocks = result.blocks;
       draft.selection = { start: result.caret };
@@ -255,12 +260,12 @@ export function initVim({ editor, ui, keys, commands, cards }) {
       const pos = currentPos();
       const to = Math.min(editor.blocks.length - 1, pos.block + n - 1);
       if (op === 'y') {
-        register = yankRange(editor.blocks, { kind: 'line', from: pos.block, to });
+        register = yankRange(editor.blocks, { kind: 'line', from: pos.block, to }, { groups: editor.groups });
       } else {
         const forChange = op === 'c';
         let result = null;
         editor.change(forChange ? 'vim-change' : 'vim-delete', (draft) => {
-          result = deleteLines(draft.blocks, pos.block, to, { forChange });
+          result = deleteLines(draft.blocks, pos.block, to, { forChange, groups: draft.groups });
           draft.blocks = result.blocks;
           draft.selection = { start: result.caret };
         });
@@ -343,8 +348,8 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     if (cancelIfPendingOp()) return;
     consumeCount();
     const pos = currentPos();
-    const len = lengthOf(editor.blocks[pos.block]);
-    enterInsert({ block: pos.block, offset: Math.min(len, pos.offset + 1) });
+    const text = textOf(editor.blocks[pos.block]);
+    enterInsert({ block: pos.block, offset: text.length ? nextGraphemeOffset(text, pos.offset, 1) : 0 });
   });
   normalCmd('vim.insertLineStart', () => {
     if (cancelIfPendingOp()) return;
@@ -409,9 +414,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
       if (!register) return;
       let result = null;
       editor.change('vim-put', (draft) => {
-        result = putRegister(draft.blocks, pos, register, { before: false, count: n });
+        result = putRegister(draft.blocks, pos, register, { before: false, count: n, groups: draft.groups });
         if (!result) return;
         draft.blocks = result.blocks;
+        if (result.groups) draft.groups = result.groups;
         draft.selection = { start: result.caret };
       });
       if (result) {
@@ -427,9 +433,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
       if (!register) return;
       let result = null;
       editor.change('vim-put', (draft) => {
-        result = putRegister(draft.blocks, pos, register, { before: true, count: n });
+        result = putRegister(draft.blocks, pos, register, { before: true, count: n, groups: draft.groups });
         if (!result) return;
         draft.blocks = result.blocks;
+        if (result.groups) draft.groups = result.groups;
         draft.selection = { start: result.caret };
       });
       if (result) {
