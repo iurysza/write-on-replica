@@ -282,7 +282,7 @@ editor.focus();
   const rows = [...card.querySelectorAll('.shortcut')].map((row) => [row.querySelector('.keys').textContent, row.querySelector('.label').textContent]);
   t.equal(
     rows.map(([k]) => k),
-    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return', 'Cmd+=', 'Cmd+-', 'Cmd+0'],
+    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Tab', 'Shift+Tab', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return', 'Cmd+=', 'Cmd+-', 'Cmd+0'],
     'it lists every shortcut',
   );
   t.equal(
