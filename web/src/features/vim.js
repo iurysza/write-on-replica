@@ -128,7 +128,7 @@ export function initVim({ editor, ui, keys, commands, cards }) {
 
   function paintCaret() {
     if (!caretEl) return;
-    if (!normalReady()) {
+    if (!normalReady() || ui.get('read')) {
       caretEl.classList.remove('is-showing');
       return;
     }
