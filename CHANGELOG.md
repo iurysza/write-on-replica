@@ -10,6 +10,9 @@ release that brings it.
   (on the target word, a blank line or the margin). Topmost overlays still take Esc first.
 - AI alternatives for a paragraph now send the paragraph's existing versions in the prompt
   so the model avoids repeating them.
+- For those who work on the app: `scripts/bench-all.sh` measures typing, launch and the
+  scrolling of a long piece several times over and gives the median of each. Nothing in the
+  app changed.
 
 ## 1.3.0 (2026-12-01)
 
