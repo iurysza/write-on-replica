@@ -13,6 +13,31 @@
     }
   };
   const mods = (o = {}) => ({ ctrl: !!o.ctrl, shift: !!o.shift, alt: !!o.alt, meta: !!o.meta });
+  /**
+   * One press and release of a key, over when the page has had both. The app hands the two
+   * events to WebKit, which passes them on to the page one at a time and in its own time:
+   * the answer to test.key comes back before they land, a few keys ahead of the page when
+   * keys follow closely. The release is the last the page hears of a press, so that is
+   * what is waited for, and whatever the press did to the text is done by then.
+   */
+  const press = (params) =>
+    new Promise((resolve, reject) => {
+      const released = () => {
+        clearTimeout(lost);
+        resolve();
+      };
+      // A key that never arrives is a failure with a name, not a wait for the run to end.
+      const lost = setTimeout(() => {
+        removeEventListener('keyup', released, true);
+        reject(new Error(`the page never had the release of the key ${show(params.key)}`));
+      }, 5000);
+      addEventListener('keyup', released, { capture: true, once: true });
+      call('test.key', params).catch((error) => {
+        clearTimeout(lost);
+        removeEventListener('keyup', released, true);
+        reject(error);
+      });
+    });
   const failures = [];
   const logs = [];
 
@@ -115,7 +140,7 @@
       await t.settle();
     },
     async key(key, o = {}) {
-      await call('test.key', { key, ...mods(o) });
+      await press({ key, ...mods(o) });
       await t.settle();
     },
     /**
@@ -155,7 +180,7 @@
       return picked;
     },
     async type(text) {
-      for (const ch of text) await call('test.key', { key: ch === '\n' ? 'Enter' : ch });
+      for (const ch of text) await press({ key: ch === '\n' ? 'Enter' : ch });
       await t.settle();
     },
     /** Text that the key map cannot type (curly quotes, emoji). Goes through the editing pipeline. */
