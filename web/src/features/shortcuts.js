@@ -42,41 +42,41 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     return field && field !== editor.root ? INSERT : mode;
   }
 
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.isComposing) return;
-      const chord = chordOf(event);
-      if (!chord) return;
-      const at = modeAt(event.target);
-      const hit = keymap.feed(at, chord);
-      if (!hit) {
-        // Nothing has the key. In a mode where typing is not writing, it is not written either.
-        const { typing = true, unbound } = modes.get(at) ?? {};
-        if (unbound?.(chord, event) === true) take(event);
-        else if (!typing && !hasModifier(chord) && ([...chord].length === 1 || WRITES.test(chord))) take(event);
-        return;
-      }
-      if (hit.pending) return take(event);
-      const name = hit.command;
+  const onKey = (event) => {
+    if (event.isComposing) return;
+    const chord = chordOf(event);
+    if (!chord) return;
+    const at = modeAt(event.target);
+    const waiting = keymap.pending;
+    const hit = keymap.feed(at, chord);
+    // A longer key has begun, gone on or ended: whoever shows it is told.
+    if (keymap.pending !== waiting) for (const listener of listeners) listener();
+    if (!hit) {
+      // Nothing has the key. In a mode where typing is not writing, it is not written either.
+      const { typing = true, unbound } = modes.get(at) ?? {};
+      if (unbound?.(chord, event) === true) take(event);
+      else if (!typing && !hasModifier(chord) && ([...chord].length === 1 || WRITES.test(chord))) take(event);
+      return;
+    }
+    if (hit.pending) return take(event);
+    const name = hit.command;
 
-      // Undo and redo are the document's wherever the focus is, except in a field that
-      // keeps a history of its own. (The Overflow text is not one: it is part of the document.)
-      if ((name === 'undo' || name === 'redo') && event.target.closest?.('textarea, input') && !event.target.closest('#overflow')) return;
-      if (NATIVE.has(name)) {
-        // The shell's own. A Command key that the menu shows is the menu's, without the page:
-        // it works with no window open. Any other key the page takes, as it does its own.
-        if (inMenu[name] === chord && /(^|\+)Cmd\+/.test(chord)) return;
-        take(event);
-        native.call('app.command', { name }).catch(() => {});
-        return;
-      }
-      if (!commands.has(name) || (commands.yields(name) && !commands.can(name))) return;
+    // Undo and redo are the document's wherever the focus is, except in a field that
+    // keeps a history of its own. (The Overflow text is not one: it is part of the document.)
+    if ((name === 'undo' || name === 'redo') && event.target.closest?.('textarea, input') && !event.target.closest('#overflow')) return;
+    if (NATIVE.has(name)) {
+      // The shell's own. A Command key that the menu shows is the menu's, without the page:
+      // it works with no window open. Any other key the page takes, as it does its own.
+      if (inMenu[name] === chord && /(^|\+)Cmd\+/.test(chord)) return;
       take(event);
-      perform(name);
-    },
-    true,
-  );
+      native.call('app.command', { name }).catch(() => {});
+      return;
+    }
+    if (!commands.has(name) || (commands.yields(name) && !commands.can(name))) return;
+    take(event);
+    perform(name);
+  };
+  let listening = false;
 
   /** Runs a command as its key would. The menu bar comes this way too. */
   function perform(command, ...args) {
@@ -125,6 +125,18 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   return {
     keymap,
     perform,
+    /**
+     * Starts taking keys. Called once everything that takes keys of its own while it is
+     * open (the context menu, the cards, the source view, the Lab's menu) has been made:
+     * those listen on the window in the capture phase too, and stop a key they take from
+     * going further. Listening after them leaves them first, so a key bound here (Escape
+     * or an arrow, in a mode) does one thing and not two.
+     */
+    listen() {
+      if (listening) return;
+      listening = true;
+      window.addEventListener('keydown', onKey, true);
+    },
     load,
     label,
     /** The commands the card lists, with the key each has now: [{ command, keys, label }]. */

@@ -89,6 +89,7 @@ const vim = initVim({ editor, ui, keys, commands, menu, cards, lab });
 
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.
+keys.listen();
 keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
