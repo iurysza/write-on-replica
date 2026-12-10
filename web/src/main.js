@@ -88,7 +88,7 @@ commands.register('shortcuts', () => cards.toggle('shortcuts'));
 document.getElementById('open-shortcuts').addEventListener('click', () => commands.run('shortcuts'));
 
 // Optional Vim mode: registered before keys.load so keybindings.json can rebind its commands.
-const vim = initVim({ editor, ui, keys, commands, cards });
+const vim = initVim({ editor, ui, keys, commands, cards, alternatives });
 
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.

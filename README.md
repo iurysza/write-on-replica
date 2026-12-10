@@ -95,7 +95,7 @@ off. Every window after the first starts blank; Help ▸ The Welcome Piece bring
 | Ctrl+Shift+R, or click the word count | Read mode: just the text |
 | Ctrl+Shift+A | Alternatives for the selection, or the word at the caret; with the caret on no word, the word under the pointer |
 | Ctrl+Shift+G | AI alternatives, for the same |
-| Tab, Shift+Tab | With the caret on anything underlined: its next version, or the one before |
+| Ctrl+N, Ctrl+P | With the caret on anything underlined: its next version, or the one before |
 | Ctrl+/ | Ghost it, or revive it |
 | Ctrl+B, Ctrl+I (or ⌘B, ⌘I) | Bold or italic for the selection, or the word at the caret; again to take it off |
 | Ctrl+Shift+X | Stash the selection (or the paragraph) in Overflow |
@@ -164,8 +164,11 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   flip through its versions; Delete removes the one showing (and blows it up). Each change
   ticks, and the tick is lower when you land back on the version you started from.
 - **Under the caret.** Move the caret onto anything underlined with the keys and it is
-  tinted: Tab shows its next version and Shift+Tab the one before, and they wrap. A caret
-  that a click put there leaves Tab alone, as does one in plain text.
+  tinted. Ctrl+N shows its next version and Ctrl+P the one before, and they wrap. In plain
+  text the two keys go down and up a line, as they do on a Mac. Tab is not a key for
+  versions: it stays the text's, and the next control's.
+- **The marks.** Underlines and dots show while the tools are on and the three-dots button
+  at the top is on. Making alternatives turns both on, so a new group is never unmarked.
 - **The panel.** Alternatives opens a panel on the left with a row for each version. Type a
   new one in the empty row; type `??` there to have the AI suggest some. A robot marks the
   ones it wrote. ([Picture](docs/images/panel.png).)
@@ -192,8 +195,9 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   `Ctrl+r` (using Write On's own undo/redo). `v` starts a selection by character and `V` by
   line: the motions extend it, `d` (or `x`), `c` and `y` act on it, and Esc or the same key
   again leaves it. Ctrl+Shift+A and Ctrl+Shift+G give alternatives to exactly what is
-  selected; Esc in the panel puts the caret back on the group in normal mode, where Tab and
-  Shift+Tab go through its versions. Moving a line with `dd` then `p` keeps its
+  selected; Esc in the panel puts the caret back on the group in normal mode, where Ctrl+N
+  and Ctrl+P go through its versions. In visual mode Tab and Shift+Tab do too, for the
+  group under the cursor end of the selection, which is then selected as it now reads. Moving a line with `dd` then `p` keeps its
   heading, ghosted text and alternatives; duplicating a line (`yy` then `p`, or pasting a
   second time) keeps formatting and ghosted text without duplicating alternative groups.
   Fields outside the page (alternatives panel rows and Overflow) stay in insert mode. Every
@@ -449,8 +453,8 @@ sentences a sentence group, anything else a word group. Under the pointer → an
 forward, ← and ↑ back, and they wrap. The arrows are the underlined text's while the
 pointer is what you last used: it has moved, clicked or scrolled since you last typed.
 The text is tinted while that is so. Typing gives the arrows back to the caret until the
-pointer moves again. With the caret on underlined text, Tab goes forward and Shift+Tab
-back, once a key has moved it there. Which version shows is not a step to undo. Five AI suggestions
+pointer moves again. With the caret on underlined text, Ctrl+N goes forward and Ctrl+P
+back. Which version shows is not a step to undo. Five AI suggestions
 for a word, three for a sentence or paragraph. In the panel, ↑ and ↓ do not wrap, an
 emptied row removes its version, and the last version cannot be removed.
 

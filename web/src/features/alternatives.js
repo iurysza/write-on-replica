@@ -1,6 +1,6 @@
 // Alternatives in the page (design spec 6.3 and 6.4): what a command would act on, showing
 // another variant of a group, and cycling through the variants of the group under the
-// pointer with the arrow keys, or of the group the caret is on with Tab.
+// pointer with the arrow keys, or of the group the caret is on with Ctrl+N and Ctrl+P.
 
 import { ToneSession } from '../doc/tone.js';
 import { newId } from '../doc/ids.js';
@@ -455,15 +455,28 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
 
   // --- at the caret ----------------------------------------------------------------------------
 
-  // The group the caret is on is tinted as the one under the pointer is, and Tab and
-  // Shift+Tab show its other variants. Where the caret is a block on a character (a mode
-  // in which typing is not writing: Vim's normal mode) that holds whenever it is on a group.
-  // Where it is a line in the text, it holds while the keyboard is what moved it there: a
+  // The group the caret is on is tinted as the one under the pointer is, and two commands
+  // show its other variants: `alternatives.next` (Ctrl+N) and `alternatives.previous`
+  // (Ctrl+P). They act on the group the caret is on, however it came there.
+  //
+  // The tint is more careful. Where the caret is a block on a character (a mode in which
+  // typing is not writing: Vim's normal mode) the group it is on is always tinted. Where it
+  // is a line in the text, the group is tinted while the keyboard is what moved it there: a
   // key that writes nothing has been pressed since the last character was typed and since
   // the pointer last moved or pressed. So a word being typed in is not tinted, and what the
   // pointer does looks as it always has.
   let led = false;
   const onCharacter = () => !keys.typing;
+  // A mode can keep a selection of its own, with a cursor at one end of it (Vim's visual
+  // mode). It says here where that cursor is, and is told where a group is once another of
+  // its variants shows. See `selecting`, below.
+  let selection = null; // { cursor: () => position | null, select: (where) => void }
+
+  /** The cursor of a selection that a mode keeps in the text, or null: there is none, or read mode. */
+  function cursor() {
+    if (!selection || ui.get('read') || document.activeElement !== editor.root) return null;
+    return selection.cursor();
+  }
 
   /** The id of the group the caret is on, or null: no caret in the text, text selected, read mode. */
   function careted() {
@@ -473,8 +486,15 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return groupAtCaret(editor.blocks, editor.groups, selection.start, { onCharacter: onCharacter() });
   }
 
-  /** The group the caret is on and that Tab would go through, which is the one tinted for it. */
+  /** The group the keys act on: the one under the cursor of a mode's selection, or the one the caret is on. */
+  function stepped() {
+    const at = cursor();
+    return at ? groupAtCaret(editor.blocks, editor.groups, at, { onCharacter: true }) : careted();
+  }
+
+  /** The group to tint for the caret: the one the keys act on, unless the caret is in a word being typed. */
   function marked() {
+    if (cursor()) return stepped();
     const vid = careted();
     return vid && (onCharacter() || led) ? vid : null;
   }
@@ -488,28 +508,33 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
    * line at its end. The tint follows at once, not when the browser reports the selection.
    */
   function rest(where) {
-    led = true; // only a key brings the caret here: Esc in the panel, Tab, the end of an AI batch
+    led = true; // only a key brings the caret here: Esc in the panel, Ctrl+N, the end of an AI batch
     editor.select({ block: where.block, offset: onCharacter() ? where.start : where.end });
     follow();
   }
 
-  /** Tab or Shift+Tab: the next or previous variant of the group the caret is on. */
+  /** Ctrl+N or Ctrl+P: the next or previous variant of the group the keys act on. */
   function step(direction) {
-    const vid = marked();
+    const selected = Boolean(cursor());
+    const vid = stepped();
     if (!vid || cycle(vid, direction) < 0) return;
-    // The swap leaves the caret at the end of the new text. A block there would stand on
-    // the character after the group, and the next Tab would find no group under it.
-    const where = onCharacter() ? locateGroup(editor.blocks, vid) : null;
     led = true;
-    if (where) rest(where);
-    else follow();
+    const where = locateGroup(editor.blocks, vid);
+    // A mode's selection becomes the group as it now reads: the key again shows the next,
+    // and what the mode does with a selection is done to what shows.
+    if (selected && where) selection.select(where);
+    // The swap leaves the caret at the end of the new text. A block there would stand on
+    // the character after the group, and the next press would find no group under it.
+    else if (where && onCharacter()) rest(where);
+    follow();
   }
 
   // Nothing open over the page, and a group with something else to show under the caret.
-  // Anywhere else Tab is left to whatever had it: the text, a row of the panel, Overflow.
+  // Anywhere else the key is left to whatever had it: the text (where Ctrl+N and Ctrl+P go
+  // down and up a line), a row of the panel, Overflow.
   const canStep = () => {
     if (ui.get('source') || ui.get('lab') || document.body.classList.contains('is-card')) return false;
-    const vid = marked();
+    const vid = stepped();
     return Boolean(vid) && editor.groups[vid].variants.length > 1;
   };
   commands.register('alternatives.next', () => step(1), { enabled: canStep, yields: true });
@@ -562,5 +587,16 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     /** The id of the group the caret is on, or null. */
     careted,
     rest,
+    /**
+     * A mode that keeps a selection of its own in the text says so here (Vim's visual mode).
+     * `cursor()` is where the moving end of the selection is, or null while there is none:
+     * the group there is the one tinted and the one `alternatives.next` and `.previous` act
+     * on. `select(where)` is called once another variant of it shows, with its place (from
+     * locateGroup), for the mode to make its selection of.
+     */
+    selecting(mode) {
+      selection = mode;
+      follow();
+    },
   };
 }

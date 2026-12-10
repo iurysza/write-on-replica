@@ -9,8 +9,9 @@ export const DEFAULTS = [
   { command: 'read', keys: ['Ctrl+Shift+R'], label: 'Read mode: just the text' },
   { command: 'alternatives', keys: ['Ctrl+Shift+A'], label: 'Alternatives for the selection or word', feature: true },
   { command: 'ai-alternatives', keys: ['Ctrl+Shift+G'], label: 'AI alternatives for the selection or word', feature: true },
-  { command: 'alternatives.next', keys: ['Tab'], label: 'Caret on underlined text: its next version' },
-  { command: 'alternatives.previous', keys: ['Shift+Tab'], label: 'Caret on underlined text: the one before' },
+  // In Vim's visual mode Tab and Shift+Tab are theirs too (features/vim.js).
+  { command: 'alternatives.next', keys: ['Ctrl+N'], label: 'Caret on underlined text: its next version' },
+  { command: 'alternatives.previous', keys: ['Ctrl+P'], label: 'Caret on underlined text: the one before' },
   { command: 'ghost', keys: ['Ctrl+/'], label: 'Ghost it, or revive it', feature: true },
   { command: 'bold', keys: ['Ctrl+B', 'Cmd+B'], label: 'Bold, or not', feature: true },
   { command: 'italic', keys: ['Ctrl+I', 'Cmd+I'], label: 'Italic, or not', feature: true },

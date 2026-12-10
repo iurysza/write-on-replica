@@ -47,7 +47,7 @@ const MOTION_COMMANDS = [
   ['vim.bottom', 'bottom', ['G']],
 ];
 
-export function initVim({ editor, ui, keys, commands, cards }) {
+export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   const indicator = document.getElementById('vim-mode');
   const caretEl = document.getElementById('vim-caret');
   const page = document.getElementById('page');
@@ -247,6 +247,24 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     paintVisual();
     paintIndicator();
   }
+
+  // Alternatives by keys (features/alternatives.js): Tab, Shift+Tab, Ctrl+N and Ctrl+P act on
+  // the group under the cursor end of the selection. The text changes under the selection,
+  // which ends the mode as any change does; the selection is then made again, by character,
+  // of exactly the group as it now reads, with the cursor on its last character. So the key
+  // again shows the next version, and `d`, `c` or `y` act on the one that shows.
+  alternatives?.selecting({
+    cursor: () => (visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null),
+    select(where) {
+      const last = prevGraphemeOffset(textOf(editor.blocks[where.block]), where.end, 1);
+      clearPending();
+      goalCol = null;
+      visual = { anchor: { block: where.block, offset: where.start }, cursor: { block: where.block, offset: Math.max(where.start, last) }, linewise: false };
+      keys.setMode(VISUAL);
+      paintVisual();
+      paintIndicator();
+    },
+  });
 
   // --- motions & operators ------------------------------------------------------------------
 
@@ -597,6 +615,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
     'vim.visualExit': ['Escape'],
+    // Only here is Tab a key for versions: in insert mode it is the text's, and in normal
+    // mode it does nothing. keybindings.json can give it to these commands in any mode.
+    'alternatives.next': ['Tab'],
+    'alternatives.previous': ['Shift+Tab'],
   });
   keys.keymap.addDefaults(INSERT, {
     'vim.normal': ['Escape'],

@@ -6,15 +6,21 @@ release that brings it.
 
 ## Unreleased
 
-- Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
-  Tab shows its next version, Shift+Tab the one before. The caret has to have been put there
-  by a key: after a click, and anywhere else, Tab does what it did before. Both are commands
-  (`alternatives.next`, `alternatives.previous`) whose keys can be changed.
+- Making alternatives always shows their marks. The three-dots button at the top hides the
+  underlines and dots, and it stays as it was left from one launch to the next: with it off,
+  a new group looked like plain text, with only the caret's tint on it. Now Alternatives and
+  AI alternatives turn the marks on, as they already turned read mode off.
+- Alternatives by keys alone. With the caret on anything underlined, the text is tinted,
+  Ctrl+N shows its next version and Ctrl+P the one before, with Vim mode on or off. In plain
+  text the two keys go down and up a line, as before. Tab is not a key for versions, except
+  in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
+  the cursor end of the selection. Both are commands (`alternatives.next`,
+  `alternatives.previous`) whose keys can be changed, for one mode or for all.
 - Vim mode has a visual mode: `v` selects by character and `V` by line, the motions extend
   the selection, `d` (or `x`), `c` and `y` act on it, and Esc leaves it with nothing
   changed. The mode label reads `VISUAL` or `VISUAL LINE`. Alternatives (Ctrl+Shift+A) and
   AI alternatives (Ctrl+Shift+G) take exactly what is selected; when the panel closes, the
-  caret is on the new group in normal mode, ready for Tab. Its keys are in a `visual` table
+  caret is on the new group in normal mode, ready for Ctrl+N. Its keys are in a `visual` table
   in `keybindings.json`.
 - Optional Vim mode, off by default and toggled in Settings (⌘,). Adds normal and insert
   modes with a quiet mode indicator under the word count, motions (`h j k l`, `w b e`,
