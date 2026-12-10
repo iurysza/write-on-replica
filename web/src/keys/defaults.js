@@ -12,6 +12,9 @@ export const DEFAULTS = [
   // In Vim's visual mode Tab and Shift+Tab are theirs too (features/vim.js).
   { command: 'alternatives.next', keys: ['Ctrl+N'], label: 'Caret on underlined text: its next version' },
   { command: 'alternatives.previous', keys: ['Ctrl+P'], label: 'Caret on underlined text: the one before' },
+  // Only with the keyboard in the text, where typing is writing (features/tab.js).
+  { command: 'text.tab', keys: ['Tab'], label: 'In the text: a tab', card: false },
+  { command: 'text.tabBack', keys: ['Shift+Tab'], label: 'In the text: nothing, and the keyboard stays there', card: false },
   { command: 'ghost', keys: ['Ctrl+/'], label: 'Ghost it, or revive it', feature: true },
   { command: 'bold', keys: ['Ctrl+B', 'Cmd+B'], label: 'Bold, or not', feature: true },
   { command: 'italic', keys: ['Ctrl+I', 'Cmd+I'], label: 'Italic, or not', feature: true },

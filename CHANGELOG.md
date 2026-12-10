@@ -13,10 +13,23 @@ release that brings it.
   earlier version is ignored.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted,
   Ctrl+N shows its next version and Ctrl+P the one before, with Vim mode on or off. In plain
-  text the two keys go down and up a line, as before. Tab is not a key for versions (it moves the keyboard to
-  the next control, as it did before), except in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
+  text the two keys go down and up a line, as before. Tab is not a key for versions, except
+  in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
   the cursor end of the selection. Both are commands (`alternatives.next`,
   `alternatives.previous`) whose keys can be changed, for one mode or for all.
+- Tab types a tab in the text. It used to move the keyboard out of the text to the next
+  control and type nothing. Now, with Vim mode off or in its insert mode, Tab writes a tab
+  character, four characters wide, in place of the selection if there is one; one undo
+  takes it away, and the keyboard stays in the text. Shift+Tab types nothing there and the
+  keyboard stays too. Outside the text (the panel, Overflow, the M↓ card, buttons) both keys
+  move between controls as before. In Vim's normal mode Tab does nothing. The tab is kept
+  in the saved file, when the file is opened again, in the M↓ card and in what is copied.
+  Both are commands (`text.tab`, `text.tabBack`) whose keys can be changed.
+- A tab or spaces typed at the start of a line are kept in the Markdown tab of the M↓ card,
+  in its Copy and in Post to X and LinkedIn. They used to be cut off there (the saved file
+  always had them). Only the gap that ghosted words leave at the start of a line is closed.
+- Vim mode's block caret is one character wide on the first letter of a line that a
+  paragraph wrapped to. It used to be as wide as the whole line and two lines high there.
 - Vim mode has a visual mode: `v` selects by character and `V` by line, the motions extend
   the selection, `d` (or `x`), `c` and `y` act on it, and Esc leaves it with nothing
   changed. The mode label reads `VISUAL` or `VISUAL LINE`. Alternatives (Ctrl+Shift+A) and

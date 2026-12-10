@@ -166,8 +166,14 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
 - **Under the caret.** Move the caret onto anything underlined with the keys and it is
   tinted. Ctrl+N shows its next version and Ctrl+P the one before, and they wrap. In plain
   text the two keys go down and up a line, as they do on a Mac. Tab is not a key for
-  versions: as before, it moves the keyboard out of the text to the next control. It
-  types no tab.
+  versions.
+- **Tab.** In the text Tab types a tab, four characters wide, in place of the selection if
+  there is one, and one undo takes it away. The keyboard stays in the text. Shift+Tab
+  types nothing there, and the keyboard stays too. Anywhere else (the panel, Overflow, the
+  M↓ card, a button) both keys move to the next control or the one before, as ever. The
+  tab is in the saved file, in the M↓ card and in what is copied. With Vim mode on this is
+  its insert mode: in normal mode Tab does nothing, and in visual mode it is a key for
+  versions. Both are commands (`text.tab`, `text.tabBack`) whose keys can be changed.
 - **The marks.** Underlines and dots show while the tools are on and the three-dots button
   at the top is on. The button hides them in its window until that window closes: it is
   not remembered, so every window opens with the marks on.

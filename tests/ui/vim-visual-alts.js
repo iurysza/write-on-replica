@@ -369,13 +369,11 @@ await t.settle();
   t.equal(keys.mode, 'insert', 'still insert mode');
   await t.key('p', { ctrl: true });
   t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Over', 'Ctrl+P back');
-  // Tab in insert mode is the text's, on a group as anywhere: it is no key for versions.
-  let prevented = null;
-  const see = (event) => (prevented = event.defaultPrevented);
-  document.addEventListener('keydown', see);
+  // Tab in insert mode writes a tab, on a group as anywhere: it is no key for versions.
   await t.key('Tab');
-  document.removeEventListener('keydown', see);
-  t.equal([prevented, editor.groups[vid].variants[editor.groups[vid].active]], [false, 'Over'], 'Tab in insert mode with the caret on a group is left alone, and shows no other version');
+  t.equal([editor.groups[vid].active, /\t/.test(editor.blocks[2].runs.map((r) => r.text).join('')), document.activeElement === editor.root, keys.mode], [1, true, true, 'insert'], 'Tab in insert mode with the caret on a group writes a tab and shows no other version');
+  await t.key('z', { meta: true });
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Over', 'and one undo takes it away');
 
   // --- Tab given back to normal mode, in the person's own file ------------------------------------
 
@@ -385,7 +383,6 @@ await t.settle();
   await t.until(() => heard, 2000, 'the page to read the keys again');
   stop();
   t.equal([keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual'), keys.keymap.keysFor('alternatives.next')], [['Tab', 'Ctrl+N'], ['Tab', 'Ctrl+N'], ['Ctrl+N']], 'a "normal" table gives Tab to the command in normal mode, as visual mode has it, beside the global Ctrl+N');
-  // Tab in insert mode took the keyboard out of the text: back into it, in the group.
   editor.focus();
   editor.select({ block: 2, offset: 8 });
   await t.settle();
@@ -400,5 +397,5 @@ await t.settle();
   t.equal(showing(vid), 'Done', 'and Ctrl+N beside them');
   await t.key('i');
   await t.key('Tab');
-  t.equal([showing(vid), keys.mode], ['Done', 'insert'], 'in insert mode Tab is still no key for versions');
+  t.equal([editor.groups[vid].active, /\t/.test(editor.blocks[2].runs.map((r) => r.text).join('')), keys.mode], [0, true, 'insert'], 'in insert mode Tab is still no key for versions: it writes a tab');
 }

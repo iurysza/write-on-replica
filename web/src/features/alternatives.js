@@ -590,6 +590,12 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     /** The id of the group the caret is on, or null. */
     careted,
     rest,
+    /** Something was written in the text by a command, not by the browser: as typing, it ends the caret's tint and the pointer's arrows. */
+    typed() {
+      led = false;
+      yieldKeys();
+      follow();
+    },
     /**
      * A mode that keeps a selection of its own in the text says so here (Vim's visual mode).
      * `cursor()` is where the moving end of the selection is, or null while there is none:

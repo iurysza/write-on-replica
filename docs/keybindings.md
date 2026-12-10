@@ -197,14 +197,26 @@ one is not changed in the other.
 `alternatives.next` (`Ctrl+N`) and `alternatives.previous` (`Ctrl+P`) are `global` commands
 with `yields: true`. They are enabled only while the caret is on a group that has another
 version, with nothing open over the page; the rest of the time the keys go on to do what
-they do (down and up a line in the text). Tab is not theirs: in the text it is left to the browser, which moves
-the keyboard out of the text to the next control (no tab is typed), and in normal mode it
-does nothing. Only the `visual` table gives them `Tab` and `Shift+Tab` as well, and there they
+they do (down and up a line in the text). Tab is not theirs: in the text it types a tab
+(below), and in normal mode it does nothing. Only the `visual` table gives them `Tab` and
+`Shift+Tab` as well, and there they
 act on the group under the cursor end of the selection; visual mode then selects that group
 as it now reads (`alternatives.selecting`, in features/alternatives.js). With the cursor on
 no group, visual mode keeps the keys of the two commands from the text, so the selection
 stays as it is. A `modes` table of the person's own gives Tab to them in another mode:
 `"modes": { "normal": { "alternatives.next": ["Tab"], "alternatives.previous": ["Shift+Tab"] } }`.
+
+`text.tab` (`Tab`) and `text.tabBack` (`Shift+Tab`) are `global` commands with
+`yields: true` too (features/tab.js). They are enabled only while the keyboard is in the
+text and typing is writing: Vim mode off, or its insert mode, with no card over the page.
+`text.tab` writes a tab character in place of the selection, as one step to undo;
+`text.tabBack` does nothing, which keeps the keyboard in the text. Everywhere else (a row
+of the panel, Overflow, the Lab's box, the source view, a button) they are not enabled and
+the two keys are the browser's, which moves to the next control or the one before. In
+normal mode Tab does nothing, as any key without a command does there, and the `visual`
+table has the two keys for versions. Neither is on the card of shortcuts: they are typing,
+like Return. A tab is four characters wide (`tab-size` on `#editor` and on the source
+view). `"keys": { "text.tab": [], "text.tabBack": [] }` gives both keys back to the browser.
 In normal mode the caret is on a group when the character under it is in one; as a line
 (insert mode, or Vim mode off) from the group's one edge to the other. That group is tinted
 as the one under the pointer is, once a key has moved the caret there. After the panel or an AI batch started from the keyboard,

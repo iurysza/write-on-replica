@@ -188,3 +188,30 @@ test('the file to start from changes nothing, and each line of it works', () => 
   map.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
   assert.deepEqual(map.configure(config), []);
 });
+
+// Tab in the text writes a tab (features/tab.js). It is a key of every mode, so that Vim's
+// visual mode, which has Tab for versions, can take it back by its own table.
+test('Tab and Shift+Tab are the keys of the two commands of the text, and not on the card', () => {
+  const of = (command) => DEFAULTS.find((entry) => entry.command === command);
+  assert.deepEqual([of('text.tab').keys, of('text.tab').card], [['Tab'], false]);
+  assert.deepEqual([of('text.tabBack').keys, of('text.tabBack').card], [['Shift+Tab'], false]);
+  assert.deepEqual([of('alternatives.next').keys, of('alternatives.previous').keys], [['Ctrl+N'], ['Ctrl+P']], 'the keys for versions are not Tab');
+
+  const map = createKeymap();
+  map.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
+  map.addDefaults('visual', { 'alternatives.next': ['Tab', 'Ctrl+N'], 'alternatives.previous': ['Shift+Tab', 'Ctrl+P'] });
+  assert.deepEqual(map.feed('insert', 'Tab'), { command: 'text.tab' });
+  assert.deepEqual(map.feed('insert', 'Shift+Tab'), { command: 'text.tabBack' });
+  assert.deepEqual(map.feed('visual', 'Tab'), { command: 'alternatives.next' }, 'in visual mode the mode wins');
+  assert.deepEqual(map.feed('visual', 'Shift+Tab'), { command: 'alternatives.previous' });
+  assert.deepEqual(map.feed('insert', 'Ctrl+N'), { command: 'alternatives.next' });
+});
+
+test('the person can take Tab away from the text, or give it another key', () => {
+  const map = createKeymap();
+  map.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
+  assert.deepEqual(map.configure({ keys: { 'text.tab': [], 'text.tabBack': ['Ctrl+Shift+T'] } }), []);
+  assert.equal(map.feed('insert', 'Tab'), null, 'Tab is no command: the browser has it');
+  assert.equal(map.feed('insert', 'Shift+Tab'), null);
+  assert.deepEqual(map.feed('insert', 'Ctrl+Shift+T'), { command: 'text.tabBack' });
+});
