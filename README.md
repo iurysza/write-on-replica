@@ -4,20 +4,8 @@
 
 Write On is a native macOS writing app where alternatives for a word, a sentence or a whole paragraph stay in place under the text so you can flip through them where they stand. It adds ghosted text, an Overflow side panel, AI suggestions, a Lab that marks and trims drafts without rewriting them, optional Vim mode and a single plain Markdown file that stores everything.
 
-Write_On is Jason Fried's idea, design and name from [his post on X](https://x.com/jasonfried/status/2105403067793584590). This is an unofficial replica, not connected with him or endorsed by him. Joey Simhon wrote the original macOS replica at [joeysim/write-on-replica](https://github.com/joeysim/write-on-replica).
+Write_On is Jason Fried's idea, design and name from [his post on X](https://x.com/jasonfried/status/2105403067793584590). This is an unofficial replica, not connected with him or endorsed by him.
 
-This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds:
-
-- auto-save as you type, with no save prompts on close or quit, untitled drafts stored in the app folder and open windows restored on relaunch
-- a searchable **Command Palette** (`Cmd+P`) covering global, editor, view, Lab and review commands
-- interactive global shortcut customization in **Settings > Shortcuts** synced directly with `keybindings.json` (with `Escape` closing Settings)
-- optional Vim mode (normal, insert and visual modes, plus an optional wrapped-line toggle for `j`/`k`; Vim stays standard Vim)
-- keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode for any single unambiguous intersected group) and `Tab` typing a tab in the text
-- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, card and walk-through keys, Vim Visual mode actions, scoped passes on selections of 10+ words, and customizable scan shaders in Settings)
-- a native **Review** sidebar (`Ctrl+Shift+C`) with in-text highlights, paragraph annotations, general notes, and undoable in-place suggestions driven by a read-and-review-only `writeon` CLI over a mode-`0600` local Unix socket
-- a redesigned four-section **Settings** window with selectable writing fonts, editor text size (`12px` to `40px`), text column width (`Normal`, `Wide`, `Full`), **UI font size** (`Small`, `Default`, `Large`), 12 light/dark themes that can follow macOS, and an optional translucent window background
-- polished UI transitions, custom editorial selection highlights, redesigned modal cards, and `prefers-reduced-motion` support
-- a zero-dependency static linter (`npm run lint`), fast pre-commit hook (`npm run hooks`), Swift/JS settings parity tests, repeat-run benchmark script (`scripts/bench-all.sh`) and evidence-capturing verification script (`scripts/verify.sh`)
 
 ## Demo
 
