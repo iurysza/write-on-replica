@@ -1,16 +1,30 @@
 # Commands, keys and modes
 
-This document covers two topics: how to customize shortcuts in `keybindings.json`, and how the keymap, command table, menu bar, Lab keys and Vim modes work inside the app.
+This document covers how to customize shortcuts in **Settings > Shortcuts** or `keybindings.json`, and how the keymap, command table, menu bar, Lab keys and Vim modes work inside the app.
 
 ## Customizing keys
 
-Every built-in shortcut can be changed or removed in a hand-edited file:
+Shortcuts can be edited either in **Settings > Shortcuts** (`Cmd+,`) or by hand in:
 
 ```text
 ~/Library/Application Support/Write_On/keybindings.json
 ```
 
-Choose **Write On > Open Keybindings File** (or open **Settings > Shortcuts** and reveal the file in Finder) to create `keybindings.json` with every command and its default bindings commented out. Remove `//` from a line and edit its array:
+Both use `keybindings.json` as the single source of truth.
+
+### Editing from Settings > Shortcuts
+
+**Settings > Shortcuts** renders the live command catalog built at runtime by `web/src/keys/catalog.js` from `web/src/keys/defaults.js` and the active keymap, grouped by category across **Global**, **Normal**, **Visual** and **Insert** tabs.
+
+- Click a row's shortcut pill, or focus it with `Tab` and `Up`/`Down` arrows and press `Return` or `Space`, then press the new key. `Escape` cancels recording, `Backspace` clears the binding, and `Shift+Backspace` resets the row to its default. Each row also has Clear and Reset buttons, alongside **Reset All** in the header.
+- **Sole file writer:** `JSONCEditor` in `Sources/WriteOn/KeyBindingsEditor.swift` patches `keybindings.json` in place while preserving comments, CRLF/LF line endings, trailing commas, unknown commands, custom modes and unknown top-level keys. Before every conflict check or write, `KeyBindings.syncFromDisk()` re-reads `keybindings.json` from disk so external edits are kept, never duplicated, and shown in **Settings** straight away. If the file on disk is not valid JSON or has an unexpected shape, **Settings** refuses to overwrite it until fixed by hand.
+- **Conflicts:** recording a key already used in the same mode (or conflicting as a prefix with a multi-key sequence such as `g g`) shows an inline banner naming the conflicting command, with **Cancel** as the default button (`Return` and `Escape` cancel; click **Replace** to move the key).
+- **Reserved keys:** keys owned by macOS (`Cmd+Tab`, `Cmd+Space`, ``Cmd+` ``, `Ctrl+Cmd+Q`, `Cmd+Alt+Escape`, `Cmd+Shift+/`, screenshot chords) or fixed menu items (`Cmd+X`, `Cmd+C`, `Cmd+V`, `Cmd+A`, `Cmd+H`, `Cmd+Alt+H`, `Cmd+;`, `Cmd+Shift+;`, `Ctrl+Cmd+F`) are refused with a reason. `Cmd+Q`, `Cmd+W`, `Cmd+,` and `Cmd+M` are reserved for **Quit**, **Close**, **Settings** and **Minimize** and refused on any other command with no Replace offered; those four commands can also never be cleared or left without a key. Plain typing keys without `Ctrl`, `Cmd`, `Alt` or a function key are refused in typing modes (`global`, `insert`), except `Tab` and `Shift+Tab` for yielding commands.
+- **File-only features:** multi-key sequences (such as `g g` or `j k`), adding multiple shortcuts to one command, and custom modes outside `global`, `normal`, `visual` and `insert` stay in `keybindings.json`. **Settings** displays existing sequences and multi-key defaults and lets you clear, replace with a single press, or reset them.
+
+### Editing `keybindings.json` by hand
+
+Choose **Write On > Open Keybindings File** (or **Reveal in Finder** in **Settings > Shortcuts**) to create `keybindings.json` with every command and its default bindings commented out. Remove `//` from a line and edit its array:
 
 ```jsonc
 {
@@ -34,10 +48,10 @@ Rules for `keybindings.json`:
 - a single binding may be written as a string (`"read": "F5"`) or an array (`["F5"]`); an empty array (`[]`) unbinds the command
 - a command you name gets exactly the keys you write in place of its defaults; commands you omit keep their defaults
 - assigning a key to one command removes that key from any default binding that previously held it
-- Write On reads the file at launch and again whenever you return to the app; invalid entries (unknown commands, bad chords, duplicate keys or invalid JSON) are reported in an alert while valid entries remain active
-- the menu bar, hover tooltips, Lab button badges and the shortcuts card update to display your active bindings
+- Write On reads the file at launch, when you return to the app, and before any write in **Settings > Shortcuts**; invalid entries (unknown commands, bad chords, duplicate keys or invalid JSON) are reported in an alert while valid entries remain active
+- the menu bar, **Settings > Shortcuts**, hover tooltips, Lab button badges and the shortcuts card update to display your active bindings
 
-Standard macOS menu items such as **Cut**, **Copy**, **Paste**, **Hide** and **Enter Full Screen** stay under system bindings.
+Standard macOS menu items such as **Cut**, **Copy**, **Paste**, **Select All**, **Hide** and **Enter Full Screen** stay under system bindings, and `Cmd+Q`, `Cmd+W`, `Cmd+,` and `Cmd+M` stay reserved for **Quit**, **Close**, **Settings** and **Minimize**.
 
 ### Chord syntax
 
@@ -73,16 +87,18 @@ flowchart LR
     Menu["Menu bar item (menu.command)"] --> Cmd
 ```
 
-| Part | File | Responsibility |
+| Part | Code | Responsibility |
 | --- | --- | --- |
 | Commands | `web/src/commands.js` | Maps command names to handlers, `enabled` checks and `yields` flags. Knows nothing about keys. |
 | Chords | `web/src/keys/chord.js` | Pure chord parsing, formatting and `keydown` conversion. |
 | Keymap | `web/src/keys/keymap.js` | Pure per-mode and `global` binding tables plus multi-key sequence state. |
 | Defaults | `web/src/keys/defaults.js` | Built-in global command defaults and shortcuts-card labels. |
+| Runtime catalog | `web/src/keys/catalog.js` | Pure builder that groups commands from `defaults.js` and `keymap` for **Settings**. |
 | The Lab | `web/src/keys/lab.js` | Pure menu navigation transitions, key classification and button badge formatting. |
 | Config | `web/src/keys/config.js` | Pure JSONC parser (`plainJSON`, `readConfig`) and commented file template generator. |
 | Keyboard listener | `web/src/features/shortcuts.js` | Single `keydown` listener that resolves chords, manages held typing prefixes and updates labels. |
-| Native shell | `Sources/WriteOn/KeyBindings.swift` | Reads and creates `keybindings.json` and converts chords into macOS menu key equivalents. |
+| Native store and writer | `Sources/WriteOn/KeyBindings.swift`, `KeyBindingsEditor.swift` | Reads, syncs and edits `keybindings.json` in place (`JSONCEditor`), enforces reserved/conflict rules (`KeyBindingsRules`) and converts chords into menu key equivalents. |
+| Settings UI | `Sources/WriteOn/ShortcutsEditorView.swift`, `SettingsWindowController.swift` | Renders the grouped **Keys** card, captures recorded chords through `SettingsWindow`, and drives conflict and reset flows. |
 
 The running page exposes the registries on `window.writeOn.commands` and `window.writeOn.keys`.
 
@@ -134,7 +150,7 @@ Key constraints for features that add modes or shortcuts:
 
 ### Menu bar synchronization
 
-`KeyBindings.swift` hands the raw `keybindings.json` text to the page over `keys.get`, and the page returns resolved single-press menu equivalents over `keys.resolved` (preferring a `Cmd` chord when a command has multiple bindings). `MainMenu.show` updates every item tagged with `command.<name>`.
+`KeyBindings.swift` hands the raw `keybindings.json` text to the page over `keys.get`, and the page returns resolved single-press menu equivalents and the live command catalog over `keys.resolved` (preferring a `Cmd` chord when a command has multiple bindings). `MainMenu.show` updates every item tagged with `command.<name>`. When a change is made in **Settings > Shortcuts**, `KeyBindings` writes `keybindings.json`, updates `MainMenu` and **Settings** synchronously, and emits `keys.changed` to every open window.
 
 For page commands, WebKit delivers key presses to the page before AppKit runs menu shortcuts, so the menu item displays the binding and provides mouse access. For shell-owned commands (`new`, `close`, `settings`, `minimize`, `quit`), a `Cmd` binding runs natively through the menu bar (working even with no window open), while a non-Command binding is intercepted by the page and forwarded via `app.command`.
 
@@ -145,7 +161,7 @@ To add a command to the menu bar, declare it in `Sources/WriteOn/MainMenu.swift`
 The Lab menu, proposal cards and walk-throughs work completely from the keyboard with Vim mode on or off (`web/src/features/lab.js`, pure logic in `web/src/keys/lab.js`).
 
 - `lab` (`Cmd+K`, global, rebindable) opens and closes the Lab menu from anywhere in the window and leaves read mode. Opening the menu closes any open card or Source view so the menu never sits behind a modal sheet; if the alternatives panel is open, it stays open beside the menu and `Escape` closes the menu first (restoring focus to the panel) before a second `Escape` closes the panel.
-- Inside `#labmenu`, the navigation keys are fixed (not rebindable; only `lab` is rebindable for opening and closing the menu). While open, `#labmenu` holds focus (`tabindex="-1"`) and handles keys in the capture phase before the keymap, Vim mode or WebKit: `Ctrl+J` or `Down` and `Ctrl+K` or `Up` move the single lit row across the guide and 6 ideas (shared with pointer hover), `Tab` and `Shift+Tab` step through the 5 trim levels (wrapping at the ends, starting one step from the pending level), `Return` runs the lit row or marked level, and `Escape` or the `lab` key closes the menu and restores focus and selection. Other editing keys and input-method composition are blocked while the menu is open; native app/window shortcuts pass through.
+- Inside `#labmenu`, the navigation keys are fixed (not rebindable; only `lab` is rebindable for opening and closing the menu). While open, `#labmenu` holds focus (`tabindex="-1"`) and handles keys in the capture phase before the keymap, Vim mode or WebKit: `Ctrl+J` or `Down` and `Ctrl+K` or `Up` move the single lit row across the guide and ideas (shared with pointer hover), `Tab` and `Shift+Tab` step through the trim levels (wrapping at the ends, starting one step from the pending level), `Return` runs the lit row or marked level, and `Escape` or the `lab` key closes the menu and restores focus and selection. Other editing keys and input-method composition are blocked while the menu is open; native app/window shortcuts pass through.
 - On `#labcard`, `lab.apply` (`Cmd+Return`, `yields: true`) runs **Ghost all** or **Fix all** and `lab.walk` (`Cmd+Shift+Return`, `yields: true`) starts **Walk through**. Dismissing a non-walking pass card with `Escape` runs in the bubble phase after top overlays, after Vim (leaving `insert` or `visual` mode or cancelling a pending key first, then dismissing from plain `normal` mode or with Vim off) and after the alternatives panel.
 - During a walk-through, single-key actions live in the `lab-walk` mode table (capture phase before Vim or the editor, all rebindable): `lab.ghost` (`g`), `lab.revive` (`r`), `lab.next` (`n`), `lab.cancel` (`c`) for trims; `lab.fix` (`f`), `lab.keep` (`k`) for typos; `Escape` returns to the proposal summary. Every button badge reflects your current bindings in `keybindings.json`.
 

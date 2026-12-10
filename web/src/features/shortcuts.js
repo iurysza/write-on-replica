@@ -10,6 +10,7 @@
 import { chordOf, hasModifier } from '../keys/chord.js';
 import { createKeymap, GLOBAL } from '../keys/keymap.js';
 import { readConfig, template } from '../keys/config.js';
+import { buildCatalog } from '../keys/catalog.js';
 import { DEFAULTS } from '../keys/defaults.js';
 import { deleteRange, insertText, lengthOf } from '../doc/blocks.js';
 
@@ -217,7 +218,14 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     inMenu = menuKeys();
     paint();
     for (const listener of listeners) listener();
-    native.call('keys.resolved', { menu: inMenu, problems, template: template(DEFAULTS) }).catch(() => {});
+    const catalog = buildCatalog({ defaults: DEFAULTS, keymap, yields: commands.yields });
+    native.call('keys.resolved', {
+      menu: inMenu,
+      problems,
+      template: template(DEFAULTS),
+      catalog,
+      invalidJson: read.problems[0] ?? null,
+    }).catch(() => {});
     return problems;
   }
 

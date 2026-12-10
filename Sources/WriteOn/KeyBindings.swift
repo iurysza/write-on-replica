@@ -14,6 +14,10 @@ final class KeyBindings {
     private(set) var menu: [String: String] = [:]
     /// What in the file could not be used, as sentences.
     private(set) var problems: [String] = []
+    /// The runtime command catalog sent by the page (from web/src/keys/defaults.js and keymap).
+    private(set) var catalog: [KeyBindingEntry] = []
+    /// Non-nil when keybindings.json on disk is not valid JSON (so the editor refuses to overwrite it).
+    private(set) var invalidJson: String?
     /// A file to start from, with every default in it. The page writes it, since it knows them.
     private var template: String?
     /// The file's text as the page was last given it.
@@ -48,9 +52,201 @@ final class KeyBindings {
         menu = (params["menu"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
         problems = params["problems"] as? [String] ?? []
         template = params["template"] as? String ?? template
+        if let rawCatalog = params["catalog"] as? [[String: Any]] {
+            catalog = rawCatalog.compactMap(KeyBindingEntry.init(from:))
+        }
+        invalidJson = params["invalidJson"] as? String
         guard problems != reported else { return [] }
         reported = problems
         return problems
+    }
+
+    /// Whether any known command currently has an override in keybindings.json.
+    var hasCustomBindings: Bool {
+        catalog.contains { $0.custom }
+    }
+
+    /// Re-reads `keybindings.json` from disk synchronously if it changed since last read,
+    /// updating `catalog`, `menu` and `invalidJson` before any conflict check or write.
+    /// Returns `(true, text)` when the file differed from what was last handed out.
+    func syncFromDisk() -> (changed: Bool, text: String?) {
+        let disk = onDisk
+        guard disk != handed else { return (false, disk) }
+        handed = disk
+        reResolveLocally(from: disk)
+        return (true, disk)
+    }
+
+    /// Sets `command` in `mode` to `newKeys` (replacing any conflicting entries), writes
+    /// `keybindings.json` atomically while preserving comments and unknown entries, updates
+    /// the in-memory catalog and menu map, and returns the written text.
+    func applySet(mode: String, command: String, keys newKeys: [String], replacing conflicts: [KeyBindingConflict]) throws -> String {
+        let currentDisk = onDisk
+        if currentDisk != handed {
+            handed = currentDisk
+            reResolveLocally(from: currentDisk)
+        }
+        if let invalidJson {
+            throw JSONCEditor.Failure(message: invalidJson)
+        }
+        var updated = currentDisk
+        // Group conflicts by command so multiple conflicting keys on one command are removed together.
+        var conflictsByCommand: [String: [KeyBindingConflict]] = [:]
+        for conflict in conflicts { conflictsByCommand[conflict.command, default: []].append(conflict) }
+        for otherCommand in conflictsByCommand.keys.sorted() {
+            let items = conflictsByCommand[otherCommand] ?? []
+            let explicit = JSONCEditor.hasExplicitOverride(updated, mode: mode, command: otherCommand)
+            let hasPrefixConflict = items.contains { !newKeys.contains($0.key) }
+            if explicit || hasPrefixConflict {
+                let conflictKeys = Set(items.map(\.key))
+                let entry = catalog.first { $0.mode == mode && $0.command == otherCommand }
+                let remaining = (entry?.keys ?? []).filter { !conflictKeys.contains($0) }
+                let otherDefaults = entry?.defaults ?? []
+                if remaining == otherDefaults && !hasPrefixConflict {
+                    updated = try JSONCEditor.removeBinding(updated, mode: mode, command: otherCommand)
+                } else {
+                    updated = try JSONCEditor.setBinding(updated, mode: mode, command: otherCommand, keys: remaining)
+                }
+            }
+        }
+        let targetDefaults = catalog.first { $0.mode == mode && $0.command == command }?.defaults ?? []
+        if newKeys == targetDefaults {
+            updated = try JSONCEditor.removeBinding(updated, mode: mode, command: command)
+        } else {
+            updated = try JSONCEditor.setBinding(updated, mode: mode, command: command, keys: newKeys)
+        }
+        let finalText = updated ?? "{\n  \"keys\": {\n  }\n}\n"
+        try write(finalText)
+        return finalText
+    }
+
+    /// Clears `command` in `mode` (sets to `[]`, or removes override if default is already `[]`).
+    func applyClear(mode: String, command: String) throws -> String? {
+        if KeyBindingsRules.requiresKey(mode: mode, command: command) {
+            let label = catalog.first { $0.mode == mode && $0.command == command }?.label ?? command
+            throw JSONCEditor.Failure(message: "\(label) must keep a shortcut.")
+        }
+        let currentDisk = onDisk
+        if currentDisk != handed {
+            handed = currentDisk
+            reResolveLocally(from: currentDisk)
+        }
+        if let invalidJson {
+            throw JSONCEditor.Failure(message: invalidJson)
+        }
+        let targetDefaults = catalog.first { $0.mode == mode && $0.command == command }?.defaults ?? []
+        if targetDefaults.isEmpty {
+            let updated = try JSONCEditor.removeBinding(currentDisk, mode: mode, command: command)
+            if let updated { try write(updated) }
+            return updated
+        }
+        let updated = try JSONCEditor.setBinding(currentDisk, mode: mode, command: command, keys: [])
+        try write(updated)
+        return updated
+    }
+
+    /// Resets `command` in `mode` back to its default keys by removing its entry from keybindings.json.
+    func applyReset(mode: String, command: String) throws -> String? {
+        let currentDisk = onDisk
+        if currentDisk != handed {
+            handed = currentDisk
+            reResolveLocally(from: currentDisk)
+        }
+        if let invalidJson {
+            throw JSONCEditor.Failure(message: invalidJson)
+        }
+        guard let currentDisk else { return nil }
+        guard let updated = try JSONCEditor.removeBinding(currentDisk, mode: mode, command: command) else { return nil }
+        try write(updated)
+        return updated
+    }
+
+    /// Resets all known commands back to defaults, preserving comments and unknown entries.
+    func applyResetAll() throws -> String? {
+        let currentDisk = onDisk
+        if currentDisk != handed {
+            handed = currentDisk
+            reResolveLocally(from: currentDisk)
+        }
+        if let invalidJson {
+            throw JSONCEditor.Failure(message: invalidJson)
+        }
+        guard let currentDisk else { return nil }
+        var knownByMode: [String: [String]] = [:]
+        for entry in catalog {
+            knownByMode[entry.mode, default: []].append(entry.command)
+        }
+        guard let updated = try JSONCEditor.resetAllBindings(currentDisk, knownByMode: knownByMode) else { return nil }
+        try write(updated)
+        return updated
+    }
+
+    /// Writes `text` atomically to `keybindings.json` and updates local state synchronously.
+    private func write(_ text: String) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: fileURL, options: .atomic)
+        handed = text
+        reResolveLocally(from: text)
+    }
+
+    /// Re-resolves `catalog` and `menu` locally from `text` (used right after an edit and
+    /// when reloading from disk with zero document windows open).
+    func reResolveLocally(from text: String?) {
+        do {
+            let overrides = try JSONCEditor.readOverrides(text)
+            invalidJson = nil
+            // Mirror keymap.js resolution per mode: user overrides claim keys first, then defaults.
+            let modes = Set(catalog.map(\.mode))
+            var resolvedByMode: [String: [String: [String]]] = [:]
+            for mode in modes {
+                let rawMine = overrides[mode] ?? [:]
+                // Canonicalize user chords just like keymap.js configure() does; an entry with
+                // only invalid chords is ignored so the command keeps its defaults.
+                var mine: [String: [String]] = [:]
+                var claimed = Set<String>()
+                var byCommand: [String: [String]] = [:]
+                for entry in catalog where entry.mode == mode {
+                    if let written = rawMine[entry.command] {
+                        var valid: [String] = []
+                        for raw in written {
+                            guard let canonical = KeyBindingsRules.parseKeys(raw) else { continue }
+                            if !claimed.contains(canonical) {
+                                claimed.insert(canonical)
+                                valid.append(canonical)
+                            }
+                        }
+                        if !valid.isEmpty || written.isEmpty {
+                            mine[entry.command] = valid
+                            byCommand[entry.command] = valid
+                        }
+                    }
+                }
+                for entry in catalog where entry.mode == mode && mine[entry.command] == nil {
+                    var kept: [String] = []
+                    for k in entry.defaults where !claimed.contains(k) {
+                        claimed.insert(k)
+                        kept.append(k)
+                    }
+                    byCommand[entry.command] = kept
+                }
+                resolvedByMode[mode] = byCommand
+                for i in catalog.indices where catalog[i].mode == mode {
+                    let cmd = catalog[i].command
+                    catalog[i].keys = byCommand[cmd] ?? []
+                    catalog[i].custom = mine[cmd] != nil
+                }
+            }
+            // Update menu equivalents for global commands (single press, Command preferred).
+            var nextMenu = menu
+            for entry in catalog where entry.mode == KeyBindingsRules.globalMode {
+                let single = entry.keys.filter { !$0.contains(" ") }
+                let preferred = single.first { $0.hasPrefix("Cmd+") || $0.contains("+Cmd+") } ?? single.first ?? ""
+                nextMenu[entry.command] = preferred
+            }
+            menu = nextMenu
+        } catch {
+            invalidJson = "The file is not JSON, so none of it is used: \(error.localizedDescription)"
+        }
     }
 
     /// Makes the file if there is none: every command with its default keys, commented out.

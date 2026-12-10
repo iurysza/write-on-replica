@@ -11,7 +11,7 @@ import AppKit
 /// It is AppKit, not SwiftUI: a scripted run works these very controls without the window
 /// ever being shown, and takes its picture with `cacheDisplay`, which draws AppKit views
 /// as they are and makes little of a hosted SwiftUI view that is not on a screen.
-final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
+final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxDelegate, NSWindowDelegate {
     /// The sections, in the order the list has them.
     enum Section: String, CaseIterable {
         case general, appearance, ai, shortcuts
@@ -70,6 +70,16 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         didSet { showKeysFile() }
     }
     var onRevealKeys: (() -> Void)?
+    /// Runtime command catalog (from defaults.js + keymap) and any invalid-JSON notice.
+    var keysCatalog: (() -> ([KeyBindingEntry], String?))? {
+        didSet { refreshKeys() }
+    }
+    var onCheckKeys: (() -> Void)?
+    var onSyncKeysFromDisk: (() -> Void)?
+    var onSetKey: ((_ mode: String, _ command: String, _ keys: [String], _ conflicts: [KeyBindingConflict]) -> String?)?
+    var onClearKey: ((_ mode: String, _ command: String) -> String?)?
+    var onResetKey: ((_ mode: String, _ command: String) -> String?)?
+    var onResetAllKeys: (() -> String?)?
     /// Why this copy cannot update itself, if it cannot (Updates).
     private let whyNoUpdates: () -> String?
 
@@ -109,15 +119,18 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let updatesNote = NSTextField(wrappingLabelWithString: "")
     let keysPath = NSTextField(wrappingLabelWithString: "")
     let revealButton = NSButton(title: "Reveal in Finder", target: nil, action: nil)
+    let shortcutsEditor = ShortcutsEditorView()
 
     private let sidebar = SettingsSidebar()
     private let heading = NSTextField(labelWithString: "")
     private let pageHost = SettingsFlippedView()
+    private let scrollView = NSScrollView()
     private var pages: [Section: NSView] = [:]
+    private var pageBottoms: [Section: NSLayoutConstraint] = [:]
     /// The section whose settings are showing.
     private(set) var section = Section.general
 
-    private(set) var window: NSWindow?
+    private(set) var window: SettingsWindow?
     var isShown: Bool { window?.isVisible ?? false }
     /// Lookups and tests still on their way. (A scripted run waits for none before it reads the notes.)
     private(set) var pending = 0
@@ -167,16 +180,52 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         sidebar.onSelect = { [weak self] section in self?.show(section: section) }
         themeGrid.onChoose = { [weak self] theme in self?.choose(theme: theme) }
         strengthSlider.isContinuous = true
+        shortcutsEditor.onSyncFromDisk = { [weak self] in
+            self?.onSyncKeysFromDisk?()
+        }
+        shortcutsEditor.onApplySet = { [weak self] mode, command, keys, conflicts in
+            self?.onSetKey?(mode, command, keys, conflicts)
+        }
+        shortcutsEditor.onApplyClear = { [weak self] mode, command in
+            self?.onClearKey?(mode, command)
+        }
+        shortcutsEditor.onApplyReset = { [weak self] mode, command in
+            self?.onResetKey?(mode, command)
+        }
+        shortcutsEditor.onApplyResetAll = { [weak self] in
+            self?.onResetAllKeys?()
+        }
+        shortcutsEditor.onLayoutChanged = { [weak self] in
+            self?.window?.recalculateKeyViewLoop()
+        }
         refresh()
     }
 
     func show() {
+        onCheckKeys?()
         refresh()
         showModels()
         let made = window == nil
         let window = window ?? makeWindow()
         if made { window.center() }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Ensures the window and its views exist without showing it on screen (for scripted runs).
+    @discardableResult
+    func ensureWindow() -> SettingsWindow {
+        if let window { return window }
+        let made = makeWindow()
+        self.window = made
+        return made
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        onCheckKeys?()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        shortcutsEditor.stopRecording()
     }
 
     /// The window's contents as a picture, without the window being shown: how a scripted
@@ -237,8 +286,15 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showFont()
         showThemes()
         showKeysFile()
+        refreshKeys()
         showUpdates()
         showKey()
+    }
+
+    /// Refreshes the Keys editor rows from the current runtime catalog and file state.
+    func refreshKeys() {
+        let (catalog, invalidJson) = keysCatalog?() ?? ([], nil)
+        shortcutsEditor.update(catalog: catalog, invalidJson: invalidJson)
     }
 
     /// Where the key comes from, and what is in force where Settings itself says nothing:
@@ -606,10 +662,27 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
 
     /// Shows the settings of `section`.
     func show(section next: Section) {
+        let changed = section != next
+        if section == .shortcuts && next != .shortcuts { shortcutsEditor.stopRecording() }
         section = next
         sidebar.selected = next
         heading.stringValue = next.title
-        for (name, page) in pages { page.isHidden = name != next }
+        for (name, page) in pages {
+            let active = name == next
+            page.isHidden = !active
+            pageBottoms[name]?.isActive = active
+        }
+        if next == .shortcuts {
+            onCheckKeys?()
+            refreshKeys()
+        }
+        if changed {
+            scrollView.contentView.scroll(to: .zero)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            if let focused = window?.firstResponder as? NSView, focused.isHiddenOrHasHiddenAncestor {
+                window?.makeFirstResponder(sidebar)
+            }
+        }
         // Tab goes through the controls that are showing, and no others.
         window?.recalculateKeyViewLoop()
     }
@@ -784,21 +857,22 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 card("Vim", [
                     row("Vim mode", note: Self.note("Normal, insert and visual modes, with a quiet label under the word count."), control: vimSwitch),
                 ]),
+                shortcutsEditor,
                 card("Your own keys", [
-                    row("keybindings.json", note: Self.note("Every key can be changed in this file, which you edit by hand. Write On reads it again when you come back to the app."), control: revealButton, below: [keysPath]),
+                    row("keybindings.json", note: Self.note("Changes above write straight to this file, and edits you make by hand show up here too."), control: revealButton, below: [keysPath]),
                 ]),
             ]),
         ]
     }
 
-    private func makeWindow() -> NSWindow {
+    private func makeWindow() -> SettingsWindow {
         pages = makePages()
         let content = SettingsGround()
         content.sidebarWidth = 196
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         heading.font = .systemFont(ofSize: 15, weight: .semibold)
         heading.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = NSScrollView()
+        let scroll = scrollView
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -806,14 +880,15 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         pageHost.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = pageHost
         for view in [sidebar, heading, scroll] as [NSView] { content.addSubview(view) }
-        for page in pages.values {
+        pageBottoms = [:]
+        for (name, page) in pages {
             pageHost.addSubview(page)
+            let bottom = page.bottomAnchor.constraint(equalTo: pageHost.bottomAnchor, constant: -22)
+            pageBottoms[name] = bottom
             NSLayoutConstraint.activate([
                 page.topAnchor.constraint(equalTo: pageHost.topAnchor, constant: 6),
                 page.leadingAnchor.constraint(equalTo: pageHost.leadingAnchor, constant: 22),
                 page.trailingAnchor.constraint(equalTo: pageHost.trailingAnchor, constant: -22),
-                // The tallest section says how far there is to scroll; the others are shorter.
-                page.bottomAnchor.constraint(lessThanOrEqualTo: pageHost.bottomAnchor, constant: -22),
             ])
         }
         let short = pageHost.heightAnchor.constraint(equalToConstant: 0)
@@ -832,12 +907,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             pageHost.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             short,
         ])
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 520), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 520), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         window.title = "Settings"
         // The list runs up beside the window's buttons, and the section's name stands for a title.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.onEscape = { [weak self] in self?.shortcutsEditor.handleEscape() ?? false }
         window.contentView = content
         window.contentMinSize = NSSize(width: 680, height: 400)
         window.setContentSize(NSSize(width: 780, height: 520))
@@ -883,8 +960,10 @@ enum SettingsLook {
     static var card: NSColor { ground(with: 0.05) }
     /// Round a card, between its rows, and between the list and the settings.
     static var edge: NSColor { ground(with: 0.12) }
-    /// The chosen section, and the chosen theme.
+    /// The chosen section, the chosen theme, and a shortcut pill.
     static var chosen: NSColor { ground(with: 0.11) }
+    /// Round a shortcut pill on a card.
+    static var pillEdge: NSColor { ground(with: 0.18) }
     /// Round each dot of a theme, so one the color of the card still shows.
     static var dotEdge: NSColor { ground(with: 0.3) }
 }

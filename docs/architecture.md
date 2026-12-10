@@ -74,12 +74,12 @@ Three rules hold across the whole app:
 | Message bridge | `Bridge.swift`, `web/src/native.js` | Request/reply (`native.call`), shell events (`bridge.emit`), shell questions (`bridge.ask`) and browser dev shim | Business logic |
 | Persistence | `FileStore.swift`, `web/src/doc/autosave.js`, `web/src/features/files.js` | Serialized `ioQueue`, atomic `replaceItemAt` writes, `Drafts/`, `session.json` and auto-save scheduling | Document markup structure |
 | AI transport and secrets | `Credentials.swift`, `AIClient.swift`, `AIWire.swift` | Keychain/env/login-shell lookup, wire translation, provider adaptation, SSE streaming and key redaction | Prompt text or response validation |
-| Settings and updates | `AppSettings.swift`, `SettingsWindowController.swift`, `Updates.swift` | Preferences, four-section AppKit Settings window, HTTPS release signature verification | Editing behavior |
+| Settings and updates | `AppSettings.swift`, `SettingsWindowController.swift`, `ShortcutsEditorView.swift`, `Updates.swift` | Preferences, four-section AppKit Settings window, shortcut recorder UI, HTTPS release signature verification | Editing behavior |
 | Themes | `Themes.swift`, `web/src/theme.js`, `web/src/features/theme.js`, `web/themes/` | Theme files, which theme is in force (`WindowLook`), window ground and blur, page color properties and contrast rules | Layout or editing behavior |
 | Document model | `web/src/doc/` | Pure blocks, groups, Markdown round-tripping, undo history, Vim motions and Lab trims | DOM or AppKit |
 | Editing surface | `web/src/editor/` | `contenteditable` sync, selection mapping and SVG underlines/tints (`decor.js`) | File I/O or network |
 | Features and effects | `web/src/features/`, `web/src/fx/` | Alternatives, panel, Lab, Overflow, Ghost, Source view, Vim, Tab, font/size, theme, sound and explosions | Direct disk or keychain access |
-| Keyboard layer | `web/src/keys/`, `web/src/commands.js`, `KeyBindings.swift` | Command registry, chord parsing, per-mode keymaps and `keybindings.json` sync | Document transforms |
+| Keyboard layer | `web/src/keys/`, `web/src/commands.js`, `KeyBindings.swift`, `KeyBindingsEditor.swift` | Command registry, chord parsing, per-mode keymaps, runtime catalog (`catalog.js`) and `keybindings.json` sync and surgical JSONC edits | Document transforms |
 | UI test harness | `UITestHarness.swift`, `tests/ui/_harness.js` | Offscreen `--ui-test` execution, native input synthesis and isolation guards | Production runtime behavior |
 
 `EditorWebView` overrides `undo(_:)` and `redo(_:)` so **Edit > Undo** and **Edit > Redo** use the page's document history instead of WebKit's native stack. `AppDelegate.typingDefaults` disables WebKit spell checking and smart substitutions by default so typed characters stay literal unless enabled from the **Edit** menu.
@@ -204,7 +204,7 @@ On the page side, `web/src/ai/parse.js` and `web/src/doc/trim.js` treat model ou
 
 ## Keys, modes and verification
 
-Keyboard input and menu bar items share one command registry (`web/src/commands.js`). Overlays register capture listeners before `shortcuts.js` installs the keymap listener so open menus, cards and popovers take `Escape` first. `KeyBindings.swift` watches `keybindings.json` and syncs resolved equivalents back into `MainMenu`. See [Commands, keys and modes](keybindings.md) for the full keymap, Lab and Vim design.
+Keyboard input and menu bar items share one command registry (`web/src/commands.js`). Overlays register capture listeners before `shortcuts.js` installs the keymap listener so open menus, cards and popovers take `Escape` first. `web/src/keys/catalog.js` sends the live grouped command catalog to `KeyBindings.swift` over `keys.resolved`; `ShortcutsEditorView.swift` and `KeyBindingsEditor.swift` (`JSONCEditor`, `KeyBindingsRules`) handle recording, reserved-key and conflict checks, and surgical `keybindings.json` writes, syncing back to `MainMenu` and every open window via `keys.changed`. See [Commands, keys and modes](keybindings.md) for the full keymap, Keys editor, Lab and Vim design.
 
 Verification combines pure Node unit tests (`tests/unit/`), headless real-app UI scenarios driven through `UITestHarness.swift` (`tests/ui/`) and the `scripts/verify.sh` orchestrator mapped by `tests/ui/features.txt`. Scripted runs launch as `.accessory` processes with offscreen click-through windows, in-memory settings and keychain (`MemorySecret`), `CFFIXED_USER_HOME` filesystem isolation, localhost-only AI networking (unless `--ai live`) and assertions that fail any run that activates the app or mutates persistent `UserDefaults`. See [Development and testing](development.md) for commands and workflows.
 

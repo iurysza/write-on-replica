@@ -121,7 +121,19 @@ Press `Escape` in the editor to enter normal mode. Open overlays (the alternativ
 
 Pressing `Ctrl+Shift+A` or `Ctrl+Shift+G` during visual mode creates alternatives for the exact visual selection. Pressing `Escape` in the panel returns the caret to that group in normal mode so `Ctrl+N` and `Ctrl+P` cycle its versions right away. While in visual mode, `Tab`, `Shift+Tab`, `Ctrl+N` and `Ctrl+P` cycle the group under the cursor end of the selection and reselect the newly shown version.
 
-Moving a line with `dd` then `p` keeps its heading, ghosted text and alternative groups. Duplicating a line with `yy` then `p` (or pasting a second time) keeps formatting and ghosted text without duplicating group IDs. Inputs outside the page (alternatives panel rows and **Overflow**) always remain in insert typing. Every Vim command can be rebound under `"modes"` in `keybindings.json`; see [Commands, keys and modes](keybindings.md).
+Moving a line with `dd` then `p` keeps its heading, ghosted text and alternative groups. Duplicating a line with `yy` then `p` (or pasting a second time) keeps formatting and ghosted text without duplicating group IDs. Inputs outside the page (alternatives panel rows and **Overflow**) always remain in insert typing. Every Vim command can be rebound under `"modes"` in `keybindings.json` or in **Settings > Shortcuts**; see [Commands, keys and modes](keybindings.md).
+
+### Customizing shortcuts
+
+Open **Settings > Shortcuts** (`Cmd+,`) to view and change shortcuts directly in the app. Commands are grouped by category under **Global**, **Normal**, **Visual** and **Insert** tabs so you can customize both main shortcuts and per-mode Vim bindings.
+
+Click a command's shortcut pill (or navigate with `Tab` and the `Up`/`Down` arrow keys and press `Return` or `Space`), then press the new key. Press `Escape` to cancel recording, `Backspace` to clear a binding, `Shift+Backspace` to reset a row to its default, or use the Clear, Reset and **Reset All** buttons.
+
+Changes write straight to `~/Library/Application Support/Write_On/keybindings.json`, preserving hand-written comments and unknown entries, and apply immediately in every open window and the menu bar. Hand edits to `keybindings.json` appear in **Settings** too.
+
+- **Conflicts:** recording a key already used by another command in the same mode shows an inline prompt naming the current owner, with **Cancel** as the default button (`Return` and `Escape` cancel; click **Replace** to move the key).
+- **Reserved keys:** macOS shortcuts (`Cmd+Tab`, `Cmd+Space`, ``Cmd+` ``, `Ctrl+Cmd+Q`, `Cmd+Alt+Escape`, `Cmd+Shift+/`, screenshot chords) and fixed menu shortcuts (**Cut**, **Copy**, **Paste**, **Select All**, **Hide**, **Hide Others**, **Spelling and Grammar**, **Enter Full Screen**) are refused with a reason. `Cmd+Q`, `Cmd+W`, `Cmd+,` and `Cmd+M` are reserved for **Quit**, **Close**, **Settings** and **Minimize** and refused on any other command (no Replace offered); those four commands can also never be cleared or left without a key.
+- **File-only edits:** multi-key sequences (such as `g g` or `j k`) and adding multiple shortcuts to one command stay in `keybindings.json`, while **Settings** displays them and lets you clear, replace with one press or reset them.
 
 ## The Markdown file
 
