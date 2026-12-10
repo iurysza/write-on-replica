@@ -31,7 +31,7 @@ await t.settle();
 // bounds for a run to end by, not what is expected: LunaRoute's model mostly answers a trim
 // of the welcome piece in four to eleven seconds and of the 500-word draft below in eight to
 // twenty-five, but now and then it thinks first, for half a minute or more. (The times
-// measured are in the README and the spec.)
+// measured are in docs/using.md and the spec.)
 const anthropic = await (async () => {
   const s = await t.call('test.settings');
   return (s.format === 'auto' ? s.formatHint : s.format).toLowerCase().includes('anthropic');

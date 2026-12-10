@@ -67,5 +67,5 @@ You can also build the app yourself. This is the safer way. The README's [Build 
 
 SHA-256 of the zip: \`$SUM\`
 
-The version numbers follow Semantic Versioning. The README's [Versions]($REPO#versions) section tells what each number means. [CHANGELOG.md]($REPO/blob/main/CHANGELOG.md) tells what each release changed.
+The version numbers follow Semantic Versioning. [Versions and releases]($REPO/blob/main/docs/development.md#versions-and-releases) tells what each number means. [CHANGELOG.md]($REPO/blob/main/CHANGELOG.md) tells what each release changed.
 EOF

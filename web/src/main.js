@@ -72,7 +72,7 @@ const overflow = createOverflow({ editor, ui, commands });
 // While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
 const source = createSourceView({ editor, ui, commands, native, trimmed });
-const lab = createLab({ editor, ui, ai, commands, cards });
+const lab = createLab({ editor, ui, ai, commands, cards, source, keys });
 initReadMode({ editor, ui, commands });
 const tooltips = initTooltips();
 initReach({ editor });

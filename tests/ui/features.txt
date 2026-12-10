@@ -9,7 +9,7 @@ alternatives: marks cycle panel panel-escape pointed explode group-edits tab-cyc
 ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard
 ghost: ghost
 overflow: overflow
-lab: lab-marks lab-trim
+lab: lab-marks lab-trim lab-keys-menu lab-keys-cards lab-keys-vim lab-keys-rebind
 files: files files-notes blank recover-1-crash recover-2-relaunch
 autosave: autosave-1-quit autosave-2-relaunch autosave-1-untitled autosave-2-untitled-relaunch autosave-1-multi autosave-2-multi-relaunch autosave-1-close-quit autosave-2-close-quit-relaunch autosave-overlap autosave-failures autosave-1-damaged autosave-2-damaged-relaunch autosave-1-legacy autosave-2-legacy-relaunch
 menus: menu menubar keys

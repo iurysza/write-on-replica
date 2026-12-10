@@ -162,7 +162,7 @@ struct MainMenu {
         menu.addItem(command("Ghost or Revive", "ghost", "/", [.control]))
         menu.addItem(command("Stash in Overflow", "stash", "x", [.control, .shift]))
         menu.addItem(.separator())
-        menu.addItem(command("The Lab", "lab"))
+        menu.addItem(command("The Lab", "lab", "k", [.command]))
         return menu
     }
 
