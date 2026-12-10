@@ -1,7 +1,8 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Unsaved work, copied aside against a crash.
+/// A document kept in the app's own folder: an untitled document, a closed draft, or a
+/// fallback copy when a backing file could not be written.
 struct Draft {
     let id: String
     var text: String
@@ -9,6 +10,53 @@ struct Draft {
     var name: String
     /// The file it belonged to, if it had one.
     var path: String?
+    /// True when the person closed the window on purpose: kept reachable in Open Recent,
+    /// and not opened again automatically at launch.
+    var closed: Bool = false
+    /// When the draft was last written, for ordering in menus and recovery.
+    var updatedAt: Date = Date()
+
+    /// A readable title for Open Recent ▸ Drafts, falling back to the first line of text.
+    var menuTitle: String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedName.isEmpty, trimmedName != "Untitled" { return trimmedName }
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty || line.hasPrefix("<!--") { continue }
+            let stripped = line.drop(while: { $0 == "#" || $0 == " " })
+            let candidate = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+            if candidate.isEmpty { continue }
+            if candidate.count <= 60 { return candidate }
+            return String(candidate.prefix(59)).trimmingCharacters(in: .whitespaces) + "…"
+        }
+        return "Untitled"
+    }
+}
+
+/// One open window recorded in session.json so the next launch brings it back.
+struct SessionEntry: Equatable {
+    enum Kind: String {
+        case file
+        case draft
+    }
+
+    let kind: Kind
+    let id: String
+    let path: String?
+}
+
+/// The windows open in the app, and whether the last run quit cleanly.
+struct Session: Equatable {
+    var entries: [SessionEntry]
+    var clean: Bool
+}
+
+/// The result of auto-saving a file-backed document.
+enum FileAutosaveOutcome {
+    case saved
+    case missing
+    case changed
+    case failed(String)
 }
 
 /// Documents on disk: reading and writing them, the list of recent ones, and the drafts.
@@ -27,24 +75,45 @@ final class FileStore {
         extensions.compactMap { UTType(filenameExtension: $0) } + [.plainText]
     }
 
+    private static let ioKey = DispatchSpecificKey<Void>()
+    /// Serial queue for autosave disk I/O so typing never blocks on writes, and explicit
+    /// saves or flushes strictly follow any in-flight autosave.
+    let ioQueue: DispatchQueue = {
+        let queue = DispatchQueue(label: "com.thesimhons.writeon.filestore", qos: .utility)
+        queue.setSpecific(key: FileStore.ioKey, value: ())
+        return queue
+    }()
+
+    private let stateDirectory: URL
     private let draftsDirectory: URL
+    private var sessionURL: URL { stateDirectory.appendingPathComponent("session.json") }
     /// Whether recent documents are the system's list (the Apple menu, the Dock) or one
     /// kept here, for a scripted run that must leave the system's alone.
     private let usesSystemRecents: Bool
     private var ownRecents: [URL] = []
 
-    /// - Parameter stateDirectory: where a scripted run keeps its drafts. Left out, drafts go
-    ///   in the app's place in Application Support.
+    /// - Parameter stateDirectory: where a scripted run keeps its drafts and session. Left
+    ///   out, they go in the app's place in Application Support.
     init(stateDirectory: URL? = nil) {
         if let stateDirectory {
+            self.stateDirectory = stateDirectory
             draftsDirectory = stateDirectory.appendingPathComponent("Drafts", isDirectory: true)
             usesSystemRecents = false
         } else {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
-            draftsDirectory = support.appendingPathComponent("Write_On/Drafts", isDirectory: true)
+            self.stateDirectory = support.appendingPathComponent("Write_On", isDirectory: true)
+            draftsDirectory = self.stateDirectory.appendingPathComponent("Drafts", isDirectory: true)
             usesSystemRecents = true
         }
+    }
+
+    /// Runs `work` on the serial I/O queue, re-entering directly if already on it.
+    func onIO<T>(_ work: () throws -> T) rethrows -> T {
+        if DispatchQueue.getSpecific(key: Self.ioKey) != nil {
+            return try work()
+        }
+        return try ioQueue.sync(execute: work)
     }
 
     // MARK: Documents
@@ -52,30 +121,67 @@ final class FileStore {
     /// The file as text. UTF-8 is what the app writes; a file in another encoding that
     /// declares itself is read as it is, and anything else as Latin-1 rather than refused.
     func read(_ url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
-        if let text = String(data: data, encoding: .utf8) { return text }
-        var encoding = String.Encoding.utf8
-        if let text = try? String(contentsOf: url, usedEncoding: &encoding) { return text }
-        return String(data: data, encoding: .isoLatin1) ?? ""
+        try onIO {
+            let data = try Data(contentsOf: url)
+            if let text = String(data: data, encoding: .utf8) { return text }
+            var encoding = String.Encoding.utf8
+            if let text = try? String(contentsOf: url, usedEncoding: &encoding) { return text }
+            return String(data: data, encoding: .isoLatin1) ?? ""
+        }
     }
 
     /// Writes `text` to `url`, whole or not at all. A file already there keeps everything
     /// but its text: who may read it, what Finder has attached to it (its tags, for one),
     /// and, where `url` is a link, the link, which goes on pointing at the file written.
     func write(_ text: String, to url: URL) throws {
-        let data = Data(text.utf8)
-        let files = FileManager.default
-        let target = url.resolvingSymlinksInPath()
-        guard files.fileExists(atPath: target.path) else {
-            return try data.write(to: target, options: .atomic)
+        try onIO {
+            let data = Data(text.utf8)
+            let files = FileManager.default
+            let target = url.resolvingSymlinksInPath()
+            guard files.fileExists(atPath: target.path) else {
+                return try data.write(to: target, options: .atomic)
+            }
+            // Written beside the file and then put in its place, which carries the old file's
+            // permissions and attributes over to the new one.
+            let scratch = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+            defer { try? files.removeItem(at: scratch) }
+            let fresh = scratch.appendingPathComponent(target.lastPathComponent)
+            try data.write(to: fresh)
+            _ = try files.replaceItemAt(target, withItemAt: fresh)
         }
-        // Written beside the file and then put in its place, which carries the old file's
-        // permissions and attributes over to the new one.
-        let scratch = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
-        defer { try? files.removeItem(at: scratch) }
-        let fresh = scratch.appendingPathComponent(target.lastPathComponent)
-        try data.write(to: fresh)
-        _ = try files.replaceItemAt(target, withItemAt: fresh)
+    }
+
+    /// Auto-saves `text` back to `url` only if the file still exists and has not been
+    /// changed underneath. On any problem (deleted, changed outside, read-only, volume gone)
+    /// keeps `fallback` in the app's own Drafts folder so no text is ever lost.
+    func autosave(_ text: String, to url: URL, expecting knownText: String?, fallback: Draft) -> FileAutosaveOutcome {
+        onIO {
+            let target = url.resolvingSymlinksInPath()
+            guard FileManager.default.fileExists(atPath: target.path) else {
+                keep(fallback)
+                return .missing
+            }
+            if let knownText {
+                do {
+                    let onDisk = try read(url)
+                    if onDisk != knownText {
+                        keep(fallback)
+                        return .changed
+                    }
+                } catch {
+                    keep(fallback)
+                    return .failed(error.localizedDescription)
+                }
+            }
+            do {
+                try write(text, to: url)
+                discardDraft(fallback.id)
+                return .saved
+            } catch {
+                keep(fallback)
+                return .failed(error.localizedDescription)
+            }
+        }
     }
 
     // MARK: Recent documents
@@ -109,52 +215,103 @@ final class FileStore {
 
     /// Keeps `draft`, replacing the one kept before under the same id.
     func keep(_ draft: Draft) {
-        var record: [String: Any] = ["version": 1, "name": draft.name, "text": draft.text]
-        if let path = draft.path { record["path"] = path }
-        do {
-            try FileManager.default.createDirectory(at: draftsDirectory, withIntermediateDirectories: true)
-            try JSONSerialization.data(withJSONObject: record).write(to: draftURL(draft.id), options: .atomic)
-        } catch {
-            FileHandle.standardError.write(Data("[shell] a draft could not be kept: \(error.localizedDescription)\n".utf8))
+        onIO {
+            var record: [String: Any] = ["version": 1, "name": draft.name, "text": draft.text, "closed": draft.closed]
+            if let path = draft.path { record["path"] = path }
+            do {
+                try FileManager.default.createDirectory(at: draftsDirectory, withIntermediateDirectories: true)
+                try JSONSerialization.data(withJSONObject: record).write(to: draftURL(draft.id), options: .atomic)
+            } catch {
+                FileHandle.standardError.write(Data("[shell] a draft could not be kept: \(error.localizedDescription)\n".utf8))
+            }
         }
     }
 
     func discardDraft(_ id: String) {
-        try? FileManager.default.removeItem(at: draftURL(id))
+        onIO {
+            try? FileManager.default.removeItem(at: draftURL(id))
+        }
     }
 
     func draft(_ id: String) -> Draft? {
-        guard let data = try? Data(contentsOf: draftURL(id)),
-              let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = record["text"] as? String
-        else { return nil }
-        return Draft(id: id, text: text, name: record["name"] as? String ?? "", path: record["path"] as? String)
+        onIO {
+            let url = draftURL(id)
+            guard let data = try? Data(contentsOf: url),
+                  let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let text = record["text"] as? String
+            else { return nil }
+            let updatedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            return Draft(
+                id: id,
+                text: text,
+                name: record["name"] as? String ?? "",
+                path: record["path"] as? String,
+                closed: record["closed"] as? Bool ?? false,
+                updatedAt: updatedAt
+            )
+        }
     }
 
     /// Every draft there is, oldest first. What cannot be read is passed over and left.
     func drafts() -> [Draft] {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: draftsDirectory, includingPropertiesForKeys: keys)) ?? []
-        let dated = files.filter { $0.pathExtension == "json" }.map { url in
-            (url, (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast)
+        onIO {
+            let keys: [URLResourceKey] = [.contentModificationDateKey]
+            let files = (try? FileManager.default.contentsOfDirectory(at: draftsDirectory, includingPropertiesForKeys: keys)) ?? []
+            let dated = files.filter { $0.pathExtension == "json" }.map { url in
+                (url, (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast)
+            }
+            return dated.sorted { $0.1 < $1.1 }.compactMap { draft($0.0.deletingPathExtension().lastPathComponent) }
         }
-        return dated.sorted { $0.1 < $1.1 }.compactMap { draft($0.0.deletingPathExtension().lastPathComponent) }
+    }
+
+    /// Drafts the person closed on purpose, newest first, for Open Recent ▸ Drafts.
+    func closedDrafts() -> [Draft] {
+        drafts().filter { $0.closed }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    // MARK: Session
+
+    func saveSession(_ session: Session) {
+        onIO {
+            let windows: [[String: Any]] = session.entries.map { entry in
+                var dict: [String: Any] = ["kind": entry.kind.rawValue, "id": entry.id]
+                if let path = entry.path { dict["path"] = path }
+                return dict
+            }
+            let record: [String: Any] = ["version": 1, "clean": session.clean, "windows": windows]
+            do {
+                try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
+                try JSONSerialization.data(withJSONObject: record).write(to: sessionURL, options: .atomic)
+            } catch {
+                FileHandle.standardError.write(Data("[shell] session could not be saved: \(error.localizedDescription)\n".utf8))
+            }
+        }
+    }
+
+    func loadSession() -> Session? {
+        onIO {
+            guard let data = try? Data(contentsOf: sessionURL),
+                  let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rawWindows = record["windows"] as? [[String: Any]]
+            else { return nil }
+            let entries: [SessionEntry] = rawWindows.compactMap { dict in
+                guard let kindRaw = dict["kind"] as? String,
+                      let kind = SessionEntry.Kind(rawValue: kindRaw),
+                      let id = dict["id"] as? String
+                else { return nil }
+                return SessionEntry(kind: kind, id: id, path: dict["path"] as? String)
+            }
+            return Session(entries: entries, clean: record["clean"] as? Bool ?? false)
+        }
     }
 }
 
 // MARK: - Asking
 
-enum UnsavedChoice {
-    case save, discard, cancel
-}
-
-/// What the shell asks the person at the Mac, and tells them. A scripted run has no one to
-/// ask, and answers for itself.
 protocol Asking: AnyObject {
     /// - Parameter suggested: a file name, with its extension.
     func whereToSave(suggested: String, in directory: URL?, for window: NSWindow?, then reply: @escaping (URL?) -> Void)
     func whatToOpen(for window: NSWindow?, then reply: @escaping ([URL]) -> Void)
-    func whetherToSave(_ name: String, for window: NSWindow?, then reply: @escaping (UnsavedChoice) -> Void)
     /// The file `name` is no longer as this window last read or wrote it. Write over it?
     func whetherToReplace(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void)
     func tell(_ message: String, detail: String, for window: NSWindow?)
@@ -185,27 +342,6 @@ final class Panels: Asking {
         panel.canChooseDirectories = false
         // Not a sheet: what is chosen may well open in a window of its own.
         panel.begin { reply($0 == .OK ? panel.urls : []) }
-    }
-
-    func whetherToSave(_ name: String, for window: NSWindow?, then reply: @escaping (UnsavedChoice) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "Do you want to save the changes made to “\(name)”?"
-        alert.informativeText = "Your changes will be lost if you don’t save them."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Don’t Save")
-        let choose: (NSApplication.ModalResponse) -> Void = { response in
-            switch response {
-            case .alertFirstButtonReturn: reply(.save)
-            case .alertThirdButtonReturn: reply(.discard)
-            default: reply(.cancel)
-            }
-        }
-        if let window, window.isVisible {
-            alert.beginSheetModal(for: window, completionHandler: choose)
-        } else {
-            choose(alert.runModal())
-        }
     }
 
     func whetherToReplace(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void) {

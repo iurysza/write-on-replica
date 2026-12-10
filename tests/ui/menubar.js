@@ -199,17 +199,17 @@ t.equal((await asked()).length, 7, 'and is not asked for twice');
 await pick('File', 'Post to X');
 await t.until(async () => (await t.call('test.opened')).urls.length === 1, 1500, 'File ▸ Post to X to open the compose window');
 
-// Close asks before unsaved changes are lost.
+// Close flushes changes to disk without asking "Save?".
 editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
-await t.type('Unsaved. ');
-await t.until(async () => (await shell()).dirty, 1500, 'the shell to hear of the change');
-await answer({ unsaved: 'cancel' });
-await pick('File', 'Close');
-await t.until(async () => (await asked()).length === 8, 1500, 'File ▸ Close to ask about the changes');
-t.equal((await asked())[7], ['unsaved', 'menu-2'], 'by the document’s name');
-t.equal((await shell()).dirty, true, 'Cancel leaves the window open and the changes unsaved');
+await t.type('Flushed. ');
+{
+  const before = (await asked()).length;
+  t.equal((await t.call('test.close')).closes, true, 'Close flushes and closes without prompting');
+  t.equal((await asked()).length, before, 'no unsaved-changes dialog was shown');
+  t.assert((await t.call('test.readFile', { name: 'menu-2.md' })).text.startsWith('Flushed. '), 'changes are on disk');
+}
 
 // --- typing is left as typed -----------------------------------------------------------------------
 

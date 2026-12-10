@@ -43,7 +43,7 @@ const shim = {
   // A browser has no files of the app's: the page opens on the welcome piece and stays there.
   'doc.start': () => ({ kind: 'welcome' }),
   'doc.state': () => null,
-  'draft.write': () => null,
+  'doc.autosave': () => ({ status: 'saved' }),
   'file.open': () => null,
   'file.save': () => ({ saved: false }),
   log: ({ level, message }) => {

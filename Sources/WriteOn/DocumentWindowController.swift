@@ -67,7 +67,9 @@ enum DocumentStart {
     case welcome
     case blank
     case file(URL, text: String)
-    /// Unsaved work from before a crash.
+    /// An untitled document kept in the app's own folder, restored cleanly.
+    case draft(Draft)
+    /// Unsaved work from before a crash, or a file copy that could not be written back.
     case recovered(Draft)
 }
 
@@ -100,12 +102,19 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onTextSize: ((DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
+    /// The window's identity in the session changed (opened a file, saved to a file, or gained/lost a draft).
+    var onSessionChanged: (() -> Void)?
 
-    /// Under which this document's unsaved work is copied aside.
-    let id: String
+    /// Under which this document's draft or fallback copy is kept.
+    private(set) var id: String
     private(set) var fileURL: URL?
-    /// Whether the page holds changes the file does not. The page says (`doc.state`).
+    /// Whether this window has changes not yet persisted to its backing destination (or a
+    /// backing file that could not be written).
     private(set) var dirty = false
+    /// Whether this window currently has a draft in the app's Drafts folder.
+    private(set) var hasDraft = false
+    /// Non-nil when auto-saving to `fileURL` hit a problem ("conflict", "missing", "failed").
+    private(set) var autosaveProblem: String?
     /// The first heading, as a name for a document that has no file yet.
     private var heading = ""
     /// Which of the page's switches are on (read mode and the like), for the menu's ticks.
@@ -119,6 +128,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private var knownText: String?
     private var start: DocumentStart
     private var startTaken = false
+    private var writeGeneration = 0
+    private var allowClose = false
+    private var isClosing = false
     /// A question about this document is waiting for its answer. One at a time: a second
     /// panel would only queue up behind the first.
     private(set) var isAsking = false
@@ -157,12 +169,28 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             id = UUID().uuidString
             fileURL = url.standardizedFileURL
             knownText = text
-        case .recovered(let draft):
-            // Still unsaved, and still kept under the same name until it is saved or let go.
+        case .draft(let draft):
             id = draft.id
+            hasDraft = true
+            dirty = false
+            heading = draft.name
+            if draft.closed {
+                var reopened = draft
+                reopened.closed = false
+                store.keep(reopened)
+            }
+        case .recovered(let draft):
+            // Still unsaved to its file, kept under the same id until saved or let go.
+            id = draft.id
+            hasDraft = true
             dirty = true
             heading = draft.name
             formerURL = draft.path.map { URL(fileURLWithPath: $0) }
+            if draft.closed {
+                var reopened = draft
+                reopened.closed = false
+                store.keep(reopened)
+            }
         case .welcome, .blank:
             id = UUID().uuidString
         }
@@ -341,11 +369,15 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             if let self { self.onOpenRequest?(self) }
             return nil
         })
-        bridge.on("draft.write", sync: { [weak self] params in
-            guard let self, let text = params["text"] as? String else { return nil }
-            self.store.keep(Draft(id: self.id, text: text, name: self.displayName, path: (self.fileURL ?? self.formerURL)?.path))
-            return nil
-        })
+        bridge.on("doc.autosave") { [weak self] params, reply in
+            guard let self, let text = params["text"] as? String else { return reply(.success(["status": "failed"] as [String: Any])) }
+            let name = params["name"] as? String ?? self.heading
+            let empty = params["empty"] as? Bool ?? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let pristine = params["pristine"] as? Bool ?? false
+            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, closing: false) { outcome in
+                reply(.success(outcome))
+            }
+        }
         // The AI is asked from here, where the key is, and its answer is passed back in pieces.
         bridge.on("ai.start", sync: { [weak self] params in
             guard let self else { return nil }
@@ -464,15 +496,18 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         return heading.isEmpty ? "Untitled" : heading
     }
 
-    /// A window nobody has written in: where a file may open in place of what is there.
-    var isPristine: Bool { fileURL == nil && !dirty }
+    /// A window nobody has written in: where a file or draft may open in place of what is there.
+    var isPristine: Bool { fileURL == nil && !dirty && !hasDraft }
 
     /// What the page starts with. Asked a second time, the page is starting over (its
-    /// process ended), and gets back what there was: unsaved work from the copy kept aside,
+    /// process ended), and gets back what there was: a draft from the app's folder, or
     /// saved work from its file.
     func takeStart() -> [String: Any] {
         if startTaken {
             if let draft = store.draft(id) {
+                if fileURL == nil && formerURL == nil {
+                    return ["kind": "draft", "text": draft.text, "name": draft.name]
+                }
                 return ["kind": "recovered", "text": draft.text, "name": fileURL?.lastPathComponent ?? draft.name]
             }
             if let fileURL, let text = try? store.read(fileURL) {
@@ -485,6 +520,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         case .welcome: return ["kind": "welcome"]
         case .blank: return ["kind": "blank"]
         case .file(let url, let text): return ["kind": "file", "text": text, "name": url.lastPathComponent]
+        case .draft(let draft): return ["kind": "draft", "text": draft.text, "name": draft.name]
         case .recovered(let draft): return ["kind": "recovered", "text": draft.text, "name": draft.name]
         }
     }
@@ -494,6 +530,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         fileURL = url.standardizedFileURL
         knownText = text
         formerURL = nil
+        hasDraft = false
+        autosaveProblem = nil
         dirty = false
         if startTaken {
             bridge.emit("file.opened", ["text": text, "name": url.lastPathComponent])
@@ -501,6 +539,32 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             start = .file(url, text: text)
         }
         reflect()
+        onSessionChanged?()
+    }
+
+    /// Puts a draft (from Open Recent ▸ Drafts) in this window, in place of a pristine page.
+    func loadDraft(_ draft: Draft) {
+        id = draft.id
+        fileURL = nil
+        knownText = nil
+        formerURL = draft.path.map { URL(fileURLWithPath: $0) }
+        hasDraft = true
+        autosaveProblem = nil
+        dirty = formerURL != nil
+        heading = draft.name
+        if draft.closed {
+            var reopened = draft
+            reopened.closed = false
+            store.keep(reopened)
+        }
+        let kind = formerURL != nil ? "recovered" : "draft"
+        if startTaken {
+            bridge.emit("draft.opened", ["kind": kind, "text": draft.text, "name": draft.name])
+        } else {
+            start = formerURL != nil ? .recovered(draft) : .draft(draft)
+        }
+        reflect()
+        onSessionChanged?()
     }
 
     private func heard(_ told: [String: Any]) {
@@ -508,16 +572,158 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         heading = told["name"] as? String ?? heading
         if let switches = told["flags"] as? [String: Any] { flags = switches.compactMapValues { $0 as? Bool } }
         if let can = told["can"] as? [String: Any] { able = can.compactMapValues { $0 as? Bool } }
-        if !dirty { store.discardDraft(id) }
         reflect()
     }
 
-    /// The window shows what the document is called and whether it has unsaved changes:
-    /// in the Window menu and Mission Control, and as the dot in the close button.
+    /// The window shows what the document is called and whether it has changes not yet
+    /// persisted to its destination: in the Window menu, Mission Control, and close dot.
     private func reflect() {
         window.title = displayName
         window.representedURL = fileURL
         window.isDocumentEdited = dirty
+    }
+
+    /// Auto-saves `text` asynchronously on the store's serial I/O queue, never prompting.
+    private func performAutosave(
+        text: String, name: String, empty: Bool, pristine: Bool, closing: Bool,
+        then done: @escaping ([String: Any]) -> Void
+    ) {
+        writeGeneration += 1
+        let gen = writeGeneration
+        heading = name
+        let currentName = displayName
+        let currentID = id
+
+        if let url = fileURL {
+            let expected = knownText
+            let fallback = Draft(id: currentID, text: text, name: currentName, path: url.path, closed: closing)
+            store.ioQueue.async { [weak self] in
+                guard let self else { return DispatchQueue.main.async { done(["status": "failed"]) } }
+                let outcome = self.store.autosave(text, to: url, expecting: expected, fallback: fallback)
+                DispatchQueue.main.async {
+                    switch outcome {
+                    case .saved:
+                        self.knownText = text
+                        self.hasDraft = false
+                        self.autosaveProblem = nil
+                        if gen == self.writeGeneration { self.dirty = false }
+                        self.reflect()
+                        done(["status": "saved"])
+                    case .missing:
+                        self.hasDraft = true
+                        self.autosaveProblem = "missing"
+                        self.dirty = true
+                        self.reflect()
+                        done([
+                            "status": "missing",
+                            "note": "“\(url.lastPathComponent)” was moved or deleted. Keeping a copy here. Save to place it.",
+                        ])
+                    case .changed:
+                        self.hasDraft = true
+                        self.autosaveProblem = "conflict"
+                        self.dirty = true
+                        self.reflect()
+                        done([
+                            "status": "conflict",
+                            "note": "“\(url.lastPathComponent)” changed outside Write On. Keeping a copy here. Save to replace it.",
+                        ])
+                    case .failed:
+                        self.hasDraft = true
+                        self.autosaveProblem = "failed"
+                        self.dirty = true
+                        self.reflect()
+                        done([
+                            "status": "failed",
+                            "note": "Could not write “\(url.lastPathComponent)”. Keeping a copy here.",
+                        ])
+                    }
+                }
+            }
+            return
+        }
+
+        // Untitled or recovered document: kept in the app's Drafts folder; empty/pristine discarded.
+        let formerPath = formerURL?.path
+        store.ioQueue.async { [weak self] in
+            guard let self else { return DispatchQueue.main.async { done(["status": "failed"]) } }
+            if empty || pristine {
+                self.store.discardDraft(currentID)
+                DispatchQueue.main.async {
+                    let changedSession = self.hasDraft
+                    self.hasDraft = false
+                    self.autosaveProblem = nil
+                    if gen == self.writeGeneration { self.dirty = false }
+                    self.reflect()
+                    if changedSession && !closing { self.onSessionChanged?() }
+                    done(["status": "saved"])
+                }
+                return
+            }
+            let draft = Draft(id: currentID, text: text, name: currentName, path: formerPath, closed: closing)
+            self.store.keep(draft)
+            DispatchQueue.main.async {
+                let changedSession = !self.hasDraft
+                self.hasDraft = true
+                if formerPath == nil {
+                    if gen == self.writeGeneration { self.dirty = false }
+                } else {
+                    self.dirty = true
+                }
+                self.reflect()
+                if changedSession && !closing { self.onSessionChanged?() }
+                done(["status": formerPath == nil ? "saved" : "kept"])
+            }
+        }
+    }
+
+    /// Flushes any pending edits from the page to disk. Used on close, quit, focus loss and sleep.
+    func flush(closing: Bool, then done: @escaping () -> Void) {
+        guard pageIsReady else {
+            if closing && fileURL == nil && hasDraft {
+                if var existing = store.draft(id) {
+                    existing.closed = true
+                    store.keep(existing)
+                }
+            }
+            store.ioQueue.async { DispatchQueue.main.async(execute: done) }
+            return
+        }
+        var completed = false
+        let finish: () -> Void = {
+            guard !completed else { return }
+            completed = true
+            done()
+        }
+        // A dead or hung web process must never stall Quit or Close forever.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish() }
+        bridge.ask("flush") { [weak self] result in
+            guard let self, !completed else { return }
+            guard let payload = (try? result.get()) as? [String: Any],
+                  let text = payload["text"] as? String
+            else { return finish() }
+            let name = payload["name"] as? String ?? self.heading
+            let empty = payload["empty"] as? Bool ?? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let pristine = payload["pristine"] as? Bool ?? false
+            let changed = payload["changed"] as? Bool ?? true
+            let rev = payload["revision"] as? Int
+            if self.fileURL != nil && !changed && !self.dirty && self.autosaveProblem == nil {
+                // Unmodified file-backed document: leave the file untouched on disk.
+                self.store.ioQueue.async { DispatchQueue.main.async(execute: finish) }
+                return
+            }
+            if !closing && !changed && !self.dirty {
+                self.store.ioQueue.async { DispatchQueue.main.async(execute: finish) }
+                return
+            }
+            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, closing: closing) { outcome in
+                if !closing, let rev {
+                    var notePayload: [String: Any] = ["status": outcome["status"] ?? "saved", "revision": rev]
+                    if let note = outcome["note"] { notePayload["note"] = note }
+                    self.bridge.emit("doc.autosaved", notePayload)
+                }
+                finish()
+            }
+        }
     }
 
     /// Writes the document to its file, asking where first if it has none or `saveAs` is set.
@@ -557,37 +763,18 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             )
             return false
         }
+        writeGeneration += 1
         fileURL = url.standardizedFileURL
         knownText = text
         formerURL = nil
+        hasDraft = false
+        autosaveProblem = nil
         dirty = false
         store.discardDraft(id)
         store.noteRecent(url)
         reflect()
+        onSessionChanged?()
         return true
-    }
-
-    /// Asks about unsaved changes, if there are any, and says whether the window may go.
-    func confirmClose(then done: @escaping (Bool) -> Void) {
-        guard dirty else { return done(true) }
-        guard !isAsking else { return done(false) }
-        isAsking = true
-        asking.whetherToSave(displayName, for: window) { [weak self] choice in
-            guard let self else { return done(false) }
-            self.isAsking = false
-            switch choice {
-            case .cancel:
-                done(false)
-            case .discard:
-                self.store.discardDraft(self.id)
-                done(true)
-            case .save:
-                // The page saves as it would for Ctrl+S, and says how that went.
-                self.bridge.ask("save") { answer in
-                    done(((try? answer.get()) as? [String: Any])?["saved"] as? Bool ?? false)
-                }
-            }
-        }
     }
 
     // MARK: Menu
@@ -615,9 +802,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     // MARK: Window
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard dirty else { return true }
-        confirmClose { [weak self] may in
-            if may { self?.window.close() }
+        if allowClose { return true }
+        guard !isClosing else { return false }
+        isClosing = true
+        flush(closing: true) { [weak self] in
+            guard let self else { return }
+            self.allowClose = true
+            self.window.close()
         }
         return false
     }

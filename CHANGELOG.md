@@ -6,6 +6,15 @@ release that brings it.
 
 ## Unreleased
 
+- Auto Save. Every document now saves automatically as you type (debounced so typing stays
+  fast, and flushed on window close, quit, focus loss and Mac sleep), with no "Save?" prompt
+  on close or quit. Untitled documents live in `~/Library/Application Support/Write_On/Drafts`
+  and reopen on the next launch; closing a non-empty untitled window on purpose keeps it
+  reachable under File ▸ Open Recent ▸ Drafts, while closing an empty untitled window discards
+  it. File-backed documents auto-save atomically back to their file; if the file changed
+  outside Write On, was deleted, or cannot be written, a fallback copy is kept in `Drafts`
+  with a non-blocking note by the Save icon. Cmd+S and Save As remain optional, and the
+  window edited dot and Save icon clear once edits are persisted.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
   Tab shows its next version, Shift+Tab the one before. The caret has to have been put there
   by a key: after a click, and anywhere else, Tab does what it did before. Both are commands
