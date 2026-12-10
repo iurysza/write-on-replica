@@ -132,14 +132,26 @@ Markdown view stay as they are.
 
 ### Your own keys
 
-Every key above can be changed, or taken away, in a file you edit by hand:
+Every key above can be changed, cleared or reset in **Settings (⌘,) ▸ Shortcuts**. Click a
+command's shortcut (or focus it with Tab / arrow keys and press Return or Space), then press
+the new key. Press Escape to cancel, Backspace to clear, or use the Clear and Reset buttons
+on each row (and **Reset All** at the top). The **Global**, **Normal**, **Visual** and
+**Insert** tabs switch between main shortcuts and per-mode Vim bindings. Keys already taken
+by another command ask before replacing, and keys owned by macOS or fixed menu items (Cut,
+Copy, Paste, Select All, Hide, Full Screen) are refused with a reason. Every change applies
+at once in all open windows and in the menu bar.
+
+Settings writes directly to the same file you can also edit by hand, keeping your comments
+and any extra entries intact:
 
 ```
 ~/Library/Application Support/Write_On/keybindings.json
 ```
 
-**Write On ▸ Open Keybindings File…** makes the file, with every command and its usual keys
-in it, each commented out, and shows it in Finder. Take the `//` off a line and edit it:
+Edits made by hand show up in Settings when you come back to Write On. Multi-key sequences
+(like `g g` or `j k`) and multiple shortcuts on one command can be edited in this file.
+**Write On ▸ Open Keybindings File…** (or **Reveal in Finder** in Settings) makes the file
+with every command and its usual keys commented out. Take the `//` off a line and edit it:
 
 ```jsonc
 {
@@ -418,7 +430,8 @@ These need someone at the Mac:
     again: the work is back, unsaved, with a note by the Save icon.
 11. **Settings.** Four sections in a sidebar: General, Appearance, AI and Shortcuts. Under AI,
     paste a key: the line under the field says "Using the key saved here." Test connection
-    answers in about a second. Under Shortcuts, Reveal in Finder shows `keybindings.json`. (After each rebuild or update, macOS asks
+    answers in about a second. Under Shortcuts, record a new shortcut on a row, clear or
+    reset it, and Reveal in Finder shows `keybindings.json`. (After each rebuild or update, macOS asks
     once for your password before the app reads the saved key: see Signing, in
     [Working on it](#working-on-it).)
 12. **Edit menu.** Check Spelling While Typing puts the red marks under a misspelled word, and

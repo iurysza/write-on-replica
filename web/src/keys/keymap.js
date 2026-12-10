@@ -159,6 +159,26 @@ export function createKeymap() {
       return places(mode).flatMap(({ byCommand }) => byCommand.get(command) ?? []);
     },
 
+    /** The keys a command has in one mode table alone, without falling through to global. */
+    keysIn(mode, command) {
+      return [...(tables.get(mode)?.byCommand.get(command) ?? [])];
+    },
+
+    /** The default keys a command has in one mode. */
+    defaultsFor(command, mode = GLOBAL) {
+      return [...(defaults.get(mode)?.get(command) ?? [])];
+    },
+
+    /** Whether the person's file names this command in this mode. */
+    isOverridden(mode, command) {
+      return Boolean(own.get(mode)?.has(command));
+    },
+
+    /** Every command with defaults in `mode`, in registration order. */
+    defaultCommands(mode = GLOBAL) {
+      return [...(defaults.get(mode)?.keys() ?? [])];
+    },
+
     /** Every command that has, or could have, keys. */
     commands() {
       return [...new Set([...defaults.values(), ...own.values()].flatMap((table) => [...table.keys()]))];

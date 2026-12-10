@@ -17,8 +17,9 @@ menu bar item ──────────────────────
 | Keymap | `web/src/keys/keymap.js` | Keys to commands, a table for each mode. Pure. |
 | Defaults | `web/src/keys/defaults.js` | The keys the app comes with. |
 | The file | `web/src/keys/config.js` | Reads `keybindings.json`, and writes the one to start from. Pure. |
+| Editing & rules | `web/src/keys/edit.js` | Surgical JSONC edits, reserved-key rules, conflict checks, and the runtime catalog for Settings. Pure. |
 | The keyboard | `web/src/features/shortcuts.js` | The one `keydown` listener that asks the keymap. |
-| The shell | `Sources/WriteOn/KeyBindings.swift` | Where the file is, and the menu bar's keys. |
+| The shell | `Sources/WriteOn/KeyBindings.swift`, `KeyBindingsEditor.swift`, `ShortcutsEditorView.swift` | Where the file is, the menu bar's keys, and the Settings ▸ Shortcuts editor. |
 
 The page has all of it as `window.writeOn.commands` and `window.writeOn.keys`.
 
@@ -131,8 +132,31 @@ Write On ▸ Open Keybindings File… with every default in it, commented out.
   twice, a file that is not JSON) is said in a message and left out. The rest holds.
 
 The shell reads the file's text and hands it over (`keys.get`); the page works out the
-keys and tells the shell what the menu bar is to show (`keys.resolved`). When the app comes
-to the front and the file has changed, the shell sends the text again (`keys.changed`).
+keys and tells the shell what the menu bar is to show (`keys.resolved`), along with the live
+command catalog built from `defaults.js` and the active keymap. When the app comes to the
+front (or Settings opens/focuses) and the file has changed, the shell sends the text again
+(`keys.changed`) and refreshes Settings.
+
+### Editing from Settings ▸ Shortcuts
+
+Settings ▸ Shortcuts displays the live catalog grouped by category across four mode tabs
+(`Global`, `Normal`, `Visual`, `Insert`). Recording, clearing, resetting a row, or Reset All
+edits `keybindings.json` in place using a surgical JSONC patcher (`JSONCEditor` in
+`KeyBindingsEditor.swift`, mirrored and unit-tested in `web/src/keys/edit.js`) that preserves
+comments, trailing commas, unknown commands, custom modes and extra top-level properties. If
+the file on disk is not valid JSON, Settings refuses to overwrite it until fixed by hand.
+
+- **Conflicts:** Recording a key already bound in the same mode (or conflicting as a prefix
+  with a multi-key sequence like `g g`) shows an inline banner naming the conflicting command
+  with **Cancel** and **Replace**.
+- **Reserved keys:** Keys owned by macOS (`Cmd+Tab`, `Cmd+Space`, ``Cmd+` ``, `Ctrl+Cmd+Q`,
+  `Cmd+Alt+Escape`, `Cmd+Shift+/`, screenshot chords) or fixed menu items (`Cmd+X/C/V/A`,
+  `Cmd+H`, `Cmd+Alt+H`, `Cmd+;`, `Cmd+Shift+;`, `Ctrl+Cmd+F`) are refused with a reason.
+  Plain typing keys without `Ctrl`/`Cmd`/`Alt` or a function key are refused in typing modes
+  (`global`, `insert`), except `Tab`/`Shift+Tab` for yielding commands.
+- **File-only features:** Multi-key sequences (such as `g g` or `j k`) and adding multiple
+  alternate bindings to one command stay in `keybindings.json` (Settings shows them and lets
+  you clear, replace with a single press, or reset them to defaults).
 
 ## The menu bar
 

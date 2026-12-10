@@ -6,6 +6,13 @@ release that brings it.
 
 ## Unreleased
 
+- Keybindings can now be customized directly in **Settings ▸ Shortcuts**. Commands are
+  grouped from the live keymap (including per-mode Vim bindings under Global, Normal, Visual
+  and Insert tabs). Click a row (or use Tab, arrow keys, Return/Space, Escape and Backspace)
+  to record a new key, clear it, or reset one row or all. Conflicts prompt to replace or
+  cancel, and keys owned by macOS or fixed menu items are refused with a reason. Changes
+  write directly to `keybindings.json` while preserving comments and unknown entries, apply
+  at once across all open windows and the menu bar, and stay in step with hand edits.
 - The font of the text can be changed: Settings ▸ Appearance ▸ Font. A short list (IBM Plex
   Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro, Avenir Next), then Other… for
   any font on the Mac, with a search field. The piece, its versions in the panel, Overflow
