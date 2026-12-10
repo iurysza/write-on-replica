@@ -16,6 +16,7 @@ menu bar item ──────────────────────
 | Chords | `web/src/keys/chord.js` | How a key is written, and read off a key event. Pure. |
 | Keymap | `web/src/keys/keymap.js` | Keys to commands, a table for each mode. Pure. |
 | Defaults | `web/src/keys/defaults.js` | The keys the app comes with. |
+| The Lab | `web/src/keys/lab.js` | Menu navigation transitions and button badge formatting. Pure. |
 | The file | `web/src/keys/config.js` | Reads `keybindings.json`, and writes the one to start from. Pure. |
 | Editing & rules | `web/src/keys/edit.js` | Surgical JSONC edits, reserved-key rules, conflict checks, and the runtime catalog for Settings. Pure. |
 | The keyboard | `web/src/features/shortcuts.js` | The one `keydown` listener that asks the keymap. |
@@ -254,3 +255,45 @@ sequence (such as `j` in `j k`) is written back if the next key does not complet
 sequence or after a short pause, and insert-mode bindings are ignored while Vim mode is
 off. Only `#editor` writes held keys back; a `global` sequence starting with a plain
 letter is not written back in other fields such as Overflow or panel rows.
+
+## The Lab
+
+The Lab menu and cards work completely from the keyboard with Vim mode on or off:
+
+- `lab` (`Cmd+K`, global, rebindable) opens and closes the Lab menu from anywhere in the
+  window (and leaves read mode). Opening the menu closes any open card or Markdown/Source
+  view so the menu never sits behind a modal sheet; if the alternatives panel is open, the
+  panel stays open beside the menu and `Escape` closes the menu first (returning focus to
+  the panel) before a second `Escape` closes the panel.
+- While `#labmenu` is open, it takes focus (`tabindex="-1"`) so input methods and dead keys
+  cannot type into the text behind it, and its capture listener handles keys before the
+  keymap, Vim mode or WebKit. The in-menu keys are fixed (not rebindable): `Ctrl+J` / `Down`
+  and `Ctrl+K` / `Up` move the single lit row through the guide and six ideas (shared with
+  pointer hover), `Tab` / `Shift+Tab` move along the five trim levels (wrapping at the ends,
+  starting one step from the pending level), `Return` runs the lit row or marked level, and
+  `Escape` (or the `lab` key) closes and restores focus and selection. Other editing keys
+  and composing keystrokes are blocked while the menu is open.
+- On `#labcard`, `lab.apply` (`Cmd+Return`, `yields: true`) runs Ghost all / Fix all and
+  `lab.walk` (`Cmd+Shift+Return`, `yields: true`) starts Walk through. Dismissing a
+  non-walking pass card with `Escape` runs in the bubble phase after top overlays, after Vim
+  (so `Escape` still leaves `insert` or `visual` mode or cancels a pending key first, and
+  dismisses the pass only from plain `normal` mode or with Vim off), and after the
+  alternatives panel.
+- During a walk-through, single-key actions live in the `lab-walk` mode table and are taken
+  in the capture phase before Vim or the editor: `lab.ghost` (`g`), `lab.revive` (`r`),
+  `lab.next` (`n`), `lab.cancel` (`c`) for trims; `lab.fix` (`f`), `lab.keep` (`k`) for
+  typos; `Escape` returns to the proposal summary. Each button displays its current binding
+  from `keybindings.json`.
+
+```jsonc
+{
+  "keys": {
+    "lab": ["Ctrl+L"],
+    "lab.apply": ["Ctrl+G"],
+    "lab.walk": ["Ctrl+W"]
+  },
+  "modes": {
+    "lab-walk": { "lab.ghost": ["x"], "lab.revive": ["k"] }
+  }
+}
+```

@@ -13,6 +13,14 @@ release that brings it.
   cancel, and keys owned by macOS or fixed menu items are refused with a reason. Changes
   write directly to `keybindings.json` while preserving comments and unknown entries, apply
   at once across all open windows and the menu bar, and stay in step with hand edits.
+- The Lab is completely keyboard driven. ⌘K opens and closes the Lab menu from anywhere in
+  the window (and leaves read mode). In the menu, Ctrl+J/Ctrl+K or ↑/↓ move through the
+  guide and ideas, Tab and Shift+Tab move along the trim levels (wrapping at the ends),
+  Return runs the lit choice, and Esc closes and puts the caret back in the text. Every
+  button on the Lab card and walk-through shows its key: ⌘↵ for Ghost all / Fix all
+  (`lab.apply`), ⇧⌘↵ for Walk through (`lab.walk`), Esc to cancel or step back, and
+  `g`/`r`/`n`/`c` (`f`/`k`/`Esc` for typos) during a walk-through. Works the same with Vim
+  mode on or off, and every command can be rebound in `keybindings.json`.
 - Auto Save. Every document now saves automatically as you type (debounced so typing stays
   fast, and flushed on window close, quit, focus loss and Mac sleep), with no "Save?" prompt
   on close or quit. Untitled documents live in `~/Library/Application Support/Write_On/Drafts`

@@ -20,7 +20,7 @@ export const INSERT = 'insert';
 const FEATURES = new Set(DEFAULTS.filter((entry) => entry.feature).map((entry) => entry.command));
 const NATIVE = new Set(DEFAULTS.filter((entry) => entry.native).map((entry) => entry.command));
 /** The controls whose label is the key of their command. */
-const TIPS = { 'open-source': 'source', save: 'save', open: 'open', 'post-x': 'post', 'toggle-overflow': 'overflow' };
+const TIPS = { 'open-source': 'source', save: 'save', open: 'open', 'post-x': 'post', lab: 'lab', 'toggle-overflow': 'overflow' };
 /** Without Ctrl, Cmd or Alt, the keys that write or rub out. */
 const WRITES = /^(Shift\+)?(Space|Return|Backspace|Delete|Tab)$/;
 /** How long a typing mode waits for the next press of a printable sequence (e.g. `j k`) before writing it. */
