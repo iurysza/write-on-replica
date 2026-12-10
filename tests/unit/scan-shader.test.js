@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPlan } from '../../web/src/fx/scan-shader.js';
+import { sweepPlan, scanStrengthFrom, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE } from '../../web/src/fx/scan-shader.js';
 
 test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
   const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);
@@ -41,4 +41,15 @@ test('very tall documents cap sweep duration at 4500ms', () => {
 
 test('empty box list returns null', () => {
   assert.equal(sweepPlan([], 0), null);
+});
+
+test('scanStrengthFrom normalizes known presets and falls back to usual', () => {
+  assert.deepEqual(SCAN_STRENGTHS, ['subtle', 'usual', 'vivid']);
+  for (const level of SCAN_STRENGTHS) {
+    assert.equal(scanStrengthFrom(level), level);
+  }
+  assert.equal(scanStrengthFrom(undefined), 'usual');
+  assert.equal(scanStrengthFrom('extreme'), 'usual');
+  assert.ok(SCAN_STRENGTH_SCALE.subtle < SCAN_STRENGTH_SCALE.usual);
+  assert.ok(SCAN_STRENGTH_SCALE.usual < SCAN_STRENGTH_SCALE.vivid);
 });

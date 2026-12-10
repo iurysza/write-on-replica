@@ -19,7 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
-import { createScanShader, sweepPlan } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -88,11 +88,20 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
   const scanShader = createScanShader(document.getElementById('scan-shader'));
+  const applyScanStrength = (raw) => {
+    const level = scanStrengthFrom(raw);
+    document.documentElement.dataset.scanStrength = level;
+    scanShader.setStrength(level);
+  };
+  applyScanStrength(savedScanStrength);
+  native?.on('settings.changed', (changed) => {
+    if (changed?.scanStrength !== undefined) applyScanStrength(changed.scanStrength);
+  });
   const tip = document.getElementById('labtip');
   const button = document.getElementById('lab');
   const scroller = document.getElementById('scroll');

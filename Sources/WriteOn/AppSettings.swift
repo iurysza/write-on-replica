@@ -166,6 +166,30 @@ final class AppSettings {
         set { updateInterface(["textWidth": newValue.rawValue]) }
     }
 
+    /// How strongly the Lab reading beam lights up words as it scans (web/src/fx/scan-shader.js says the same).
+    enum ScanStrength: String, CaseIterable {
+        case subtle, usual, vivid
+
+        var title: String {
+            switch self {
+            case .subtle: return "Subtle"
+            case .usual: return "Usual"
+            case .vivid: return "Vivid"
+            }
+        }
+    }
+
+    static func scanStrength(from kept: Any?) -> ScanStrength {
+        guard let raw = kept as? String, let strength = ScanStrength(rawValue: raw) else { return .usual }
+        return strength
+    }
+
+    /// The Lab scan beam strength preset. Usual unless another has been chosen.
+    var scanStrength: ScanStrength {
+        get { Self.scanStrength(from: interface["scanStrength"]) }
+        set { updateInterface(["scanStrength": newValue.rawValue]) }
+    }
+
     /// Whether Vim `j` and `k` move by visual wrapped line instead of whole paragraphs.
     var vimVisualLines: Bool {
         get { interface["vimVisualLines"] as? Bool ?? false }

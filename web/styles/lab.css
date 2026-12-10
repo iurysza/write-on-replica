@@ -346,6 +346,37 @@ html[style*="color-scheme: light"] #scan::before {
 html[style*="color-scheme: light"] #scan-shader {
   mix-blend-mode: multiply;
 }
+/* Scan glow strength presets (Settings ▸ Appearance ▸ The Lab ▸ Scan glow). */
+html[data-scan-strength="subtle"] #scan {
+  box-shadow: 0 0 6px var(--lab-glow);
+}
+html[data-scan-strength="subtle"] #scan::before {
+  height: 28px;
+  -webkit-backdrop-filter: brightness(1.16) contrast(1.05) saturate(1.15);
+  backdrop-filter: brightness(1.16) contrast(1.05) saturate(1.15);
+}
+html[data-scan-strength="subtle"][style*="color-scheme: light"] #scan::before {
+  -webkit-backdrop-filter: brightness(0.98) contrast(1.04) saturate(1.12);
+  backdrop-filter: brightness(0.98) contrast(1.04) saturate(1.12);
+}
+html[data-scan-strength="subtle"] #scan-shader {
+  height: 32px;
+}
+html[data-scan-strength="vivid"] #scan {
+  box-shadow: 0 0 16px var(--lab-glow);
+}
+html[data-scan-strength="vivid"] #scan::before {
+  height: 62px;
+  -webkit-backdrop-filter: brightness(1.62) contrast(1.2) saturate(1.65);
+  backdrop-filter: brightness(1.62) contrast(1.2) saturate(1.65);
+}
+html[data-scan-strength="vivid"][style*="color-scheme: light"] #scan::before {
+  -webkit-backdrop-filter: brightness(0.9) contrast(1.18) saturate(1.6);
+  backdrop-filter: brightness(0.9) contrast(1.18) saturate(1.6);
+}
+html[data-scan-strength="vivid"] #scan-shader {
+  height: 72px;
+}
 #scan.is-on {
   opacity: 1;
   visibility: visible;

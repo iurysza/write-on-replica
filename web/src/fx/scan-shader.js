@@ -5,6 +5,14 @@ const SCAN_PX_PER_SEC = 260;
 const SCAN_MIN_MS = 1250;
 const SCAN_MAX_MS = 4500;
 
+export const SCAN_STRENGTHS = ['subtle', 'usual', 'vivid'];
+export const SCAN_STRENGTH_SCALE = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
+
+/** A scan glow preset the app knows, from a saved value (AppSettings.ScanStrength agrees). */
+export function scanStrengthFrom(raw) {
+  return typeof raw === 'string' && SCAN_STRENGTHS.includes(raw) ? raw : 'usual';
+}
+
 /**
  * Builds height-proportional WAAPI keyframes and duration for sweeping `#scan` over `boxes`.
  * Small scopes (e.g. a single paragraph) stay calm via `SCAN_MIN_MS`, while taller scopes
@@ -48,6 +56,7 @@ uniform float u_time;
 uniform vec3 u_lab;
 uniform vec3 u_accent;
 uniform float u_light;
+uniform float u_strength;
 
 void main() {
   // Smooth horizontal taper so the beam never clips abruptly at column edges.
@@ -55,7 +64,7 @@ void main() {
 
   // Leading edge at v_uv.y == 0 (bottom), trailing off smoothly toward v_uv.y == 1 (top).
   float dist = v_uv.y;
-  float trail = pow(max(0.0, 1.0 - dist), 2.8);
+  float trail = pow(max(0.0, 1.0 - dist), mix(3.4, 2.2, clamp((u_strength - 0.45) / 1.1, 0.0, 1.0)));
   float core = exp(-dist * 14.0);
 
   // Two-octave flowing light caustics along the beam.
@@ -69,10 +78,10 @@ void main() {
   vec3 tint = mix(u_lab, u_accent, accentMix);
 
   // Subtle crisp specular highlight along the 1.5px leading edge.
-  vec3 hot = mix(tint, vec3(1.0), 0.32 * core * (1.0 - 0.55 * u_light));
+  vec3 hot = mix(tint, vec3(1.0), 0.32 * core * (1.0 - 0.55 * u_light) * min(1.3, u_strength));
 
-  float intensity = (trail * 0.46 * caustic + core * 0.54) * edgeX;
-  float alpha = clamp(intensity * (u_light > 0.5 ? 0.55 : 0.72), 0.0, 0.85);
+  float intensity = (trail * 0.46 * caustic + core * 0.54) * edgeX * u_strength;
+  float alpha = clamp(intensity * (u_light > 0.5 ? 0.55 : 0.72), 0.0, 0.92);
   gl_FragColor = vec4(hot * alpha, alpha);
 }
 `;
@@ -103,7 +112,7 @@ function compile(gl, type, source) {
  * unavailable so the CSS optical lens and beam always work on their own.
  */
 export function createScanShader(canvas) {
-  if (!canvas) return { start() {}, stop() {} };
+  if (!canvas) return { start() {}, stop() {}, setStrength() {} };
 
   let gl = null;
   let program = null;
@@ -113,6 +122,7 @@ export function createScanShader(canvas) {
   let labRgb = [200 / 255, 16 / 255, 66 / 255];
   let accentRgb = [129 / 255, 124 / 255, 212 / 255];
   let isLight = 0;
+  let strength = SCAN_STRENGTH_SCALE.usual;
 
   function init() {
     if (program) return true;
@@ -143,6 +153,7 @@ export function createScanShader(canvas) {
       lab: gl.getUniformLocation(program, 'u_lab'),
       accent: gl.getUniformLocation(program, 'u_accent'),
       light: gl.getUniformLocation(program, 'u_light'),
+      strength: gl.getUniformLocation(program, 'u_strength'),
     };
     return true;
   }
@@ -170,6 +181,7 @@ export function createScanShader(canvas) {
     gl.uniform3fv(uniforms.lab, labRgb);
     gl.uniform3fv(uniforms.accent, accentRgb);
     gl.uniform1f(uniforms.light, isLight);
+    gl.uniform1f(uniforms.strength, strength);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     raf = requestAnimationFrame(draw);
   }
@@ -195,5 +207,9 @@ export function createScanShader(canvas) {
     }
   }
 
-  return { start, stop };
+  function setStrength(level) {
+    strength = SCAN_STRENGTH_SCALE[scanStrengthFrom(level)];
+  }
+
+  return { start, stop, setStrength };
 }

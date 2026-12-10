@@ -85,7 +85,7 @@ const review = createReview({ editor, ui, decor, commands, native });
 // While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
 const source = createSourceView({ editor, ui, commands, native, trimmed });
-const lab = createLab({ editor, ui, ai, commands, cards, source, keys });
+const lab = createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength: saved?.scanStrength });
 initReadMode({ editor, ui, commands });
 const tooltips = initTooltips();
 initReach({ editor });

@@ -56,6 +56,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     var onTextSize: ((Int) -> Void)?
     /// The width of the writing column was chosen here: open windows are to follow.
     var onTextWidth: ((AppSettings.TextWidth) -> Void)?
+    var onScanStrength: ((AppSettings.ScanStrength) -> Void)?
     /// Vim wrapped-line navigation was turned on or off: open windows are to follow.
     var onVimVisualLines: ((Bool) -> Void)?
     /// The font of the text was chosen here: open windows are to follow.
@@ -110,6 +111,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let textWidthPopup = NSPopUpButton()
     /// Light, Dark or Match system.
     let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
+    let scanStrengthControl = NSSegmentedControl(labels: AppSettings.ScanStrength.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     /// Which of the two lists of themes the grid shows: the light ones or the dark ones.
     let themeListControl = NSSegmentedControl(labels: ["Light", "Dark"], trackingMode: .selectOne, target: nil, action: nil)
     let themeGrid = ThemeGrid()
@@ -180,6 +182,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
             (revealButton, #selector(revealKeys(_:))),
             (themeModeControl, #selector(saveThemeMode(_:))), (themeListControl, #selector(saveThemeList(_:))),
+            (scanStrengthControl, #selector(saveScanStrength(_:))),
             (translucentSwitch, #selector(saveTranslucent(_:))), (strengthSlider, #selector(saveStrength(_:))),
         ] {
             control.target = self
@@ -296,6 +299,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showVimVisualLines()
         showTextSize()
         showTextWidth()
+        showScanStrength()
         showFont()
         showThemes()
         showKeysFile()
@@ -447,6 +451,20 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// Shows the width the writing column has now.
     func showTextWidth() {
         textWidthPopup.selectItem(at: textWidthPopup.indexOfItem(withRepresentedObject: settings.textWidth.rawValue))
+    }
+
+    @objc private func saveScanStrength(_ sender: NSSegmentedControl) {
+        let levels = AppSettings.ScanStrength.allCases
+        guard levels.indices.contains(scanStrengthControl.selectedSegment) else { return }
+        let strength = levels[scanStrengthControl.selectedSegment]
+        guard strength != settings.scanStrength else { return }
+        settings.scanStrength = strength
+        onScanStrength?(strength)
+    }
+
+    /// Shows the Lab scan beam strength preset now in force.
+    func showScanStrength() {
+        scanStrengthControl.selectedSegment = AppSettings.ScanStrength.allCases.firstIndex(of: settings.scanStrength) ?? 1
     }
 
     // MARK: The font
@@ -887,6 +905,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                     row("Font", note: fontNote, control: fontPopup),
                     row("Text size", note: Self.note("In px. View ▸ Larger Text and Smaller Text change it too."), control: textSizePopup),
                     row("Text width", note: Self.note("How wide the writing column is. Narrower windows still fit the text inside."), control: textWidthPopup),
+                ]),
+                card("The Lab", [
+                    row("Scan glow", note: Self.note("How strongly the reading beam lights up words while the AI reads."), control: scanStrengthControl),
                 ]),
             ]),
             .ai: page([
