@@ -1,10 +1,12 @@
 # Changes
 
-What each release of Write_On changed, newest first. What a version number promises is in
-[Development and testing](docs/development.md#versions-and-releases). A change waits under "Unreleased" until the
+What each release of Write_On changed, newest first. Version numbers follow
+[Semantic Versioning](https://semver.org). A change waits under "Unreleased" until the
 release that brings it.
 
 ## Unreleased
+
+- Context audit & mechanical invariant enforcement: converted prose rules into executable static checks in `scripts/lint.mjs` (reduced-motion CSS coverage, keyboard/overlay wiring order and capture-phase `isComposing` guards, CLI read/review allowlist and `0600` socket permissions, `FileStore.ioQueue` `diskKnownText` discipline, WebKit/browser/asset/update trust boundaries, and APFS case-insensitivity safety) plus Swift/JS parity unit tests (`tests/unit/settings-parity.test.js`), fixed five drift bugs caught by those checks (four missing `isComposing` guards and missing reduced-motion CSS in `editor.css`), and pruned dead agent-facing prose following a blinded 18-run ablation eval.
 
 - Fixed **The Lab ▸ Fix punctuation and typos** rejecting valid multi-word typo fixes (such as
   `"take a back"` → `"taken aback"` and context-quoted variants) and pure punctuation/capitalization

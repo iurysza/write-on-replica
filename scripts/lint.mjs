@@ -5,10 +5,12 @@
 //   - valid JS syntax across web/src, tests/unit, tests/ui/support, scripts
 //   - pure JS module boundaries (doc/, keys/, ai/ stay free of DOM/feature imports)
 //   - no stray console.log in web/src
-//   - CSS theme/motion invariants (no hardcoded colors outside base.css, no transition: all, no undefined vars)
+//   - CSS theme/motion invariants (no hardcoded colors outside base.css, no transition: all, prefers-reduced-motion coverage, no undefined vars)
+//   - keyboard & overlay wiring (overlay/command registration before keys.listen/keys.load, isComposing guard on capture keydown)
 //   - web/index.html asset links exist
 //   - tests/ui/features.txt matches tests/ui/*.js with no leftover zz-*.js probes
-//   - repo hygiene (no stale com.thesimhons.writeon, no hardcoded /Users/ paths, no Swift try!, valid doc links)
+//   - Swift safety, FileStore ioQueue diskKnownText discipline, CLI read/review allowlist, trust boundaries, APFS case-insensitivity
+//   - repo hygiene (no stale com.thesimhons.writeon, no hardcoded /Users/ paths, valid doc links)
 
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -134,6 +136,10 @@ function stripCommentsAndStrings(src) {
     if (/transition\s*:[^;]*\ball\b/.test(clean)) {
       fail('css-motion', `${rel(file)} uses 'transition: all' (animate explicit properties instead)`);
     }
+    const usesMotion = /\banimation\s*:/.test(clean) || /transition\s*:[^;]*\btransform\b/.test(clean);
+    if (usesMotion && !/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/.test(clean)) {
+      fail('css-motion', `${rel(file)} animates transform/keyframes without a @media (prefers-reduced-motion: reduce) rule`);
+    }
   }
 
   for (const file of walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'))) {
@@ -199,7 +205,7 @@ function stripCommentsAndStrings(src) {
   }
 }
 
-// 7. Swift hygiene (no force-try try!)
+// 7. Swift hygiene (no force-try try!), CLI read/review boundary, FileStore ioQueue, trust boundaries, APFS case safety
 {
   for (const file of walk(join(ROOT, 'Sources')).filter((f) => f.endsWith('.swift'))) {
     const lines = readFileSync(file, 'utf8').split('\n');
@@ -209,6 +215,144 @@ function stripCommentsAndStrings(src) {
         fail('swift-safety', `${rel(file)}:${idx + 1} uses force 'try!'`);
       }
     });
+  }
+
+  // 7a. CLI & ControlServer trust boundary: strictly read + review methods and 0600 permissions
+  const controlSrc = readFileSync(join(ROOT, 'Sources/WriteOn/ControlServer.swift'), 'utf8');
+  const allowMatch = /static\s+let\s+allowedMethods:\s*Set<String>\s*=\s*\[([\s\S]*?)\]/.exec(controlSrc);
+  if (!allowMatch) {
+    fail('cli-boundary', 'Sources/WriteOn/ControlServer.swift must declare static let allowedMethods');
+  } else {
+    const methods = [...allowMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    if (methods.length === 0) {
+      fail('cli-boundary', 'ControlServer.allowedMethods must not be empty');
+    }
+    for (const method of methods) {
+      if (method !== 'windows' && method !== 'doc.read' && !method.startsWith('review.')) {
+        fail('cli-boundary', `ControlServer.allowedMethods exposes disallowed method '${method}' (only windows, doc.read, review.* allowed)`);
+      }
+    }
+  }
+  if (!/chmod\([^)]*0o600/.test(controlSrc)) {
+    fail('cli-boundary', 'Sources/WriteOn/ControlServer.swift must restrict socket permissions with chmod(..., 0o600)');
+  }
+
+  // 7b. DocumentWindowController.diskKnownText must only be accessed inside init or on store.onIO / store.ioQueue
+  const dwcSrc = readFileSync(join(ROOT, 'Sources/WriteOn/DocumentWindowController.swift'), 'utf8');
+  const dwcLines = dwcSrc.split('\n');
+  let braceDepth = 0;
+  let initDepth = null;
+  let ioDepth = null;
+  dwcLines.forEach((rawLine, idx) => {
+    const line = rawLine.replace(/\/\/.*$/, '');
+    const prevDepth = braceDepth;
+    if (initDepth === null && /\binit\s*\(/.test(line)) initDepth = prevDepth;
+    if (ioDepth === null && /\bstore\.(?:onIO|ioQueue\.async|ioQueue\.sync)\b/.test(line)) ioDepth = prevDepth;
+    if (/\bdiskKnownText\s*\[/.test(line) && initDepth === null && ioDepth === null) {
+      fail('filestore-ioqueue', `Sources/WriteOn/DocumentWindowController.swift:${idx + 1} accesses diskKnownText outside init or store.onIO/ioQueue`);
+    }
+    for (const ch of line) {
+      if (ch === '{') braceDepth += 1;
+      else if (ch === '}') braceDepth -= 1;
+    }
+    if (initDepth !== null && braceDepth <= initDepth && line.includes('}')) initDepth = null;
+    if (ioDepth !== null && braceDepth <= ioDepth && line.includes('}')) ioDepth = null;
+  });
+
+  // 7c. WebKit / browser / asset / update trust boundaries
+  if (!/\.nonPersistent\(\)/.test(dwcSrc)) {
+    fail('trust-boundaries', 'DocumentWindowController.swift must keep WKWebsiteDataStore.nonPersistent()');
+  }
+  if (!/url\.scheme\s*==\s*"https"[\s\S]{0,120}url\.host\s*==\s*"x\.com"[\s\S]{0,120}url\.path\s*==\s*"\/intent\/post"/.test(dwcSrc)) {
+    fail('trust-boundaries', 'DocumentWindowController.swift browser.open must stay restricted to https://x.com/intent/post');
+  }
+  const assetSrc = readFileSync(join(ROOT, 'Sources/WriteOn/AssetSchemeHandler.swift'), 'utf8');
+  if (!assetSrc.includes('resolvingSymlinksInPath') || !assetSrc.includes('hasPrefix(root.path + "/")')) {
+    fail('trust-boundaries', 'AssetSchemeHandler.swift must keep symlink resolution and root-prefix containment');
+  }
+  const updatesSrc = readFileSync(join(ROOT, 'Sources/WriteOn/Updates.swift'), 'utf8');
+  if (!/url\.scheme\?\.lowercased\(\)\s*==\s*"https"/.test(updatesSrc)) {
+    fail('trust-boundaries', 'Updates.swift must enforce HTTPS for non-scripted update requests');
+  }
+
+  // 7d. APFS case-insensitivity: SwiftPM target names and bundle binary placement
+  const pkgSwift = readFileSync(join(ROOT, 'Package.swift'), 'utf8');
+  const targets = [...pkgSwift.matchAll(/\.executableTarget\([^)]*name:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const seenLower = new Map();
+  for (const name of targets) {
+    const low = name.toLowerCase();
+    if (seenLower.has(low)) {
+      fail('apfs-case', `Package.swift targets '${seenLower.get(low)}' and '${name}' collide on case-insensitive APFS`);
+    }
+    seenLower.set(low, name);
+  }
+  const buildAppSrc = readFileSync(join(ROOT, 'scripts/build-app.sh'), 'utf8');
+  if (/Contents\/MacOS\/writeon\b/.test(buildAppSrc)) {
+    fail('apfs-case', 'scripts/build-app.sh must not place writeon in Contents/MacOS/ (collides with WriteOn on APFS)');
+  }
+  if (!buildAppSrc.includes('Contents/SharedSupport/bin/writeon')) {
+    fail('apfs-case', 'scripts/build-app.sh must install writeon into Contents/SharedSupport/bin/writeon');
+  }
+}
+
+// 7e. Keyboard & overlay wiring invariants
+{
+  const mainSrc = stripCommentsAndStrings(readFileSync(join(ROOT, 'web/src/main.js'), 'utf8'));
+  const listenIdx = mainSrc.indexOf('keys.listen()');
+  const loadIdx = mainSrc.indexOf('keys.load(');
+  if (listenIdx < 0 || loadIdx < 0) {
+    fail('keyboard-wiring', 'web/src/main.js must call keys.listen() and keys.load(...)');
+  } else {
+    const mustPrecedeListen = [
+      'createContextMenu(',
+      'createCards(',
+      'createSourceView(',
+      'createLab(',
+      'createPalette(',
+      'createPanel(',
+      'createReview(',
+      'initVim(',
+    ];
+    for (const token of mustPrecedeListen) {
+      const idx = mainSrc.indexOf(token);
+      if (idx < 0) fail('keyboard-wiring', `web/src/main.js missing expected feature setup '${token}'`);
+      else if (idx > listenIdx) fail('keyboard-wiring', `web/src/main.js registers '${token}' after keys.listen()`);
+    }
+    for (const m of mainSrc.matchAll(/\bcommands\.register\s*\(/g)) {
+      if (m.index > loadIdx) {
+        fail('keyboard-wiring', 'web/src/main.js calls commands.register(...) after keys.load(...)');
+      }
+    }
+  }
+
+  // Every capture-phase keydown listener in web/src/ must guard event.isComposing.
+  for (const file of walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'))) {
+    const src = readFileSync(file, 'utf8');
+    const re = /\.addEventListener\s*\(\s*['"]keydown['"]\s*,/g;
+    for (const m of src.matchAll(re)) {
+      let depth = 0;
+      let start = src.indexOf('(', m.index);
+      let end = start;
+      for (let i = start; i < src.length; i += 1) {
+        if (src[i] === '(') depth += 1;
+        else if (src[i] === ')') {
+          depth -= 1;
+          if (depth === 0) {
+            end = i;
+            break;
+          }
+        }
+      }
+      const callText = src.slice(m.index, end + 1);
+      const isCapture = /,\s*(?:true|\{\s*[^}]*\bcapture\s*:\s*true)\s*\)$/.test(callText);
+      if (!isCapture) continue;
+      // Either inline handler checks isComposing, or named callback (e.g. onKey) checks isComposing in the file.
+      const isNamedFn = /\.addEventListener\s*\(\s*['"]keydown['"]\s*,\s*([A-Za-z_$][\w$]*)\s*,/.exec(callText);
+      const hasGuard = isNamedFn ? /\bisComposing\b/.test(src) : /\bisComposing\b/.test(callText);
+      if (!hasGuard) {
+        fail('keyboard-wiring', `${rel(file)} registers a capture-phase keydown listener without guarding event.isComposing`);
+      }
+    }
   }
 }
 
@@ -227,7 +371,6 @@ function stripCommentsAndStrings(src) {
 
     if (
       content.includes('com.thesimhons.writeon') &&
-      !r.startsWith('docs/superpowers/') &&
       r !== 'scripts/lint.mjs'
     ) {
       fail('bundle-id', `${r} still references old bundle ID 'com.thesimhons.writeon' (use 'dev.iurysouza.writeon')`);
@@ -241,6 +384,7 @@ function stripCommentsAndStrings(src) {
   const mdFiles = [
     join(ROOT, 'README.md'),
     join(ROOT, 'AGENTS.md'),
+    join(ROOT, 'CHANGELOG.md'),
     ...walk(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')),
     ...walk(join(ROOT, '.agents')).filter((f) => f.endsWith('.md')),
   ].filter((f) => existsSync(f));

@@ -64,7 +64,7 @@ cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 cp -R "$ROOT/packaging/en.lproj" "$APP/Contents/Resources/en.lproj"
 # Where the build came from, as git names it: v1.0.1 at a release's tag, v1.0.1-1-g0ce718c a
 # commit after it, and -dirty on the end with changes not committed; and the commit itself.
-# About shows the commit for a release and the rest for any other build (docs/development.md#versions-and-releases).
+# About shows the commit for a release and the rest for any other build.
 # A copy with no history has nothing to say.
 if [ "$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$ROOT" && pwd -P)" ]; then
   SOURCE="$(git -C "$ROOT" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null || true)"

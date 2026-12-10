@@ -275,3 +275,11 @@ body.is-vim #vim-caret.is-showing {
 [data-keys="visual"] body.is-vim #editor {
   caret-color: transparent;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #underlay .review-bar {
+    transition:
+      background-color 140ms ease,
+      opacity 140ms ease;
+  }
+}

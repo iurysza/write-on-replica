@@ -46,7 +46,7 @@ export function createCards({ editor, keys }) {
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!showing || event.key !== 'Escape') return;
+      if (!showing || event.isComposing || event.key !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       close();

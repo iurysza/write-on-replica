@@ -75,112 +75,16 @@ Default global commands defined in `web/src/keys/defaults.js`:
 - shell-owned window commands: `new`, `close`, `settings`, `minimize`, `quit`
 - Vim toggle: `vim.toggle` (registered in `web/src/features/vim.js`, unbound by default)
 
-## Keymap architecture
 
-Key presses and menu bar clicks flow into one command dispatcher:
+## The Lab shortcuts
 
-```mermaid
-flowchart LR
-    Key["keydown event"] --> Chord["chordOf() in chord.js"]
-    Chord --> Map["keymap (active mode, then global)"]
-    Map --> Cmd["commands.run(name)"]
-    Menu["Menu bar item (menu.command)"] --> Cmd
-```
-
-| Part | Code | Responsibility |
-| --- | --- | --- |
-| Commands | `web/src/commands.js` | Maps command names to handlers, `enabled` checks and `yields` flags. Knows nothing about keys. |
-| Chords | `web/src/keys/chord.js` | Pure chord parsing, formatting and `keydown` conversion. |
-| Keymap | `web/src/keys/keymap.js` | Pure per-mode and `global` binding tables plus multi-key sequence state. |
-| Defaults | `web/src/keys/defaults.js` | Built-in global command defaults and shortcuts-card labels. |
-| Runtime catalog | `web/src/keys/catalog.js` | Pure builder that groups commands from `defaults.js` and `keymap` for **Settings**. |
-| The Lab | `web/src/keys/lab.js` | Pure menu navigation transitions, key classification and button badge formatting. |
-| Config | `web/src/keys/config.js` | Pure JSONC parser (`plainJSON`, `readConfig`) and commented file template generator. |
-| Keyboard listener | `web/src/features/shortcuts.js` | Single `keydown` listener that resolves chords, manages held typing prefixes and updates labels. |
-| Native store and writer | `Sources/WriteOn/KeyBindings.swift`, `KeyBindingsEditor.swift` | Reads, syncs and edits `keybindings.json` in place (`JSONCEditor`), enforces reserved/conflict rules (`KeyBindingsRules`) and converts chords into menu key equivalents. |
-| Settings UI | `Sources/WriteOn/ShortcutsEditorView.swift`, `SettingsWindowController.swift` | Renders the grouped **Keys** card, captures recorded chords through `SettingsWindow`, and drives conflict and reset flows. |
-
-The running page exposes the registries on `window.writeOn.commands` and `window.writeOn.keys`.
-
-### Registering commands
-
-```js
-commands.register('view.fontLarger', () => grow(), { enabled: () => size < MAX });
-commands.run('view.fontLarger');
-commands.can(name);
-commands.has(name);
-commands.names();
-```
-
-Original commands keep single-word names (`bold`, `save`, `ghost`) for compatibility with user config files. Newer commands use a dotted namespace (`view.fontLarger`, `alternatives.next`, `text.tab`, `lab.apply`, `vim.wordForward`).
-
-Setting `yields: true` lets a key pass through to default browser or editor handling whenever `enabled()` returns `false` (used by Overflow's `use`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `lab.apply`, `lab.walk`, the `lab-walk` commands, `vim.normal` and `vim.cancel`). Any command without `yields: true` consumes its key even when disabled.
-
-### Modes and event priority
-
-The keymap holds one table per mode plus `global`. Lookups check the current mode first and fall back to `global`. The default mode is `insert`; enabling Vim mode adds `normal` and `visual` modes (`typing: false`), and **The Lab** registers the `lab-walk` mode table for walk-through buttons.
-
-```js
-const { keys, commands } = window.writeOn;
-
-keys.defineMode('normal', {
-	typing: false,
-	unbound: (chord, event) => false,
-});
-
-commands.register('vim.left', () => move(-1));
-commands.register('vim.insert', () => keys.setMode('insert'));
-keys.keymap.addDefaults('normal', { 'vim.left': ['h', 'Left'], 'vim.insert': ['i'], 'vim.top': ['g g'] });
-keys.keymap.addDefaults('insert', { 'vim.normal': ['Escape'] });
-
-keys.setMode('normal');
-keys.on(() => paint(keys.mode, keys.keymap.pending));
-```
-
-Key constraints for features that add modes or shortcuts:
-
-- overlays take keys before the keymap: context menu, cards, Source view and the Lab popover register capture listeners before `main.js` calls `keys.listen()`, so they consume `Escape` and navigation keys first
-- register every command in `main.js` before `keys.load(...)` runs so user entries in `keybindings.json` match known commands
-- mode bindings take precedence over `global`: give mode-level `Escape` commands `yields: true` and an `enabled` guard so overlays still close first
-- modes apply only inside `#editor`: inputs outside `#editor` (alternatives panel rows and **Overflow**) and non-editor controls (buttons and Source view) resolve `global` shortcuts only
-- `document.documentElement.dataset.keys` mirrors the active mode for CSS rules such as `[data-keys='normal'] #editor`
-- while a multi-key sequence is in progress (`g` of `g g`), `keys.keymap.pending` holds the prefix; in typing modes, printable prefixes held in `#editor` write back after 400 ms (`PENDING_TIMEOUT_MS`) if not completed
-- `unbound(chord, event)` receives keys not matched by any binding, which Vim mode uses for numeric counts (`3w`) and to stop version keys from collapsing a visual selection when the cursor is not on a group
-- `keys.perform(name, ...args)` invokes a command with arguments; keyboard presses invoke commands with no arguments
-
-### Menu bar synchronization
-
-`KeyBindings.swift` hands the raw `keybindings.json` text to the page over `keys.get`, and the page returns resolved single-press menu equivalents and the live command catalog over `keys.resolved` (preferring a `Cmd` chord when a command has multiple bindings). `MainMenu.show` updates every item tagged with `command.<name>`. When a change is made in **Settings > Shortcuts**, `KeyBindings` writes `keybindings.json`, updates `MainMenu` and **Settings** synchronously, and emits `keys.changed` to every open window.
-
-For page commands, WebKit delivers key presses to the page before AppKit runs menu shortcuts, so the menu item displays the binding and provides mouse access. For shell-owned commands (`new`, `close`, `settings`, `minimize`, `quit`), a `Cmd` binding runs natively through the menu bar (working even with no window open), while a non-Command binding is intercepted by the page and forwarded via `app.command`.
-
-To add a command to the menu bar, declare it in `Sources/WriteOn/MainMenu.swift` with `command("Title", "name")` and define its default keys in `web/src/keys/defaults.js` or `addDefaults`.
-
-## The Lab
-
-The Lab menu, proposal cards and walk-throughs work completely from the keyboard with Vim mode on or off (`web/src/features/lab.js`, pure logic in `web/src/keys/lab.js`).
-
-- `lab` (`Cmd+K`, global, rebindable) opens and closes the Lab menu from anywhere in the window and leaves read mode. Opening the menu closes any open card or Source view so the menu never sits behind a modal sheet; if the alternatives panel is open, it stays open beside the menu and `Escape` closes the menu first (restoring focus to the panel) before a second `Escape` closes the panel.
-- Inside `#labmenu`, the navigation keys are fixed (not rebindable; only `lab` is rebindable for opening and closing the menu). While open, `#labmenu` holds focus (`tabindex="-1"`) and handles keys in the capture phase before the keymap, Vim mode or WebKit: `Ctrl+J` or `Down` and `Ctrl+K` or `Up` move the single lit row across the guide and ideas (shared with pointer hover), `Tab` and `Shift+Tab` step through the trim levels (wrapping at the ends, starting one step from the pending level), `Return` runs the lit row or marked level, and `Escape` or the `lab` key closes the menu and restores focus and selection. Other editing keys and input-method composition are blocked while the menu is open; native app/window shortcuts pass through.
-- On `#labcard`, `lab.apply` (`Cmd+Return`, `yields: true`) runs **Ghost all** or **Fix all** and `lab.walk` (`Cmd+Shift+Return`, `yields: true`) starts **Walk through**. Dismissing a non-walking pass card with `Escape` runs in the bubble phase after top overlays, after Vim (leaving `insert` or `visual` mode or cancelling a pending key first, then dismissing from plain `normal` mode or with Vim off) and after the alternatives panel.
-- During a walk-through, single-key actions live in the `lab-walk` mode table (capture phase before Vim or the editor, all rebindable): `lab.ghost` (`g`), `lab.revive` (`r`), `lab.next` (`n`), `lab.cancel` (`c`) for trims; `lab.fix` (`f`), `lab.keep` (`k`) for typos; `Escape` returns to the proposal summary. Every button badge reflects your current bindings in `keybindings.json`.
-
-```jsonc
-{
-  "keys": {
-    "lab": ["Ctrl+L"],
-    "lab.apply": ["Ctrl+G"],
-    "lab.walk": ["Ctrl+W"]
-  },
-  "modes": {
-    "lab-walk": { "lab.ghost": ["x"], "lab.revive": ["k"] }
-  }
-}
-```
+- `Cmd+K` (`lab`): open or close the Lab menu. Inside the menu: `Ctrl+J`/`Ctrl+K` or `Up`/`Down` move rows, `Tab`/`Shift+Tab` cycle trim levels, `Return` runs, `Escape` closes.
+- On proposal cards: `Cmd+Return` (`lab.apply`) runs **Ghost all** / **Fix all**; `Cmd+Shift+Return` (`lab.walk`) starts **Walk through**.
+- During walk-through (`lab-walk` mode): `g` (`lab.ghost`), `r` (`lab.revive`), `n` (`lab.next`), `c` (`lab.cancel`) for trims; `f` (`lab.fix`), `k` (`lab.keep`) for typos; `Escape` returns to summary.
 
 ## Vim mode
 
-Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind `vim.toggle` in `keybindings.json`. **Settings > Shortcuts** also includes a wrapped-line navigation toggle (`j`/`k` moving by visual wrapped lines instead of logical paragraphs).
+Turn Vim mode on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind `vim.toggle` in `keybindings.json`. **Settings > Shortcuts** also includes a wrapped-line toggle (`j`/`k` by visual wrapped lines).
 
 | Mode | Commands and default keys |
 | --- | --- |
@@ -194,37 +98,9 @@ Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is off 
 
 Counts (`3w`, `10j`, `2dd`, `d2w`) and doubled operators (`dd`, `cc`, `yy`) reuse the registered motion and operator commands, so rebinding a motion or operator automatically updates combinations.
 
-### Visual mode
 
-Pressing `v` or `V` in normal mode starts a characterwise or linewise selection; pressing the same key again exits visual mode and pressing the other switches selection kind. Motions extend the cursor end with counts. Operators act immediately: `d` (or `x`) and `y` return to normal mode, and `c` enters insert mode.
+### Visual mode and version cycling
 
-Because visual mode updates the page's real selection, commands that act on selections (`alternatives`, `ai-alternatives`, `bold`, `italic`, `ghost`, `stash`) operate on the exact visual range and exit visual mode once focus leaves or text changes. Motions are bound separately in `normal` and `visual`.
-
-### Version keys and Tab in the text
-
-`alternatives.next` (`Ctrl+N`) and `alternatives.previous` (`Ctrl+P`) are `global` commands with `yields: true` (`web/src/features/alternatives.js`). They enable whenever no overlay (`source`, `lab` or a card) is open and the caret is on a group with more than one version, with Vim mode on or off. Anywhere else they yield so `Ctrl+N` and `Ctrl+P` move down and up a line as usual.
-
-In Vim `visual` mode, `Tab` and `Shift+Tab` are also bound to `alternatives.next` and `alternatives.previous`. They cycle any single unambiguous alternative group intersecting the visual selection (`groupForSelection` in `web/src/doc/target.js`) and reselect the newly shown version (`alternatives.selecting`). If a visual selection spans multiple overlapping or distinct groups, narrow the selection first; when the selection hits no group, visual mode's `unbound` handler consumes those version keys so `Ctrl+N` does not collapse the selection. To bind `Tab` and `Shift+Tab` to versions in Vim `normal` mode, add a `modes` entry in `keybindings.json`:
-
-```jsonc
-{
-  "modes": {
-    "normal": {
-      "alternatives.next": ["Tab"],
-      "alternatives.previous": ["Shift+Tab"]
-    }
-  }
-}
-```
-
-`text.tab` (`Tab`) and `text.tabBack` (`Shift+Tab`) are `global` commands with `yields: true` (`web/src/features/tab.js`). They enable only when focus is inside `#editor`, `keys.typing` is true (Vim mode off or Vim insert mode) and no Lab menu, Source view or card is open over the page:
-
-- `text.tab` inserts a `\t` character (4 characters wide via `tab-size` on `#editor` and Source view), replacing any selection, as its own undo step
-- `text.tabBack` does nothing and keeps focus in `#editor`
-- outside `#editor` (panel rows, **Overflow**, Source view, buttons) both yield to standard browser focus movement
-- in Vim normal mode, `Tab` does nothing (unbound in a `typing: false` mode)
-- to give both keys back to browser focus movement inside `#editor`, unbind them with `"keys": { "text.tab": [], "text.tabBack": [] }`
-
-In normal mode, the caret targets a group when the character under the block cursor belongs to it. In insert mode (or with Vim off), the caret targets a group anywhere from its start edge to its end edge, and tints the group once a key moves the caret there. Closing the alternatives panel or finishing an AI batch started by keyboard places the caret on that group ready for `Ctrl+N` or `Ctrl+P`.
-
-Insert-mode bindings are ignored while Vim mode is off, and printable prefix write-back runs only inside `#editor` (never in **Overflow** or panel rows).
+- `v` / `V` start characterwise or linewise visual selection; operators (`d`, `x`, `c`, `y`) and selection commands (`alternatives`, `ai-alternatives`, `bold`, `italic`, `ghost`, `stash`) act on the selection.
+- `Ctrl+N` / `Ctrl+P` cycle versions when the caret is on an alternative group (and yield to normal cursor movement elsewhere). In Vim `visual` mode, `Tab` / `Shift+Tab` also cycle a single intersected group.
+- `Tab` inserts a literal tab inside the editor when Vim is off or in insert mode (unbind `text.tab` / `text.tabBack` to restore browser focus movement).

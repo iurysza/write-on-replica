@@ -131,7 +131,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!open) return;
+      if (!open || event.isComposing) return;
       const all = rows().filter(live);
       const at = all.findIndex((row) => row.classList.contains('is-current'));
       if (event.key === 'Escape') {

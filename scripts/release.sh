@@ -3,7 +3,7 @@
 # Pushing the tag is what makes the release: GitHub builds the app from the tagged commit,
 # tests it and publishes it (.github/workflows/release.yml).
 #   scripts/release.sh patch|minor|major
-# Which number goes up is in docs/development.md#versions-and-releases. What the release brings is
+# Version numbers follow Semantic Versioning. What the release brings is
 # what CHANGELOG.md has under "Unreleased", which becomes the new version's. Only what is
 # already on GitHub's main, and tested, is released: the working copy must have no changes
 # and be neither ahead of origin/main nor behind it.
@@ -22,7 +22,7 @@ fail() {
 LEVEL="${1:-}"
 case "$LEVEL" in
   patch | minor | major) ;;
-  *) fail "say which number goes up: patch, minor or major (see docs/development.md#versions-and-releases)" ;;
+  *) fail "say which number goes up: patch, minor or major (Semantic Versioning)" ;;
 esac
 if [ -z "$(git config user.email || true)" ]; then
   [ -n "${GIT_COMMITTER_NAME:-}" ] && [ -n "${GIT_COMMITTER_EMAIL:-}" ] || fail "git has no name to sign the commit and the tag with: set user.name and user.email, or GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL"

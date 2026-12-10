@@ -38,7 +38,7 @@ scripts/build-app.sh
 open build/Write_On.app
 ```
 
-Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. `scripts/build-app.sh` automatically falls back to direct `swiftc` compilation if Command Line Tools hits the Swift 6.3.2 SwiftPM manifest link error (see [Development and testing](docs/development.md#prerequisites-and-build-layout)). Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
+Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. `scripts/build-app.sh` automatically falls back to direct `swiftc` compilation if Command Line Tools hits the Swift 6.3.2 SwiftPM manifest link error. Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
 
 The first window opens on a short welcome piece in read mode. Click the word count at the top left, or press `Ctrl+Shift+R`, to turn the tools on. Every later window starts blank, and **Help > The Welcome Piece** brings the sample back.
 
@@ -86,8 +86,6 @@ Read the guides in `docs/` for full user instructions, architecture and contribu
 
 - [User guide](docs/using.md): auto-save, Lab keyboard flow, themes and how to add one, shortcut customization, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): the **Settings > Shortcuts** editor, `keybindings.json`, reserved keys, command names, modal keymaps, Lab keys and Vim bindings
-- [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, auto-save and session restore, AI networking and the keychain, and verification
-- [Development and testing](docs/development.md): scripts, linting, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
 - [Agent guide](AGENTS.md): repository invariants, build/test commands and review traps for coding agents
 - [Changelog](CHANGELOG.md): release history and unreleased fork changes
 

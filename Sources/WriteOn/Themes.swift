@@ -3,7 +3,7 @@ import AppKit
 /// A theme: the colors of the app, read from one file in the page's `themes` folder
 /// (web/themes). The page makes its stylesheet of the file (web/src/theme.js); the shell
 /// needs only the few colors it draws itself: the ground of the window, and the dots a
-/// theme is shown by in Settings. What a file must hold is said in docs/themes.md, and
+/// theme is shown by in Settings. What a file must hold is said in docs/using.md, and
 /// the shell and the page must agree on it.
 struct Theme: Equatable {
     enum Kind: String { case light, dark }

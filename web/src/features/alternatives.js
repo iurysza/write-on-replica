@@ -432,6 +432,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
   document.addEventListener(
     'keydown',
     (event) => {
+      if (event.isComposing) return;
       const direction = STEP[event.key];
       const destroys = event.key === 'Delete' || event.key === 'Backspace';
       if ((!direction && !destroys) || !hovered || ui.get('read')) return;
@@ -563,7 +564,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
       // A modifier going down is not yet a key: Shift on the way to a capital is typing.
       // Nor is a key something else has had already: an arrow that turned the group under
       // the pointer did not move the caret.
-      if (event.defaultPrevented) return;
+      if (event.isComposing || event.defaultPrevented) return;
       if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) led = true;
     },
     true,

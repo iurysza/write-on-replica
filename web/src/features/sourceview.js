@@ -143,7 +143,7 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!ui.get('source') || event.key !== 'Escape') return;
+      if (!ui.get('source') || event.isComposing || event.key !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       close();
