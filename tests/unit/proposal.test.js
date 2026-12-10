@@ -699,3 +699,24 @@ test('passageForSelection resolves single-char, partial, enclosing, linewise, ex
   assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(1, 0)), null);
   assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(0, m2Start + 1)), m2);
 });
+
+// --- B8: a fix re-checks the text it points at -----------------------------------------------------
+
+test('B8: a fix whose offsets no longer cover the text it was made for is skipped, not written over its neighbours', () => {
+  const blocks = B(TYPOS);
+  const [mark] = marksFor(blocks, [[1, 'Teh', 'misspelled', 'The']]);
+  assert.equal(mark.expected, 'Teh', 'a fix records what it expects to find');
+  // The text moved under the mark without followMarks noticing: two letters went in before it.
+  const drifted = insertText(blocks, { block: mark.block, offset: 0 }, 'Oh').blocks;
+  assert.equal(applyFixes(drifted, [mark]), drifted, 'the stale fix changes nothing');
+  // A mark whose range runs off the end of its block, or whose block is gone, is skipped too.
+  const outside = { ...mark, ranges: [{ start: 9990, end: 9993 }] };
+  assert.equal(applyFixes(blocks, [outside]), blocks);
+  assert.equal(applyFixes(blocks, [{ ...mark, block: 999 }]), blocks);
+  // A sound fix beside a stale one still lands.
+  const [good] = marksFor(drifted, [[1, 'has has', 'said twice', 'has']]);
+  const made = applyFixes(drifted, [mark, good]);
+  assert.ok(textOf(made[mark.block]).startsWith('OhTeh first line has a'), textOf(made[mark.block]));
+  // The same mark at its own text still works.
+  assert.equal(textOf(applyFixes(blocks, [mark])[mark.block]).slice(0, 3), 'The');
+});

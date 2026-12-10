@@ -11,6 +11,7 @@
 
 import { TRIM_LEVELS, labRequest } from '../ai/prompts.js';
 import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.js';
+import { EMPTY as TRIM_EMPTY, transitionTrimCache } from '../doc/trim-cache.js';
 import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, passageForSelection, wordsIn } from '../doc/proposal.js';
 import { percentChange, chooseCuts } from '../doc/trim.js';
 import { normalizeBlocks } from '../doc/blocks.js';
@@ -1311,21 +1312,33 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   // first, and every level is counted out from the one answer. So in the clip "Tighten
   // more", chosen some seconds after "Slight trim" was read, is there at once. The answer is
   // kept until the piece changes.
-  const trims = { text: null, reading: null }; // reading: { request, settled, outcome, answer, heard }
+  // An explicit machine (doc/trim-cache.js): empty, reading (entry: { request, settled,
+  // answer, heard, stopped }) or kept (outcome).
+  let trims = TRIM_EMPTY;
+  function trimEvent(event) {
+    const { state, effects } = transitionTrimCache(trims, event);
+    trims = state;
+    for (const effect of effects) {
+      if (effect.type === 'cancel') {
+        effect.entry.stopped = true;
+        effect.entry.request?.cancel();
+      }
+    }
+  }
   const scopeKey = (scope) => (scope ? `${scope.start.block}:${scope.start.offset}-${scope.end.block}:${scope.end.offset}` : 'all');
   const textOf = (paragraphs, scope = null) =>
     `${scopeKey(scope)}\u0002${paragraphs.map(({ n, block, map, text }) => `${n}\u0000${block}\u0000${map[0] ?? ''}:${map[map.length - 1] ?? ''}\u0000${text}`).join('\u0001')}`;
 
   /** Forgets the answer kept, and calls it off if it is still on its way. */
   function forgetTrims() {
-    trims.reading?.request.cancel();
-    trims.reading = null;
-    trims.text = null;
+    trimEvent({ type: 'forget' });
   }
 
   /** Calls off an answer still on its way. One that has come is kept. */
   function stopReading() {
-    if (trims.reading && trims.reading.outcome === undefined) trims.reading.request.cancel();
+    // At once, not when the cancelled request settles: a trim asked for in the same task
+    // asks afresh instead of waiting on the answer just called off (B9).
+    trimEvent({ type: 'stop' });
   }
 
   /**
@@ -1341,16 +1354,15 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
    * The Lab keeps an answer only if it can read it and it speaks of half of the sentences
    * or more. Otherwise, the next trim asks again.
    */
-  function readTrims(paragraphs) {
-    if (trims.reading) return trims.reading.settled;
+  function readTrims(paragraphs, key) {
+    if (trims.kind === 'reading') return trims.entry.settled;
     const offer = paragraphs.map(({ n, text }) => ({ n, text }));
     // `answer` is what has come so far; `heard` is told each time more of it comes.
-    const entry = { request: null, outcome: undefined, settled: null, answer: '', heard: null };
-    const drop = () => {
-      if (trims.reading === entry) trims.reading = null;
-    };
+    const entry = { request: null, settled: null, answer: '', heard: null, stopped: false };
+    const drop = () => trimEvent({ type: 'dropped', entry });
     /** Asks the model. `first` is the thin answer to the first request, if this is the second request. */
     const ask = (first = null) => {
+      if (entry.stopped) return Promise.reject(Object.assign(new Error('canceled'), { canceled: true }));
       entry.answer = '';
       entry.request = ai.start(labRequest('trim', offer), (text) => {
         entry.answer += text;
@@ -1380,7 +1392,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     entry.settled = ask().then(
       (said) => {
         if (typeof said === 'string' || thin(said)) drop();
-        else entry.outcome = said;
+        else trimEvent({ type: 'settled', entry, outcome: said });
         return said;
       },
       (error) => {
@@ -1388,7 +1400,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
         throw error;
       },
     );
-    trims.reading = entry;
+    trimEvent({ type: 'start', key, entry });
     return entry.settled;
   }
 
@@ -1434,10 +1446,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       return;
     }
     const text = textOf(paragraphs, activeScope);
-    if (trims.text !== text) {
-      forgetTrims();
-      trims.text = text;
-    }
+    trimEvent({ type: 'retarget', key: text });
     const mine = pass;
     const settle = (said, { instant = false } = {}) => {
       if (pass !== mine) return; // put away, or another level chosen, meanwhile
@@ -1458,15 +1467,15 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       else startReveal('trim', passages());
       syncVisual({ force: true });
     };
-    if (trims.reading && trims.reading.outcome !== undefined) {
-      settle(trims.reading.outcome, { instant: true }); // read already: it is there at once
+    if (trims.kind === 'kept') {
+      settle(trims.outcome, { instant: true }); // read already: it is there at once
       return;
     }
     timeReading();
     report();
     startSweep();
-    const reading = readTrims(paragraphs);
-    const entry = trims.reading;
+    const reading = readTrims(paragraphs, text);
+    const { entry } = trims;
     // The answer is every sentence over again and takes a while to come. What the sentences
     // that have arrived could lose is faded meanwhile, as in the clip. How much the level
     // will take cannot be counted until all of it is in, so each sentence is judged by
@@ -1797,7 +1806,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     /** Forgets what the model has said about trimming this piece: the next trim asks afresh. */
     forget: forgetTrims,
     /** Whether what the model said about trimming this piece is kept. */
-    read: () => trims.reading?.outcome !== undefined,
+    read: () => trims.kind === 'kept',
     trimmed,
     selecting(mode) {
       visualSelection = mode;

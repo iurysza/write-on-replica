@@ -71,3 +71,28 @@ test('renaming the home variant keeps it home', () => {
   assert.equal(session.change('tensions', 'pressure', 10), 'high');
   assert.equal(session.change('pressure', 'tensions', 20), 'low');
 });
+
+test('the session is an explicit inactive/active state', () => {
+  const session = new ToneSession({ idleMs: 1000 });
+  assert.deepEqual(session.state, { kind: 'inactive' });
+  assert.equal(session.home, null);
+  session.begin('a', 10);
+  assert.deepEqual(session.state, { kind: 'active', home: 'a', lastChange: 10 });
+  assert.equal(session.change('a', 'b', 500), 'high');
+  assert.deepEqual(session.state, { kind: 'active', home: 'a', lastChange: 500 });
+  session.rename('a', 'A');
+  assert.deepEqual(session.state, { kind: 'active', home: 'A', lastChange: 500 });
+  session.rename('zzz', 'q'); // not home: nothing changes
+  assert.equal(session.home, 'A');
+  // a pause longer than idleMs starts a new session from where the text stands
+  assert.equal(session.change('b', 'A', 2000), 'high');
+  assert.deepEqual(session.state, { kind: 'active', home: 'b', lastChange: 2000 });
+  session.end();
+  assert.deepEqual(session.state, { kind: 'inactive' });
+  assert.equal(session.home, null);
+  session.rename('b', 'c'); // inactive: ignored
+  assert.deepEqual(session.state, { kind: 'inactive' });
+  // a change while inactive begins a session at `from`
+  assert.equal(session.change('x', 'x', 3000), 'low');
+  assert.deepEqual(session.state, { kind: 'active', home: 'x', lastChange: 3000 });
+});

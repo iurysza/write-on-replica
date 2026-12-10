@@ -6,7 +6,7 @@
 harness: smoke verify-harness
 typing: typing caret paste drag emphasis tab-text
 alternatives: marks cycle panel panel-escape pointed explode group-edits tab-cycle marks-default marks-left-off
-ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard
+ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard ai-panel-machines
 ghost: ghost
 overflow: overflow
 review: review

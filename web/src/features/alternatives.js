@@ -123,6 +123,10 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     const group = editor.groups[vid];
     if (!group) return -1;
     const from = group.variants[group.active];
+    // The step says which variant of which group it made, and from what text, so that the
+    // panel can forget exactly this one (panel.js beginAsk, B5). The index is where the
+    // new variant will go: addVariant appends.
+    const meta = { label: 'add alternative', vid, index: group.variants.length, text: text.trim() };
     let index = -1;
     editor.change(
       'add alternative',
@@ -134,7 +138,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
         draft.blocks = showVariant(draft.blocks, vid, grown.variants[index], { agreeArticle: agrees(grown) }).blocks;
       },
       // A variant typed letter by letter is one step with the edits that follow (see edit).
-      { coalesceKey: `edit:${vid}:${group.variants.length}` },
+      { coalesceKey: `edit:${vid}:${group.variants.length}`, meta },
     );
     if (index >= 0 && show) {
       blurIn(vid);

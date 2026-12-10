@@ -512,13 +512,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         // The AI is asked from here, where the key is, and its answer is passed back in pieces.
         bridge.on("ai.start", sync: { [weak self] params in
             guard let self else { return nil }
-            try self.ai.start(params, for: self.id) { [weak self] event, payload in
+            try self.ai.start(params, for: self.controlID) { [weak self] event, payload in
                 self?.bridge.emit(event, payload)
             }
             return nil
         })
         bridge.on("ai.cancel", sync: { [weak self] params in
-            if let self, let id = params["id"] as? String { self.ai.cancel(id, for: self.id) }
+            if let self, let id = params["id"] as? String { self.ai.cancel(id, for: self.controlID) }
             return nil
         })
         // The name of the model in force, for the page to say what it is waiting for.
@@ -670,7 +670,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         pageIsReady = false
-        ai.cancelAll(for: id)
+        ai.cancelAll(for: controlID)
         // A closing window is not brought back: its close goes on without the page.
         if docState.isClosing {
             Self.report("the page process ended while closing")
@@ -833,7 +833,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         for effect in effects {
             switch effect {
             case .cancelAI:
-                ai.cancelAll(for: id)
+                ai.cancelAll(for: controlID)
             case .flushPage:
                 startCloseFlush()
             case .askUnresponsive:
@@ -1218,7 +1218,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     }
 
     func windowWillClose(_ notification: Notification) {
-        ai.cancelAll(for: id)
+        ai.cancelAll(for: controlID)
         cliDrainTimer?.cancel()
         closeFlushTimer?.cancel()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Bridge.name, contentWorld: .page)

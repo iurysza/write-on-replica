@@ -8,30 +8,78 @@
 // came whole.
 
 import { textOf, locateGroup } from '../doc/blocks.js';
+import { IDLE, transitionAIAlts, checkAIAltsState, contextFor } from '../doc/ai-alts-state.js';
 import { alternativesRequest } from '../ai/prompts.js';
 import { LineStream, suggestionFilter } from '../ai/parse.js';
 
 const MIN_DANCE_MS = 750;
 const BETWEEN_MS = 140; // from one suggestion's arrival to the next
-const NOTHING_NEW = 'The AI had nothing new to offer.';
 
 export function initAIAlternatives({ editor, panel, alternatives, ai, commands, keys }) {
-  let current = null; // the request under way
+  // Where the asking is (doc/ai-alts-state.js): idle, streaming one request, or sealed.
+  let state = IDLE;
+  // The live request's own handles: its stream and the timer that shows the next suggestion.
+  let live = null; // { id, stream, timer, began }
+  let serial = 0;
   // The command was asked for from the text in a mode where typing is not writing (Vim's
   // normal or visual mode): when the batch is in, the panel closes and the caret is back on
   // the group, so that Tab goes through what came.
   let returning = false;
 
+  function dispatch(event) {
+    const result = transitionAIAlts(state, event);
+    state = result.state;
+    checkAIAltsState(state);
+    for (const effect of result.effects) run(effect);
+  }
+
+  function run(effect) {
+    switch (effect.type) {
+      case 'cancel':
+        if (live) {
+          live.stream?.cancel();
+          // Still streaming this request: all that was asked for is in, and what came is
+          // still shown one at a time. Otherwise the request is over.
+          if (state.kind !== 'streaming' || state.id !== live.id) {
+            clearTimeout(live.timer);
+            live = null;
+          }
+        }
+        break;
+      case 'show':
+        panel.ai.arrive(effect.text);
+        break;
+      case 'fail':
+        live = null;
+        panel.ai.fail(effect.message);
+        break;
+      case 'callOff':
+        live = null;
+        panel.ai.cancel?.();
+        break;
+      case 'commit': {
+        live = null;
+        const { vid, texts } = effect;
+        panel.ai.finish(() => alternatives.addMany(vid, texts, { ai: true }));
+        if (effect.returning && panel.target() === vid) {
+          panel.close();
+          if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            const mark = document.querySelector(`#decor .mark[data-vid="${CSS.escape(vid)}"]`);
+            mark?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+          }
+        }
+        break;
+      }
+    }
+  }
+
   function stop() {
-    if (!current) return;
-    current.stream.cancel();
-    clearTimeout(current.timer);
-    current = null;
+    dispatch({ type: 'stop' });
   }
 
   function ask(vid) {
     stop();
-    if (sealed) return;
+    if (state.kind === 'sealed') return;
     const group = editor.groups[vid];
     const where = locateGroup(editor.blocks, vid);
     if (!group || !where) return;
@@ -39,51 +87,30 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
     // Nothing the model sends is taken as given: lines are cleaned, repeats and extras dropped.
     const accept = suggestionFilter({ existing: group.variants, count: request.count, scope: group.scope });
     const lines = new LineStream();
-    const waiting = [];
-    const shown = [];
-    const began = performance.now();
-    let ended = null; // null while the answer is still coming, then {} or { error }
-    const mine = { stream: null, timer: 0, returning };
+    const id = ++serial;
+    const mine = { id, stream: null, timer: 0, began: performance.now() };
+    live = mine;
+    dispatch({ type: 'start', id, vid, returning, context: contextFor(editor.blocks, vid) });
     returning = false;
-    current = mine;
 
     const take = (found) => {
+      const texts = [];
       for (const line of found) {
         const text = accept(line);
-        if (text) waiting.push(text);
+        if (text) texts.push(text);
       }
-      if (!ended && shown.length + waiting.length >= request.count) {
-        ended = {};
-        mine.stream.cancel(); // all that was asked for is here
-      }
+      dispatch({ type: 'accept', id, texts, count: request.count });
     };
-    // One suggestion at a time; when the answer is over and all are shown, the outcome.
     const step = () => {
       mine.timer = 0;
-      if (current !== mine) return;
-      if (waiting.length) {
-        const text = waiting.shift();
-        shown.push(text);
-        panel.ai.arrive(text);
+      if (live !== mine) return;
+      dispatch({ type: 'step', id });
+      if (live === mine && state.kind === 'streaming' && state.id === id && (state.waiting.length || state.ended)) {
         mine.timer = setTimeout(step, BETWEEN_MS);
-      } else if (ended) {
-        current = null;
-        if (ended.error) panel.ai.fail(ended.error);
-        else if (shown.length === 0) panel.ai.fail(NOTHING_NEW);
-        else {
-          panel.ai.finish(() => alternatives.addMany(vid, shown, { ai: true }));
-          if (mine.returning && panel.target() === vid) {
-            panel.close();
-            if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-              const mark = document.querySelector(`#decor .mark[data-vid="${CSS.escape(vid)}"]`);
-              mark?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
-            }
-          }
-        }
       }
     };
     const wake = () => {
-      if (current === mine && !mine.timer) mine.timer = setTimeout(step, Math.max(0, MIN_DANCE_MS - (performance.now() - began)));
+      if (live === mine && !mine.timer) mine.timer = setTimeout(step, Math.max(0, MIN_DANCE_MS - (performance.now() - mine.began)));
     };
 
     mine.stream = ai.start({ messages: request.messages, maxTokens: request.maxTokens, effort: request.effort }, (text) => {
@@ -93,13 +120,12 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
     mine.stream.done.then(
       () => {
         take(lines.flush());
-        ended = {};
+        dispatch({ type: 'done', id });
         wake();
       },
       (error) => {
         if (error.canceled) return;
-        // The line that was still coming is not whole, and is left out.
-        ended = shown.length + waiting.length > 0 ? {} : { error: error.message };
+        dispatch({ type: 'error', id, message: error.message });
         wake();
       },
     );
@@ -107,11 +133,17 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
 
   panel.ai.on(ask, stop);
 
+  // While it streams, an edit around the target (or one that takes it away) makes what is
+  // coming stale: it is called off and nothing is added (B4). Cycling the target, or the
+  // panel's own changes to what it shows, leave its context as it was.
+  editor.on('change', () => {
+    if (state.kind !== 'streaming') return;
+    dispatch({ type: 'edited', context: contextFor(editor.blocks, state.vid) });
+  });
+
   // A closing window: no more suggestions arrive and nothing is added to the document.
-  let sealed = false;
   function seal() {
-    sealed = true;
-    stop();
+    dispatch({ type: 'seal' });
   }
 
   // The command opens the panel on the selection or word, or stays on the target it has,
@@ -123,5 +155,5 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
     if (!panel.ai.begin()) returning = false;
   });
 
-  return { stop, seal };
+  return { stop, seal, state: () => state };
 }

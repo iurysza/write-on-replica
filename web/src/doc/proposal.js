@@ -203,7 +203,12 @@ export function makeMarks(paragraphs, items) {
     const here = items.filter((item) => item.n === paragraph.n).sort((a, b) => a.start - b.start);
     for (const { start, end, reason, replace } of here) {
       const mark = { id: `m${marks.length + 1}`, n: paragraph.n, block: paragraph.block, ranges: rangesFor(paragraph, start, end), reason };
-      if (replace !== undefined) mark.replace = replace;
+      if (replace !== undefined) {
+        mark.replace = replace;
+        // What the fix expects to find across its ranges: the block's text there is the
+        // offered text from start to end, ghosted text left out.
+        mark.expected = paragraph.text.slice(start, end);
+      }
       marks.push(mark);
     }
   }
@@ -219,6 +224,7 @@ export function applyFixes(blocks, marks) {
   const byBlock = new Map();
   for (const mark of marks) {
     if (mark.replace === undefined) continue;
+    if (!fixStillFits(blocks, mark)) continue; // the text moved under it: left alone (B8)
     const becomes = byBlock.get(mark.block) ?? new Map();
     mark.ranges.forEach((range, r) => {
       for (let at = range.start; at < range.end; at++) becomes.set(at, r === 0 && at === range.start ? mark.replace : '');
@@ -231,6 +237,21 @@ export function applyFixes(blocks, marks) {
     made = rewriteBlock(made, index, (offset) => becomes.get(offset) ?? text[offset]);
   }
   return made;
+}
+
+/**
+ * Whether a fix still points at what it was made for: its block and ranges are in the
+ * text, and, when it knows what it expects there, that text is still there.
+ */
+export function fixStillFits(blocks, mark) {
+  const block = blocks[mark.block];
+  if (!Number.isInteger(mark.block) || !block || !Array.isArray(mark.ranges) || mark.ranges.length === 0) return false;
+  const text = block.runs.map((piece) => piece.text).join('');
+  for (const range of mark.ranges) {
+    if (!(range.start >= 0 && range.start < range.end && range.end <= text.length)) return false;
+  }
+  if (mark.expected === undefined) return true;
+  return mark.ranges.map((range) => text.slice(range.start, range.end)).join('') === mark.expected;
 }
 
 // --- marks through an edit ----------------------------------------------------------------------
