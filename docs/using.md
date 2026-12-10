@@ -30,11 +30,13 @@ Text typed at the edge of bold or italic text is plain. Copying and pasting insi
 
 Spell checking, autocorrection and smart quotes are off by default regardless of macOS system preferences. Turn any of them on under **Edit > Spelling and Grammar** and **Edit > Substitutions**.
 
-### Text size
+### Font and text size
 
-The editor text defaults to 20px. Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to change it in 2px steps between 12px and 40px, and **View > Usual Text Size** (`Cmd+0`) to return to 20px. **Settings > Text size** offers the same values.
+The text of the piece starts in IBM Plex Mono at 20px.
 
-Line spacing scales proportionally and alternative marks stay aligned under their words. The chosen size persists across launches and syncs to every open window. Only the piece text changes size: panels, **Overflow** and the Markdown view stay fixed.
+Open **Settings > Appearance > Font** to choose from a curated list (IBM Plex Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro and Avenir Next) or choose **Other...** to search every font installed on your Mac. The piece, its versions in the alternatives panel, **Overflow** and the Markdown view use the chosen font; menus, buttons and handwritten labels stay fixed. The font persists across launches and syncs to every open window. If a chosen font is no longer installed on the Mac, the text falls back to IBM Plex Mono until it returns, and **Settings** notes the fallback.
+
+Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to change text size in 2px steps between 12px and 40px, and **View > Usual Text Size** (`Cmd+0`) to return to 20px. **Settings > Appearance > Text size** offers the same values. Line spacing scales proportionally and alternative marks stay aligned under their words. Text size persists across launches and syncs to every open window. Only the piece text changes size: panels, **Overflow** and the Markdown view stay fixed.
 
 ### The Lab
 
@@ -54,7 +56,7 @@ While a trim is active, the **Markdown** tab in Source view and **Post to X** us
 
 ### Vim mode
 
-Vim mode is off by default. Turn it on in **Settings** (`Cmd+,`) with **Vim mode**, or bind the `vim.toggle` command in `keybindings.json`.
+Vim mode is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind the `vim.toggle` command in `keybindings.json`.
 
 When tools are visible, a mode indicator (`NORMAL`, `INSERT`, `VISUAL` or `VISUAL LINE`) appears under the word count. In read mode, the indicator stays hidden so the window shows only text.
 
@@ -92,13 +94,15 @@ The file layout follows what Jason Fried's third clip shows (52 seconds of one f
 
 AI alternatives and **The Lab** call a language model. Every other feature works offline with no API key.
 
-Out of the box, Write On targets LunaRoute (`https://gw.lunaroute.com/v1`) with model `glm-5.3` over OpenAI's chat completions wire format. Open **Settings** (`Cmd+,`) to configure any OpenAI-compatible or Anthropic-compatible provider or local server:
+Out of the box, Write On targets LunaRoute (`https://gw.lunaroute.com/v1`) with model `glm-5.3` over OpenAI's chat completions wire format. Open **Settings > AI** (`Cmd+,`) to configure any OpenAI-compatible or Anthropic-compatible provider or local server:
 
-- **API key**: saved in your macOS login keychain and nowhere else
-- **Address**: base URL such as `https://api.openai.com/v1`, `https://api.anthropic.com`, `https://openrouter.ai/api/v1` or `http://localhost:11434/v1` (a full endpoint path also works)
-- **Format**: **OpenAI-style** (`POST .../chat/completions`), **Anthropic-style** (`POST .../v1/messages`) or **Automatic**. Automatic checks `WRITEON_API_FORMAT` first, then chooses Anthropic for `anthropic.com` hosts or `/messages` paths and OpenAI for everything else.
-- **Model**: type a model name or choose one from the dropdown list fetched from the provider's `/models` endpoint
-- **Test connection**: sends a short prompt and reports the active model, latency and which credential source was used
+| Setting | What it does |
+| --- | --- |
+| **API key** | Saved in your macOS login keychain and nowhere else. |
+| **Address** | Base URL such as `https://api.openai.com/v1`, `https://api.anthropic.com`, `https://openrouter.ai/api/v1` or `http://localhost:11434/v1` (a full endpoint path also works). |
+| **Format** | **OpenAI-style** (`POST .../chat/completions`), **Anthropic-style** (`POST .../v1/messages`) or **Automatic**. Automatic checks `WRITEON_API_FORMAT` first, then chooses Anthropic for `anthropic.com` hosts or `/messages` paths and OpenAI for everything else. |
+| **Model** | Type a model name or pick one from the list fetched from the provider's `/models` endpoint. |
+| **Test connection** | Sends a short prompt and reports the active model, latency and which credential source was used. |
 
 When **Address** or **Model** is left blank, placeholders show the active value from the environment or defaults, and **Automatic** shows which wire format it resolves to.
 
@@ -147,7 +151,7 @@ Upstream v1.3.0 releases (without this fork's additions) exist at [joeysim/write
 xattr -dr com.apple.quarantine /Applications/Write_On.app
 ```
 
-On an upstream release copy (v1.2.0 or later), **Write On > Check for Updates** checks GitHub (`WriteOnUpdates` in `packaging/Info.plist`), verifies the matching signing certificate and installs on relaunch. **Settings > Check for updates automatically** checks at most once a day on launch. Because local certificates do not share an Apple Developer Team ID, macOS asks once for your Keychain password after each update or rebuild before reading a saved API key.
+On an upstream release copy (v1.2.0 or later), **Write On > Check for Updates** checks GitHub (`WriteOnUpdates` in `packaging/Info.plist`), verifies the matching signing certificate and installs on relaunch. **Settings > General > Check for updates automatically** checks at most once a day on launch. Because local certificates do not share an Apple Developer Team ID, macOS asks once for your Keychain password after each update or rebuild before reading a saved API key.
 
 ## Design decisions and differences from the original clips
 

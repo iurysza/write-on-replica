@@ -6,7 +6,7 @@ Write On is a native macOS writing app where alternatives for a word, a sentence
 
 Write_On is Jason Fried's idea, design and name from [his post on X](https://x.com/jasonfried/status/2105403067793584590). This is an unofficial replica, not connected with him or endorsed by him. Joey Simhon wrote the original macOS replica at [joeysim/write-on-replica](https://github.com/joeysim/write-on-replica).
 
-This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds user-editable `keybindings.json` and a modal keymap layer, optional Vim mode (normal, insert and visual modes), adjustable text size (`12px` to `40px`), keyboard cycling of alternatives under the caret (`Tab` and `Shift+Tab`), a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`).
+This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds user-editable `keybindings.json` and a modal keymap layer, optional Vim mode (normal, insert and visual modes), keyboard cycling of alternatives under the caret (`Tab` and `Shift+Tab`), a redesigned four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`), a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`).
 
 ![Write On editor showing the welcome piece with tools enabled and the pointer on a word with alternatives](docs/images/tools.png)
 
@@ -39,7 +39,7 @@ Write On layers five tools onto a plain text surface, keeping your writing in on
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** runs AI passes that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
-- Formatting and ergonomics include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), adjustable editor text size (`Cmd+=`, `Cmd+-`, `Cmd+0`), custom `keybindings.json` and optional Vim mode in **Settings** (`Cmd+,`).
+- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, custom `keybindings.json` and optional Vim mode in **Settings > Shortcuts**.
 - Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Unsaved work is copied to `~/Library/Application Support/Write_On/Drafts` every few seconds for crash recovery.
 
 ## Main shortcuts
@@ -63,13 +63,13 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Cmd+=`, `Cmd+-`, `Cmd+0` | Increase, decrease or reset text size |
 | `Cmd+,` | Open **Settings** |
 
-Choose **Write On > Open Keybindings File** to create `~/Library/Application Support/Write_On/keybindings.json` and change or clear any binding.
+Choose **Write On > Open Keybindings File** (or open **Settings > Shortcuts**) to create and reveal `~/Library/Application Support/Write_On/keybindings.json` and change or clear any binding.
 
 ## Documentation
 
 Read the guides in `docs/` for full user instructions, architecture and contributor details:
 
-- [User guide](docs/using.md): AI providers and **Settings**, the Markdown file format, Vim mode, text size, design decisions and differences from the original clips
+- [User guide](docs/using.md): fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): editing `keybindings.json`, command names, modal keymaps and Vim bindings
 - [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, saving and drafts, AI networking and the keychain, and verification
 - [Development and testing](docs/development.md): scripts, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks

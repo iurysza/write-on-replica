@@ -6,7 +6,7 @@ A narrow message bridge (`Bridge.swift` and `web/src/native.js`) is the only cha
 
 ## System overview
 
-The repository contains 15 Swift source files in `Sources/WriteOn/`, 53 ES modules in `web/src/`, 6 stylesheets in `web/styles/`, 20 unit test suites in `tests/unit/`, 50 UI scenarios in `tests/ui/` and 18 scripts in `scripts/`. Neither side uses third-party packages or a JavaScript bundler.
+The repository contains 15 Swift source files in `Sources/WriteOn/`, 55 ES modules in `web/src/`, 6 stylesheets in `web/styles/`, 21 unit test suites in `tests/unit/`, 55 UI scenarios in `tests/ui/` and 18 scripts in `scripts/`. Neither side uses third-party packages or a JavaScript bundler.
 
 ```mermaid
 flowchart LR
@@ -114,8 +114,8 @@ If the WebKit content process terminates mid-session, `webViewWebContentProcessD
 | `Bridge.swift` | Implements `WKScriptMessageHandlerWithReply` for page-to-shell requests (`on`), `evaluateJavaScript` for shell-to-page events (`emit`) and `callAsyncJavaScript` for shell-to-page questions (`ask`). |
 | `AssetSchemeHandler.swift` | Serves `writeon://app/...` from `WRITEON_WEB_ROOT`, the app bundle's `Resources/web/` or `./web/` (`locateWebRoot`, lines 18-29) with `Cache-Control: no-store`. |
 | `FileStore.swift` | Reads files (UTF-8, detected encoding, Latin-1 fallback), writes atomically while preserving attributes and symlinks (`write`, lines 65-79), manages recent documents and `Drafts/<id>.json`, and defines `Asking` and `Panels`. |
-| `AppSettings.swift` | Stores preferences in `UserDefaults.standard` or an in-memory map for tests: interface flags (`read`, `alternates`, `sound`, `vim`, `textSize`), AI overrides (`ai.address`, `ai.model`, `ai.format`) and update metadata. Clamps `textSize` to 12 through 40 in steps of 2 (`textSize(from:)`, lines 124-132). |
-| `SettingsWindowController.swift` | Builds the **Settings** window (`Cmd+,`), persists API keys through `Credentials`, queries `/models` asynchronously, runs **Test connection** and broadcasts `sound`, `vim` and `textSize` changes to every open window. |
+| `AppSettings.swift` | Stores preferences in `UserDefaults.standard` or an in-memory map for tests: interface flags (`read`, `alternates`, `sound`, `vim`, `textSize`, `font`), AI overrides (`ai.address`, `ai.model`, `ai.format`) and update metadata. Clamps `textSize` to 12 through 40 in steps of 2 (`textSize(from:)`, lines 124-132) and validates writing font names (`fontName(from:)`, lines 166-171). |
+| `SettingsWindowController.swift` | Builds the four-section AppKit **Settings** window (`General`, `Appearance`, `AI` and `Shortcuts`) with grouped cards, persists API keys through `Credentials`, queries `/models` asynchronously, runs **Test connection**, reveals `keybindings.json` and broadcasts `sound`, `vim`, `textSize` and `font` changes to every open window. |
 | `Credentials.swift` | Wraps `KeychainSecret` and `MemorySecret`, resolves keys and AI env vars across Settings, process environment and `LoginShell.read()`, and enforces LunaRoute key isolation. |
 | `AIClient.swift` | Manages concurrent streaming tasks keyed by `"\(owner)/\(id)"`, blocks redirects (`Stays`), blocks non-local `http` (`isNearby`), adapts to provider refusals (`Ways`), doubles token budgets on silent truncation and redacts keys from error strings. |
 | `AIWire.swift` | Translates neutral `AIWire.Asked` requests to OpenAI chat completions or Anthropic messages, builds auth headers, detects refusal fields and parses SSE streams or whole JSON replies. |
@@ -128,13 +128,13 @@ If the WebKit content process terminates mid-session, `webViewWebContentProcessD
 
 ## The web editor
 
-The web layer in `web/` consists of `web/index.html`, 6 stylesheets in `web/styles/` and 53 ES modules under `web/src/`. `web/styles/base.css` defines the measured palette (`#050a1c` background, `rgb(245, 209, 192)` text, `rgb(129, 124, 212)` accent), bundled fonts (`IBM Plex Mono` and `Caveat`) and layout variables (`--column: 780px`, `--gutter: 44px`, `--line: 36px`).
+The web layer in `web/` consists of `web/index.html`, 6 stylesheets in `web/styles/` and 55 ES modules under `web/src/`. `web/styles/base.css` defines the measured palette (`#050a1c` background, `rgb(245, 209, 192)` text, `rgb(129, 124, 212)` accent), bundled fonts (`IBM Plex Mono` and `Caveat`), the `--write` font custom property and layout variables (`--column: 780px`, `--gutter: 44px`, `--line: 36px`).
 
 ```mermaid
 flowchart TD
     Main["main.js (composition root)"]
     State["state.js (UI flags on body) and commands.js"]
-    Features["features/ (17 feature controllers)"]
+    Features["features/ (19 feature controllers)"]
     FX["fx/ (sound.js, explosion.js, flee.js)"]
     Editor["editor/ (editor.js, dom.js, selection.js, decor.js, wobble.js)"]
     Doc["doc/ (14 pure modules: blocks, format, model, history, vim, trim, proposal...)"]
@@ -159,11 +159,12 @@ flowchart TD
 
 ### Module groups
 
+- `web/src/` top-level modules (7 modules): `main.js` wires the app and exposes `window.writeOn`; `native.js` implements the bridge client and browser shim; `state.js` mirrors UI flags onto `<body>`; `commands.js` holds the command registry; `sample.js` builds the welcome and blank documents; `textsize.js` and `font.js` hold pure text-size and font-stack helpers shared with Swift conventions.
 - `web/src/doc/` (14 pure modules, no DOM): `model.js` defines alternative groups (`{ scope, variants, active, ai? }`); `blocks.js` implements block splits, merges, deletions, emphasis, group updates and `normalizeBlocks`; `format.js` converts between HTML, blocks, plain text and the Markdown file format; `history.js` maintains undo and redo snapshots with typing coalescing; `emphasis.js` handles `**bold**` and `*italic*` syntax; `vim.js` implements grapheme-aware Vim motions, operators and visual ranges; `trim.js` and `proposal.js` compute Lab trims and track Lab marks across edits; `target.js`, `ghost.js`, `overflow.js`, `text.js`, `ids.js` and `tone.js` handle targeting, counting, safe IDs and tick tones.
 - `web/src/editor/` (5 modules): `editor.js` owns the live `{ blocks, groups, overflow }` state and `contenteditable` root; `dom.js` maps blocks to `<p>` elements and back; `selection.js` converts DOM ranges to `{ block, offset }` positions; `decor.js` paints SVG underlines, dots, margin bars and hover/caret tints in separate overlay and underlay layers; `wobble.js` generates deterministic hand-drawn SVG stroke paths using FNV-1a and mulberry32.
 - `web/src/ai/` (3 modules): `prompts.js` builds prompts, token budgets and strict JSON schemas for alternatives and the 7 Lab kinds; `parse.js` streams line-based suggestions, parses partial JSON lists and validates Lab quotes against the document; `client.js` tracks active `ai.start` requests over `native`.
 - `web/src/keys/` (4 modules): `chord.js` parses and formats key chords; `keymap.js` stores per-mode and `global` bindings and tracks multi-key sequences; `defaults.js` defines the 29 built-in commands and default shortcuts; `config.js` strips JSONC comments and trailing commas and renders the commented `keybindings.json` template.
-- `web/src/features/` (17 modules): `alternatives.js`, `panel.js`, `ai-alternatives.js`, `lab.js`, `overflow.js`, `ghost.js`, `emphasis.js`, `files.js`, `sourceview.js`, `share.js`, `readmode.js`, `textsize.js`, `shortcuts.js`, `vim.js`, `contextmenu.js`, `cards.js`, `tooltips.js` and `reach.js` (note: `textsize.js` also has pure step helpers in `web/src/textsize.js`).
+- `web/src/features/` (19 modules): `alternatives.js`, `panel.js`, `ai-alternatives.js`, `lab.js`, `overflow.js`, `ghost.js`, `emphasis.js`, `files.js`, `sourceview.js`, `share.js`, `readmode.js`, `textsize.js`, `font.js`, `shortcuts.js`, `vim.js`, `contextmenu.js`, `cards.js`, `tooltips.js` and `reach.js`. `font.js` sets `--write` on `<html>`, verifies font availability via two-fallback width probing (`resolves`) and dispatches `loadingdone` and `resize` so SVG marks, block caret and Source view re-measure.
 - `web/src/fx/` (3 modules): `sound.js` synthesizes Web Audio ticks, booms and thumps; `explosion.js` renders reversible particle bursts on `#fx`; `flee.js` moves the LinkedIn button away from the pointer.
 
 ### Dual-path editing and normalization
@@ -189,7 +190,7 @@ All 18 production handlers are registered in `DocumentWindowController.registerB
 | --- | --- | --- |
 | `app.info` | `{}` -> `{ inApp, version }` | Reports app environment and `CFBundleShortVersionString`. |
 | `app.ready` | `{}` -> `null` | Signals fonts loaded and initial document rendered; reveals deferred window. |
-| `settings.get` | `{}` -> interface dictionary | Loads remembered flags (`read`, `alternates`, `sound`, `vim`, `textSize`). |
+| `settings.get` | `{}` -> interface dictionary | Loads remembered flags (`read`, `alternates`, `sound`, `vim`, `textSize`, `font`). |
 | `settings.set` | `{ ...changes }` -> `null` | Persists interface flags and broadcasts `textSize` to other windows. |
 | `clipboard.write` | `{ text }` -> `null` | Writes text to `NSPasteboard` (or an isolated pasteboard in `--ui-test`). |
 | `browser.open` | `{ url }` -> `null` | Opens `https://x.com/intent/post` in the default browser; rejects all other URLs. |
@@ -218,7 +219,7 @@ The shell pushes 7 events over `window.__writeon.emit(event, payload)` (`Sources
 | `file.opened` | `DocumentWindowController.load` (`DocumentWindowController.swift:499`) | `{ text, name }` loads file into a pristine window |
 | `menu.command` | `DocumentWindowController.command` (`DocumentWindowController.swift:597`) | `{ name }` runs a command chosen from the menu bar |
 | `keys.changed` | `DocumentWindowController.keysChanged` (`DocumentWindowController.swift:602`) | `{ text }` reloads `keybindings.json` on app activation |
-| `settings.changed` | `AppDelegate` (`AppDelegate.swift:21, 24, 373`) | `{ sound }`, `{ vim }` or `{ textSize }` syncs open windows |
+| `settings.changed` | `AppDelegate` (`AppDelegate.swift:21, 24, 30, 379`) | `{ sound }`, `{ vim }`, `{ font }` or `{ textSize }` syncs open windows |
 
 ### Shell to page question (`bridge.ask` -> `native.answer`)
 
@@ -330,9 +331,9 @@ See [Commands, keys and modes](keybindings.md) for the complete command list, `k
 
 Verification has two tiers plus a single orchestrator script:
 
-1. Unit tests (`node --test`): 20 files in `tests/unit/*.test.js` (425 tests) import the pure modules in `web/src/doc/`, `web/src/ai/`, `web/src/keys/`, `web/src/editor/wobble.js`, `web/src/fx/flee.js`, `web/src/fx/sound.js` and `web/src/textsize.js` directly in Node without a browser or Swift build.
-2. Headless UI scenarios (`scripts/ui-test.sh` and `UITestHarness.swift`): 50 scenarios in `tests/ui/*.js` run inside the real compiled macOS app launched with `--ui-test`. The app sets `.accessory` activation policy (`main.swift:10`), places its window at `(-30000, -30000)` with `alphaValue = 0` and `ignoresMouseEvents = true` (`DocumentWindowController.swift:220-238`), disables WebKit window occlusion detection (`DocumentWindowController.swift:194-195`) and dispatches native AppKit and WebKit mouse and key events.
-3. Feature verification (`scripts/verify.sh`): maps features to scenarios via `tests/ui/features.txt`, runs `node --test`, builds the app (or runs `WRITEON_BUILD`), executes requested or all 49 offline scenarios (excluding `ai-live`) and saves `SUMMARY.md`, `summary.json`, logs and PNG snapshots in one evidence directory.
+1. Unit tests (`node --test`): 21 files in `tests/unit/*.test.js` (429 tests) import the pure modules in `web/src/doc/`, `web/src/ai/`, `web/src/keys/`, `web/src/editor/wobble.js`, `web/src/fx/flee.js`, `web/src/fx/sound.js`, `web/src/textsize.js` and `web/src/font.js` directly in Node without a browser or Swift build.
+2. Headless UI scenarios (`scripts/ui-test.sh` and `UITestHarness.swift`): 55 scenarios in `tests/ui/*.js` run inside the real compiled macOS app launched with `--ui-test`. The app sets `.accessory` activation policy (`main.swift:10`), places its window at `(-30000, -30000)` with `alphaValue = 0` and `ignoresMouseEvents = true` (`DocumentWindowController.swift:220-238`), disables WebKit window occlusion detection (`DocumentWindowController.swift:194-195`) and dispatches native AppKit and WebKit mouse and key events.
+3. Feature verification (`scripts/verify.sh`): maps features to scenarios via `tests/ui/features.txt`, runs `node --test`, builds the app (or runs `WRITEON_BUILD`), executes requested or all 54 offline scenarios (excluding `ai-live`) and saves `SUMMARY.md`, `summary.json`, logs and PNG snapshots in one evidence directory.
 
 Isolation guards in `AppDelegate.swift:74-109`, `UITestHarness.swift:70-118` and `scripts/ui-test.sh:25-94` ensure scripted runs never disturb the developer's machine: settings live in memory (and any change to persistent `UserDefaults` fails the run), drafts and `keybindings.json` live under `build/results/ui/<scenario>/`, `CFFIXED_USER_HOME` isolates `~/Library`, the keychain is replaced by `MemorySecret`, `AIClient` refuses non-localhost addresses unless `--ai live` is explicit, and any unexpected app activation fails the run.
 
@@ -359,4 +360,4 @@ Historical upstream design specifications live in `docs/superpowers/specs/`:
 - [2026-11-30-apple-silicon-only-design.md](superpowers/specs/2026-11-30-apple-silicon-only-design.md): upstream move to Apple silicon builds from v1.3.0
 - [2026-11-30-bold-italic-design.md](superpowers/specs/2026-11-30-bold-italic-design.md): inline bold and italic behavior and Markdown round-tripping
 
-Many source comments in `Sources/WriteOn/` and `web/src/` cite section numbers from the 11 October 2026 spec. Where the fork adds behavior not in those upstream specs (keybindings, Vim mode, text size, keyboard alternative cycling, `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.
+Many source comments in `Sources/WriteOn/` and `web/src/` cite section numbers from the 11 October 2026 spec. Where the fork adds behavior not in those upstream specs (keybindings, Vim mode, font and text-size settings, keyboard alternative cycling, `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.

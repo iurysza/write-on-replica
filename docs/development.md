@@ -29,7 +29,7 @@ Two developer hooks stay enabled in every build: Safari's Web Inspector can atta
 
 | Script | Purpose |
 | --- | --- |
-| `npm test` or `node --test` | Run all 20 unit test suites (425 tests) for pure JavaScript modules. |
+| `npm test` or `node --test` | Run all 21 unit test suites (429 tests) for pure JavaScript modules. |
 | `scripts/build-app.sh [release\|debug]` | Build `build/Write_On.app` for `arm64` via SwiftPM, strip debug symbols in release builds, stamp `WriteOnSource` and `WriteOnCommit` and sign. |
 | `scripts/verify.sh [feature\|scenario]` | Run unit tests, build, run mapped scenarios from `tests/ui/features.txt` and write an evidence bundle (`SUMMARY.md`, `summary.json`, logs and PNG snapshots). |
 | `scripts/check.sh [scenario ...]` | Run `npm test`, `scripts/check-secrets.sh`, `scripts/build-app.sh` and all UI scenarios with `--ai mock`. |
@@ -173,7 +173,7 @@ Everything that can run offscreen is covered by `node --test` and `scripts/verif
 4. Single-fire shortcuts: `Ctrl+Shift+R`, `Ctrl+Shift+D` and `Ctrl+U` toggle once per press, not twice.
 5. Drag from **Overflow**: select text in **Overflow** and drag it into the page.
 6. The LinkedIn button: chase it with the pointer; it bolts 6 times and explodes on the seventh approach.
-7. Audio playback: verify the two ticks, the explosion boom, the undo-delete sound and muting across windows via **Settings > Play sounds**.
+7. Audio playback: verify the two ticks, the explosion boom, the undo-delete sound and muting across windows via **Settings > General > Play sounds**.
 8. Native panels: verify `Cmd+S` save sheet (heading prefilled), `Cmd+O`, **Open Recent**, unsaved close sheet (**Save**, **Cancel**, **Don't Save**), multi-window quit prompts and external-change overwrite prompts.
 9. Finder integration: right-click a `.md` file and choose **Open With > Write On**.
 10. Crash recovery: type text, wait 5 seconds, run `killall -9 WriteOn` and relaunch to confirm the draft reopens unsaved with its tooltip.
