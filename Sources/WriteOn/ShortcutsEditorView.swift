@@ -284,13 +284,15 @@ final class ShortcutsEditorView: NSView {
     final class CommandRow {
         var entry: KeyBindingEntry
         let view: NSView
+        let problemLabel: NSTextField
         let recorder: KeyRecorderControl
         let clearButton: NSButton
         let resetButton: NSButton
 
-        init(entry: KeyBindingEntry, view: NSView, recorder: KeyRecorderControl, clearButton: NSButton, resetButton: NSButton) {
+        init(entry: KeyBindingEntry, view: NSView, problemLabel: NSTextField, recorder: KeyRecorderControl, clearButton: NSButton, resetButton: NSButton) {
             self.entry = entry
             self.view = view
+            self.problemLabel = problemLabel
             self.recorder = recorder
             self.clearButton = clearButton
             self.resetButton = resetButton
@@ -459,7 +461,7 @@ final class ShortcutsEditorView: NSView {
     func update(catalog: [KeyBindingEntry], invalidJson: String?) {
         self.catalog = catalog
         self.invalidJson = invalidJson
-        resetAllButton.isEnabled = invalidJson == nil && catalog.contains { $0.custom }
+        resetAllButton.isEnabled = invalidJson == nil && catalog.contains { $0.custom || $0.inFile || $0.problem != nil }
 
         if let invalidJson {
             showNotice(invalidJson, isConflict: false)
@@ -471,13 +473,24 @@ final class ShortcutsEditorView: NSView {
         let signature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
         if signature == renderedSignature && !rows.isEmpty {
             // Update in place so focus and scroll position stay undisturbed.
+            var layoutDirty = false
             for (row, entry) in zip(rows, scoped) {
+                let prevProblem = row.entry.problem
                 row.entry = entry
                 row.recorder.keys = entry.keys
                 row.recorder.isCustom = entry.custom
                 let mustKeep = KeyBindingsRules.requiresKey(mode: entry.mode, command: entry.command)
                 row.clearButton.isEnabled = invalidJson == nil && !mustKeep && !entry.keys.isEmpty
-                row.resetButton.isEnabled = invalidJson == nil && entry.custom
+                row.resetButton.isEnabled = invalidJson == nil && (entry.custom || entry.inFile || entry.problem != nil)
+                if prevProblem != entry.problem {
+                    row.problemLabel.stringValue = entry.problem ?? ""
+                    row.problemLabel.isHidden = entry.problem == nil
+                    layoutDirty = true
+                }
+            }
+            if layoutDirty {
+                onLayoutChanged?()
+                window?.contentView?.layoutSubtreeIfNeeded()
             }
         } else {
             rebuildRows()
@@ -610,8 +623,9 @@ final class ShortcutsEditorView: NSView {
             return
         }
 
-        // Recording the exact single key the command already has is a no-op.
-        if entry.keys == [chord] {
+        // Recording the exact single key the command already has is a no-op, unless a
+        // hand-edited entry in keybindings.json needs to be repaired.
+        if entry.keys == [chord] && !entry.custom && !entry.inFile && entry.problem == nil {
             clearBanner(keepInvalidJson: true)
             return
         }
@@ -686,7 +700,7 @@ final class ShortcutsEditorView: NSView {
             return
         }
         let fresh = catalog.first { $0.mode == entry.mode && $0.command == entry.command } ?? entry
-        guard fresh.custom else { return }
+        guard fresh.custom || fresh.inFile || fresh.problem != nil else { return }
         if let error = onApplyReset?(fresh.mode, fresh.command) {
             showNotice(error, isConflict: false)
         }
@@ -819,6 +833,21 @@ final class ShortcutsEditorView: NSView {
         name.setContentHuggingPriority(.defaultLow, for: .horizontal)
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        let problemLabel = NSTextField(wrappingLabelWithString: entry.problem ?? "")
+        problemLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        problemLabel.textColor = .systemRed
+        problemLabel.isSelectable = false
+        problemLabel.isHidden = entry.problem == nil
+        problemLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        problemLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let textColumn = NSStackView(views: [name, problemLabel])
+        textColumn.orientation = .vertical
+        textColumn.alignment = .leading
+        textColumn.spacing = 2
+        textColumn.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textColumn.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         let recorder = KeyRecorderControl(
             mode: entry.mode, command: entry.command, label: entry.label,
             keys: entry.keys, isCustom: entry.custom
@@ -853,7 +882,7 @@ final class ShortcutsEditorView: NSView {
             accessibilityLabel: "Reset \(entry.label)",
             action: #selector(resetRowClicked(_:))
         )
-        resetButton.isEnabled = invalidJson == nil && entry.custom
+        resetButton.isEnabled = invalidJson == nil && (entry.custom || entry.inFile || entry.problem != nil)
 
         let controls = NSStackView(views: [recorder, clearButton, resetButton])
         controls.orientation = .horizontal
@@ -863,17 +892,19 @@ final class ShortcutsEditorView: NSView {
         controls.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let container = NSView()
-        name.translatesAutoresizingMaskIntoConstraints = false
+        textColumn.translatesAutoresizingMaskIntoConstraints = false
         controls.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(name)
+        container.addSubview(textColumn)
         container.addSubview(controls)
 
         NSLayoutConstraint.activate([
-            name.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
-            name.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            name.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 7),
-            name.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -7),
-            controls.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 12),
+            name.widthAnchor.constraint(lessThanOrEqualTo: textColumn.widthAnchor),
+            problemLabel.widthAnchor.constraint(lessThanOrEqualTo: textColumn.widthAnchor),
+            textColumn.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
+            textColumn.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            textColumn.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 7),
+            textColumn.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -7),
+            controls.leadingAnchor.constraint(greaterThanOrEqualTo: textColumn.trailingAnchor, constant: 12),
             controls.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
             controls.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             controls.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 6),
@@ -881,7 +912,7 @@ final class ShortcutsEditorView: NSView {
             container.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
         ])
 
-        return CommandRow(entry: entry, view: container, recorder: recorder, clearButton: clearButton, resetButton: resetButton)
+        return CommandRow(entry: entry, view: container, problemLabel: problemLabel, recorder: recorder, clearButton: clearButton, resetButton: resetButton)
     }
 
     private func makeIconButton(symbol: String, tooltip: String, accessibilityLabel: String, action: Selector) -> NSButton {

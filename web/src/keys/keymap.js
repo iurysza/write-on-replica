@@ -12,11 +12,30 @@ import { parseKeys } from './chord.js';
 
 export const GLOBAL = 'global';
 
+/** Standard macOS app/window shortcuts owned by their own command only. */
+export const RESERVED_OWNER = {
+  'Cmd+Q': { command: 'quit', label: 'Quit' },
+  'Cmd+W': { command: 'close', label: 'Close' },
+  'Cmd+,': { command: 'settings', label: 'Settings' },
+  'Cmd+M': { command: 'minimize', label: 'Minimize' },
+};
+
+/** Core global commands that cannot be left with no key by a hand edit. */
+export const MUST_KEEP_KEY = {
+  quit: 'Quit',
+  close: 'Close',
+  settings: 'Settings',
+  minimize: 'Minimize',
+};
+
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function createKeymap() {
   const defaults = new Map(); // mode -> Map(command -> [keys])
   let own = new Map(); // the same, from the person's file
+  let fileEntries = new Map(); // mode -> Set(command) present in the file (including ignored entries)
+  let rowProblems = new Map(); // mode -> Map(command -> plain problem string)
+  let lastDialogProblems = [];
   let tables = new Map(); // mode -> { byKeys, byCommand, starts }
   let pending = '';
 
@@ -68,33 +87,69 @@ export function createKeymap() {
      */
     configure(config, known = () => false) {
       const problems = [];
+      const guardProblems = [];
       own = new Map();
+      fileEntries = new Map();
+      rowProblems = new Map();
       const named = (mode, command) => [...defaults.values()].some((table) => table.has(command)) || known(command) || (defaults.get(mode)?.has(command) ?? false);
       const take = (mode, bindings, where) => {
         if (!isObject(bindings)) return void problems.push(`${where} has to be a list of commands and their keys, in { }.`);
         const table = new Map();
         const taken = new Map();
+        const inModeFile = new Set();
+        const modeRowProblems = new Map();
         for (const [command, value] of Object.entries(bindings)) {
           if (!named(mode, command)) {
             problems.push(`${where}: there is no command "${command}".`);
             continue;
           }
+          inModeFile.add(command);
           const written = value === null ? [] : [value].flat();
-          const keys = [];
+          const parsed = [];
+          const syntaxErrors = [];
           for (const one of written) {
             try {
-              const key = parseKeys(one);
-              if (taken.has(key)) problems.push(`${where}: ${key} is given to "${taken.get(key)}" and to "${command}". The first has it.`);
-              else if (!keys.includes(key)) keys.push(key);
-              if (!taken.has(key)) taken.set(key, command);
+              parsed.push(parseKeys(one));
             } catch (reason) {
-              problems.push(`${where}, "${command}": ${reason.message}.`);
+              syntaxErrors.push(`${where}, "${command}": ${reason.message}.`);
             }
+          }
+          let reservedHit = null;
+          for (const key of parsed) {
+            for (const chord of key.split(' ')) {
+              const owned = RESERVED_OWNER[chord];
+              if (owned && !(mode === GLOBAL && command === owned.command)) {
+                reservedHit = { chord, owner: owned.label };
+                break;
+              }
+            }
+            if (reservedHit) break;
+          }
+          for (const err of syntaxErrors) problems.push(err);
+          if (reservedHit) {
+            const msg = `${reservedHit.chord} is reserved for ${reservedHit.owner}. Ignored in keybindings.json; default kept.`;
+            modeRowProblems.set(command, msg);
+            guardProblems.push(`${where}, "${command}": ${msg}`);
+            continue;
+          }
+          const keys = [];
+          for (const key of parsed) {
+            if (taken.has(key)) problems.push(`${where}: ${key} is given to "${taken.get(key)}" and to "${command}". The first has it.`);
+            else if (!keys.includes(key)) keys.push(key);
+            if (!taken.has(key)) taken.set(key, command);
+          }
+          if (mode === GLOBAL && MUST_KEEP_KEY[command] && !keys.length) {
+            const msg = `${MUST_KEEP_KEY[command]} must keep a shortcut. Ignored in keybindings.json; default kept.`;
+            modeRowProblems.set(command, msg);
+            guardProblems.push(`${where}, "${command}": ${msg}`);
+            continue;
           }
           // With nothing usable written for it, the command keeps the keys it had.
           if (keys.length || !written.length) table.set(command, keys);
         }
         own.set(mode, table);
+        fileEntries.set(mode, inModeFile);
+        if (modeRowProblems.size) rowProblems.set(mode, modeRowProblems);
       };
       if (!isObject(config)) problems.push('The file has to be one { } with "keys" in it.');
       else {
@@ -109,7 +164,8 @@ export function createKeymap() {
       for (const [mode, { byKeys, starts }] of tables) {
         for (const start of starts.keys()) if (byKeys.has(start) && own.get(mode)?.size) problems.push(`${mode}: ${start} is a key of its own ("${byKeys.get(start)}") and the start of a longer one, which it keeps from being reached.`);
       }
-      return problems;
+      lastDialogProblems = [...problems];
+      return [...problems, ...guardProblems];
     },
 
     /**
@@ -169,9 +225,24 @@ export function createKeymap() {
       return [...(defaults.get(mode)?.get(command) ?? [])];
     },
 
-    /** Whether the person's file names this command in this mode. */
+    /** Whether the person's file names this command in this mode (and it was applied). */
     isOverridden(mode, command) {
       return Boolean(own.get(mode)?.has(command));
+    },
+
+    /** Whether the person's file explicitly contains an entry for this command (even if ignored). */
+    hasFileEntry(mode, command) {
+      return Boolean(fileEntries.get(mode)?.has(command));
+    },
+
+    /** Plain problem sentence for a row rejected by the read guard, or null. */
+    rowProblem(mode, command) {
+      return rowProblems.get(mode)?.get(command) ?? null;
+    },
+
+    /** Non-guard problems from the last configure() call (for the shell's alert dialog). */
+    dialogProblems() {
+      return [...lastDialogProblems];
     },
 
     /** Every command with defaults in `mode`, in registration order. */

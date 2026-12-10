@@ -187,11 +187,12 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   /** The key to show for a command: the first it has, as "Ctrl+Shift+R", or '' for none. */
   const label = (command) => keymap.keysFor(command, GLOBAL)[0] ?? '';
 
-  /** What the menu bar shows for each command: one press, with Command for choice. */
+  /** What the menu bar shows for each command: one press that a menu can display, with Command for choice. */
   function menuKeys() {
+    const canShow = (keys) => !keys.includes(' ') && (/(^|\+)(Ctrl|Cmd|Alt)\+/.test(keys) || /^(Shift\+)?F([1-9]|1[0-2])$/.test(keys));
     return Object.fromEntries(
       keymap.commands().map((command) => {
-        const single = keymap.keysFor(command, GLOBAL).filter((keys) => !keys.includes(' '));
+        const single = keymap.keysFor(command, GLOBAL).filter(canShow);
         return [command, single.find((keys) => /(^|\+)Cmd\+/.test(keys)) ?? single[0] ?? ''];
       }),
     );
@@ -214,7 +215,9 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   function load(text) {
     clearHeld();
     const read = readConfig(text);
-    problems = [...read.problems, ...keymap.configure(read.config, commands.has)];
+    const configProblems = keymap.configure(read.config, commands.has);
+    problems = [...read.problems, ...configProblems];
+    const dialogProblems = [...read.problems, ...keymap.dialogProblems()];
     inMenu = menuKeys();
     paint();
     for (const listener of listeners) listener();
@@ -222,6 +225,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     native.call('keys.resolved', {
       menu: inMenu,
       problems,
+      dialogProblems,
       template: template(DEFAULTS),
       catalog,
       invalidJson: read.problems[0] ?? null,

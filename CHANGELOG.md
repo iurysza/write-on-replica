@@ -21,9 +21,13 @@ release that brings it.
   Shift+Backspace) to record a new key, clear it, or reset one row or all. Conflicts prompt
   with Cancel as the default button; keys owned by macOS or fixed menu items plus `Cmd+Q`,
   `Cmd+W`, `Cmd+,` and `Cmd+M` on other commands are refused with a reason, and Quit, Close,
-  Settings and Minimize always keep a shortcut. Changes re-read `keybindings.json` before
-  writing, preserve comments, line endings and unknown entries, apply at once across all
-  open windows and the menu bar, and stay in step with hand edits.
+  Settings and Minimize always keep a shortcut. Hand-edited entries in `keybindings.json`
+  that assign `Cmd+Q`, `Cmd+W`, `Cmd+,` or `Cmd+M` to another command or leave Quit, Close,
+  Settings or Minimize without a key are ignored on read without rewriting the file or
+  showing a blocking dialog: defaults stay in force and **Settings ▸ Shortcuts** notes the
+  problem inline on the row with Reset enabled. Changes re-read `keybindings.json` before
+  writing, preserve comments, line endings, UTF-8 BOMs and unknown entries, apply at once
+  across all open windows and the menu bar, and stay in step with hand edits.
 - The Lab is completely keyboard driven. ⌘K opens and closes the Lab menu from anywhere in
   the window (and leaves read mode). In the menu, Ctrl+J/Ctrl+K or ↑/↓ move through the
   guide and ideas, Tab and Shift+Tab move along the trim levels (wrapping at the ends),

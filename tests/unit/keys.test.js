@@ -215,3 +215,79 @@ test('the person can take Tab away from the text, or give it another key', () =>
   assert.equal(map.feed('insert', 'Shift+Tab'), null);
   assert.deepEqual(map.feed('insert', 'Ctrl+Shift+T'), { command: 'text.tabBack' });
 });
+
+test('read guard refuses reserved keys on other commands and empty required commands without dialog alerts', () => {
+  const map = createKeymap();
+  map.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
+  map.addDefaults('normal', { 'vim.left': ['h'] });
+
+  const problems = map.configure({
+    keys: {
+      bold: ['cmd+q', 'F6'],
+      italic: ['Cmd+W'],
+      read: ['Cmd+,'],
+      post: ['Cmd+M'],
+      quit: [],
+      close: null,
+      settings: ['Hyper+S'],
+      minimize: [],
+    },
+    modes: {
+      normal: { 'vim.left': ['Cmd+Q'] },
+    },
+  });
+
+  // Defaults stay in force for every rejected entry.
+  assert.deepEqual(map.keysIn(GLOBAL, 'bold'), ['Ctrl+B', 'Cmd+B']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'italic'), ['Ctrl+I', 'Cmd+I']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'read'), ['Ctrl+Shift+R']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'post'), ['Ctrl+Shift+P']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'quit'), ['Cmd+Q']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'close'), ['Cmd+W']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'settings'), ['Cmd+,']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'minimize'), ['Cmd+M']);
+  assert.deepEqual(map.keysIn('normal', 'vim.left'), ['h']);
+  assert.equal(map.feed('insert', 'F6'), null, 'rejected multi-key entry does not apply F6 either');
+
+  // Row problems are recorded and file entries stay flagged for Reset.
+  assert.match(map.rowProblem(GLOBAL, 'bold') ?? '', /Cmd\+Q is reserved for Quit/);
+  assert.match(map.rowProblem(GLOBAL, 'italic') ?? '', /Cmd\+W is reserved for Close/);
+  assert.match(map.rowProblem(GLOBAL, 'read') ?? '', /Cmd\+, is reserved for Settings/);
+  assert.match(map.rowProblem(GLOBAL, 'post') ?? '', /Cmd\+M is reserved for Minimize/);
+  assert.match(map.rowProblem(GLOBAL, 'quit') ?? '', /Quit must keep a shortcut/);
+  assert.match(map.rowProblem(GLOBAL, 'close') ?? '', /Close must keep a shortcut/);
+  assert.match(map.rowProblem(GLOBAL, 'settings') ?? '', /Settings must keep a shortcut/);
+  assert.match(map.rowProblem(GLOBAL, 'minimize') ?? '', /Minimize must keep a shortcut/);
+  assert.match(map.rowProblem('normal', 'vim.left') ?? '', /Cmd\+Q is reserved for Quit/);
+
+  assert.equal(map.isOverridden(GLOBAL, 'quit'), false);
+  assert.equal(map.hasFileEntry(GLOBAL, 'quit'), true);
+  assert.equal(map.hasFileEntry(GLOBAL, 'bold'), true);
+  assert.ok(problems.length >= 9);
+  // Only the syntax error ("Hyper") goes to the dialog; read-guard rejections stay inline on the row.
+  assert.equal(map.dialogProblems().length, 1);
+  assert.match(map.dialogProblems()[0], /"Hyper"/);
+});
+
+test('read guard still allows Quit, Close, Settings and Minimize to keep or change their own keys', () => {
+  const map = createKeymap();
+  map.addDefaults(GLOBAL, Object.fromEntries(DEFAULTS.map(({ command, keys }) => [command, keys])));
+
+  const problems = map.configure({
+    keys: {
+      quit: ['Ctrl+Q', 'F9'],
+      close: ['Cmd+W'],
+    },
+  });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(map.dialogProblems(), []);
+  assert.deepEqual(map.keysIn(GLOBAL, 'quit'), ['Ctrl+Q', 'F9']);
+  assert.deepEqual(map.keysIn(GLOBAL, 'close'), ['Cmd+W']);
+  assert.equal(map.rowProblem(GLOBAL, 'quit'), null);
+  assert.equal(map.rowProblem(GLOBAL, 'close'), null);
+});
+
+test('readConfig accepts a leading UTF-8 BOM', () => {
+  const withBom = '\uFEFF{\n  "keys": {\n    "bold": ["F5"]\n  }\n}\n';
+  assert.deepEqual(readConfig(withBom), { config: { keys: { bold: ['F5'] } }, problems: [] });
+});
