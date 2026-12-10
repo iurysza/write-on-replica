@@ -111,11 +111,21 @@ As in the original, the app's own shortcuts use Control, on the Mac too. Everyth
 in the menu bar, and a right-click on the text gives Alternatives, AI alternatives, Ghost
 and Stash.
 
+### The font of the text
+
+The text of the piece comes in IBM Plex Mono. **Settings ▸ Appearance ▸ Font** offers a short
+list (IBM Plex Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro, Avenir Next), and
+**Other…** lists every font on your Mac, with a field to search it. The piece, its versions
+in the panel, Overflow and the Markdown view follow; menus, buttons and the labels of the
+page keep their own. The font holds for every window and from one launch to the next. If
+the font you chose is no longer on the Mac, the text is in IBM Plex Mono until it comes
+back, and Settings says so.
+
 ### The size of the text
 
 The text of the piece comes at 20px. **View ▸ Larger Text** (⌘=) and **Smaller Text** (⌘-)
 change it two px at a time, from 12px to 40px, and **Usual Text Size** (⌘0) puts it back.
-**Settings ▸ Text size** offers the same sizes. The lines keep their proportion and the
+**Settings ▸ Appearance ▸ Text size** offers the same sizes. The lines keep their proportion and the
 marks of alternatives stay under their words. The size holds for every window and from one
 launch to the next. Only the text of the piece changes: the panels, Overflow and the
 Markdown view stay as they are.
@@ -183,7 +193,7 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   asterisks go. Undo once to get the asterisks back. An asterisk between spaces stays, as
   in `5 * 3`. Text that you type at the edge of bold or italic text is plain. A copy and
   paste in Write On keeps bold and italic, and a paste from another app gives plain text.
-- **Vim mode.** Off by default. Turn it on in Settings (⌘,) with **Vim mode**. With it on
+- **Vim mode.** Off by default. Turn it on in Settings (⌘,) under **Shortcuts ▸ Vim mode**. With it on
   and the tools showing, a quiet mode label (`NORMAL` / `INSERT` / `VISUAL`) sits under the word count
   (hidden in read mode, which stays just the text). Escape in the editor enters normal mode
   (after closing any open panel, menu, card, source view or Lab popover first). Supported
@@ -247,7 +257,7 @@ The app can speak to a service in either of two ways: OpenAI's chat completions
 messages (`POST …/v1/messages`). Either way the answer is streamed. So it can ask any
 service, or any server on your own Mac, that speaks one of them. Out of the box it asks
 LunaRoute (`https://gw.lunaroute.com/v1`) for `glm-5.3`, OpenAI's way.
-**Settings (⌘,) is where you point it somewhere else:**
+**Settings (⌘,) ▸ AI is where you point it somewhere else:**
 
 - **API key.** Paste it and it is saved in your keychain, and nowhere else.
 - **Address.** The service's base address: `https://api.openai.com/v1`, say, or
@@ -408,7 +418,7 @@ These need someone at the Mac:
 6. **The LinkedIn button.** Chase it with the pointer. It should bolt six times and blow up
    on the seventh approach.
 7. **How it sounds.** The two ticks, the boom, and the sound of undoing a delete. Settings ▸
-   Play sounds turns them off in every window.
+   General ▸ Play sounds turns them off in every window.
 8. **Panels and Auto Save.** ⌘S on an untitled document drops a save panel from the window,
    offering the heading as the name, and moves the document out of `Drafts`. ⌘O, Open Recent
    (including closed untitled drafts under `Drafts`). Close (⌘W) and Quit (⌘Q) flush without
@@ -418,8 +428,9 @@ These need someone at the Mac:
 9. **From Finder.** Right-click a `.md` file ▸ Open With ▸ Write On.
 10. **After a crash.** Type something, wait a few seconds, `killall -9 WriteOn`, open the app
     again: the work is back.
-11. **Settings.** Paste a key: the line under the field says "Using the key saved here."
-    Test connection answers in about a second. (After each rebuild or update, macOS asks
+11. **Settings.** Four sections in a sidebar: General, Appearance, AI and Shortcuts. Under AI,
+    paste a key: the line under the field says "Using the key saved here." Test connection
+    answers in about a second. Under Shortcuts, Reveal in Finder shows `keybindings.json`. (After each rebuild or update, macOS asks
     once for your password before the app reads the saved key: see Signing, in
     [Working on it](#working-on-it).)
 12. **Edit menu.** Check Spelling While Typing puts the red marks under a misspelled word, and

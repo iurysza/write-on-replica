@@ -25,6 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             }
         )
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
+        panel.onFont = { [weak self] name in
+            // Every open window sets its text in the font that was chosen.
+            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["font": name]) }
+        }
+        panel.keysFile = { [weak self] in self?.keys.fileURL ?? URL(fileURLWithPath: "/") }
+        panel.onRevealKeys = { [weak self] in self?.openKeybindings(nil) }
         settingsMade = true
         return panel
     }()

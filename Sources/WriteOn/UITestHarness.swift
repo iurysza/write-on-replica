@@ -324,20 +324,65 @@ final class UITestHarness {
             // A model chosen from the list, as a person chooses one.
             if let pick = params["pick"] as? String { panel.modelField.selectItem(withObjectValue: pick) }
             if let sound = params["sound"] as? Bool {
-                panel.soundBox.state = sound ? .on : .off
-                send(panel.soundBox)
+                panel.soundSwitch.state = sound ? .on : .off
+                send(panel.soundSwitch)
             }
             if let vim = params["vim"] as? Bool {
-                panel.vimBox.state = vim ? .on : .off
-                send(panel.vimBox)
+                panel.vimSwitch.state = vim ? .on : .off
+                send(panel.vimSwitch)
             }
+            if let name = params["section"] as? String {
+                guard let section = SettingsWindowController.Section(rawValue: name) else { return reply(.failure(Bridge.Failure("test.settings knows no section called \(name)"))) }
+                panel.show(section: section)
+            }
+            // A font from the list in Settings, by the name it is listed under.
+            if let font = params["font"] as? String {
+                let index = panel.fontPopup.indexOfItem(withRepresentedObject: font)
+                guard index >= 0 else { return reply(.failure(Bridge.Failure("test.settings lists no font called \(font)"))) }
+                panel.fontPopup.selectItem(at: index)
+                send(panel.fontPopup)
+            }
+            // "Other…", and then in the chooser: what is typed in its field, the row taken,
+            // and Choose or Cancel.
+            if params["otherFont"] as? Bool == true {
+                panel.fontPopup.selectItem(withTitle: "Other…")
+                send(panel.fontPopup)
+            }
+            if let typed = params["fontSearch"] as? String {
+                panel.fontChooser.searchField.stringValue = typed
+                send(panel.fontChooser.searchField)
+            }
+            // The keyboard in the chooser's field, as a person's keys reach it: through the
+            // field's own editor. `fontKeys` is typed, `fontReturn` is the Return key.
+            if params["fontKeys"] != nil || params["fontReturn"] as? Bool == true {
+                let chooser = panel.fontChooser
+                chooser.window.makeFirstResponder(chooser.searchField)
+                guard let editor = chooser.searchField.currentEditor() as? NSTextView else { return reply(.failure(Bridge.Failure("the font chooser's field has no editor to type in"))) }
+                if let keys = params["fontKeys"] as? String {
+                    editor.selectAll(nil)
+                    editor.insertText(keys, replacementRange: editor.selectedRange())
+                }
+                if params["fontReturn"] as? Bool == true { editor.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+            }
+            if let name = params["fontRow"] as? String {
+                guard let row = panel.fontChooser.listed.firstIndex(of: name) else { return reply(.failure(Bridge.Failure("the font chooser lists no font called \(name)"))) }
+                panel.fontChooser.table.selectRowIndexes([row], byExtendingSelection: false)
+            }
+            if let name = params["chooserPicture"] as? String, let png = panel.chooserPicture(dark: params["dark"] as? Bool) {
+                let file = name + ".png"
+                try? png.write(to: self.options.output.appendingPathComponent(file))
+                self.snapshots.append(file)
+            }
+            if params["fontChoose"] as? Bool == true { send(panel.fontChooser.chooseButton) }
+            if params["fontCancel"] as? Bool == true { send(panel.fontChooser.cancelButton) }
+            if params["revealKeys"] as? Bool == true { send(panel.revealButton) }
             if let size = params["textSize"] as? Int {
                 guard panel.textSizePopup.selectItem(withTag: size) else { return reply(.failure(Bridge.Failure("test.settings knows no text size \(size)"))) }
                 send(panel.textSizePopup)
             }
             if let updates = params["updates"] as? Bool {
-                panel.updatesBox.state = updates ? .on : .off
-                send(panel.updatesBox)
+                panel.updatesSwitch.state = updates ? .on : .off
+                send(panel.updatesSwitch)
             }
             if params.isEmpty {
                 panel.refresh()
@@ -347,7 +392,8 @@ final class UITestHarness {
             // The notes are filled in when the lookups and the test have come back.
             func answer() {
                 guard panel.pending == 0 else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: answer) }
-                if let name = params["picture"] as? String, let png = panel.picture() {
+                let size = (params["size"] as? [NSNumber]).flatMap { $0.count == 2 ? NSSize(width: $0[0].doubleValue, height: $0[1].doubleValue) : nil }
+                if let name = params["picture"] as? String, let png = panel.picture(dark: params["dark"] as? Bool, size: size) {
                     let file = name + ".png"
                     try? png.write(to: self.options.output.appendingPathComponent(file))
                     self.snapshots.append(file)
@@ -363,12 +409,23 @@ final class UITestHarness {
                     "model": panel.modelField.stringValue,
                     "modelHint": panel.modelField.placeholderString ?? "",
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
-                    "sound": panel.soundBox.state == .on,
-                    "vim": panel.vimBox.state == .on,
+                    "sound": panel.soundSwitch.state == .on,
+                    "vim": panel.vimSwitch.state == .on,
+                    "section": panel.section.rawValue,
+                    "sections": SettingsWindowController.Section.allCases.map(\.title),
+                    "font": panel.fontPopup.selectedItem?.representedObject as? String ?? "",
+                    "fonts": panel.fontPopup.itemArray.filter { !$0.isSeparatorItem }.map(\.title),
+                    "fontNote": panel.fontNote.stringValue,
+                    "chooserFonts": panel.fontChooser.listed.count,
+                    "chooserFirst": Array(panel.fontChooser.listed.prefix(5)),
+                    "chooserPicked": panel.fontChooser.listed.indices.contains(panel.fontChooser.table.selectedRow) ? panel.fontChooser.listed[panel.fontChooser.table.selectedRow] : "",
+                    "chooserCanChoose": panel.fontChooser.chooseButton.isEnabled,
+                    "keysPath": panel.keysPath.stringValue,
+                    "clipped": panel.clipped(),
                     "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
-                    "updates": panel.updatesBox.state == .on,
-                    "updatesEnabled": panel.updatesBox.isEnabled,
+                    "updates": panel.updatesSwitch.state == .on,
+                    "updatesEnabled": panel.updatesSwitch.isEnabled,
                     "updatesNote": panel.updatesNote.stringValue,
                     "testNote": panel.testNote.stringValue,
                     "shown": panel.isShown,
@@ -580,6 +637,11 @@ final class UITestHarness {
         // has to be the size the page makes of it (sizeFrom in web/src/textsize.js).
         bridge.on("test.textSize", sync: { params in
             ["size": AppSettings.textSize(from: params["kept"])] as [String: Any]
+        })
+        // test.font { kept } -> { name }: the font the shell makes of a kept value, which has
+        // to be the font the page makes of it (nameFrom in web/src/font.js).
+        bridge.on("test.font", sync: { params in
+            ["name": AppSettings.fontName(from: params["kept"])] as [String: Any]
         })
         // test.shell -> what the shell knows of the document and keeps about it.
         bridge.on("test.shell", sync: { [weak self] _ in
