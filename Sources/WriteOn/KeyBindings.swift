@@ -154,17 +154,26 @@ final class KeyBindings {
             let modes = Set(catalog.map(\.mode))
             var resolvedByMode: [String: [String: [String]]] = [:]
             for mode in modes {
-                let mine = overrides[mode] ?? [:]
+                let rawMine = overrides[mode] ?? [:]
+                // Canonicalize user chords just like keymap.js configure() does; an entry with
+                // only invalid chords is ignored so the command keeps its defaults.
+                var mine: [String: [String]] = [:]
                 var claimed = Set<String>()
                 var byCommand: [String: [String]] = [:]
                 for entry in catalog where entry.mode == mode {
-                    if let mineKeys = mine[entry.command] {
-                        var kept: [String] = []
-                        for k in mineKeys where !claimed.contains(k) {
-                            claimed.insert(k)
-                            kept.append(k)
+                    if let written = rawMine[entry.command] {
+                        var valid: [String] = []
+                        for raw in written {
+                            guard let canonical = KeyBindingsRules.parseKeys(raw) else { continue }
+                            if !claimed.contains(canonical) {
+                                claimed.insert(canonical)
+                                valid.append(canonical)
+                            }
                         }
-                        byCommand[entry.command] = kept
+                        if !valid.isEmpty || written.isEmpty {
+                            mine[entry.command] = valid
+                            byCommand[entry.command] = valid
+                        }
                     }
                 }
                 for entry in catalog where entry.mode == mode && mine[entry.command] == nil {
@@ -176,12 +185,11 @@ final class KeyBindings {
                     byCommand[entry.command] = kept
                 }
                 resolvedByMode[mode] = byCommand
-            }
-            for i in catalog.indices {
-                let mode = catalog[i].mode
-                let cmd = catalog[i].command
-                catalog[i].keys = resolvedByMode[mode]?[cmd] ?? []
-                catalog[i].custom = overrides[mode]?[cmd] != nil
+                for i in catalog.indices where catalog[i].mode == mode {
+                    let cmd = catalog[i].command
+                    catalog[i].keys = byCommand[cmd] ?? []
+                    catalog[i].custom = mine[cmd] != nil
+                }
             }
             // Update menu equivalents for global commands (single press, Command preferred).
             var nextMenu = menu

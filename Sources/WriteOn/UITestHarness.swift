@@ -498,6 +498,7 @@ final class UITestHarness {
                             "custom": row.recorder.isCustom,
                             "canClear": row.clearButton.isEnabled,
                             "canReset": row.resetButton.isEnabled,
+                            "canFocus": row.recorder.canBecomeKeyView,
                         ] as [String: Any]
                     },
                     "clipped": panel.clipped(),
@@ -750,6 +751,9 @@ final class UITestHarness {
                 let mode = params["mode"] as? String ?? KeyBindingsRules.globalMode
                 let yields = params["yields"] as? Bool ?? false
                 return ["reason": KeyBindingsRules.reservedReason(for: chord, mode: mode, yields: yields) ?? NSNull()] as [String: Any]
+            case "parseKeys":
+                let text = params["text"] as? String ?? ""
+                return ["parsed": KeyBindingsRules.parseKeys(text) ?? NSNull()] as [String: Any]
             default:
                 throw Bridge.Failure("unknown test.keysEdit op: \(op)")
             }

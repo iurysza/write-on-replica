@@ -84,8 +84,8 @@ final class KeyRecorderControl: NSView {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    override var acceptsFirstResponder: Bool { true }
-    override var canBecomeKeyView: Bool { true }
+    override var acceptsFirstResponder: Bool { !isHiddenOrHasHiddenAncestor }
+    override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
     override var intrinsicContentSize: NSSize {
         let text = displayedText
@@ -98,7 +98,7 @@ final class KeyRecorderControl: NSView {
     }
 
     func startRecording() {
-        guard !isRecording else { return }
+        guard !isRecording, !isHiddenOrHasHiddenAncestor else { return }
         isRecording = true
         (window as? SettingsWindow)?.activeRecorder = self
         onStartRecording?(self)

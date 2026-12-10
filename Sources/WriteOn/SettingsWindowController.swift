@@ -557,6 +557,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         if changed {
             scrollView.contentView.scroll(to: .zero)
             scrollView.reflectScrolledClipView(scrollView.contentView)
+            if let focused = window?.firstResponder as? NSView, focused.isHiddenOrHasHiddenAncestor {
+                window?.makeFirstResponder(sidebar)
+            }
         }
         // Tab goes through the controls that are showing, and no others.
         window?.recalculateKeyViewLoop()

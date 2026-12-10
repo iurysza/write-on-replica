@@ -82,17 +82,19 @@ t.equal(html(), '<p>One plain word here.</p>', 'old key no longer triggers bold'
 
 // --- 3. Conflicts: cancel and replace --------------------------------------------------------------
 
+t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab starts with its Cmd+K default from defaults.js');
+t.assert(rowOf(shown, 'lab.apply') && rowOf(shown, 'lab.walk'), 'runtime catalog includes lab.apply and lab.walk');
 await settings({ keysStartRecord: 'lab' });
 shown = await settings({ keysPress: { key: 'r', ctrl: true, shift: true }, picture: 'keys-editor-conflict' });
 t.equal(shown.keysHasConflict, true, 'conflict detected with Read mode');
 t.assert(shown.keysNotice.includes('Read mode'), `conflict names the conflicting command: ${shown.keysNotice}`);
 t.equal(shown.clipped, [], 'conflict banner does not clip');
-t.equal(rowOf(shown, 'lab')?.keys, [], 'lab unchanged before user chooses');
+t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab unchanged before user chooses');
 
 // Cancel leaves both commands untouched.
 shown = await settings({ keysConflictCancel: true });
 t.equal([shown.keysHasConflict, shown.keysNotice], [false, ''], 'cancel clears conflict banner');
-t.equal(rowOf(shown, 'lab')?.keys, [], 'lab still unbound after cancel');
+t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab still keeps Cmd+K after cancel');
 t.equal(rowOf(shown, 'read')?.keys, ['Ctrl+Shift+R'], 'read still keeps Ctrl+Shift+R');
 
 // Replace moves the key from read to lab cleanly.
@@ -212,6 +214,13 @@ shown = await settings({ keysPress: { key: 'F6' } });
 t.equal(rowOf(shown, 'bold')?.keys, ['F6'], 'F6 recorded by keyboard alone');
 shown = await settings({ keysPress: { key: 'Backspace' } });
 t.equal(rowOf(shown, 'bold')?.keys, [], 'Backspace clears the focused shortcut');
+
+// Switching away from Shortcuts removes hidden recorders from the key view loop.
+t.equal(rowOf(shown, 'bold')?.canFocus, true, 'visible recorder is focusable');
+const hidden = await settings({ section: 'general' });
+t.equal(rowOf(hidden, 'bold')?.canFocus, false, 'hidden recorder is excluded from key view loop');
+t.equal(hidden.keysFocused, null, 'focus moved off hidden recorder');
+await settings({ section: 'shortcuts' });
 
 // --- 8. Hand edit shows up; comments & unknown entries preserved across edits and Reset All --------
 
@@ -336,6 +345,19 @@ await t.call('test.secondWindow', { action: 'close' });
     const jsRes = reservedReason(chord, mode, { yields });
     const swRes = (await t.call('test.keysEdit', { op: 'reserved', chord, mode, yields })).reason;
     t.equal(swRes, jsRes, `reservedReason parity for ${chord} (${mode}, yields=${yields})`);
+  }
+
+  for (const [raw, expected] of [
+    ['cmd+shift+b', 'Cmd+Shift+B'],
+    ['ctrl+?', 'Ctrl+Shift+/'],
+    ['Command+Option+Left', 'Cmd+Alt+Left'],
+    ['ctrl+enter', 'Ctrl+Return'],
+    ['g  g', 'g g'],
+    ['Shift+g', 'G'],
+    ['Hyper+B', null],
+  ]) {
+    const swParsed = (await t.call('test.keysEdit', { op: 'parseKeys', text: raw })).parsed;
+    t.equal(swParsed, expected, `Swift parseKeys canonicalizes "${raw}"`);
   }
 }
 

@@ -118,6 +118,93 @@ enum KeyBindingsRules {
         "Home": "↖", "End": "↘", "PageUp": "⇞", "PageDown": "⇟",
     ]
 
+    private static let modifierAliases: [String: String] = [
+        "ctrl": "Ctrl", "control": "Ctrl", "⌃": "Ctrl",
+        "cmd": "Cmd", "command": "Cmd", "meta": "Cmd", "⌘": "Cmd",
+        "alt": "Alt", "option": "Alt", "opt": "Alt", "⌥": "Alt",
+        "shift": "Shift", "⇧": "Shift",
+    ]
+
+    private static let namedKeyAliases: [String: String] = {
+        var map: [String: String] = [
+            "return": "Return", "enter": "Return", "escape": "Escape", "esc": "Escape",
+            "tab": "Tab", "space": "Space", "backspace": "Backspace", "delete": "Delete", "del": "Delete",
+            "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+            "arrowup": "Up", "arrowdown": "Down", "arrowleft": "Left", "arrowright": "Right",
+            "home": "Home", "end": "End", "pageup": "PageUp", "pagedown": "PageDown",
+        ]
+        for n in 1...12 { map["f\(n)"] = "F\(n)" }
+        return map
+    }()
+
+    /// Canonical spelling of one chord, mirroring `parseChord` in `web/src/keys/chord.js`.
+    /// Returns nil if `text` is not a valid chord.
+    static func parseChord(_ text: String) -> String? {
+        let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !written.isEmpty, written != "++" else { return nil }
+        let plus = written == "+" || written.hasSuffix("++")
+        let body: String
+        if plus {
+            let withoutLast = String(written.dropLast())
+            body = withoutLast.hasSuffix("+") ? String(withoutLast.dropLast()) : withoutLast
+        } else {
+            body = written
+        }
+        let rawParts = body.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        var parts: [String]
+        var key: String
+        if plus {
+            parts = body.isEmpty ? [] : rawParts
+            key = "+"
+        } else {
+            guard rawParts.count >= 1 else { return nil }
+            parts = Array(rawParts.dropLast())
+            key = rawParts.last ?? ""
+        }
+        guard !key.isEmpty, !parts.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        var held = Set<String>()
+        for part in parts {
+            guard let name = modifierAliases[part.trimmingCharacters(in: .whitespaces).lowercased()] else { return nil }
+            held.insert(name)
+        }
+        key = key.trimmingCharacters(in: .whitespaces)
+        func spell(_ k: String) -> String {
+            (modifierOrder.filter { held.contains($0) } + [k]).joined(separator: "+")
+        }
+        if key.count != 1 {
+            guard let name = namedKeyAliases[key.lowercased()] else { return nil }
+            return spell(name)
+        }
+        let heavy = held.contains("Ctrl") || held.contains("Cmd") || held.contains("Alt")
+        if heavy {
+            if let ch = key.first, let unshifted = shiftedUS[ch] {
+                held.insert("Shift")
+                key = unshifted
+            }
+            return spell(key.uppercased())
+        }
+        if held.contains("Shift") {
+            guard key.lowercased() != key.uppercased() else { return nil }
+            held.remove("Shift")
+            key = key.uppercased()
+        }
+        return key
+    }
+
+    /// Canonical spelling of one chord or a space-separated sequence, mirroring `parseKeys`
+    /// in `web/src/keys/chord.js`. Returns nil if any chord is invalid.
+    static func parseKeys(_ text: String) -> String? {
+        let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !written.isEmpty else { return nil }
+        let pieces = written.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var canonical: [String] = []
+        for piece in pieces {
+            guard let parsed = parseChord(piece) else { return nil }
+            canonical.append(parsed)
+        }
+        return canonical.joined(separator: " ")
+    }
+
     private static func hasHeavyModifier(_ chord: String) -> Bool {
         chord.hasPrefix("Ctrl+") || chord.hasPrefix("Cmd+") || chord.hasPrefix("Alt+")
     }
