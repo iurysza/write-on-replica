@@ -6,6 +6,9 @@ release that brings it.
 
 ## Unreleased
 
+- Vim visual mode support for **The Lab**, plus a typo-fix punctuation bug fix:
+  - Fixed a bug in **The Lab**'s typo walk-through where fixes that only add or change boundary punctuation (such as `increased` → `increased.`) kept their mark alive and looped on repeated `f` presses. Fixed marks are now retired explicitly by ID, and boundary punctuation edits on typo marks also clear stale marks when edited by hand.
+  - While a Lab proposal (marks, typos or trims) is active in Vim visual mode (`v` / `V`), selecting or landing a single character on a highlighted passage automatically focuses it, opens its tooltip above the passage, shows its reason or fix in the Lab card, and adds contextual bottom-bar actions with key badges: `Return` runs **Dismiss** (marks), **Fix** (typos) or **Revive** / **Cut again** (trims), and `Shift+Return` runs **Keep** (typos). Pressing `Escape` continues to leave visual mode first without closing the Lab pass.
 - Added repository-level agent guidance (`AGENTS.md`), zero-dependency static checks
   (`npm run lint` / `scripts/lint.mjs`, wired into `scripts/check.sh`), automatic `swiftc`
   fallback in `scripts/build-app.sh` for CLT SwiftPM manifest-link failures, and updated

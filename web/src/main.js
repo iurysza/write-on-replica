@@ -127,7 +127,7 @@ commands.register('shortcuts', () => cards.toggle('shortcuts'));
 document.getElementById('open-shortcuts').addEventListener('click', () => commands.run('shortcuts'));
 
 // Optional Vim mode: registered before keys.load so keybindings.json can rebind its commands.
-const vim = initVim({ editor, ui, keys, commands, cards, alternatives });
+const vim = initVim({ editor, ui, keys, commands, cards, alternatives, lab });
 
 // Command palette: registered before keys.listen() so its capture-phase listener runs ahead of
 // global shortcuts and Vim while open.

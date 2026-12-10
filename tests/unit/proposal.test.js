@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix } from '../../web/src/doc/proposal.js';
+import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, passageForSelection } from '../../web/src/doc/proposal.js';
 import { alignDeletion, chooseCuts, trimUnits, sentenceCuts } from '../../web/src/doc/trim.js';
 import { htmlToBlocks, blocksToHtml, plainText } from '../../web/src/doc/format.js';
 import { textOf, normalizeBlocks, insertText, deleteRange, splitBlock, mergeBackward } from '../../web/src/doc/blocks.js';
@@ -548,4 +548,154 @@ test('scoped typo fixes land at exact offsets and leave outside text byte-for-by
     'Prefix teh outside. Here the selected passage has ten words in this exact slice. Suffix teh outside.',
     'only the slips inside the selected range were replaced',
   );
+});
+
+// --- boundary punctuation fixes & dropIds in followMarks -------------------------------------------
+
+test('followMarks drops typo marks whose fix appends trailing punctuation (period, comma, ?, !)', () => {
+  for (const [find, replace, sentence] of [
+    ['increased', 'increased.', 'The rate increased yesterday and again again today.'],
+    ['word', 'word,', 'Add a word then keep going and again again today.'],
+    ['word', 'word?', 'Is that the right word or again again today.'],
+    ['word', 'word!', 'Watch that word and again again today.'],
+  ]) {
+    const blocks = B(`<p>${sentence}</p>`);
+    const marks = marksFor(blocks, [
+      [1, find, 'Missing punctuation.', replace],
+      [1, 'again again', 'Doubled word.', 'again'],
+    ]);
+    const after = applyFixes(blocks, [marks[0]]);
+    const left = followMarks(blocks, after, marks);
+    assert.deepEqual(pointing(after, left), [['m2', 0, 'again again']], `${find} -> ${replace} retires its own mark and keeps the other`);
+  }
+});
+
+test('followMarks drops typo marks wrapping a word with prefix/suffix punctuation ("word", (word))', () => {
+  for (const [replace, prefix] of [
+    ['"word"', '"'],
+    ['(word)', '('],
+  ]) {
+    const blocks = B('<p>Say word and again again now.</p>');
+    const marks = marksFor(blocks, [
+      [1, 'word', 'Add punctuation.', replace],
+      [1, 'again again', 'Doubled word.', 'again'],
+    ]);
+    const applied = applyFixes(blocks, [marks[0]]);
+    assert.deepEqual(
+      pointing(applied, followMarks(blocks, applied, marks)),
+      [['m2', 0, 'again again']],
+      `applyFixes for word -> ${replace} drops m1 and shifts m2`,
+    );
+    const wordAt = textOf(blocks[0]).indexOf('word');
+    const manualPrefix = insertText(blocks, at(0, wordAt), prefix).blocks;
+    assert.deepEqual(
+      pointing(manualPrefix, followMarks(blocks, manualPrefix, marks)),
+      [['m2', 0, 'again again']],
+      `manually typing leading ${prefix} drops stale ${replace} mark`,
+    );
+  }
+});
+
+test('manually typing a period after "increased" drops the stale "increased." mark and keeps unrelated marks', () => {
+  const blocks = B('<p>The rate increased yesterday and again again today.</p>');
+  const marks = marksFor(blocks, [
+    [1, 'increased', 'Missing period.', 'increased.'],
+    [1, 'again again', 'Doubled word.', 'again'],
+  ]);
+  const endOfIncreased = textOf(blocks[0]).indexOf('increased') + 'increased'.length;
+  const typedPeriod = insertText(blocks, at(0, endOfIncreased), '.').blocks;
+  assert.deepEqual(
+    pointing(typedPeriod, followMarks(blocks, typedPeriod, marks)),
+    [['m2', 0, 'again again']],
+    'manual "." at mark boundary drops the stale punctuation fix while shifting m2',
+  );
+  // Fixing "again again" -> "again" retires m2 and leaves m1 untouched.
+  const fixedSecond = applyFixes(blocks, [marks[1]]);
+  assert.deepEqual(
+    pointing(fixedSecond, followMarks(blocks, fixedSecond, marks)),
+    [['m1', 0, 'increased']],
+    'again again -> again drops m2 and preserves m1',
+  );
+  // Unrelated edit elsewhere in the paragraph keeps both marks intact.
+  const unrelated = insertText(blocks, at(0, 4), 'annual ').blocks;
+  assert.deepEqual(
+    pointing(unrelated, followMarks(blocks, unrelated, marks)),
+    [
+      ['m1', 0, 'increased'],
+      ['m2', 0, 'again again'],
+    ],
+    'unrelated edit preserves all marks at their shifted offsets',
+  );
+});
+
+test('followMarks dropIds unconditionally retires listed mark IDs, even on no-op or repeated punctuation', () => {
+  const blocks = B('<p>The rate increased. And again again.</p>');
+  const marks = marksFor(blocks, [
+    [1, 'increased', 'Missing period.', 'increased.'],
+    [1, 'again again', 'Doubled word.', 'again'],
+  ]);
+  // No text change at all: dropIds still removes m1 cleanly.
+  assert.deepEqual(
+    followMarks(blocks, blocks, marks, { dropIds: new Set(['m1']) }).map((m) => m.id),
+    ['m2'],
+  );
+  // Even when a period already follows "increased", applying the fix with dropIds retires m1.
+  const after = applyFixes(blocks, [marks[0]]);
+  assert.deepEqual(
+    pointing(after, followMarks(blocks, after, marks, { dropIds: new Set(['m1']) })),
+    [['m2', 0, 'again again']],
+  );
+});
+
+// --- passageForSelection ---------------------------------------------------------------------------
+
+test('passageForSelection resolves single-char, partial, enclosing, linewise, exact, reversed, and multi-passage selections', () => {
+  const blocks = B(
+    '<p>First paragraph with really quite some filler and another weak phrase.</p>' +
+      '<p>Second paragraph has one lonely mark here.</p>' +
+      '<p>Third paragraph has no marks at all.</p>',
+  );
+  const marks = marksFor(blocks, [
+    [1, 'really quite', 'Hedges.'],
+    [1, 'weak phrase', 'Vague.'],
+    [2, 'lonely mark', 'Solo.'],
+  ]);
+  const [m1, m2, m3] = marks;
+  const p0 = textOf(blocks[0]);
+  const p1 = textOf(blocks[1]);
+  const m1Start = p0.indexOf('really quite');
+  const m1End = m1Start + 'really quite'.length;
+  const m2Start = p0.indexOf('weak phrase');
+  const m2End = m2Start + 'weak phrase'.length;
+
+  // Empty inputs or plain text return null.
+  assert.equal(passageForSelection([], { start: at(0, 0), end: at(0, 5) }), null);
+  assert.equal(passageForSelection(marks, null), null);
+  assert.equal(passageForSelection(marks, { start: at(2, 0), end: at(2, 5) }), null);
+  assert.equal(passageForSelection(marks, { start: at(0, 0), end: at(0, 5) }), null);
+
+  // Single character under `v` inside a mark.
+  assert.equal(passageForSelection(marks, { start: at(0, m1Start), end: at(0, m1Start + 1) }, at(0, m1Start)), m1);
+  assert.equal(passageForSelection(marks, { start: at(0, m1End - 1), end: at(0, m1End) }, at(0, m1End - 1)), m1);
+
+  // Partial overlap and plain text + 1 mark (including reversed selection).
+  assert.equal(passageForSelection(marks, { start: at(0, 0), end: at(0, m1Start + 3) }, at(0, 0)), m1);
+  assert.equal(passageForSelection(marks, { start: at(0, m1Start + 3), end: at(0, 0) }, at(0, 0)), m1);
+
+  // Visual line `V` on a line containing 1 mark returns that mark even if cursor is on plain text.
+  assert.equal(passageForSelection(marks, { start: at(1, 0), end: at(1, p1.length) }, at(1, 0)), m3);
+
+  // Exact single-passage match always wins.
+  assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(0, m2End) }, at(0, m2Start)), m2);
+
+  // Two passages intersecting `span`: resolves via cursor if cursor is inside one, else null.
+  const wholeLine0 = { start: at(0, 0), end: at(0, p0.length) };
+  assert.equal(passageForSelection(marks, wholeLine0, at(0, 0)), null, 'cursor outside both marks -> null');
+  assert.equal(passageForSelection(marks, wholeLine0, at(0, m1Start + 2)), m1, 'cursor inside m1 -> m1');
+  assert.equal(passageForSelection(marks, wholeLine0, at(0, m2Start + 4)), m2, 'cursor inside m2 -> m2');
+
+  // Works across multi-block selections and with trim cuts too.
+  assert.equal(passageForSelection(marks, { start: at(1, 0), end: at(2, 5) }, at(2, 2)), m3);
+  assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(1, 0)), null);
+  assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(0, m2Start + 1)), m2);
 });

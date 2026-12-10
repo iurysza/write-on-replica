@@ -11,7 +11,7 @@
 
 import { TRIM_LEVELS, labRequest } from '../ai/prompts.js';
 import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.js';
-import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, wordsIn } from '../doc/proposal.js';
+import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, passageForSelection, wordsIn } from '../doc/proposal.js';
 import { percentChange, chooseCuts } from '../doc/trim.js';
 import { normalizeBlocks } from '../doc/blocks.js';
 import { cloneGroups } from '../doc/model.js';
@@ -124,6 +124,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   // `kind` is 'trim', 'typos' or one of the marks; `mode` is 'reading' while the model is
   // asked, then 'proposal', 'walking' through it one passage at a time, or 'failed'.
   let pass = null;
+  let visualSelection = null; // { cursor: () => pos | null, range: () => span | null }
+  let visualFocusId = null;
+  let tipSource = null; // 'hover' | 'visual' | null
+  let fixingId = null;
 
   // --- the popover ----------------------------------------------------------------------------
 
@@ -435,6 +439,25 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
         }
         return;
       }
+      if (pass?.mode === 'proposal' && !hasModal() && !inOtherField(event.target)) {
+        const chord = chordOf(event);
+        if (chord === 'Return' || chord === 'Shift+Return') {
+          const focused = visualPassage();
+          if (focused) {
+            const sort = family(pass.kind);
+            if (chord === 'Return') {
+              stop(event);
+              actOnVisual('primary');
+              return;
+            }
+            if (chord === 'Shift+Return' && sort === 'typos') {
+              stop(event);
+              actOnVisual('secondary');
+              return;
+            }
+          }
+        }
+      }
       // Remember a pending keymap sequence (e.g. Vim's `g`) before keys.listen() clears it on
       // Escape, so the bubble listener below does not also dismiss the pass card on the same press.
       if (pass && event.key === 'Escape' && keys.keymap.pending) pendingOnEsc = event;
@@ -477,15 +500,23 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const { kind, mode } = pass;
     const sort = family(kind);
     const walking = mode === 'walking';
+    const focused = mode === 'proposal' && visualFocusId ? (passages()?.find((passage) => passage.id === visualFocusId) ?? null) : null;
     name.textContent = pass.name;
     const scoped = Boolean(pass.scope);
     scopeWrap.hidden = !scoped;
     scopeBadge.textContent = scoped ? 'Selection' : '';
-    card.style.width = sort === 'trim' && (mode === 'proposal' || walking) ? `${cardWidth(pass.name)}px` : '';
+    card.style.width =
+      sort === 'trim' && (mode === 'proposal' || walking)
+        ? `${cardWidth(pass.name)}px`
+        : sort === 'typos' && focused
+          ? '560px'
+          : '';
     hint.textContent = HINTS[sort];
     state.textContent = '';
     const badge = (command, mode = GLOBAL) => formatKeyBadge(keys.keymap.keysFor(command, mode)[0] ?? '');
     const escBadge = formatKeyBadge('Escape');
+    const returnBadge = formatKeyBadge('Return');
+    const shiftReturnBadge = formatKeyBadge('Shift+Return');
     const applyBadge = badge('lab.apply');
     const walkBadge = badge('lab.walk');
     let buttons = [['Done', dismiss, escBadge]];
@@ -501,7 +532,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     } else if (mode === 'failed') {
       hint.textContent = pass.reason;
     } else if (sort === 'trim') {
-      if (pass.partial) hint.textContent = pass.partial;
+      if (focused) {
+        hint.textContent = pass.kept.has(focused.id) ? 'Revived · Enter marks it to ghost again' : 'Marked to ghost · Enter revives it';
+      } else if (pass.partial) {
+        hint.textContent = pass.partial;
+      }
       const { before, after } = counts(editor.blocks, pass.proposal, pass.kept, { scopeWords: pass.scopeWords ?? null });
       state.textContent = walking ? `${pass.step + 1} of ${pass.proposal.cuts.length}` : `${before} → ${after} words · ${String(percentChange(before, after)).replace('-', '−')}%`;
       buttons = walking
@@ -511,19 +546,39 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
             ['Next', () => choose('next'), badge('lab.next', LAB_WALK)],
             ['Cancel', dismiss, badge('lab.cancel', LAB_WALK)],
           ]
-        : [['Ghost all', makeCuts, applyBadge], ['Walk through', walk, walkBadge], ['Cancel', dismiss, escBadge]];
+        : [
+            ...(focused ? [[pass.kept.has(focused.id) ? 'Cut again' : 'Revive', () => actOnVisual('primary'), returnBadge]] : []),
+            ['Ghost all', makeCuts, applyBadge],
+            ['Walk through', walk, walkBadge],
+            ['Cancel', dismiss, escBadge],
+          ];
     } else if (sort === 'typos') {
       state.textContent = walking ? `${pass.order.indexOf(pass.marks[pass.step].id) + 1} of ${pass.order.length}` : `${pass.marks.length} found`;
       if (walking) hint.textContent = fixLine(pass.marks[pass.step]);
+      else if (focused) hint.textContent = fixLine(focused);
       buttons = walking
         ? [
             ['Fix', () => decide(false), badge('lab.fix', LAB_WALK)],
             ['Keep', () => decide(true), badge('lab.keep', LAB_WALK)],
             ['Stop', summarize, escBadge],
           ]
-        : [['Fix all', fixAll, applyBadge], ['Walk through', walk, walkBadge], ['Done', dismiss, escBadge]];
+        : [
+            ...(focused
+              ? [
+                  ['Fix', () => actOnVisual('primary'), returnBadge],
+                  ['Keep', () => actOnVisual('secondary'), shiftReturnBadge],
+                ]
+              : []),
+            ['Fix all', fixAll, applyBadge],
+            ['Walk through', walk, walkBadge],
+            ['Done', dismiss, escBadge],
+          ];
     } else {
       state.textContent = `${pass.marks.length} marked`;
+      if (focused) {
+        if (focused.reason) hint.textContent = focused.reason;
+        buttons = [['Dismiss', () => actOnVisual('primary'), returnBadge], ['Done', dismiss, escBadge]];
+      }
     }
     actions.replaceChildren(
       ...buttons.map(([label, run, key]) => {
@@ -707,6 +762,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
         span.classList.toggle('is-kept', Boolean(pass.kept?.has(passage.id)));
         span.classList.toggle('is-ghosted', Boolean(pass.ghosted?.has(passage.id)));
         span.classList.toggle('is-current', pass.mode === 'walking' && index === pass.step);
+        span.classList.toggle('is-visual-focus', pass.mode === 'proposal' && passage.id === visualFocusId);
       }
     });
   }
@@ -742,13 +798,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   // --- why a passage is marked ----------------------------------------------------------------
 
-  function showTip(span) {
-    const found = pass?.marks?.find((other) => other.id === span.dataset.mark);
-    const text = found && (found.replace === undefined ? found.reason : fixLine(found));
-    if (!text) return;
-    tip.textContent = text;
-    tip.classList.add('is-showing');
+  function positionTip(span) {
     const at = span.getClientRects()[0] ?? span.getBoundingClientRect();
+    if (at.width === 0 && at.height === 0) return false;
     const width = tip.offsetWidth;
     const height = tip.offsetHeight;
     const left = at.left + at.width / 2 - width / 2;
@@ -758,16 +810,139 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     tip.dataset.side = above ? 'top' : 'bottom';
     tip.style.left = `${Math.max(8, Math.min(left, innerWidth - 8 - width))}px`;
     tip.style.top = `${top}px`;
+    return true;
   }
-  const hideTip = () => tip.classList.remove('is-showing');
+
+  function showTip(span, source = 'hover') {
+    const found = pass?.marks?.find((other) => other.id === span.dataset.mark);
+    const text = found && (found.replace === undefined ? found.reason : fixLine(found));
+    if (!text) return;
+    tip.textContent = text;
+    tip.classList.add('is-showing');
+    tipSource = source;
+    if (!positionTip(span)) hideTip();
+  }
+
+  function hideTip() {
+    tip.classList.remove('is-showing');
+    tipSource = null;
+  }
+
+  function refreshVisualTip() {
+    if (!visualFocusId || pass?.mode !== 'proposal' || family(pass.kind) === 'trim') {
+      if (tipSource === 'visual') hideTip();
+      return;
+    }
+    const [first] = spansOf(visualFocusId);
+    if (!first) {
+      if (tipSource === 'visual') hideTip();
+      return;
+    }
+    const rect = first.getClientRects()[0] ?? first.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > innerHeight) {
+      if (tipSource === 'visual') hideTip();
+      return;
+    }
+    showTip(first, 'visual');
+  }
+
+  /** The active Vim visual selection in the editor, or null. */
+  function activeVisual() {
+    if (!visualSelection || ui.get('read') || hasModal() || document.activeElement !== editor.root) return null;
+    const span = visualSelection.range?.() ?? null;
+    const cursor = visualSelection.cursor?.() ?? null;
+    if (!span && !cursor) return null;
+    return { span, cursor };
+  }
+
+  /** The active Lab passage focused by Vim visual mode in proposal mode, or null. */
+  function visualPassage() {
+    if (pass?.mode !== 'proposal') return null;
+    const active = activeVisual();
+    if (!active) return null;
+    return passageForSelection(passages(), active.span, active.cursor);
+  }
+
+  /** Runs the contextual Lab action for the Vim visual-focused passage. */
+  function actOnVisual(kind) {
+    const focused = visualPassage();
+    if (!focused || pass?.mode !== 'proposal') return false;
+    const sort = family(pass.kind);
+    if (sort === 'marks') {
+      if (kind !== 'primary') return false;
+      drop(focused);
+      if (pass) syncVisual({ force: true });
+      return true;
+    }
+    if (sort === 'typos') {
+      if (kind === 'secondary') {
+        drop(focused);
+        if (pass) syncVisual({ force: true });
+        return true;
+      }
+      if (kind !== 'primary') return false;
+      const changed = fix(focused, { collapseTo: { block: focused.block, offset: focused.ranges[0].start } });
+      if (pass && (!changed || pass.marks.some((other) => other.id === focused.id))) {
+        drop(focused);
+      }
+      if (pass) syncVisual({ force: true });
+      return true;
+    }
+    if (sort === 'trim') {
+      if (kind !== 'primary') return false;
+      const id = focused.id;
+      if (pass.kept.has(id)) {
+        pass.kept.delete(id);
+      } else {
+        pass.kept.add(id);
+        pass.ghosted.delete(id);
+      }
+      paint();
+      report();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Syncs the Lab's visual-mode focus highlight, tooltip, and card actions with Vim visual mode.
+   * @returns {boolean} whether the focused passage changed (and the card was repainted)
+   */
+  function syncVisual({ force = false } = {}) {
+    const focused = visualPassage();
+    const nextId = focused?.id ?? null;
+    const changed = nextId !== visualFocusId;
+    visualFocusId = nextId;
+    if (!pass) {
+      if (tipSource === 'visual') hideTip();
+      return false;
+    }
+    if (changed || force) {
+      paint();
+      report();
+    }
+    if (nextId && family(pass.kind) !== 'trim') {
+      if (changed || force || (tipSource !== 'hover' && !tip.classList.contains('is-showing'))) refreshVisualTip();
+    } else if (tipSource === 'visual') {
+      hideTip();
+    }
+    return changed || force;
+  }
 
   editor.root.addEventListener('mouseover', (event) => {
     const span = event.target.closest?.('[data-mark]');
-    if (span) showTip(span);
+    if (span) showTip(span, 'hover');
+    else if (visualFocusId && pass?.mode === 'proposal' && family(pass.kind) !== 'trim') refreshVisualTip();
     else hideTip();
   });
-  editor.root.addEventListener('mouseleave', hideTip);
-  scroller.addEventListener('scroll', hideTip);
+  editor.root.addEventListener('mouseleave', () => {
+    if (visualFocusId && pass?.mode === 'proposal' && family(pass.kind) !== 'trim') refreshVisualTip();
+    else hideTip();
+  });
+  scroller.addEventListener('scroll', () => {
+    if (tipSource === 'visual') refreshVisualTip();
+    else hideTip();
+  });
 
   // --- the passes -----------------------------------------------------------------------------
 
@@ -776,6 +951,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (!pass) return;
     pass.request?.cancel();
     pass = null;
+    visualFocusId = null;
     stopSweep();
     hideTip();
     unwrap();
@@ -848,7 +1024,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
           stopSweep();
           show(passages(), kind === 'trim' ? 'trim' : 'mark');
           if (kind !== 'trim') pulseMarks(passages());
-          report();
+          syncVisual({ force: true });
         },
         (error) => {
           if (error.canceled) return;
@@ -1011,7 +1187,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       stopSweep();
       unwrap(); // what was faded as the answer came gives way to what the level comes to
       show(passages(), 'trim');
-      report();
+      syncVisual({ force: true });
     };
     if (trims.reading && trims.reading.outcome !== undefined) {
       settle(trims.reading.outcome); // read already: it is there at once
@@ -1097,15 +1273,28 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   /**
    * Makes one fix in the text, a step of its own to undo, and leaves the pass out: the edit
-   * takes the fix's mark away like any other (follow). Says whether the text changed.
+   * explicitly retires the fix's mark through `fixingId` in `follow()`. Says whether the text changed.
    */
-  function fix(found) {
+  function fix(found, { collapseTo = null } = {}) {
     hideTip();
     const at = editor.selection();
-    return editor.change('fix typo', (draft) => {
-      draft.blocks = applyFixes(draft.blocks, [found]);
-      if (at) draft.selection = { start: positionAfterFix(found, at.start), end: positionAfterFix(found, at.end) };
-    });
+    fixingId = found.id;
+    let changed = false;
+    try {
+      changed = editor.change('fix typo', (draft) => {
+        draft.blocks = applyFixes(draft.blocks, [found]);
+        if (collapseTo) {
+          const block = draft.blocks[collapseTo.block];
+          const len = block ? block.runs.reduce((n, piece) => n + piece.text.length, 0) : 0;
+          draft.selection = { start: { block: collapseTo.block, offset: Math.max(0, Math.min(len, collapseTo.offset)) } };
+        } else if (at) {
+          draft.selection = { start: positionAfterFix(found, at.start), end: positionAfterFix(found, at.end) };
+        }
+      });
+    } finally {
+      fixingId = null;
+    }
+    return changed;
   }
 
   // --- walking through --------------------------------------------------------------------------
@@ -1147,6 +1336,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   function walk() {
     if (pass?.mode !== 'proposal') return;
+    visualFocusId = null;
+    hideTip();
     pass.mode = 'walking';
     pass.order = passages().map((passage) => passage.id); // what the walk counts through
     step(0);
@@ -1173,6 +1364,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (keep || !fix(passage)) {
       drop(passage);
       if (!pass) return; // that was the last of them
+      resume(passage.id);
+    } else if (pass && pass.marks.some((other) => other.id === passage.id)) {
+      drop(passage);
+      if (!pass) return;
       resume(passage.id);
     }
     if (!pass) return; // the fix was the last of them
@@ -1209,8 +1404,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   function summarize() {
     if (pass?.mode !== 'walking') return;
     pass.mode = 'proposal';
-    paint();
-    report();
+    syncVisual({ force: true });
   }
 
   // --- what makes a pass stale ------------------------------------------------------------------
@@ -1250,14 +1444,16 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (!drawn) return;
     unwrap();
     show(drawn, family(pass.kind) === 'trim' ? 'trim' : 'mark');
-    paint();
+    if (pass.mode === 'proposal') syncVisual({ force: true });
+    else paint();
   }
 
   /** Brings the marks up to date with an edit. */
   function follow() {
     hideTip();
     const current = pass.mode === 'walking' ? pass.marks[pass.step].id : null;
-    pass.marks = followMarks(pass.blocks, editor.blocks, pass.marks);
+    const dropIds = fixingId ? new Set([fixingId]) : undefined;
+    pass.marks = followMarks(pass.blocks, editor.blocks, pass.marks, { dropIds });
     pass.blocks = editor.blocks;
     if (pass.marks.length === 0) {
       dismiss();
@@ -1266,8 +1462,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (current !== null) resume(current); // the walk stays on its passage, or goes on from it if it went
     unwrap();
     show(pass.marks, 'mark');
-    paint();
-    report();
+    syncVisual({ force: true });
   }
   // Read mode is just the text; opening the source view puts the menu away too.
   ui.on((flags, patch) => {
@@ -1277,9 +1472,14 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     } else if (patch.source === true) {
       closeMenu();
     }
+    syncVisual();
   });
+  editor.on('selection', () => syncVisual());
+  editor.root.addEventListener('focus', () => syncVisual());
+  editor.root.addEventListener('blur', () => syncVisual());
   window.addEventListener('resize', () => {
     if (pass?.mode === 'reading' && sweep) startSweep(); // the blocks have moved
+    if (tipSource === 'visual') refreshVisualTip();
   });
 
   commands.register('lab', () => (ui.get('lab') ? closeMenu({ restore: true }) : openMenu()));
@@ -1317,7 +1517,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   });
   keys.keymap.addDefaults(LAB_WALK, LAB_WALK_DEFAULTS);
   keys.on(() => {
-    if (pass) report();
+    if (!pass) return;
+    if (!syncVisual()) report();
   });
 
   /**
@@ -1341,5 +1542,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     /** Whether what the model said about trimming this piece is kept. */
     read: () => trims.reading?.outcome !== undefined,
     trimmed,
+    selecting(mode) {
+      visualSelection = mode;
+      syncVisual();
+    },
+    syncVisual,
   };
 }

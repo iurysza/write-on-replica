@@ -278,6 +278,7 @@
   background: none;
   color: var(--text);
   font: 400 12px/20px var(--mono);
+  white-space: nowrap;
   cursor: pointer;
   opacity: 1;
   transition:
@@ -415,9 +416,10 @@ html[data-scan-strength="vivid"] #scan-shader {
   opacity: 0.11;
 }
 /* What a marking pass points at, the typo pass included: the words as they are, underlined.
-   The same underline shows the cut a walk-through is asking about. */
+   The same underline shows the cut a walk-through or Vim visual selection is asking about. */
 #editor [data-mark],
-#editor [data-trim].is-current {
+#editor [data-trim].is-current,
+#editor [data-trim].is-visual-focus {
   text-decoration: underline 1.5px var(--lab);
   text-underline-offset: 5px;
 }
@@ -425,8 +427,9 @@ html[data-scan-strength="vivid"] #scan-shader {
   cursor: pointer;
   transition: background-color 160ms var(--ease-out);
 }
-/* The fix a walk-through is asking about stands out from the others. */
-#editor [data-mark].is-current {
+/* The mark a walk-through or Vim visual selection is asking about stands out from the others. */
+#editor [data-mark].is-current,
+#editor [data-mark].is-visual-focus {
   background: var(--lab-wash);
 }
 

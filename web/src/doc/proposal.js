@@ -239,6 +239,9 @@ const textOfBlock = (block) => block.runs.map((piece) => piece.text).join('');
 const sameText = (a, b) => a === b || textOfBlock(a) === textOfBlock(b);
 /** Whether a character is part of a word. Nothing (the edge of the text) is not. */
 const wordly = (ch) => ch !== undefined && /[\p{L}\p{N}'’]/u.test(ch);
+const nonWordLead = (text) => /^[^\p{L}\p{N}'’]+/u.exec(text)?.[0] ?? '';
+const nonWordTrail = (text) => /[^\p{L}\p{N}'’]+$/u.exec(text)?.[0] ?? '';
+const hasPunct = (text) => /[^\s\p{L}\p{N}'’]/u.test(text);
 
 /** Where each block of a stretch starts in the stretch's text, its blocks one line each. */
 function startsOf(texts) {
@@ -265,17 +268,20 @@ function locate(starts, at) {
 
 /**
  * The marks as they stand after an edit, from the blocks before it and after it. A mark the
- * edit did not touch moves with its words. One goes if the edit changed any of its words, or
- * the text between its parts, or ran its words together with letters they stood apart from:
- * it was about words that are no longer there as they were.
+ * edit did not touch moves with its words. One goes if its id is in `dropIds`, if the edit
+ * changed any of its words or the text between its parts, ran its words together with letters
+ * they stood apart from, or edited boundary punctuation on a typo mark whose fix changes that
+ * edge: it was about words that are no longer there as they were.
  * @returns the marks that are left, in the same order; one that has not moved is the same mark
  */
-export function followMarks(before, after, marks) {
+export function followMarks(before, after, marks, { dropIds } = {}) {
+  const dropped = dropIds ? (dropIds instanceof Set ? dropIds : new Set(dropIds)) : null;
+  const kept = dropped?.size ? marks.filter((mark) => !dropped.has(mark.id)) : marks;
   // Whole blocks that are the same at either end are left out of the reckoning.
   const most = Math.min(before.length, after.length);
   let head = 0;
   while (head < most && sameText(before[head], after[head])) head += 1;
-  if (head === before.length && head === after.length) return marks;
+  if (head === before.length && head === after.length) return kept;
   let tail = 0;
   while (tail < most - head && sameText(before[before.length - 1 - tail], after[after.length - 1 - tail])) tail += 1;
   const lastBefore = before.length - tail;
@@ -295,9 +301,10 @@ export function followMarks(before, after, marks) {
   while (back < shorter - from && was[was.length - 1 - back] === now[now.length - 1 - back]) back += 1;
   const to = was.length - back;
   const shift = now.length - was.length;
+  const edited = now.slice(from, to + shift) + was.slice(from, to);
 
   const left = [];
-  for (const mark of marks) {
+  for (const mark of kept) {
     if (mark.block < head) {
       left.push(mark);
       continue;
@@ -315,6 +322,22 @@ export function followMarks(before, after, marks) {
     const by = start >= to ? shift : 0;
     const edge = (text, at) => wordly(text[at]);
     if (edge(was, start - 1) !== edge(now, start + by - 1) || edge(was, end) !== edge(now, end + by)) continue;
+    // A typo fix that adds or changes boundary punctuation (e.g. "increased" -> "increased.")
+    // leaves the mark's interior and word adjacency intact. Drop it when a boundary edit touches
+    // punctuation (or whitespace changed by the fix) at that edge.
+    if (mark.replace !== undefined) {
+      const orig = mark.ranges.map((range) => was.slice(base + range.start, base + range.end)).join('');
+      const atStart = (from === start && to === start) || (to === start && from < start);
+      const atEnd = (from === end && to === end) || (from === end && to > end);
+      if (atStart && nonWordLead(orig) !== nonWordLead(mark.replace)) {
+        const edgeDiff = nonWordLead(orig) + nonWordLead(mark.replace);
+        if (hasPunct(edited) || /\s/.test(edgeDiff)) continue;
+      }
+      if (atEnd && nonWordTrail(orig) !== nonWordTrail(mark.replace)) {
+        const edgeDiff = nonWordTrail(orig) + nonWordTrail(mark.replace);
+        if (hasPunct(edited) || /\s/.test(edgeDiff)) continue;
+      }
+    }
     const index = locate(nowStarts, start + by);
     const offset = base + by - nowStarts[index];
     const block = head + index;
@@ -325,6 +348,58 @@ export function followMarks(before, after, marks) {
     left.push({ ...mark, block, ranges: mark.ranges.map((range) => ({ start: range.start + offset, end: range.end + offset })) });
   }
   return left;
+}
+
+/** Whether a character position `{ block, offset }` lies inside one of `passage`'s ranges. */
+function positionInPassage(passage, pos) {
+  if (!pos || passage.block !== pos.block) return false;
+  return passage.ranges.some((range) => range.start <= pos.offset && pos.offset < range.end);
+}
+
+/**
+ * The active Lab passage (mark, typo or trim cut) targeted by a Vim visual selection, or null.
+ *
+ * Normalizes reversed `span`, prefers an exact single-passage match, otherwise returns the sole
+ * intersecting passage (including a single character, partial overlap, plain text enclosing one
+ * passage, or visual line `V` containing one passage). When two or more passages intersect `span`,
+ * falls back to whichever of them contains `cursor`, or null if `cursor` lies outside all of them.
+ *
+ * @param passages Array<{ id, block, ranges: Array<{ start, end }> }> | null | undefined
+ * @param span     { start: { block, offset }, end: { block, offset } } | null
+ * @param cursor   { block, offset } | null
+ */
+export function passageForSelection(passages, span, cursor = null) {
+  if (!passages?.length || !span?.start || !span?.end) return null;
+  let { start, end } = span;
+  if (start.block > end.block || (start.block === end.block && start.offset > end.offset)) {
+    [start, end] = [end, start];
+  }
+  if (start.block === end.block && start.offset === end.offset) {
+    const pos = cursor ?? start;
+    return passages.find((passage) => positionInPassage(passage, pos)) ?? null;
+  }
+
+  const intersecting = [];
+  for (const passage of passages) {
+    if (!passage?.ranges?.length) continue;
+    if (passage.block < start.block || passage.block > end.block) continue;
+    const first = passage.ranges[0];
+    const last = passage.ranges[passage.ranges.length - 1];
+    if (start.block === end.block && passage.block === start.block && first.start === start.offset && last.end === end.offset) {
+      return passage;
+    }
+    const lo = passage.block === start.block ? start.offset : 0;
+    const hi = passage.block === end.block ? end.offset : Infinity;
+    if (hi <= lo) continue;
+    if (passage.ranges.some((range) => range.end > lo && range.start < hi)) {
+      intersecting.push(passage);
+    }
+  }
+
+  if (intersecting.length === 0) return null;
+  if (intersecting.length === 1) return intersecting[0];
+  if (!cursor) return null;
+  return intersecting.find((passage) => positionInPassage(passage, cursor)) ?? null;
 }
 
 /** Where a position is once a mark's fix is made. It keeps to the words beside it. */

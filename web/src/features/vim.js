@@ -50,7 +50,7 @@ const MOTION_COMMANDS = [
   ['vim.bottom', 'bottom', ['G']],
 ];
 
-export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
+export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }) {
   const indicator = document.getElementById('vim-mode');
   const caretEl = document.getElementById('vim-caret');
   const page = document.getElementById('page');
@@ -266,6 +266,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     editor.select(span.start, span.end);
     revealCaret(clampNormal(editor.blocks, visual.cursor));
     paintCaret();
+    lab?.syncVisual();
   }
 
   /**
@@ -281,6 +282,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     if (collapse && at && inEditor()) moveTo(clampNormal(editor.blocks, at));
     paintIndicator();
     paintCaret();
+    lab?.syncVisual();
   }
 
   /** `v` and `V`: starts a selection, changes its kind, or (the same key again) ends it. */
@@ -318,6 +320,11 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       paintVisual();
       paintIndicator();
     },
+  });
+
+  lab?.selecting({
+    cursor: () => (visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null),
+    range: () => (visual && keys.mode === VISUAL ? rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise)) : null),
   });
 
   // --- motions & operators ------------------------------------------------------------------
@@ -429,6 +436,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       keys.setMode(NORMAL);
       runOperatorOnRange(op, range);
       paintIndicator();
+      lab?.syncVisual();
       return;
     }
     if (pendingOp === op) {
