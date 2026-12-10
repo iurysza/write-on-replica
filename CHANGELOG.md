@@ -1,18 +1,20 @@
 # Changes
 
 What each release of Write_On changed, newest first. What a version number promises is in
-the README's [Versions](README.md#versions). A change waits under "Unreleased" until the
+[Development and testing](docs/development.md#versions-and-releases). A change waits under "Unreleased" until the
 release that brings it.
 
 ## Unreleased
 
 - Keybindings can now be customized directly in **Settings ▸ Shortcuts**. Commands are
   grouped from the live keymap (including per-mode Vim bindings under Global, Normal, Visual
-  and Insert tabs). Click a row (or use Tab, arrow keys, Return/Space, Escape and Backspace)
-  to record a new key, clear it, or reset one row or all. Conflicts prompt to replace or
-  cancel, and keys owned by macOS or fixed menu items are refused with a reason. Changes
-  write directly to `keybindings.json` while preserving comments and unknown entries, apply
-  at once across all open windows and the menu bar, and stay in step with hand edits.
+  and Insert tabs). Click a row (or use Tab, arrow keys, Return/Space, Escape, Backspace and
+  Shift+Backspace) to record a new key, clear it, or reset one row or all. Conflicts prompt
+  with Cancel as the default button; keys owned by macOS or fixed menu items plus `Cmd+Q`,
+  `Cmd+W`, `Cmd+,` and `Cmd+M` on other commands are refused with a reason, and Quit, Close,
+  Settings and Minimize always keep a shortcut. Changes re-read `keybindings.json` before
+  writing, preserve comments, line endings and unknown entries, apply at once across all
+  open windows and the menu bar, and stay in step with hand edits.
 - The Lab is completely keyboard driven. ⌘K opens and closes the Lab menu from anywhere in
   the window (and leaves read mode). In the menu, Ctrl+J/Ctrl+K or ↑/↓ move through the
   guide and ideas, Tab and Shift+Tab move along the trim levels (wrapping at the ends),
