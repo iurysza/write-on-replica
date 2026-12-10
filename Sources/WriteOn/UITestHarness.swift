@@ -1683,6 +1683,14 @@ final class ScriptedAsking: Asking {
         later { reply(replace) }
     }
 
+    /// { unresponsive: "discard" } closes without the page's last edits; "wait", or no
+    /// answer, keeps waiting for them.
+    func whetherToCloseUnresponsive(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void) {
+        asked.append(["kind": "unresponsive", "name": name])
+        let discard = take("unresponsive") as? String == "discard"
+        later { reply(discard) }
+    }
+
     func tell(_ message: String, detail: String, for window: NSWindow?) {
         asked.append(["kind": "tell", "message": message, "detail": detail])
     }

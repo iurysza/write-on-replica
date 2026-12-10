@@ -1,67 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// A document kept in the app's own folder: an untitled document, a closed draft, or a
-/// fallback copy when a backing file could not be written.
-struct Draft {
-    let id: String
-    var text: String
-    /// What the document was called.
-    var name: String
-    /// The file it belonged to, if it had one.
-    var path: String?
-    /// True when the person closed the window on purpose: kept reachable in Open Recent,
-    /// and not opened again automatically at launch.
-    var closed: Bool = false
-    /// True when auto-save was intentionally held because the backing file's saved versions
-    /// (`write_on` record) could not be read on open.
-    var held: Bool = false
-    /// When the draft was last written, for ordering in menus and recovery.
-    var updatedAt: Date = Date()
-
-    /// A readable title for Open Recent ▸ Drafts, falling back to the first line of text.
-    var menuTitle: String {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedName.isEmpty, trimmedName != "Untitled" { return trimmedName }
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty || line.hasPrefix("<!--") { continue }
-            let stripped = line.drop(while: { $0 == "#" || $0 == " " })
-            let candidate = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
-            if candidate.isEmpty { continue }
-            if candidate.count <= 60 { return candidate }
-            return String(candidate.prefix(59)).trimmingCharacters(in: .whitespaces) + "…"
-        }
-        return "Untitled"
-    }
-}
-
-/// One open window recorded in session.json so the next launch brings it back.
-struct SessionEntry: Equatable {
-    enum Kind: String {
-        case file
-        case draft
-    }
-
-    let kind: Kind
-    let id: String
-    let path: String?
-}
-
-/// The windows open in the app, and whether the last run quit cleanly.
-struct Session: Equatable {
-    var entries: [SessionEntry]
-    var clean: Bool
-}
-
-/// The result of auto-saving a file-backed document.
-enum FileAutosaveOutcome {
-    case saved
-    case missing
-    case changed
-    case failed(String)
-}
-
 /// Documents on disk: reading and writing them, the list of recent ones, and the drafts.
 final class FileStore {
     static let fileExtension = "md"
@@ -319,6 +258,9 @@ protocol Asking: AnyObject {
     func whatToOpen(for window: NSWindow?, then reply: @escaping ([URL]) -> Void)
     /// The file `name` is no longer as this window last read or wrote it. Write over it?
     func whetherToReplace(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void)
+    /// The page of `name` has not handed over its last edits while the window closes.
+    /// Close without them (true), or keep waiting (false)?
+    func whetherToCloseUnresponsive(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void)
     func tell(_ message: String, detail: String, for window: NSWindow?)
     /// Tells the person something that is not a warning.
     func inform(_ message: String, detail: String, for window: NSWindow?)
@@ -356,6 +298,20 @@ final class Panels: Asking {
         alert.informativeText = "If you save, what was changed there is replaced by what is in this window."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Save Anyway")
+        if let window, window.isVisible {
+            alert.beginSheetModal(for: window) { reply($0 == .alertSecondButtonReturn) }
+        } else {
+            reply(alert.runModal() == .alertSecondButtonReturn)
+        }
+    }
+
+    func whetherToCloseUnresponsive(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "“\(name)” is not responding."
+        alert.informativeText = "Its latest edits have not been saved yet. If you close it now, they are lost."
+        alert.addButton(withTitle: "Keep Waiting")
+        alert.addButton(withTitle: "Close Anyway")
         if let window, window.isVisible {
             alert.beginSheetModal(for: window) { reply($0 == .alertSecondButtonReturn) }
         } else {
