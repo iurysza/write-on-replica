@@ -53,7 +53,7 @@ t.equal(
 );
 t.equal(
   titles(await menu('Tools')),
-  ['Alternatives ⌃⇧A', 'AI Alternatives ⌃⇧G', '-', 'Ghost or Revive ⌃/', 'Stash in Overflow ⌃⇧X', '-', 'The Lab'],
+  ['Alternatives ⌃⇧A', 'AI Alternatives ⌃⇧G', '-', 'Ghost or Revive ⌃/', 'Stash in Overflow ⌃⇧X', '-', 'The Lab ⌘K'],
   'Tools: what the page does to the text',
 );
 t.equal(titles(await menu('Window')).slice(0, 4), ['Minimize ⌘M', 'Zoom', '-', 'Bring All to Front'], 'Window');

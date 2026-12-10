@@ -102,6 +102,7 @@ off. Every window after the first starts blank; Help ▸ The Welcome Piece bring
 | Ctrl+Shift+D | Overflow panel |
 | Ctrl+Return, in Overflow | Use the selection in the page |
 | Ctrl+U, or the M↓ icon | The piece as Markdown, to copy; and the file as saved |
+| ⌘K | The Lab (in the menu: Ctrl+J/K or ↑/↓ for ideas, Tab/Shift+Tab for trim levels, Return to run, Esc to close) |
 | Ctrl+S, Ctrl+O | Save, Open |
 | Ctrl+Shift+P | Post to X |
 | ⌘=, ⌘-, ⌘0 | Larger text, smaller text, text at its usual size |
@@ -148,7 +149,7 @@ in it, each commented out, and shows it in Finder. Take the `//` off a line and 
   Without the file, every key is as in the table above.
 - The commands are `read`, `alternatives`, `ai-alternatives`, `ghost`, `bold`, `italic`,
   `stash`, `overflow`, `source`, `save`, `save-as`, `open`, `post`, `use`, `alternates`,
-  `lab`, `shortcuts`, `undo`, `redo`, `view.fontLarger`, `view.fontSmaller`,
+  `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `undo`, `redo`, `view.fontLarger`, `view.fontSmaller`,
   `view.fontReset`, `new`, `close`, `settings`, `minimize` and `quit`.
 - Comments and a comma after the last entry are allowed.
 - The file is read when the app opens, and again each time you come back to the app. If
@@ -169,13 +170,20 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
 - **The panel.** Alternatives opens a panel on the left with a row for each version. Type a
   new one in the empty row; type `??` there to have the AI suggest some. A robot marks the
   ones it wrote. ([Picture](docs/images/panel.png).)
-- **The Lab** (bottom center) reads the page and marks what it finds: weak or long
+- **The Lab** (⌘K, or bottom center) reads the page and marks what it finds: weak or long
   sentences, filler, typos, or what could go to make the piece 10, 20, 30 or 50 percent
   shorter. It fades and underlines; it never rewrites. Nothing is cut until you say so, and
   then the cuts are ghosted, not deleted, so you can bring any of them back.
   A trim is read once, and all four levels are then there at once: the AI says what each
   sentence could lose and how much the piece needs it, and the app does the counting.
   While the Lab shows a trim, the Markdown tab and Post to X use the trimmed piece.
+  The whole flow works from the keyboard: ⌘K opens or closes the menu, Ctrl+J/Ctrl+K or
+  ↑/↓ move through the guide and ideas, Tab and Shift+Tab move along the trim levels
+  (wrapping at the ends), Return runs the lit item, and Esc closes and puts the caret back.
+  On the pass card, ⌘↵ applies all cuts or fixes (`lab.apply`), ⇧⌘↵ starts a walk-through
+  (`lab.walk`), and Esc cancels or dismisses; during a walk-through, `g`/`r`/`n`/`c` act on
+  trim cuts (`f`/`k`/`Esc` on typos), all shown on the buttons and rebindable in
+  `keybindings.json`.
 - **Edit ▸ Spelling and Grammar, Substitutions.** Spell checking, autocorrection and smart
   quotes are all off until you turn them on there, whatever the system's settings say.
 - **Bold and italic.** Use Format ▸ Bold and Italic or their shortcuts. You can also type

@@ -131,6 +131,15 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+#labmenu .level.is-current {
+  background: rgba(var(--text-rgb), 0.12);
+  border-color: rgba(var(--text-rgb), 0.55);
+  box-shadow: 0 0 0 1px rgba(var(--text-rgb), 0.25);
+}
+#labmenu .level.is-pending.is-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+}
 
 /* --- the card ----------------------------------------------------------------------------- */
 
@@ -179,6 +188,9 @@
   margin: 7px 0 0 1px;
 }
 #labcard .actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 22px;
   box-sizing: border-box;
   margin: 0;
@@ -189,6 +201,10 @@
   color: var(--text);
   font: 400 12px/20px var(--mono);
   cursor: pointer;
+}
+#labcard .actions button .key {
+  color: var(--dim-text);
+  font-size: 11px;
 }
 #labcard .actions button.is-hovered {
   background: rgba(var(--text-rgb), 0.09);

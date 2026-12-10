@@ -6,6 +6,14 @@ release that brings it.
 
 ## Unreleased
 
+- The Lab is completely keyboard driven. ⌘K opens and closes the Lab menu from anywhere in
+  the window (and leaves read mode). In the menu, Ctrl+J/Ctrl+K or ↑/↓ move through the
+  guide and ideas, Tab and Shift+Tab move along the trim levels (wrapping at the ends),
+  Return runs the lit choice, and Esc closes and puts the caret back in the text. Every
+  button on the Lab card and walk-through shows its key: ⌘↵ for Ghost all / Fix all
+  (`lab.apply`), ⇧⌘↵ for Walk through (`lab.walk`), Esc to cancel or step back, and
+  `g`/`r`/`n`/`c` (`f`/`k`/`Esc` for typos) during a walk-through. Works the same with Vim
+  mode on or off, and every command can be rebound in `keybindings.json`.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
   Tab shows its next version, Shift+Tab the one before. The caret has to have been put there
   by a key: after a click, and anywhere else, Tab does what it did before. Both are commands

@@ -19,9 +19,10 @@ const current = () => rows().find((row) => row.classList.contains('is-current'))
 const levels = () => [...menu.querySelectorAll('.level')];
 const level = (name) => levels().find((button) => button.querySelector('.name').textContent === name);
 const pending = () => levels().find((button) => button.classList.contains('is-pending'))?.querySelector('.name').textContent;
-const actions = () => [...card.querySelectorAll('.actions button')].filter(shown).map((button) => button.textContent);
+const labelOf = (button) => button.querySelector('.label')?.textContent ?? button.textContent;
+const actions = () => [...card.querySelectorAll('.actions button')].filter(shown).map(labelOf);
 const act = async (label) => {
-  const button = [...card.querySelectorAll('.actions button')].find((b) => b.textContent === label && shown(b));
+  const button = [...card.querySelectorAll('.actions button')].find((b) => labelOf(b) === label && shown(b));
   if (!t.assert(button, `the card has a ${label} button`)) return;
   await t.click(...t.center(button));
 };
