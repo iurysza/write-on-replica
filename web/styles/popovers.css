@@ -186,6 +186,7 @@ body.is-source #source {
   color: var(--text);
   font: 400 13px/21px var(--write);
   white-space: pre-wrap;
+  tab-size: 4;
   overflow-wrap: anywhere;
   cursor: text;
   -webkit-user-select: text;

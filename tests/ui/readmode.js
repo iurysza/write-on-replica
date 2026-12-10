@@ -122,9 +122,9 @@ t.assert(shown($('#save')), 'the rest of the chrome stays');
 await t.click(...center($('#toggle-alternates')));
 await t.until(marksShow, 1000, 'the marks to show again');
 
-// The mode is remembered.
+// The mode is remembered. The toggle is not: the marks are on in every window that opens.
 const saved = await t.call('settings.get', {});
-t.equal([saved.read, saved.alternates], [false, true], 'mode and toggle are stored through the shell');
+t.equal([saved.read, 'alternates' in saved], [false, false], 'the mode is stored through the shell, and the toggle is not');
 
 // Tooltips: a plain shortcut label centered over the icon.
 const tip = $('#tooltip');
