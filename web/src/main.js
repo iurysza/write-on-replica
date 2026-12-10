@@ -69,6 +69,8 @@ ui.on((flags, patch) => {
 
 // The keyboard: which keys ask for which command. The features below say what the commands do.
 const keys = initShortcuts({ editor, ui, commands, native });
+// Keys that are commands (Vim normal or visual) write nothing, even through an input method.
+editor.setCanType(() => keys.typing);
 const decor = createDecor({ svg: document.getElementById('decor'), underlay: document.getElementById('underlay'), editor });
 const sound = createSound({ enabled: () => ui.get('sound') });
 const explosions = createExplosions({ canvas: document.getElementById('fx') });

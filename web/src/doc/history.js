@@ -4,14 +4,23 @@
 // kind made in quick succession (typing) share one step: only the state before the first
 // of them is kept.
 
-const BURST_MS = 700;
+export const BURST_MS = 700;
+
+// The grouping state: whether the next change may join the step the last one made.
+//   { kind: 'ungrouped' }      the next change is a step of its own
+//   { kind: 'open', key, at }  a change with `key` before `at + BURST_MS` joins it
+const UNGROUPED = Object.freeze({ kind: 'ungrouped' });
+
+/** Whether a change with `key` at `now` joins the open group. */
+export function shouldCoalesce(group, key, now, burstMs = BURST_MS) {
+  return group.kind === 'open' && key !== null && key === group.key && now - group.at < burstMs;
+}
 
 export class History {
   #limit;
   #undo = [];
   #redo = [];
-  #lastKey = null;
-  #lastTime = 0;
+  #group = UNGROUPED;
 
   constructor(limit = 500) {
     this.#limit = limit;
@@ -32,9 +41,8 @@ export class History {
    * @param meta       describes the change; handed back when it is undone or redone
    */
   record(state, { coalesceKey = null, now = Date.now(), meta = null } = {}) {
-    const continues = coalesceKey !== null && coalesceKey === this.#lastKey && now - this.#lastTime < BURST_MS;
-    this.#lastKey = coalesceKey;
-    this.#lastTime = now;
+    const continues = shouldCoalesce(this.#group, coalesceKey, now);
+    this.#group = coalesceKey === null ? UNGROUPED : { kind: 'open', key: coalesceKey, at: now };
     this.#redo.length = 0;
     if (continues) return;
     this.#undo.push({ state, meta });
@@ -49,7 +57,7 @@ export class History {
     const entry = this.#undo.pop();
     if (!entry) return null;
     this.#redo.push({ state: current, meta: entry.meta });
-    this.#lastKey = null;
+    this.#group = UNGROUPED;
     return entry;
   }
 
@@ -57,7 +65,7 @@ export class History {
     const entry = this.#redo.pop();
     if (!entry) return null;
     this.#undo.push({ state: current, meta: entry.meta });
-    this.#lastKey = null;
+    this.#group = UNGROUPED;
     return entry;
   }
 
@@ -70,7 +78,7 @@ export class History {
     const last = this.#undo[this.#undo.length - 1];
     if (!last || !match(last.meta)) return false;
     this.#undo.pop();
-    this.#lastKey = null;
+    this.#group = UNGROUPED;
     return true;
   }
 
@@ -84,9 +92,19 @@ export class History {
     this.#redo = this.#redo.filter((entry) => !match(entry.meta));
   }
 
+  /** Ends the open group: the next change is a step of its own, however soon it comes. */
+  breakGroup() {
+    this.#group = UNGROUPED;
+  }
+
+  /** The grouping state, for tests and diagnostics: { kind: 'ungrouped' } or { kind: 'open', key, at }. */
+  get group() {
+    return { ...this.#group };
+  }
+
   clear() {
     this.#undo.length = 0;
     this.#redo.length = 0;
-    this.#lastKey = null;
+    this.#group = UNGROUPED;
   }
 }

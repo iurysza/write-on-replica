@@ -121,3 +121,48 @@ test('steps that changed nothing can be dropped from anywhere, undone or not', (
   assert.deepEqual(h.undo('now'), { state: 'a', meta: { label: 'edit' } }, 'and the one between the edits');
   assert.equal(h.canUndo, false);
 });
+
+test('grouping is explicit: ungrouped until a keyed change opens a group', async () => {
+  const { shouldCoalesce } = await import('../../web/src/doc/history.js');
+  const h = new History();
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+  h.record('', { coalesceKey: 'type', now: 100 });
+  assert.deepEqual(h.group, { kind: 'open', key: 'type', at: 100 });
+  h.record('a', { now: 200 });
+  assert.deepEqual(h.group, { kind: 'ungrouped' }, 'a change without a key closes the group');
+  assert.equal(shouldCoalesce({ kind: 'ungrouped' }, 'type', 0, 700), false);
+  assert.equal(shouldCoalesce({ kind: 'open', key: 'type', at: 0 }, 'type', 699, 700), true);
+  assert.equal(shouldCoalesce({ kind: 'open', key: 'type', at: 0 }, 'type', 700, 700), false);
+  assert.equal(shouldCoalesce({ kind: 'open', key: 'type', at: 0 }, 'delete', 10, 700), false);
+  assert.equal(shouldCoalesce({ kind: 'open', key: 'type', at: 0 }, null, 10, 700), false);
+});
+
+test('breakGroup separates edits made within 700 ms of each other', () => {
+  const h = new History();
+  h.record('', { coalesceKey: 'type', now: 0 });
+  h.record('a', { coalesceKey: 'type', now: 100 });
+  h.breakGroup();
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+  h.record('ab', { coalesceKey: 'type', now: 200 });
+  h.record('abc', { coalesceKey: 'type', now: 300 });
+  assert.deepEqual(h.undo('abcd'), { state: 'ab', meta: null }, 'the second session is its own step');
+  assert.deepEqual(h.undo('ab'), { state: '', meta: null });
+  assert.equal(h.canUndo, false);
+});
+
+test('undo, redo, dropLast and clear leave the history ungrouped', () => {
+  const h = new History();
+  const open = () => h.record('x', { coalesceKey: 'type', now: 0 });
+  open();
+  h.undo('y');
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+  // Recording clears what could be redone, so no group is open when a redo comes.
+  assert.deepEqual(h.redo('z'), { state: 'y', meta: null });
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+  h.record('m', { coalesceKey: 'type', now: 0, meta: { mark: true } });
+  h.dropLast((meta) => meta?.mark);
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+  open();
+  h.clear();
+  assert.deepEqual(h.group, { kind: 'ungrouped' });
+});

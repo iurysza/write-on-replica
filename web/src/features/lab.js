@@ -134,7 +134,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   // `kind` is 'trim', 'typos' or one of the marks; `mode` is 'reading' while the model is
   // asked, then 'proposal', 'walking' through it one passage at a time, or 'failed'.
   let pass = null;
-  let visualSelection = null; // { cursor: () => pos | null, range: () => span | null }
+  let visualSelection = null; // { cursor: () => pos | null, range: () => span | null, exitVisual({ collapse }) }
   let visualFocusId = null;
   let tipSource = null; // 'hover' | 'visual' | null
   let fixingId = null;
@@ -793,8 +793,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const wasScanning = scan.classList.contains('is-on');
     stopSweep({ keepCaptureSeq: Boolean(savedCapture) });
     // Clear any active text selection so the highlight doesn't fight the scan beam.
+    // Vim's visual mode ends through Vim, which drops its selection with the mode (C1).
     const hadVisual = keys.mode === 'visual';
-    if (hadVisual) keys.setMode('normal');
+    if (hadVisual) visualSelection?.exitVisual?.({ collapse: false });
     const sel = editor.selection();
     const hadSelection = hadVisual || Boolean(sel && !sel.collapsed);
     if (sel && !sel.collapsed) editor.select(sel.end);

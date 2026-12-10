@@ -220,7 +220,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     const dialogProblems = [...read.problems, ...keymap.dialogProblems()];
     inMenu = menuKeys();
     paint();
-    for (const listener of listeners) listener();
+    for (const listener of listeners) listener({ reason: 'load' });
     const catalog = buildCatalog({ defaults: DEFAULTS, keymap, yields: commands.yields });
     native.call('keys.resolved', {
       menu: inMenu,
@@ -281,7 +281,10 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       document.documentElement.dataset.keys = name;
       for (const listener of listeners) listener();
     },
-    /** Calls `listener` when the mode or the keys change. Returns a function that stops it. */
+    /**
+     * Calls `listener` when the mode or the keys change. Returns a function that stops it.
+     * A reload of the person's keys passes `{ reason: 'load' }`.
+     */
     on(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

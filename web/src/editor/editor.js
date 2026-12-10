@@ -15,6 +15,7 @@ import { htmlToBlocks, blocksToHtml } from '../doc/format.js';
 import { cloneGroups } from '../doc/model.js';
 import { tidyReviews, cloneReviews, remapReviews } from '../doc/review.js';
 import { History } from '../doc/history.js';
+import { initialEditSession, insertsText, transitionEditSession } from '../doc/edit-session.js';
 import * as doc from '../doc/blocks.js';
 import { blockKey, createBlockElement, updateBlockElement, readBlock, isTidy } from './dom.js';
 import { readSelection, writeSelection, rangeFor, positionFromPoint, positionOf } from './selection.js';
@@ -56,8 +57,8 @@ export function createEditor(root) {
   let overflow = '';
   let reviews = [];
   let keys = []; // blockKey of what each <p> currently shows
-  let composing = false;
-  let pending = null; // { before, key }: a native edit is in flight
+  let editSession = initialEditSession(); // doc/edit-session.js: a native edit or IME in flight
+  let canType = () => true; // false while keys are commands (Vim normal or visual)
   let dragged = null; // the selection being dragged from inside the editor
   const history = new History();
   const listeners = { change: new Set(), selection: new Set(), history: new Set(), travel: new Set() };
@@ -198,10 +199,8 @@ export function createEditor(root) {
   // --- changes the browser makes --------------------------------------------------------------
 
   /** Reads back the paragraph the browser just edited and brings the document in line. */
-  function syncFromDom() {
-    const before = pending?.before ?? snapshot();
-    const key = pending?.key ?? null;
-    pending = null;
+  function syncFromDom({ before: was = null, key = null } = {}) {
+    const before = was ?? snapshot();
 
     const structureIntact = root.children.length === blocks.length && root.querySelector(':scope > :not(p)') === null;
     let selection = readSelection(root);
@@ -267,8 +266,18 @@ export function createEditor(root) {
       event.preventDefault();
       return;
     }
-    if (composing || event.isComposing) return; // an input method owns the text until it commits
     const type = event.inputType;
+    if (editSession.kind === 'composing' || event.isComposing) {
+      // An input method owns the text until it commits, unless keys are commands here.
+      if (!canType() && insertsText(type)) event.preventDefault();
+      return;
+    }
+    // Keys are commands (Vim normal or visual): nothing the keyboard sends writes, whatever
+    // way it arrives (a dead key, a character palette, dictation).
+    if (!canType() && insertsText(type)) {
+      runSession({ type: 'beforeInput', inserts: true, canType: false }, event);
+      return;
+    }
     if (type === 'historyUndo' || type === 'historyRedo') {
       event.preventDefault();
       if (type === 'historyUndo') undo();
@@ -303,7 +312,7 @@ export function createEditor(root) {
       const pasted = type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromYank' || type === 'insertFromPasteAsQuotation';
       if (text === null) {
         if (pasted) event.preventDefault();
-        else pending = { before: snapshot(), key: 'type' };
+        else runSession({ type: 'beforeInput', before: snapshot(), key: 'type', inserts: true, canType: true });
         return;
       }
       const range = targetRange(event) ?? selection;
@@ -313,7 +322,7 @@ export function createEditor(root) {
         !/[\r\n]/.test(text) &&
         !doc.atMarkedEdge(blocks[range.start.block], range.start.offset);
       if (simple) {
-        pending = { before: snapshot(), key: 'type' };
+        runSession({ type: 'beforeInput', before: snapshot(), key: 'type', inserts: true, canType: true });
         return;
       }
       event.preventDefault();
@@ -338,7 +347,7 @@ export function createEditor(root) {
         remove(range);
         return;
       }
-      pending = { before: snapshot(), key: 'delete' };
+      runSession({ type: 'beforeInput', before: snapshot(), key: 'delete', inserts: false, canType: true });
     }
   }
 
@@ -471,18 +480,27 @@ export function createEditor(root) {
 
   // --- wiring -------------------------------------------------------------------------------
 
+  /** Moves the edit session (doc/edit-session.js) and does what it says. */
+  function runSession(event, domEvent = null) {
+    const result = transitionEditSession(editSession, event);
+    editSession = result.state;
+    for (const effect of result.effects) {
+      if (effect.type === 'cancel') domEvent?.preventDefault();
+      else if (effect.type === 'sync') syncFromDom({ before: effect.before, key: effect.key });
+      else if (effect.type === 'revert') {
+        // What the input method wrote is not the document's: show the document again.
+        const selection = readSelection(root);
+        keys = [];
+        render(blocks);
+        if (selection) select(selection.start, selection.end);
+      }
+    }
+  }
+
   root.addEventListener('beforeinput', onBeforeInput);
-  root.addEventListener('input', () => {
-    if (!composing) syncFromDom();
-  });
-  root.addEventListener('compositionstart', () => {
-    composing = true;
-    pending ??= { before: snapshot(), key: 'type' };
-  });
-  root.addEventListener('compositionend', () => {
-    composing = false;
-    syncFromDom();
-  });
+  root.addEventListener('input', () => runSession({ type: 'input' }));
+  root.addEventListener('compositionstart', () => runSession({ type: 'compositionStart', before: snapshot(), canType: canType() }));
+  root.addEventListener('compositionend', () => runSession({ type: 'compositionEnd', canType: canType() }));
   root.addEventListener('copy', onCopy);
   root.addEventListener('cut', onCopy);
   root.addEventListener('paste', onPaste);
@@ -535,7 +553,7 @@ export function createEditor(root) {
       overflow = state.overflow ?? '';
       reviews = tidyReviews(state.reviews);
       history.clear();
-      pending = null;
+      editSession = transitionEditSession(editSession, { type: 'reset' }).state;
       render(blocks);
       if (caret) select(caret);
       emit('change', { label: 'load' });
@@ -556,6 +574,17 @@ export function createEditor(root) {
     undo,
     redo,
     mark,
+    /** Ends the undo step typing was adding to: the next edit is a step of its own. */
+    breakUndoGroup: () => history.breakGroup(),
+    /**
+     * Says whether keys write: `fn()` false (Vim normal or visual) refuses text from input
+     * methods and dead keys, which never reach the key layer as keys.
+     */
+    setCanType(fn) {
+      canType = typeof fn === 'function' ? fn : () => true;
+    },
+    /** The native edit in flight: 'idle', 'native' or 'composing'. */
+    editSession: () => editSession.kind,
     /** Forgets the latest step if `match(meta)` says it is the one meant (see History.dropLast). */
     forget: (match) => history.dropLast(match),
     /** Forgets every mark that `match(meta)` picks out (see History.dropAll). */
