@@ -19,6 +19,8 @@ struct UITestOptions {
     /// Where the run keeps what the app keeps between launches (its drafts). Its own
     /// folder unless it is given another's, to start where that run left off.
     var state: URL
+    /// Allow more than one real window in a scripted run (for multi-window scenarios).
+    var multiWindow = false
 
     static func parse(_ arguments: [String]) -> UITestOptions? {
         func value(after flag: String) -> String? {
@@ -29,6 +31,7 @@ struct UITestOptions {
         let folder = URL(fileURLWithPath: output, isDirectory: true)
         var options = UITestOptions(scenario: URL(fileURLWithPath: scenario), output: folder, state: folder.appendingPathComponent("state", isDirectory: true))
         if let state = value(after: "--state") { options.state = URL(fileURLWithPath: state, isDirectory: true) }
+        options.multiWindow = arguments.contains("--multi-window")
         if let size = value(after: "--size") {
             let parts = size.lowercased().split(separator: "x").compactMap { Double($0) }
             if parts.count == 2 { options.pageSize = NSSize(width: parts[0], height: parts[1]) }
@@ -91,6 +94,8 @@ final class UITestHarness {
     private var aiCanceled: Set<String> = []
     /// Answers that wait for `test.ai { release: true }`.
     private var aiHeld: [() -> Void] = []
+    /// Optional semaphore holding `FileStore.ioQueue` for deterministic overlap scenarios.
+    private var ioHold: DispatchSemaphore?
 
     init(options: UITestOptions, controller: DocumentWindowController, app: AppDelegate, answers: ScriptedAsking) {
         self.options = options
@@ -541,7 +546,8 @@ final class UITestHarness {
     private func target(of item: NSMenuItem) -> NSObject? {
         guard let action = item.action else { return nil }
         if let own = item.target as? NSObject { return own }
-        let chain: [NSObject] = [controller.webView, controller.window, controller, NSApp, app]
+        let active = app.controllers.last ?? controller
+        let chain: [NSObject] = [active.webView, active.window, active, NSApp, app]
         return chain.first { $0.responds(to: action) }
     }
 
@@ -646,16 +652,38 @@ final class UITestHarness {
                 case .welcome: return ["kind": "welcome"]
                 case .blank: return ["kind": "blank"]
                 case .file(let url, _): return ["kind": "file", "file": url.lastPathComponent]
+                case .draft(let draft): return ["kind": "draft", "name": draft.name]
                 case .recovered(let draft): return ["kind": "recovered", "name": draft.name]
                 }
             }
+            let openWindows: [[String: Any]] = self.app.controllers.map { c in
+                [
+                    "id": c.id,
+                    "file": name(c.fileURL?.path),
+                    "title": c.window.title,
+                    "dirty": c.dirty,
+                    "edited": c.window.isDocumentEdited,
+                    "hasDraft": c.hasDraft,
+                    "ready": c.pageIsReady,
+                ]
+            }
+            let session: Any = self.app.store.loadSession().map { s in
+                [
+                    "clean": s.clean,
+                    "windows": s.entries.map { ["kind": $0.kind.rawValue, "id": $0.id, "file": name($0.path)] as [String: Any] },
+                ] as [String: Any]
+            } ?? NSNull()
             return [
                 "file": name(self.controller.fileURL?.path),
                 "dirty": self.controller.dirty,
                 "edited": self.controller.window.isDocumentEdited,
+                "hasDraft": self.controller.hasDraft,
+                "problem": self.controller.autosaveProblem ?? NSNull(),
                 "title": self.controller.window.title,
-                "drafts": self.app.store.drafts().map { ["name": $0.name, "file": name($0.path), "text": $0.text] as [String: Any] },
+                "drafts": self.app.store.drafts().map { ["id": $0.id, "name": $0.name, "file": name($0.path), "text": $0.text, "closed": $0.closed] as [String: Any] },
                 "recents": self.app.store.recents.map { $0.lastPathComponent },
+                "session": session,
+                "openWindows": openWindows,
                 // The kinds of file the app tells the system it opens, and how it ranks itself for them.
                 "opens": (Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []).map { type in
                     ["types": type["LSItemContentTypes"] ?? [String](), "role": type["CFBundleTypeRole"] ?? "", "rank": type["LSHandlerRank"] ?? ""]
@@ -714,15 +742,113 @@ final class UITestHarness {
             self.app.application(NSApp, open: names.map { folder.appendingPathComponent($0) })
             return nil
         })
-        // Closing the window and quitting, as far as the question of unsaved changes: the
-        // answer is whether it would go. The run's one window stays, to carry on in.
+        // Removes a file in the run's output folder (to test files deleted underneath).
+        bridge.on("test.removeFile", sync: { params in
+            guard let name = params["name"] as? String, !name.contains("/") else {
+                throw Bridge.Failure("test.removeFile needs a plain file name")
+            }
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            return nil
+        })
+        // Writes a draft JSON file directly into the run's state/Drafts folder (e.g. old v1 format).
+        bridge.on("test.writeDraft", sync: { [weak self] params in
+            guard let self, let id = params["id"] as? String, !id.contains("/"),
+                  let text = params["text"] as? String
+            else { throw Bridge.Failure("test.writeDraft needs id and text") }
+            var record: [String: Any] = ["version": 1, "name": params["name"] as? String ?? "", "text": text]
+            if let fileName = params["file"] as? String {
+                record["path"] = folder.appendingPathComponent(fileName).path
+            } else if let path = params["path"] as? String {
+                record["path"] = path
+            }
+            if let closed = params["closed"] as? Bool { record["closed"] = closed }
+            let draftsDir = self.options.state.appendingPathComponent("Drafts", isDirectory: true)
+            try FileManager.default.createDirectory(at: draftsDir, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: record)
+            try data.write(to: draftsDir.appendingPathComponent(id).appendingPathExtension("json"), options: .atomic)
+            return nil
+        })
+        // Toggles real multi-window creation mid-scenario (e.g. so menubar.js can test File ▸ Close on a real window).
+        bridge.on("test.multiWindow", sync: { [weak self] params in
+            guard let self, let enabled = params["enabled"] as? Bool else {
+                throw Bridge.Failure("test.multiWindow needs enabled: true | false")
+            }
+            self.app.allowsMultiWindow = enabled
+            return nil
+        })
+        // Pauses or resumes FileStore.ioQueue so a scenario can deterministically hold a write in flight.
+        bridge.on("test.holdIO", sync: { [weak self] params in
+            guard let self, let hold = params["hold"] as? Bool else {
+                throw Bridge.Failure("test.holdIO needs hold: true | false")
+            }
+            if hold {
+                guard self.ioHold == nil else { return nil }
+                let sem = DispatchSemaphore(value: 0)
+                self.ioHold = sem
+                self.app.store.ioQueue.async {
+                    _ = sem.wait(timeout: .now() + 10)
+                }
+            } else if let sem = self.ioHold {
+                self.ioHold = nil
+                sem.signal()
+            }
+            return nil
+        })
+        // Triggers real AppDelegate lifecycle events (focus loss, Mac sleep) for flush tests.
+        bridge.on("test.appEvent", sync: { [weak self] params in
+            guard let self, let name = params["name"] as? String else { throw Bridge.Failure("test.appEvent needs a name") }
+            let note = Notification(name: Notification.Name(name))
+            switch name {
+            case "resignActive": self.app.applicationDidResignActive(note)
+            case "sleep": self.app.willSleep(note)
+            default: throw Bridge.Failure("unknown app event: \(name)")
+            }
+            return nil
+        })
+        // Drives secondary windows in `--multi-window` scenarios.
+        bridge.on("test.window") { [weak self] params, reply in
+            guard let self, let action = params["action"] as? String else {
+                return reply(.failure(Bridge.Failure("test.window needs an action")))
+            }
+            let index = params["index"] as? Int ?? 0
+            guard index >= 0, index < self.app.controllers.count else {
+                return reply(.failure(Bridge.Failure("no window at index \(index)")))
+            }
+            let target = self.app.controllers[index]
+            switch action {
+            case "eval":
+                guard let js = params["js"] as? String else { return reply(.failure(Bridge.Failure("test.window eval needs js"))) }
+                target.webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                    switch result {
+                    case .success(let value): reply(.success(["value": value] as [String: Any]))
+                    case .failure(let error): reply(.failure(Bridge.Failure(error.localizedDescription)))
+                    }
+                }
+            case "close":
+                target.window.performClose(nil)
+                reply(.success(["closed": true] as [String: Any]))
+            default:
+                reply(.failure(Bridge.Failure("unknown test.window action: \(action)")))
+            }
+        }
+        // Closing the window and quitting: both flush immediately and never prompt.
+        // In a single-window run `test.close` flushes as close does (and updates session.json
+        // without this window) while keeping the harness window alive so assertions can finish.
         bridge.on("test.close") { [weak self] _, reply in
             guard let self else { return }
-            self.controller.confirmClose { reply(.success(["closes": $0] as [String: Any])) }
+            self.controller.flush(closing: true) {
+                let remaining: [SessionEntry] = self.app.controllers.filter { $0 !== self.controller }.compactMap { c in
+                    if let url = c.fileURL { return SessionEntry(kind: .file, id: c.id, path: url.path) }
+                    if c.hasDraft { return SessionEntry(kind: .draft, id: c.id, path: nil) }
+                    return nil
+                }
+                self.app.store.saveSession(Session(entries: remaining, clean: false))
+                reply(.success(["closes": true] as [String: Any]))
+            }
         }
         bridge.on("test.quit") { [weak self] _, reply in
             guard let self else { return }
-            self.app.reviewUnsaved { reply(.success(["quits": $0] as [String: Any])) }
+            self.app.flushForQuit { reply(.success(["quits": true] as [String: Any])) }
         }
         // What the page would be given if it had to start over now.
         bridge.on("test.restart", sync: { [weak self] _ in
@@ -1061,6 +1187,8 @@ final class UITestHarness {
     private func finish(ok: Bool, failures: [String], logs: [String]) {
         guard !finished else { return }
         finished = true
+        ioHold?.signal()
+        ioHold = nil
         // Whatever the scenario found, a run that came to the front or took the keyboard
         // has disturbed someone, and that is a failure of the run.
         var intrusions: [String] = []
@@ -1197,17 +1325,6 @@ final class ScriptedAsking: Asking {
         asked.append(["kind": "open"])
         let urls = (take("open") as? [String] ?? []).map { folder.appendingPathComponent($0) }
         later { reply(urls) }
-    }
-
-    func whetherToSave(_ name: String, for window: NSWindow?, then reply: @escaping (UnsavedChoice) -> Void) {
-        asked.append(["kind": "unsaved", "name": name])
-        let choice: UnsavedChoice
-        switch take("unsaved") as? String {
-        case "save": choice = .save
-        case "discard": choice = .discard
-        default: choice = .cancel
-        }
-        later { reply(choice) }
     }
 
     func whetherToReplace(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void) {

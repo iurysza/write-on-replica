@@ -25,7 +25,7 @@ await t.call('test.dialogs', { answers: [{ open: ['damaged.md'] }] });
 await t.key('o', { ctrl: true });
 await t.until(() => editor.getState().html.includes('Half a record'), 2500, 'the damaged file to open');
 t.equal(editor.getState(), { html: '<p># Half a record</p><p><br></p><p>The text is all here.</p>', groups: {}, overflow: '' }, 'it opens as the plain text it still is');
-t.equal(await note(), ['The alternatives saved in this file could not be read. The text is intact.', true], 'and says what was lost');
+t.equal(await note(), ['The alternatives saved in this file could not be read. The text is intact. Auto-save is off until you save by hand.', true], 'and says what was lost');
 {
   const at = tip.getBoundingClientRect();
   const icon = $('#open').getBoundingClientRect();
@@ -50,7 +50,7 @@ files.show({
 });
 await t.settle();
 t.equal(Object.keys(editor.groups), ['st4ys01'], 'a group whose word is still there is kept, and one whose word is gone is not');
-t.equal(await note(), ['The text was changed outside Write On, so it was read as it is now. 1 of 2 alternatives were kept.', true], 'a note says so');
+t.equal(await note(), ['The text was changed outside Write On, so it was read as it is now. 1 of 2 alternatives were kept. Auto-save is off until you save by hand.', true], 'a note says so');
 await t.click(700, 500);
 await t.until(() => Number(getComputedStyle(tip).opacity) < 0.01, 1500, 'a press to put the note away');
 

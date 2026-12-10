@@ -177,9 +177,9 @@ Everything that can run offscreen is covered by `node --test` and `scripts/verif
 5. Drag from **Overflow**: select text in **Overflow** and drag it into the page.
 6. The LinkedIn button: chase it with the pointer; it bolts 6 times and explodes on the seventh approach.
 7. Audio playback: verify the two ticks, the explosion boom, the undo-delete sound and muting across windows via **Settings > General > Play sounds**.
-8. Native panels: verify `Cmd+S` save sheet (heading prefilled), `Cmd+O`, **Open Recent**, unsaved close sheet (**Save**, **Cancel**, **Don't Save**), multi-window quit prompts and external-change overwrite prompts.
+8. Native panels and auto-save: verify `Cmd+S` save sheet on an untitled document (heading prefilled), `Cmd+O`, **Open Recent**, closing or quitting with edits flushes without prompting and reopens on relaunch, closing a non-empty untitled window keeps it under **File > Open Recent > Drafts**, and editing an open file in another editor leaves it untouched on auto-save (with a note above **Save** and fallback in `Drafts`) while explicit `Cmd+S` asks before overwriting it.
 9. Finder integration: right-click a `.md` file and choose **Open With > Write On**.
-10. Crash recovery: type text, wait 5 seconds, run `killall -9 WriteOn` and relaunch to confirm the draft reopens unsaved with its tooltip.
+10. Crash recovery: type text, wait 4 seconds for auto-save, run `killall -9 WriteOn` and relaunch to confirm the draft returns.
 11. Settings and keychain: paste a key, verify **Test connection** succeeds and confirm the once-per-rebuild Keychain password prompt.
 12. **Edit** menu checks: verify **Check Spelling While Typing** and **Smart Quotes** start off and work when enabled.
 13. Full screen: toggle full screen (green button or `fn+F`) and confirm the title bar disappears cleanly.

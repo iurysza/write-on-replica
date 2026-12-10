@@ -8,6 +8,7 @@ Write_On is Jason Fried's idea, design and name from [his post on X](https://x.c
 
 This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds:
 
+- auto-save as you type, with no save prompts on close or quit, untitled drafts stored in the app folder and open windows restored on relaunch
 - user-editable `keybindings.json` and a modal keymap layer
 - optional Vim mode (normal, insert and visual modes)
 - keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode) and `Tab` typing a tab in the text
@@ -46,7 +47,7 @@ Write On layers five tools onto a plain text surface, keeping your writing in on
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** runs AI passes that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
 - Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, custom `keybindings.json` and optional Vim mode in **Settings > Shortcuts**.
-- Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Unsaved work is copied to `~/Library/Application Support/Write_On/Drafts` every few seconds for crash recovery.
+- Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Documents auto-save as you type with no save prompts on close or quit: untitled pieces stay in `~/Library/Application Support/Write_On/Drafts` and reopen on relaunch, file-backed documents save back to their file automatically, and **Save** / **Save As** stay optional.
 
 ## Main shortcuts
 
@@ -65,7 +66,7 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Ctrl+Shift+D` | Toggle the Overflow panel |
 | `Ctrl+Return` | Move selected Overflow text into the page |
 | `Ctrl+U` or `M↓` icon | Open the Markdown and saved-file view |
-| `Ctrl+S` / `Cmd+S`, `Ctrl+O` / `Cmd+O` | Save or open a file |
+| `Ctrl+S` / `Cmd+S`, `Ctrl+O` / `Cmd+O` | Save to a file (optional) or open a file |
 | `Ctrl+Shift+P` | Open X's compose page with the piece |
 | `Cmd+=`, `Cmd+-`, `Cmd+0` | Increase, decrease or reset text size |
 | `Cmd+,` | Open **Settings** |
@@ -76,9 +77,9 @@ Choose **Write On > Open Keybindings File** (or open **Settings > Shortcuts**) t
 
 Read the guides in `docs/` for full user instructions, architecture and contributor details:
 
-- [User guide](docs/using.md): fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
+- [User guide](docs/using.md): auto-save, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): editing `keybindings.json`, command names, modal keymaps and Vim bindings
-- [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, saving and drafts, AI networking and the keychain, and verification
+- [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, auto-save and session restore, AI networking and the keychain, and verification
 - [Development and testing](docs/development.md): scripts, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
 - [Changelog](CHANGELOG.md): release history and unreleased fork changes
 
