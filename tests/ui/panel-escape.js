@@ -113,7 +113,7 @@ t.equal(ui.get('panel'), false, 'second Esc closes the panel');
   const slight = [...document.querySelectorAll('#labmenu .level')].find((b) => b.querySelector('.name').textContent === 'Slight trim');
   await t.click(...t.center(slight));
   await t.until(() => lab.pass() === 'proposal', 4000, 'the trim proposal to arrive');
-  const walkBtn = [...document.querySelectorAll('#labcard .actions button')].find((b) => b.textContent === 'Walk through');
+  const walkBtn = [...document.querySelectorAll('#labcard .actions button')].find((b) => (b.querySelector('.label')?.textContent ?? b.textContent) === 'Walk through');
   await t.click(...t.center(walkBtn));
   t.equal(lab.pass(), 'walking', 'the Lab enters walk-through mode');
   await openOn(P1, 'tension');

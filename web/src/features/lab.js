@@ -16,6 +16,12 @@ import { percentChange, chooseCuts } from '../doc/trim.js';
 import { normalizeBlocks } from '../doc/blocks.js';
 import { cloneGroups } from '../doc/model.js';
 import { blocksToHtml } from '../doc/format.js';
+import { chordOf } from '../keys/chord.js';
+import { GLOBAL } from '../keys/keymap.js';
+import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
+
+const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
+const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
 
 const IDEAS = [
   { kind: 'typos', label: 'Fix punctuation and typos', about: 'Finds misspellings, doubled words and slips of punctuation. Each fix is shown first, and you choose which to take.' },
@@ -80,7 +86,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
@@ -117,32 +123,120 @@ export function createLab({ editor, ui, ai, commands, cards }) {
   levelRow.append(...levelButtons);
   const rows = [guide, ...ideas];
   for (const row of rows) row.setAttribute('role', 'menuitem');
+  menu.tabIndex = -1;
   menu.append(guide, el('hr'), ...ideas, el('hr'), levelRow);
 
-  const light = (row) => {
-    for (const other of rows) other.classList.toggle('is-current', other === row);
+  let menuState = openLabMenu(0);
+  let savedFocus = null;
+  let pendingOnEsc = null;
+
+  const pendingIndex = () => {
+    const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? pass.level.id : 'original';
+    const index = levelButtons.findIndex((level) => level.dataset.level === id);
+    return index >= 0 ? index : 0;
+  };
+  const paintMenu = () => {
+    rows.forEach((row, index) => row.classList.toggle('is-current', menuState.zone === 'row' && index === menuState.index));
+    levelButtons.forEach((level, index) => level.classList.toggle('is-current', menuState.zone === 'level' && index === menuState.index));
   };
   /** Outlines the level a trim is out for, or Original when none is. */
   const markPending = () => {
     const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? pass.level.id : 'original';
     for (const level of levelButtons) level.classList.toggle('is-pending', level.dataset.level === id);
   };
+  /** Remembers whichever field has the keyboard, and its exact caret or selection. */
+  const captureFocus = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      return {
+        kind: 'input',
+        element: active,
+        start: active.selectionStart,
+        end: active.selectionEnd,
+        direction: active.selectionDirection,
+      };
+    }
+    if (active && active !== editor.root && active.isContentEditable) {
+      const sel = getSelection();
+      const inside = sel && sel.rangeCount > 0 && active.contains(sel.anchorNode) && active.contains(sel.focusNode);
+      return {
+        kind: 'editable',
+        element: active,
+        anchorNode: inside ? sel.anchorNode : null,
+        anchorOffset: inside ? sel.anchorOffset : 0,
+        focusNode: inside ? sel.focusNode : null,
+        focusOffset: inside ? sel.focusOffset : 0,
+      };
+    }
+    return { kind: 'editor', selection: editor.selection() };
+  };
+  /** Puts focus and caret/selection back in the field that had them before the menu opened. */
+  const restoreCaret = () => {
+    if (savedFocus?.kind === 'input') {
+      const { element, start, end, direction } = savedFocus;
+      if (element.isConnected && getComputedStyle(element).visibility !== 'hidden') {
+        element.focus({ preventScroll: true });
+        if (start !== null && end !== null && typeof element.setSelectionRange === 'function') {
+          element.setSelectionRange(start, end, direction ?? 'none');
+        }
+        return;
+      }
+    } else if (savedFocus?.kind === 'editable') {
+      const { element, anchorNode, anchorOffset, focusNode, focusOffset } = savedFocus;
+      if (element.isConnected && getComputedStyle(element).visibility !== 'hidden') {
+        element.focus({ preventScroll: true });
+        if (anchorNode?.isConnected && focusNode?.isConnected && element.contains(anchorNode) && element.contains(focusNode)) {
+          getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+        }
+        return;
+      }
+    }
+    editor.focus();
+    const selection = savedFocus?.kind === 'editor' ? savedFocus.selection : null;
+    if (!selection) return;
+    const now = editor.selection();
+    const same = (a, b) => a.block === b.block && a.offset === b.offset;
+    if (now && same(now.start, selection.start) && same(now.end, selection.end) && Boolean(now.backward) === Boolean(selection.backward)) return;
+    if (selection.backward) editor.select(selection.end, selection.start);
+    else editor.select(selection.start, selection.end);
+  };
 
   function openMenu() {
     if (ui.get('lab')) return;
-    light(guide);
+    if (cards.showing()) cards.close();
+    if (ui.get('source')) source?.close();
+    savedFocus = captureFocus();
+    menuState = openLabMenu(pendingIndex());
+    paintMenu();
     markPending();
     menu.classList.remove('is-closing');
     menu.classList.add('is-open');
     ui.set({ lab: true, read: false });
+    menu.focus({ preventScroll: true });
   }
 
-  function closeMenu() {
+  function closeMenu({ restore = false } = {}) {
     if (!ui.get('lab')) return;
     ui.set({ lab: false });
     menu.classList.remove('is-open');
     menu.classList.add('is-closing');
     setTimeout(() => menu.classList.remove('is-closing'), CLOSE_MS);
+    if (restore) restoreCaret();
+    savedFocus = null;
+  }
+
+  function runMenuChoice() {
+    const { zone, index } = menuState;
+    closeMenu({ restore: true });
+    if (zone === 'level') {
+      const level = levelButtons[index];
+      if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
+      return;
+    }
+    const row = rows[index];
+    if (!row) return;
+    if (row === guide) cards.open('lab-guide');
+    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind));
   }
 
   cards.define('lab-guide', () => {
@@ -152,14 +246,17 @@ export function createLab({ editor, ui, ai, commands, cards }) {
       return made;
     };
     const trims = `${TRIM_LEVELS[0].label} to ${TRIM_LEVELS[TRIM_LEVELS.length - 1].label}`;
-    return [el('h2', 'title', 'The Lab'), ...IDEAS.map(({ label, about }) => entry(label, about)), entry(trims, TRIMS_ABOUT), el('p', 'note', GUIDE_NOTE)];
+    return [el('h2', 'title', 'The Lab'), ...IDEAS.map(({ label, about }) => entry(label, about)), entry(trims, TRIMS_ABOUT), el('p', 'note', GUIDE_NOTE), el('p', 'hint', 'Esc closes')];
   });
 
-  button.addEventListener('click', () => (ui.get('lab') ? closeMenu() : openMenu()));
+  button.addEventListener('click', () => (ui.get('lab') ? closeMenu({ restore: true }) : openMenu()));
   menu.addEventListener('mousedown', (event) => event.preventDefault()); // the caret stays where it is
   menu.addEventListener('mouseover', (event) => {
     const row = event.target.closest('.row');
-    if (row) light(row); // and it stays lit when the pointer moves on to the levels
+    if (row) {
+      menuState = hoverLabRow(menuState, rows.indexOf(row));
+      paintMenu(); // and it stays lit when the pointer moves on to the levels
+    }
     for (const level of levelButtons) level.classList.toggle('is-hovered', level === event.target.closest('.level'));
   });
   menu.addEventListener('mouseleave', () => {
@@ -169,7 +266,7 @@ export function createLab({ editor, ui, ai, commands, cards }) {
     const level = event.target.closest('.level');
     const row = event.target.closest('.row');
     if (!level && !row) return;
-    closeMenu();
+    closeMenu({ restore: true });
     if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
     else if (row === guide) cards.open('lab-guide');
     else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind));
@@ -181,18 +278,80 @@ export function createLab({ editor, ui, ai, commands, cards }) {
     },
     true,
   );
+
+  const hasModal = () => ui.get('lab') || ui.get('source') || Boolean(cards.showing());
+  const inOtherField = (target) => {
+    const field = target?.closest?.('textarea, input, [contenteditable]');
+    return Boolean(field) && field !== editor.root;
+  };
+  const stop = (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape') return;
-      if (ui.get('lab')) closeMenu();
-      else if (pass?.mode === 'walking') summarize();
-      else return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      if (ui.get('lab')) {
+        if (event.isComposing) {
+          stop(event);
+          return;
+        }
+        const chord = chordOf(event);
+        const passKeys = [...NATIVE_PASS.flatMap((name) => keys.keymap.keysFor(name, GLOBAL)), 'Cmd+H', 'Cmd+Alt+H'];
+        const action = classifyLabMenuKey(chord, { labKeys: keys.keymap.keysFor('lab', GLOBAL), passKeys });
+        if (action.action === 'pass') return;
+        stop(event);
+        if (action.action === 'close') closeMenu({ restore: true });
+        else if (action.action === 'row') {
+          menuState = moveLabRow(menuState, action.delta, rows.length);
+          paintMenu();
+        } else if (action.action === 'level') {
+          menuState = moveLabLevel(menuState, action.delta, levelButtons.length);
+          paintMenu();
+        } else if (action.action === 'run') {
+          runMenuChoice();
+        }
+        return;
+      }
+      if (event.isComposing) return;
+      if (pass?.mode === 'walking') {
+        if (event.key === 'Escape') {
+          summarize();
+          stop(event);
+          return;
+        }
+        if (!ui.get('panel') && !hasModal() && !inOtherField(event.target)) {
+          const chord = chordOf(event);
+          const command = chord ? keys.keymap.commandFor(LAB_WALK, chord) : null;
+          if (command && WALK_COMMANDS.has(command) && commands.can(command)) {
+            stop(event);
+            commands.run(command);
+          }
+        }
+        return;
+      }
+      // Remember a pending keymap sequence (e.g. Vim's `g`) before keys.listen() clears it on
+      // Escape, so the bubble listener below does not also dismiss the pass card on the same press.
+      if (pass && event.key === 'Escape' && keys.keymap.pending) pendingOnEsc = event;
     },
     true,
   );
+
+  // Bubble phase for dismissing a non-walking pass card with Escape: runs after top overlays,
+  // after Vim (so Escape leaves insert/visual mode or cancels a pending key first), and after
+  // the alternatives panel (which registered its bubble listener earlier).
+  window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (pendingOnEsc === event) {
+      pendingOnEsc = null;
+      return;
+    }
+    pendingOnEsc = null;
+    if (!pass || pass.mode === 'walking' || ui.get('panel') || hasModal()) return;
+    event.preventDefault();
+    dismiss();
+  });
 
   // --- the card -------------------------------------------------------------------------------
 
@@ -216,7 +375,11 @@ export function createLab({ editor, ui, ai, commands, cards }) {
     card.style.width = sort === 'trim' && (mode === 'proposal' || walking) ? `${cardWidth(pass.name)}px` : '';
     hint.textContent = HINTS[sort];
     state.textContent = '';
-    let buttons = [['Done', dismiss]];
+    const badge = (command, mode = GLOBAL) => formatKeyBadge(keys.keymap.keysFor(command, mode)[0] ?? '');
+    const escBadge = formatKeyBadge('Escape');
+    const applyBadge = badge('lab.apply');
+    const walkBadge = badge('lab.walk');
+    let buttons = [['Done', dismiss, escBadge]];
 
     if (mode === 'reading') {
       state.textContent = 'Reading…';
@@ -225,7 +388,7 @@ export function createLab({ editor, ui, ai, commands, cards }) {
       // "Walk through" joins the others with the first cuts, as in the clip; none of them
       // does anything until the whole answer is in. A trim card says "Ghost all" and "Cancel"
       // where the clip says "Make the cuts" and "Done" (the owner's choice, spec section 9).
-      if (sort === 'trim') buttons = pass.arriving ? [['Ghost all', makeCuts], ['Walk through', walk], ['Cancel', dismiss]] : [['Ghost all', makeCuts], ['Cancel', dismiss]];
+      if (sort === 'trim') buttons = pass.arriving ? [['Ghost all', makeCuts, applyBadge], ['Walk through', walk, walkBadge], ['Cancel', dismiss, escBadge]] : [['Ghost all', makeCuts, applyBadge], ['Cancel', dismiss, escBadge]];
     } else if (mode === 'failed') {
       hint.textContent = pass.reason;
     } else if (sort === 'trim') {
@@ -233,19 +396,32 @@ export function createLab({ editor, ui, ai, commands, cards }) {
       const { before, after } = counts(editor.blocks, pass.proposal, pass.kept);
       state.textContent = walking ? `${pass.step + 1} of ${pass.proposal.cuts.length}` : `${before} → ${after} words · ${String(percentChange(before, after)).replace('-', '−')}%`;
       buttons = walking
-        ? [['Ghost', () => choose('ghost')], ['Revive', () => choose('revive')], ['Next', () => choose('next')], ['Cancel', dismiss]]
-        : [['Ghost all', makeCuts], ['Walk through', walk], ['Cancel', dismiss]];
+        ? [
+            ['Ghost', () => choose('ghost'), badge('lab.ghost', LAB_WALK)],
+            ['Revive', () => choose('revive'), badge('lab.revive', LAB_WALK)],
+            ['Next', () => choose('next'), badge('lab.next', LAB_WALK)],
+            ['Cancel', dismiss, badge('lab.cancel', LAB_WALK)],
+          ]
+        : [['Ghost all', makeCuts, applyBadge], ['Walk through', walk, walkBadge], ['Cancel', dismiss, escBadge]];
     } else if (sort === 'typos') {
       state.textContent = walking ? `${pass.order.indexOf(pass.marks[pass.step].id) + 1} of ${pass.order.length}` : `${pass.marks.length} found`;
       if (walking) hint.textContent = fixLine(pass.marks[pass.step]);
-      buttons = walking ? [['Fix', () => decide(false)], ['Keep', () => decide(true)], ['Stop', summarize]] : [['Fix all', fixAll], ['Walk through', walk], ['Done', dismiss]];
+      buttons = walking
+        ? [
+            ['Fix', () => decide(false), badge('lab.fix', LAB_WALK)],
+            ['Keep', () => decide(true), badge('lab.keep', LAB_WALK)],
+            ['Stop', summarize, escBadge],
+          ]
+        : [['Fix all', fixAll, applyBadge], ['Walk through', walk, walkBadge], ['Done', dismiss, escBadge]];
     } else {
       state.textContent = `${pass.marks.length} marked`;
     }
     actions.replaceChildren(
-      ...buttons.map(([label, run]) => {
-        const made = el('button', '', label);
+      ...buttons.map(([label, run, key]) => {
+        const made = el('button');
         made.type = 'button';
+        made.append(el('span', 'label', label));
+        if (key) made.append(el('span', 'key', key));
         made.addEventListener('click', run);
         return made;
       }),
@@ -286,7 +462,8 @@ export function createLab({ editor, ui, ai, commands, cards }) {
 
   card.addEventListener('mousedown', (event) => event.preventDefault());
   card.addEventListener('mouseover', (event) => {
-    for (const made of actions.children) made.classList.toggle('is-hovered', made === event.target);
+    const hovered = event.target.closest?.('button');
+    for (const made of actions.children) made.classList.toggle('is-hovered', made === hovered);
   });
   card.addEventListener('mouseleave', () => {
     for (const made of actions.children) made.classList.remove('is-hovered');
@@ -917,17 +1094,56 @@ export function createLab({ editor, ui, ai, commands, cards }) {
     paint();
     report();
   }
-  // Read mode is just the text.
+  // Read mode is just the text; opening the source view puts the menu away too.
   ui.on((flags, patch) => {
-    if (patch.read !== true) return;
-    closeMenu();
-    dismiss();
+    if (patch.read === true) {
+      closeMenu();
+      dismiss();
+    } else if (patch.source === true) {
+      closeMenu();
+    }
   });
   window.addEventListener('resize', () => {
     if (pass?.mode === 'reading' && sweep) startSweep(); // the blocks have moved
   });
 
-  commands.register('lab', () => (ui.get('lab') ? closeMenu() : openMenu()));
+  commands.register('lab', () => (ui.get('lab') ? closeMenu({ restore: true }) : openMenu()));
+  commands.register('lab.apply', () => (pass?.kind === 'trim' ? makeCuts() : fixAll()), {
+    enabled: () => pass?.mode === 'proposal' && (pass.kind === 'trim' || pass.kind === 'typos') && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.walk', () => walk(), {
+    enabled: () => pass?.mode === 'proposal' && (pass.kind === 'trim' || pass.kind === 'typos') && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.ghost', () => choose('ghost'), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'trim' && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.revive', () => choose('revive'), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'trim' && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.next', () => choose('next'), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'trim' && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.cancel', () => dismiss(), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'trim' && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.fix', () => decide(false), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'typos' && !hasModal(),
+    yields: true,
+  });
+  commands.register('lab.keep', () => decide(true), {
+    enabled: () => pass?.mode === 'walking' && pass.kind === 'typos' && !hasModal(),
+    yields: true,
+  });
+  keys.keymap.addDefaults(LAB_WALK, LAB_WALK_DEFAULTS);
+  keys.on(() => {
+    if (pass) report();
+  });
 
   /**
    * The document with the cuts of the trim that is out, except the cuts that the writer
