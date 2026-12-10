@@ -1,0 +1,16 @@
+{
+  "name": "Nord",
+  "kind": "dark",
+  "source": "Nord, by Sven Greb and contributors: https://github.com/nordtheme/nord (src/nord.css)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#2e3440",
+    "text": "#d8dee9",
+    "accent": "#88c0d0",
+    "sentence-dot": "#b48ead",
+    "paragraph-dot": "#d08770",
+    "lab": "#bf616a",
+    "popover": "#3b4252",
+    "popover-edge": "#4c566a"
+  }
+}

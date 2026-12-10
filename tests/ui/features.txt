@@ -19,6 +19,7 @@ sound: sound
 updates: updates
 font: font font-kept font-missing
 settings: settings-look settings-keys
+theme: theme theme-kept theme-missing translucent
 vim: vim-off vim-motions vim-operators vim-visual vim-visual-alts vim-visual-ai vim-caret-wrap
 performance: bigfile
 live: ai-live

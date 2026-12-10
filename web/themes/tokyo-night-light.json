@@ -1,0 +1,16 @@
+{
+  "name": "Tokyo Night Light",
+  "kind": "light",
+  "source": "Tokyo Night, by enkia: https://github.com/tokyo-night/tokyo-night-vscode-theme (README, Tokyo Night Light)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#e6e7ed",
+    "text": "#343b58",
+    "accent": "#2959aa",
+    "sentence-dot": "#5a3e8e",
+    "paragraph-dot": "#965027",
+    "lab": "#8c4351",
+    "dim-text": "#6c6e75",
+    "lab-label": "#6c6e75"
+  }
+}

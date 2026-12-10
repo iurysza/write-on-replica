@@ -18,7 +18,7 @@
   border: 1px solid var(--popover-edge);
   border-radius: 12px;
   background: var(--popover);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 40px var(--shadow-deep);
   outline: none;
   visibility: hidden;
 }
@@ -66,7 +66,7 @@
   cursor: pointer;
 }
 #labmenu .row.is-current {
-  background: rgba(var(--text-rgb), 0.09);
+  background: var(--row-lit);
 }
 #labmenu .note {
   position: relative;
@@ -126,20 +126,20 @@
   font-size: 11px;
 }
 #labmenu .level.is-hovered {
-  background: rgba(var(--text-rgb), 0.09);
+  background: var(--row-lit);
 }
 #labmenu .level.is-pending {
   border-color: var(--accent);
   color: var(--accent);
 }
 #labmenu .level.is-current {
-  background: rgba(var(--text-rgb), 0.12);
-  border-color: rgba(var(--text-rgb), 0.55);
-  box-shadow: 0 0 0 1px rgba(var(--text-rgb), 0.25);
+  background: var(--level-lit);
+  border-color: var(--level-edge);
+  box-shadow: 0 0 0 1px var(--level-ring);
 }
 #labmenu .level.is-pending.is-current {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 1px var(--level-ring-pending);
 }
 
 /* --- the card ----------------------------------------------------------------------------- */
@@ -157,7 +157,7 @@
   border: 1px solid var(--popover-edge);
   border-radius: 8px;
   background: var(--popover);
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 20px var(--shadow);
   color: var(--text);
   font: 400 12px/19.5px var(--mono);
   visibility: hidden;
@@ -208,7 +208,7 @@
   font-size: 11px;
 }
 #labcard .actions button.is-hovered {
-  background: rgba(var(--text-rgb), 0.09);
+  background: var(--row-lit);
 }
 
 /* --- on the page -------------------------------------------------------------------------- */
@@ -253,7 +253,7 @@
 }
 /* The fix a walk-through is asking about stands out from the others. */
 #editor [data-mark].is-current {
-  background: rgba(200, 16, 66, 0.22);
+  background: var(--lab-wash);
 }
 
 /* Why a passage is marked, by the passage. */
@@ -268,7 +268,7 @@
   border: 1px solid var(--popover-edge);
   border-radius: 6px;
   background: var(--popover);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 16px var(--shadow);
   color: var(--text);
   font: 400 12px/18px var(--mono);
   white-space: pre-wrap;

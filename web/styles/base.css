@@ -36,7 +36,10 @@
   font-display: block;
 }
 
-/* Values measured from the source clips; see the design spec, section 4. */
+/* Values measured from the source clips; see the design spec, section 4. These are the
+   colors of the theme the app comes in (web/themes/write-on.json says the same, and a test
+   holds the two together). Another theme sets the ones a theme can name over these, on
+   <html> (features/theme.js); the rest follow from those. No other stylesheet names a color. */
 :root {
   --bg: #050a1c;
   --text-rgb: 245, 209, 192;
@@ -56,14 +59,37 @@
   --lab-label: #847c83;
   --lab-dash: #605f69;
   --selection: rgba(var(--accent-rgb), 0.28);
-  --hover: rgba(152, 168, 226, 0.1);
+  --hover-rgb: 152, 168, 226;
+  --hover: rgba(var(--hover-rgb), 0.1);
   --word-line: rgba(var(--accent-rgb), 0.5);
-  --sentence-line: rgba(194, 154, 190, 0.45);
-  --sentence-dot: #c29abe;
+  --sentence-rgb: 194, 154, 190;
+  --sentence-line: rgba(var(--sentence-rgb), 0.45);
+  --sentence-dot: rgb(var(--sentence-rgb));
   --paragraph-bar: #805448;
   --paragraph-dot: #c88d6c;
   --ring: #6c6879;
-  --lab: #c81042;
+  --lab-rgb: 200, 16, 66;
+  --lab: rgb(var(--lab-rgb));
+  /* Behind the fix a walk-through is asking about. */
+  --lab-wash: rgba(var(--lab-rgb), 0.22);
+  /* The row of a menu the pointer or the keyboard is on. */
+  --row-lit: rgba(var(--text-rgb), 0.09);
+  /* The size of a trim the keyboard is on in the Lab menu: its ground, its edge and the ring
+     round it, and the ring of one that is also being asked for. */
+  --level-lit: rgba(var(--text-rgb), 0.12);
+  --level-edge: rgba(var(--text-rgb), 0.55);
+  --level-ring: rgba(var(--text-rgb), 0.25);
+  --level-ring-pending: rgba(var(--accent-rgb), 0.45);
+  /* What a menu cannot do just now, and its keys. */
+  --off-text: rgba(var(--text-rgb), 0.3);
+  --off-keys: rgba(var(--text-rgb), 0.18);
+  /* The block of Vim's normal mode. */
+  --block-caret: rgba(var(--accent-rgb), 0.32);
+  /* Under a menu or a card, and under the smaller things. */
+  --shadow-deep: rgba(0, 0, 0, 0.45);
+  --shadow: rgba(0, 0, 0, 0.4);
+  /* What a mask lets through: any solid color would do. */
+  --mask-ink: #000;
 
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --hand: "Caveat", "Bradley Hand", cursive;
@@ -88,6 +114,12 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+}
+/* A translucent window (Settings ▸ Appearance ▸ Window): the shell paints the theme's ground
+   behind the page, thinned, and what is behind the window shows through it. */
+html.is-translucent,
+html.is-translucent body {
+  background: transparent;
 }
 
 body {

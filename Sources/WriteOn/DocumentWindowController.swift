@@ -76,7 +76,6 @@ enum DocumentStart {
 /// One window, one document. Owns the web view that hosts the page, and knows which file
 /// the document is, whether it has changes that file does not, and what to do about them.
 final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
-    static let pageBackground = NSColor(srgbRed: 5 / 255, green: 10 / 255, blue: 28 / 255, alpha: 1)
     /// The page size the source clips were recorded at; the default for a new window.
     static let referencePageSize = NSSize(width: 1548, height: 976)
     static let minimumPageSize = NSSize(width: 720, height: 480)
@@ -98,6 +97,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onOpenRequest: ((DocumentWindowController) -> Void)?
     /// The page has worked out the keys: which the menu bar shows, and what it could not use.
     var onKeysResolved: ((_ untold: [String], DocumentWindowController) -> Void)?
+    /// The theme the window is in and whether it is translucent (`apply(look:)`).
+    private(set) var look: WindowLook
+    /// What is behind the window, blurred: under the page, and out of sight unless the
+    /// window is translucent.
+    let blur = NSVisualEffectView()
+    /// The theme's ground over the blur, as solid as the look says.
+    let tint = NSView()
     /// The size of the text was changed in this window: the others are to follow.
     var onTextSize: ((DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
@@ -160,8 +166,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     ///     visible and focused even when the Mac is locked.
     init(
         webRoot: URL, settings: AppSettings, store: FileStore, keys: KeyBindings, asking: Asking, ai: AIClient,
-        start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false
+        start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false, look: WindowLook = WindowLook()
     ) {
+        self.look = look
         self.scripted = scripted
         self.settings = settings
         self.store = store
@@ -244,8 +251,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         // The title bar blends into the page: same color, no title, traffic lights kept.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = Self.pageBackground
-        window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.contentMinSize = Self.minimumPageSize
@@ -262,7 +267,28 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             window.isExcludedFromWindowsMenu = true
             window.collectionBehavior = [.transient, .ignoresCycle, .stationary]
         }
-        window.contentView = webView
+        // The page lies over the theme's ground, and that over the blur. Unless the window
+        // is translucent the page paints its own ground and neither is seen.
+        let content = NSView(frame: NSRect(origin: .zero, size: size))
+        blur.blendingMode = .behindWindow
+        blur.material = .underWindowBackground
+        blur.state = .active
+        tint.wantsLayer = true
+        for view in [blur, tint, webView] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        window.contentView = content
+        // The page keeps to the room under the title bar, whether or not the blur runs up behind the bar.
+        let room = window.contentLayoutGuide as? NSLayoutGuide
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: room?.topAnchor ?? content.topAnchor), webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: content.leadingAnchor), webView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+        ] + [blur, tint].flatMap { view in [
+            view.topAnchor.constraint(equalTo: content.topAnchor), view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: content.leadingAnchor), view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+        ] })
+        apply(look: look)
         window.delegate = self
         window.setContentSize(exactSize ? size : Self.fit(size, to: NSScreen.main))
         window.center()
@@ -275,6 +301,31 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         webView.uiDelegate = self
         reflect()
         webView.load(URLRequest(url: AssetSchemeHandler.indexURL))
+    }
+
+    /// Puts the window in `look`: its ground and its title bar in the theme's color, the
+    /// system's own parts (the window's buttons, a menu, a sheet) in the theme's light or
+    /// dark, and what is behind the window showing through or not. The page is told by
+    /// whoever calls (`settings.changed`).
+    func apply(look next: WindowLook) {
+        look = next
+        let ground = next.theme.ground
+        window.appearance = next.appearance
+        // The blur runs up behind the title bar, so that the bar is not a strip apart.
+        let through = next.translucent
+        if through != window.styleMask.contains(.fullSizeContentView) {
+            // The page keeps its size: only what is behind the title bar changes.
+            let frame = window.frame
+            if through { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+            window.setFrame(frame, display: false)
+        }
+        window.isOpaque = !through
+        window.backgroundColor = through ? .clear : ground.color()
+        blur.isHidden = !through
+        tint.isHidden = !through
+        tint.layer?.backgroundColor = ground.color(alpha: next.ground).cgColor
+        // A window that is not opaque has its shadow worked out from what it draws.
+        if through { window.invalidateShadow() }
     }
 
     /// A window asked for before its page had anything to show is put up when it has.
@@ -335,7 +386,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             return nil
         })
         bridge.on("settings.get", sync: { [weak self] _ in
-            self?.settings.interface ?? [:]
+            // With what is kept, the look the window is in: which theme that comes to is
+            // the shell's to say (it knows the system's light and dark).
+            guard let self else { return [:] }
+            return self.settings.interface.merging(self.look.told) { _, told in told }
         })
         bridge.on("settings.set", sync: { [weak self] params in
             self?.settings.updateInterface(params)

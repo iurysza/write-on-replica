@@ -1,0 +1,15 @@
+{
+  "name": "Solarized Dark",
+  "kind": "dark",
+  "source": "Solarized, by Ethan Schoonover: https://github.com/altercation/solarized (text is base2, a step brighter than the scheme's body text, to stay readable under a selection)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#002b36",
+    "text": "#eee8d5",
+    "accent": "#268bd2",
+    "sentence-dot": "#859900",
+    "paragraph-dot": "#cb4b16",
+    "lab": "#dc322f",
+    "popover": "#073642"
+  }
+}

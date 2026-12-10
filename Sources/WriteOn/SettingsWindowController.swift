@@ -2,8 +2,9 @@ import AppKit
 
 /// The Settings window (design spec 7.1): a list of sections on the left and, on the right,
 /// the settings of the one that is chosen, in cards. General has the sounds and whether the
-/// app checks for updates by itself (6.14); Appearance has the font and the size of the
-/// text; AI has the key for the service, its address, the way it is spoken to, the model to
+/// app checks for updates by itself (6.14); Appearance has the theme (light, dark or as the
+/// system is, and which colors each of the two is in), the font and the size of the text,
+/// and whether the window is translucent; AI has the key for the service, its address, the way it is spoken to, the model to
 /// ask and a button that tries them together; Shortcuts has Vim mode and says where the
 /// person's own keys are kept. What is changed here is used at once.
 ///
@@ -55,7 +56,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     var onTextSize: ((Int) -> Void)?
     /// The font of the text was chosen here: open windows are to follow.
     var onFont: ((String) -> Void)?
-    /// Where the person's own keys are kept (keybindings.json), and what shows the file.
+    /// The mode, a theme or the window's translucency was chosen here: open windows are to follow.
+    var onLook: (() -> Void)?
+    /// Whether the system is in its dark look, for "Match system".
+    var systemIsDark: () -> Bool = { true }
+    /// The themes there are to choose from.
+    var themes: [Theme] = [] {
+        didSet { showThemes() }
+    }
     /// Where the person's own keys are kept. It is given after the window is made, and the
     /// path is shown as soon as it is.
     var keysFile: (() -> URL)? {
@@ -84,6 +92,17 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let fontChooser = FontChooser()
     /// The size of the text of the piece, in px.
     let textSizePopup = NSPopUpButton()
+    /// Light, Dark or Match system.
+    let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
+    /// Which of the two lists of themes the grid shows: the light ones or the dark ones.
+    let themeListControl = NSSegmentedControl(labels: ["Light", "Dark"], trackingMode: .selectOne, target: nil, action: nil)
+    let themeGrid = ThemeGrid()
+    let themeNote = NSTextField(wrappingLabelWithString: "")
+    /// Whether the window lets what is behind it show through, and how strongly.
+    let translucentSwitch = NSSwitch()
+    let strengthSlider = NSSlider(value: Double(AppSettings.usualTranslucency), minValue: 0, maxValue: 100, target: nil, action: nil)
+    /// The list the grid is showing. It starts on the one the app is in.
+    private(set) var listed: Theme.Kind?
     let soundSwitch = NSSwitch()
     let vimSwitch = NSSwitch()
     let updatesSwitch = NSSwitch()
@@ -98,7 +117,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// The section whose settings are showing.
     private(set) var section = Section.general
 
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
     var isShown: Bool { window?.isVisible ?? false }
     /// Lookups and tests still on their way. (A scripted run waits for none before it reads the notes.)
     private(set) var pending = 0
@@ -136,6 +155,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
             (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
             (revealButton, #selector(revealKeys(_:))),
+            (themeModeControl, #selector(saveThemeMode(_:))), (themeListControl, #selector(saveThemeList(_:))),
+            (translucentSwitch, #selector(saveTranslucent(_:))), (strengthSlider, #selector(saveStrength(_:))),
         ] {
             control.target = self
             control.action = action
@@ -144,6 +165,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         fontChooser.onChoose = { [weak self] name in self?.choose(font: name) }
         fontChooser.onClose = { [weak self] in self?.endChoosing() }
         sidebar.onSelect = { [weak self] section in self?.show(section: section) }
+        themeGrid.onChoose = { [weak self] theme in self?.choose(theme: theme) }
+        strengthSlider.isContinuous = true
         refresh()
     }
 
@@ -163,12 +186,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let window = window ?? makeWindow()
         self.window = window
         guard let view = window.contentView else { return nil }
-        let look = window.appearance
         let was = view.frame.size
-        if let dark { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+        // In the theme chosen for the dark look or the light one, whichever the app is in.
+        if let dark { wear(settings.theme(dark ? .dark : .light, among: themes)) }
         if let size { window.setContentSize(NSSize(width: max(size.width, window.contentMinSize.width), height: max(size.height, window.contentMinSize.height))) }
         defer {
-            window.appearance = look
+            if dark != nil { wear(inForce) }
             if size != nil { window.setContentSize(was) }
         }
         view.layoutSubtreeIfNeeded()
@@ -198,6 +221,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         }
         look(page)
         look(heading)
+        if section == .appearance { found += themeGrid.clipped() }
         return found
     }
 
@@ -211,6 +235,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
         showTextSize()
         showFont()
+        showThemes()
         showKeysFile()
         showUpdates()
         showKey()
@@ -422,6 +447,95 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         parent.endSheet(fontChooser.window)
     }
 
+    // MARK: The theme
+
+    /// The theme the app is in.
+    private var inForce: Theme { settings.theme(settings.kind(systemIsDark: systemIsDark()), among: themes) }
+
+    /// Draws the window in `theme`: its ground and cards in the theme's colors, and the
+    /// system's controls in the theme's light or dark.
+    private func wear(_ theme: Theme) {
+        SettingsLook.theme = theme
+        let appearance = NSAppearance(named: theme.kind == .dark ? .darkAqua : .aqua)
+        window?.appearance = appearance
+        fontChooser.window.appearance = appearance
+        window?.contentView?.needsDisplay = true
+        func redraw(_ view: NSView) {
+            view.needsDisplay = true
+            view.subviews.forEach(redraw)
+        }
+        window?.contentView.map(redraw)
+    }
+
+    /// Shows the mode, the two themes that are chosen and the window's translucency.
+    func showThemes() {
+        let mode = settings.themeMode
+        themeModeControl.selectedSegment = ThemeMode.allCases.firstIndex(of: mode) ?? 1
+        let now = settings.kind(systemIsDark: systemIsDark())
+        let list = listed ?? now
+        themeListControl.selectedSegment = list == .light ? 0 : 1
+        themeGrid.themes = themes.filter { $0.kind == list }
+        themeGrid.chosen = settings.theme(list, among: themes).id
+        let light = settings.theme(.light, among: themes).name, dark = settings.theme(.dark, among: themes).name
+        themeNote.stringValue = "Light: \(light) · Dark: \(dark). \(now == .dark ? "Dark" : "Light") is on screen now."
+        translucentSwitch.state = settings.translucent ? .on : .off
+        strengthSlider.integerValue = settings.translucency
+        strengthSlider.isEnabled = settings.translucent
+        wear(inForce)
+    }
+
+    @objc func saveThemeMode(_ sender: Any?) {
+        let modes = ThemeMode.allCases
+        guard modes.indices.contains(themeModeControl.selectedSegment) else { return }
+        settings.themeMode = modes[themeModeControl.selectedSegment]
+        // The list follows to the look the app is now in.
+        listed = nil
+        showThemes()
+        onLook?()
+    }
+
+    @objc func saveThemeList(_ sender: Any?) {
+        listed = themeListControl.selectedSegment == 0 ? .light : .dark
+        showThemes()
+    }
+
+    /// A theme was picked in the grid: it is the one for the look its list is of.
+    private func choose(theme: Theme) {
+        if theme.kind == .dark { settings.themeDark = theme.id } else { settings.themeLight = theme.id }
+        showThemes()
+        onLook?()
+    }
+
+    @objc func saveTranslucent(_ sender: Any?) {
+        settings.translucent = translucentSwitch.state == .on
+        showThemes()
+        onLook?()
+    }
+
+    @objc func saveStrength(_ sender: Any?) {
+        settings.translucency = strengthSlider.integerValue
+        onLook?()
+    }
+
+    /// The controls of the section on show that are in the window's round of Tab, in turn,
+    /// by what each is. (Which of them Tab stops at is the Mac's to say: with "Keyboard
+    /// navigation" off in System Settings it passes over buttons and switches everywhere.)
+    func keyReachable() -> [String] {
+        let window = window ?? makeWindow()
+        guard let page = pages[section] else { return [] }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.recalculateKeyViewLoop()
+        var found: [String] = [], seen = Set<ObjectIdentifier>()
+        var view: NSView? = window.initialFirstResponder ?? window.contentView
+        while let next = view?.nextKeyView, seen.insert(ObjectIdentifier(next)).inserted {
+            if next.isDescendant(of: page), !next.isHiddenOrHasHiddenAncestor, next.acceptsFirstResponder {
+                found.append(next.accessibilityLabel() ?? String(describing: type(of: next)))
+            }
+            view = next
+        }
+        return found
+    }
+
     // MARK: Shortcuts
 
     private func showKeysFile() {
@@ -610,7 +724,11 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let fieldWidth: CGFloat = 230
         for field in [keyField, addressField, modelField] as [NSView] { field.widthAnchor.constraint(equalToConstant: fieldWidth).isActive = true }
         for popup in [fontPopup, formatPopup] { popup.widthAnchor.constraint(equalToConstant: fieldWidth).isActive = true }
-        for note in [keyNote, testNote, fontNote, updatesNote] { Self.style(note: note) }
+        strengthSlider.widthAnchor.constraint(equalToConstant: fieldWidth).isActive = true
+        for note in [keyNote, testNote, fontNote, updatesNote, themeNote] { Self.style(note: note) }
+        let colors = row("Colors", note: themeNote, control: themeListControl, below: [themeGrid])
+        themeGrid.widthAnchor.constraint(equalTo: colors.widthAnchor, constant: -28).isActive = true
+        themeGrid.setAccessibilityLabel("Colors")
         testNote.isHidden = testNote.stringValue.isEmpty
         forgetButton.controlSize = .small
         forgetButton.bezelStyle = .inline
@@ -634,6 +752,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 ]),
             ]),
             .appearance: page([
+                card("Theme", [
+                    row("Theme", note: Self.note("Light, dark, or whichever the system is in."), control: themeModeControl),
+                    colors,
+                ]),
+                card("Window", [
+                    row("Translucent background", note: Self.note("What is behind the window shows through it, blurred."), control: translucentSwitch),
+                    row("Strength", note: Self.note("How much shows through. The text stays readable at every strength."), control: strengthSlider),
+                ]),
                 card("Text", [
                     row("Font", note: fontNote, control: fontPopup),
                     row("Text size", note: Self.note("In px. View ▸ Larger Text and Smaller Text change it too."), control: textSizePopup),
@@ -728,32 +854,44 @@ private final class SettingsGround: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
+        SettingsLook.ground.setFill()
         bounds.fill()
-        SettingsLook.shade(dark: 0.035, light: 0.04).setFill()
+        SettingsLook.sidebar.setFill()
         NSRect(x: 0, y: 0, width: sidebarWidth, height: bounds.height).fill(using: .sourceOver)
-        NSColor.separatorColor.setFill()
+        SettingsLook.edge.setFill()
         NSRect(x: sidebarWidth - 1, y: 0, width: 1, height: bounds.height).fill(using: .sourceOver)
     }
 }
 
-/// Colors that are one thing in the light look and another in the dark.
-private enum SettingsLook {
-    static var isDark: Bool { NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+/// The colors of the Settings window, by name. Each is the ground of the theme in force
+/// with so much of its text mixed in, so the window is in whatever theme the app is in.
+/// The words and the controls are the system's, in the theme's light or dark.
+enum SettingsLook {
+    /// The theme the window is drawn in (`SettingsWindowController.wear`).
+    static var theme = Theme.usual
 
-    /// White over a dark ground, black over a light one, as faint as said.
-    static func shade(dark: CGFloat, light: CGFloat) -> NSColor {
-        isDark ? NSColor(white: 1, alpha: dark) : NSColor(white: 0, alpha: light)
-    }
+    private static func ground(with amount: Double) -> NSColor { theme.ground.mixed(with: theme.text, amount).color() }
+
+    static var ground: NSColor { ground(with: 0) }
+    /// Behind the list of sections.
+    static var sidebar: NSColor { ground(with: 0.035) }
+    /// A card, and a theme in the grid.
+    static var card: NSColor { ground(with: 0.05) }
+    /// Round a card, between its rows, and between the list and the settings.
+    static var edge: NSColor { ground(with: 0.12) }
+    /// The chosen section, and the chosen theme.
+    static var chosen: NSColor { ground(with: 0.11) }
+    /// Round each dot of a theme, so one the color of the card still shows.
+    static var dotEdge: NSColor { ground(with: 0.3) }
 }
 
 /// The rounded ground of a card.
 private final class SettingsCard: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        SettingsLook.shade(dark: 0.05, light: 0.028).setFill()
+        SettingsLook.card.setFill()
         shape.fill()
-        SettingsLook.shade(dark: 0.08, light: 0.08).setStroke()
+        SettingsLook.edge.setStroke()
         shape.lineWidth = 1
         shape.stroke()
     }
@@ -764,7 +902,7 @@ private final class SettingsHairline: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 1) }
 
     override func draw(_ dirtyRect: NSRect) {
-        SettingsLook.shade(dark: 0.08, light: 0.08).setFill()
+        SettingsLook.edge.setFill()
         bounds.fill(using: .sourceOver)
     }
 }
@@ -805,7 +943,7 @@ final class SettingsSidebar: NSView {
         for (index, section) in sections.enumerated() {
             let row = frame(of: index)
             if section == selected {
-                SettingsLook.shade(dark: 0.1, light: 0.08).setFill()
+                SettingsLook.chosen.setFill()
                 NSBezierPath(roundedRect: row, xRadius: 7, yRadius: 7).fill()
                 if window?.firstResponder === self, window?.isKeyWindow == true {
                     NSColor.keyboardFocusIndicatorColor.setStroke()
@@ -861,6 +999,150 @@ final class SettingsSidebar: NSView {
     override func accessibilityPerformDecrement() -> Bool {
         guard let at = sections.firstIndex(of: selected), at > 0 else { return false }
         choose(sections[at - 1])
+        return true
+    }
+}
+
+// MARK: - The themes
+
+/// The themes of one kind, two to a row: for each its colors as dots, and its name. The
+/// chosen one has an edge and a tick. A click chooses; so do the arrows when the grid has
+/// the keyboard (Tab reaches it), and then the chosen one has a ring.
+final class ThemeGrid: NSView {
+    var onChoose: ((Theme) -> Void)?
+    var themes: [Theme] = [] {
+        didSet {
+            guard themes != oldValue else { return }
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+    /// The file name of the chosen theme.
+    var chosen = "" {
+        didSet {
+            needsDisplay = true
+            if chosen != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) }
+        }
+    }
+
+    private static let columns = 2
+    private static let height: CGFloat = 40
+    private static let gap: CGFloat = 8
+    private static let nameFont = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+
+    private var rows: Int { (themes.count + Self.columns - 1) / Self.columns }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows) * Self.height + CGFloat(max(0, rows - 1)) * Self.gap)
+    }
+
+    func frame(of index: Int) -> NSRect {
+        let width = (bounds.width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns)
+        return NSRect(
+            x: CGFloat(index % Self.columns) * (width + Self.gap), y: CGFloat(index / Self.columns) * (Self.height + Self.gap),
+            width: width, height: Self.height
+        )
+    }
+
+    /// Where a theme's name is written, in its tile: after the dots, short of the tick.
+    private func nameRoom(in tile: NSRect) -> NSRect {
+        NSRect(x: tile.minX + 66, y: tile.minY, width: tile.width - 66 - 30, height: tile.height)
+    }
+
+    /// The names that do not fit: none, in a layout that is sound.
+    func clipped() -> [String] {
+        layoutSubtreeIfNeeded()
+        return themes.enumerated().compactMap { index, theme in
+            let wide = (theme.name as NSString).size(withAttributes: [.font: Self.nameFont]).width
+            return wide > nameRoom(in: frame(of: index)).width + 0.5 ? theme.name : nil
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for (index, theme) in themes.enumerated() {
+            let tile = frame(of: index).insetBy(dx: 0.5, dy: 0.5)
+            let shape = NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8)
+            let isChosen = theme.id == chosen
+            (isChosen ? SettingsLook.chosen : SettingsLook.card).setFill()
+            shape.fill()
+            (isChosen ? NSColor.controlAccentColor : SettingsLook.edge).setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+            if isChosen, window?.firstResponder === self, window?.isKeyWindow == true {
+                NSColor.keyboardFocusIndicatorColor.setStroke()
+                let ring = NSBezierPath(roundedRect: tile.insetBy(dx: 1.5, dy: 1.5), xRadius: 7, yRadius: 7)
+                ring.lineWidth = 2
+                ring.stroke()
+            }
+            // Its ground, and on it what is written and drawn: one dot each, the next over the edge of the last.
+            for (place, color) in ([theme.ground] + theme.dots).enumerated() {
+                let dot = NSBezierPath(ovalIn: NSRect(x: tile.minX + 12 + CGFloat(place) * 9, y: tile.midY - 7, width: 14, height: 14))
+                color.color().setFill()
+                dot.fill()
+                SettingsLook.dotEdge.setStroke()
+                dot.lineWidth = 1
+                dot.stroke()
+            }
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            let name = NSAttributedString(string: theme.name, attributes: [
+                .font: isChosen ? NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .medium) : Self.nameFont,
+                .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            ])
+            let room = nameRoom(in: tile)
+            let high = name.size().height
+            name.draw(in: NSRect(x: room.minX, y: room.midY - high / 2, width: room.width, height: high))
+            if isChosen {
+                let shape = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [.labelColor]))
+                if let tick = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?.withSymbolConfiguration(shape) {
+                    let size = tick.size
+                    tick.draw(in: NSRect(x: tile.maxX - 12 - size.width, y: tile.midY - size.height / 2, width: size.width, height: size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                }
+            }
+        }
+    }
+
+    private func choose(_ index: Int) {
+        guard themes.indices.contains(index), themes[index].id != chosen else { return }
+        onChoose?(themes[index])
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let point = convert(event.locationInWindow, from: nil)
+        if let index = themes.indices.first(where: { frame(of: $0).contains(point) }) { choose(index) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard let at = themes.firstIndex(where: { $0.id == chosen }) else { return super.keyDown(with: event) }
+        switch event.specialKey {
+        case .leftArrow?: choose(at - 1)
+        case .rightArrow?: choose(at + 1)
+        case .upArrow?: choose(at - Self.columns)
+        case .downArrow?: choose(min(themes.count - 1, at + Self.columns))
+        case .home?, .pageUp?: choose(0)
+        case .end?, .pageDown?: choose(themes.count - 1)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    // VoiceOver: a list of the themes, one of them chosen.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .radioGroup }
+    override func accessibilityValue() -> Any? { themes.first { $0.id == chosen }?.name }
+    override func accessibilityPerformIncrement() -> Bool {
+        guard let at = themes.firstIndex(where: { $0.id == chosen }), at + 1 < themes.count else { return false }
+        choose(at + 1)
+        return true
+    }
+    override func accessibilityPerformDecrement() -> Bool {
+        guard let at = themes.firstIndex(where: { $0.id == chosen }), at > 0 else { return false }
+        choose(at - 1)
         return true
     }
 }

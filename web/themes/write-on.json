@@ -1,0 +1,28 @@
+{
+  "name": "Write On",
+  "kind": "dark",
+  "source": "Write On's own colors, measured from the source clips (design spec, section 4)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#050a1c",
+    "text": "#f5d1c0",
+    "accent": "#817cd4",
+    "sentence-dot": "#c29abe",
+    "paragraph-dot": "#c88d6c",
+    "lab": "#c81042",
+    "panel": "#0a0f1f",
+    "popover": "#121522",
+    "popover-edge": "#232735",
+    "edge": "#1f2334",
+    "dim-icon": "#635b62",
+    "dim-text": "#857b82",
+    "faint": "#26293c",
+    "faint-lit": "#575763",
+    "tip": "#5a5b6a",
+    "lab-label": "#847c83",
+    "lab-dash": "#605f69",
+    "hover": "#98a8e2",
+    "paragraph-bar": "#805448",
+    "ring": "#6c6879"
+  }
+}
