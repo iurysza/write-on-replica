@@ -13,11 +13,16 @@ const groupOf = (word) => Object.keys(editor.groups).find((vid) => editor.groups
 const showing = (vid) => editor.groups[vid].variants[editor.groups[vid].active];
 const tints = () => document.querySelectorAll('#underlay .tint').length;
 const ACCENT = [129, 124, 212]; // --accent: the filled dot
-const LINE = [68, 67, 122]; // the underline: the accent at half strength, on the page's ground
+const BLEND = 6; // how far a pixel may be from what is behind the line and still count as that
 
 /**
  * What of a group's marks reaches the pixels of the window: of its underline (the half
  * away from the start of the word, where a block caret may stand) and of its dots.
+ *
+ * The underline is counted as the pixels that change when the marks are taken off the page,
+ * not as pixels of one colour. Its line is 1.3 px thick and drawn with a wobble that comes
+ * from the group's id, which is new on every run: where the line falls between rows of
+ * pixels differs from run to run, and so does the colour it is blended to.
  */
 async function paintedOf(vid) {
   const mark = decor.querySelector(`g.mark[data-vid="${vid}"]`);
@@ -28,10 +33,17 @@ async function paintedOf(vid) {
   const right = Math.max(...circles.map((box) => box.right)) + 1;
   const top = Math.min(...circles.map((box) => box.top)) - 1;
   const bottom = Math.max(...circles.map((box) => box.bottom)) + 1;
-  return {
-    line: (await t.pixels(line.left + line.width / 2, line.top - 1.5, line.width / 2, line.height + 3, { near: LINE, within: 45 })).matching,
-    dots: (await t.pixels(left, top, right - left, bottom - top, { near: ACCENT, within: 60 })).matching,
-  };
+  const under = [line.left + line.width / 2, line.top - 1.5, line.width / 2, line.height + 3];
+  const dots = (await t.pixels(left, top, right - left, bottom - top, { near: ACCENT, within: 60 })).matching;
+  // The same pixels without the marks: what is behind the line (the ground, or the tint).
+  decor.style.visibility = 'hidden';
+  await t.settle();
+  const behind = (await t.pixels(...under)).ground;
+  const bare = (await t.pixels(...under, { near: behind, within: BLEND })).matching;
+  decor.style.visibility = '';
+  await t.settle();
+  const drawn = (await t.pixels(...under, { near: behind, within: BLEND })).matching;
+  return { line: bare - drawn, dots };
 }
 
 /** What is drawn for a group, and what of it is painted. */
