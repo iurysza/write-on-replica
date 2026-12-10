@@ -621,7 +621,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (!plan) return;
     scan.classList.add('is-on');
     scanShader.start();
-    sweep = scan.animate(plan.frames, { duration: plan.duration, iterations: Infinity });
+    sweep = scan.animate(plan.frames, { duration: plan.duration, iterations: Infinity, direction: 'alternate' });
   }
 
   function stopSweep() {

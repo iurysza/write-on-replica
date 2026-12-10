@@ -82,8 +82,8 @@ void main() {
   // Smooth horizontal fade at both edges so the beam never has hard square ends.
   float edgeX = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x);
 
-  // Leading edge at v_uv.y == 0 (bottom), trailing off smoothly toward v_uv.y == 1 (top).
-  float dist = v_uv.y;
+  // Symmetric distance from the 1.5px beam core (v_uv.y == 0.5) so reversing up/down stays seamless.
+  float dist = abs(v_uv.y - 0.5) * 2.0;
   float decay = mix(3.4, 2.2, clamp((u_strength - 0.45) / 1.1, 0.0, 1.0));
   float trail = pow(max(0.0, 1.0 - dist), decay);
   float core = exp(-dist * 14.0);

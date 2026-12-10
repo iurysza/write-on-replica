@@ -262,10 +262,10 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
     t.equal(duration, expectedDuration, 'duration scales proportionally to continuous vertical span');
     sweep.pause();
     const y = () => scan.getBoundingClientRect().top;
-    for (const part of [0, 0.25, 0.5, 0.75, 0.95]) {
-      sweep.currentTime = part * duration;
+    for (const [mult, part] of [[0, 0], [0.5, 0.5], [1, 1], [1.5, 0.5], [2, 0]]) {
+      sweep.currentTime = mult * duration;
       await t.frame();
-      t.near(y(), top + total * part, 1.5, `at ${part * 100}% it glides continuously down the full span`);
+      t.near(y(), top + total * part, 1.5, `at ${mult * 100}% it glides smoothly down and back up`);
     }
     sweep.play();
   }
