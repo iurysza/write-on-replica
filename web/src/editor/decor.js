@@ -5,6 +5,7 @@
 // pointer (6.3) is drawn the same way, in a layer beneath the text.
 
 import { wobblePath } from './wobble.js';
+import { createSelectionPainter } from './selection-paint.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -116,14 +117,17 @@ export function createDecor({ svg, underlay, editor }) {
   let careted = null; // and the one the caret is on
 
   // Split #underlay into dedicated layers so review highlights and applied-suggestion
-  // flashes never collide with alternatives hover/caret tints.
+  // flashes never collide with alternatives hover/caret tints or custom selection masks.
   const tintLayer = document.createElement('div');
   tintLayer.className = 'tint-layer';
+  const selectionLayer = document.createElement('div');
+  selectionLayer.className = 'selection-layer';
   const reviewLayer = document.createElement('div');
   reviewLayer.className = 'review-layer';
   const flashLayer = document.createElement('div');
   flashLayer.className = 'flash-layer';
-  underlay.replaceChildren(tintLayer, reviewLayer, flashLayer);
+  underlay.replaceChildren(tintLayer, selectionLayer, reviewLayer, flashLayer);
+  const selectionPainter = createSelectionPainter({ layer: selectionLayer, editor, page: underlay.parentElement });
 
   reviewLayer.addEventListener('mousedown', (event) => {
     const bar = event.target.closest?.('.review-bar');
@@ -455,6 +459,7 @@ export function createDecor({ svg, underlay, editor }) {
     }
 
     drawReviews(origin);
+    selectionPainter.paint();
   }
 
   /** Redraws before the next frame; any number of calls make one drawing. */
@@ -465,6 +470,7 @@ export function createDecor({ svg, underlay, editor }) {
   }
 
   editor.on('change', schedule);
+  editor.on('selection', () => selectionPainter.paint());
   window.addEventListener('resize', schedule);
   // When the text is laid out afresh for any other reason, the marks follow in the same
   // frame: an observer hears of it after layout and before anything is painted.
@@ -516,6 +522,7 @@ export function createDecor({ svg, underlay, editor }) {
       paragraph = { ...scaled(PARAGRAPH), left: PARAGRAPH.left, dots: PARAGRAPH.dots };
       tint = { word: scaled(TINT.word), sentence: scaled(TINT.sentence) };
       ascents.clear();
+      selectionPainter.setScale(next);
       schedule();
     },
 

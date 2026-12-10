@@ -119,6 +119,11 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       indicator.textContent = '';
       return;
     }
+    if (keys.mode === VISUAL && visual) {
+      document.documentElement.dataset.visualKind = visual.linewise ? 'line' : 'char';
+    } else {
+      delete document.documentElement.dataset.visualKind;
+    }
     if (keys.mode === NORMAL) {
       const seq = pendingSequence();
       indicator.textContent = seq ? `NORMAL · ${seq}` : 'NORMAL';
@@ -262,6 +267,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   /** Shows the visual selection as the page's selection, with the block caret on its cursor. */
   function paintVisual() {
+    document.documentElement.dataset.visualKind = visual.linewise ? 'line' : 'char';
     const span = rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise));
     editor.select(span.start, span.end);
     revealCaret(clampNormal(editor.blocks, visual.cursor));
@@ -277,6 +283,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   function exitVisual({ collapse = true } = {}) {
     const at = visual?.cursor ?? null;
     visual = null;
+    delete document.documentElement.dataset.visualKind;
     clearPending();
     if (keys.mode === VISUAL) keys.setMode(NORMAL);
     if (collapse && at && inEditor()) moveTo(clampNormal(editor.blocks, at));

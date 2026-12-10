@@ -59,6 +59,14 @@
   --lab-label: #847c83;
   --lab-dash: #605f69;
   --selection: rgba(var(--accent-rgb), 0.28);
+  /* Editorial editor selection overlay (#underlay .selection-layer). */
+  --selection-wash: rgba(var(--accent-rgb), 0.13);
+  --selection-pill: rgba(var(--accent-rgb), 0.2);
+  --selection-edge: rgba(var(--accent-rgb), 0.24);
+  --selection-rail: rgba(var(--accent-rgb), 0.84);
+  --selection-rail-soft: rgba(var(--accent-rgb), 0.54);
+  --selection-rail-glow: rgba(var(--accent-rgb), 0.34);
+  --selection-inset: rgba(var(--text-rgb), 0.04);
   --hover-rgb: 152, 168, 226;
   --hover: rgba(var(--hover-rgb), 0.1);
   --word-line: rgba(var(--accent-rgb), 0.5);

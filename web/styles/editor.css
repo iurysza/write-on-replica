@@ -50,11 +50,77 @@
   pointer-events: none;
 }
 #underlay .tint-layer,
+#underlay .selection-layer,
 #underlay .review-layer,
 #underlay .flash-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+/* Custom editorial selection (Option A unified frame + snug merged inline pills). */
+body.has-custom-selection #editor::selection,
+body.has-custom-selection #editor *::selection {
+  background: transparent;
+}
+#underlay .sel-frame {
+  position: absolute;
+  border-radius: 10px;
+  background: var(--selection-wash);
+  border: 1px solid var(--selection-edge);
+  box-shadow: inset 0 1px 0 var(--selection-inset);
+  box-sizing: border-box;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    top 95ms var(--ease-out),
+    height 95ms var(--ease-out);
+}
+#underlay .sel-frame.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+#underlay .sel-rail {
+  position: absolute;
+  width: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    var(--selection-rail-soft),
+    var(--selection-rail) 50%,
+    var(--selection-rail-soft)
+  );
+  box-shadow: 0 0 10px var(--selection-rail-glow);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    top 95ms var(--ease-out),
+    height 95ms var(--ease-out);
+}
+#underlay .sel-rail.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+#underlay .selection-layer.is-dragging .sel-frame,
+#underlay .selection-layer.is-dragging .sel-rail {
+  transition: none;
+}
+#underlay .sel-pills {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#underlay .sel-pill {
+  position: absolute;
+  border-radius: 5px;
+  background: var(--selection-pill);
+  box-shadow: inset 0 0 0 1px var(--selection-edge);
+  box-sizing: border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  #underlay .sel-frame,
+  #underlay .sel-rail {
+    transition: none;
+  }
 }
 #underlay .tint {
   position: absolute;
@@ -270,6 +336,9 @@ body.is-vim #vim-caret.is-showing {
   border-bottom: 2.5px solid var(--text);
   border-radius: 1.5px;
   box-sizing: border-box;
+}
+[data-keys="visual"][data-visual-kind="line"] body.is-vim #vim-caret {
+  opacity: 0.45;
 }
 [data-keys="normal"] body.is-vim #editor,
 [data-keys="visual"] body.is-vim #editor {
