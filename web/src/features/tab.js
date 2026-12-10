@@ -10,7 +10,7 @@ export function initTab({ editor, ui, keys, commands, alternatives }) {
   // The Lab's menu, the Markdown view and the cards open over the text without taking the
   // keyboard out of it. With one of them open the two commands are not enabled, so Tab
   // writes nothing behind it and is left to whatever is open.
-  const covered = () => Boolean(ui.get('lab') || ui.get('source')) || document.body.classList.contains('is-card');
+  const covered = () => Boolean(ui.get('lab') || ui.get('source') || ui.get('palette')) || document.body.classList.contains('is-card');
   const writing = () => document.activeElement === editor.root && keys.typing && !covered();
 
   commands.register(

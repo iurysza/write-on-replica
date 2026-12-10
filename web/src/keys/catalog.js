@@ -23,6 +23,7 @@ const GLOBAL_GROUPS = {
   lab: 'Overflow & Lab',
   read: 'View',
   source: 'View',
+  palette: 'View',
   'view.fontLarger': 'View',
   'view.fontSmaller': 'View',
   'view.fontReset': 'View',

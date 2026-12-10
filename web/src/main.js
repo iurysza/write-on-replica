@@ -11,6 +11,7 @@ import { createPanel } from './features/panel.js';
 import { createContextMenu } from './features/contextmenu.js';
 import { initShortcuts } from './features/shortcuts.js';
 import { createCards } from './features/cards.js';
+import { createPalette } from './features/palette.js';
 import { initAIAlternatives } from './features/ai-alternatives.js';
 import { initGhost } from './features/ghost.js';
 import { initEmphasis } from './features/emphasis.js';
@@ -126,6 +127,10 @@ document.getElementById('open-shortcuts').addEventListener('click', () => comman
 // Optional Vim mode: registered before keys.load so keybindings.json can rebind its commands.
 const vim = initVim({ editor, ui, keys, commands, cards, alternatives });
 
+// Command palette: registered before keys.listen() so its capture-phase listener runs ahead of
+// global shortcuts and Vim while open.
+const palette = createPalette({ editor, ui, commands, keys, native, cards, menu, source, lab });
+
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.
 keys.listen();
@@ -133,7 +138,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
+window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim, palette };
 
 // Everything is listening: now the document.
 files.show(start);

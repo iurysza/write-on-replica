@@ -6,6 +6,10 @@ This guide covers every editor feature, the Markdown file format, AI provider se
 
 The first window opens on a short welcome piece in read mode: just the text and a word count at the top left. Click the word count, or press `Ctrl+Shift+R`, to toggle the tools on and off. Every window after the first starts blank, and **Help > The Welcome Piece** opens the sample again.
 
+### Command palette
+
+Press `Cmd+P` (or choose **View > Command Palette**) from anywhere in the window to open the command palette. Type to fuzzy-search every command by name, command ID, group or active shortcut, move with `Down`/`Up`, `Ctrl+N`/`Ctrl+P` or `Ctrl+J`/`Ctrl+K`, press `Return` to run the selected command and press `Escape` (or `Cmd+P`) to close and restore your exact focus, caret and Vim visual selection. Recently used commands rise to the top of the list for the session, contextual Lab pass actions appear only while a pass is active, and non-runnable commands stay dimmed at the bottom for discovery. Custom shortcuts from `keybindings.json` update live in the palette and menu bar.
+
 ### Alternatives
 
 Write On stores alternative versions of a word, sentence or paragraph directly in place:

@@ -108,7 +108,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   }
 
   const onKey = (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || ui.get('palette')) return;
     const chord = chordOf(event);
     if (!chord) return;
     const at = modeAt(event.target);

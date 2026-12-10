@@ -74,6 +74,8 @@
   --lab-wash: rgba(var(--lab-rgb), 0.22);
   /* The row of a menu the pointer or the keyboard is on. */
   --row-lit: rgba(var(--text-rgb), 0.09);
+  /* Subtle pill ground for group labels in the command palette. */
+  --palette-group-bg: rgba(var(--text-rgb), 0.06);
   /* The size of a trim the keyboard is on in the Lab menu: its ground, its edge and the ring
      round it, and the ring of one that is also being asked for. */
   --level-lit: rgba(var(--text-rgb), 0.12);

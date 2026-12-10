@@ -8,6 +8,7 @@ const flags = {
   overflow: false,
   lab: false,
   source: false,
+  palette: false,
   sound: true,
   vim: false,
   vimVisualLines: false,

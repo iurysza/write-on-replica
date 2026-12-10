@@ -47,8 +47,8 @@ t.equal(
   'and the standard substitutions',
 );
 t.equal(
-  titles(await menu('View')).slice(0, 11),
-  ['Read Mode ⌃⇧R', 'Alternates', '-', 'Overflow ⌃⇧D', 'Source ⌃U', '-', 'Larger Text ⌘=', 'Smaller Text ⌘-', 'Usual Text Size ⌘0', '-', 'Enter Full Screen fnF'],
+  titles(await menu('View')).slice(0, 13),
+  ['Command Palette ⌘P', '-', 'Read Mode ⌃⇧R', 'Alternates', '-', 'Overflow ⌃⇧D', 'Source ⌃U', '-', 'Larger Text ⌘=', 'Smaller Text ⌘-', 'Usual Text Size ⌘0', '-', 'Enter Full Screen fnF'],
   'View: the page’s switches, under the Control keys they have on the page',
 );
 t.equal(

@@ -140,6 +140,8 @@ struct MainMenu {
 
     private func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
+        menu.addItem(command("Command Palette", "palette", "p", [.command]))
+        menu.addItem(.separator())
         menu.addItem(command("Read Mode", "read", "r", [.control, .shift]))
         menu.addItem(command("Alternates", "alternates"))
         menu.addItem(.separator())

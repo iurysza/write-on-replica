@@ -29,6 +29,7 @@ export const DEFAULTS = [
   { command: 'lab', keys: ['Cmd+K'], label: 'The Lab', feature: true },
   { command: 'lab.apply', keys: ['Cmd+Return'], label: 'The Lab: Ghost all or Fix all', card: false },
   { command: 'lab.walk', keys: ['Cmd+Shift+Return'], label: 'The Lab: Walk through', card: false },
+  { command: 'palette', keys: ['Cmd+P'], label: 'Command palette' },
   { command: 'shortcuts', keys: [], label: 'The card that lists the shortcuts' },
   { command: 'view.fontLarger', keys: ['Cmd+=', 'Cmd+Shift+='], label: 'Larger text' },
   { command: 'view.fontSmaller', keys: ['Cmd+-'], label: 'Smaller text' },

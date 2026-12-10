@@ -276,7 +276,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     true,
   );
 
-  const hasModal = () => ui.get('lab') || ui.get('source') || Boolean(cards.showing());
+  const hasModal = () => ui.get('lab') || ui.get('source') || ui.get('palette') || Boolean(cards.showing());
   const inOtherField = (target) => {
     const field = target?.closest?.('textarea, input, [contenteditable]');
     return Boolean(field) && field !== editor.root;
@@ -295,7 +295,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
           return;
         }
         const chord = chordOf(event);
-        const passKeys = [...NATIVE_PASS.flatMap((name) => keys.keymap.keysFor(name, GLOBAL)), 'Cmd+H', 'Cmd+Alt+H'];
+        const passKeys = [...NATIVE_PASS.flatMap((name) => keys.keymap.keysFor(name, GLOBAL)), ...keys.keymap.keysFor('palette', GLOBAL), 'Cmd+H', 'Cmd+Alt+H'];
         const action = classifyLabMenuKey(chord, { labKeys: keys.keymap.keysFor('lab', GLOBAL), passKeys });
         if (action.action === 'pass') return;
         stop(event);
@@ -312,7 +312,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
         return;
       }
       if (event.isComposing) return;
-      if (pass?.mode === 'walking') {
+      if (pass?.mode === 'walking' && !ui.get('palette')) {
         if (event.key === 'Escape') {
           summarize();
           stop(event);

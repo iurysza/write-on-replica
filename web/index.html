@@ -140,6 +140,26 @@
       <div class="body" tabindex="-1"></div>
     </section>
     <div id="card" role="dialog" aria-modal="true"></div>
+    <section id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="search">
+        <input
+          type="text"
+          class="query"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-autocomplete="list"
+          aria-label="Filter commands"
+          placeholder="Type a command…"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <span class="hint" aria-hidden="true">esc</span>
+      </div>
+      <div id="palette-list" class="list" role="listbox" aria-label="Commands"></div>
+    </section>
 
     <script type="module" src="src/main.js"></script>
   </body>

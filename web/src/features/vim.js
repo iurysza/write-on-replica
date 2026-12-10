@@ -72,7 +72,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   // Overlays (menu, cards, source, Lab) take Escape before keys.listen(), so only the
   // bubble-phase alternatives panel needs Escape yielded here. Cards and popovers leave
   // non-Escape keys alone, so normalReady still checks them to avoid editing behind one.
-  const hasOverlay = () => Boolean(cards.showing()) || ui.get('source') || ui.get('lab');
+  const hasOverlay = () => Boolean(cards.showing()) || ui.get('source') || ui.get('lab') || ui.get('palette');
   const ready = (mode) => Boolean(ui.get('vim')) && keys.mode === mode && inEditor() && !hasOverlay();
   const normalReady = () => ready(NORMAL);
   const visualReady = () => visual !== null && ready(VISUAL);
@@ -774,8 +774,10 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   editor.root.addEventListener('focus', paintCaret);
   editor.root.addEventListener('blur', () => {
     // The keyboard has gone elsewhere in the page (a row of the panel, Overflow). When it is
-    // the window that lost it, the text is still the focus and the selection stays.
-    if (visual && document.activeElement !== editor.root) exitVisual({ collapse: false });
+    // the window that lost it, the text is still the focus and the selection stays. While the
+    // command palette is open, keep visual mode alive so commands act on the visual selection
+    // and Escape restores it untouched.
+    if (visual && document.activeElement !== editor.root && !ui.get('palette')) exitVisual({ collapse: false });
     clearPending();
     paintIndicator();
     paintCaret();

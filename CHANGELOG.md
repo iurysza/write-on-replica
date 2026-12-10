@@ -6,6 +6,13 @@ release that brings it.
 
 ## Unreleased
 
+- Added a `Cmd+P` Command Palette (**View ▸ Command Palette**) for triggering any command from
+  anywhere in the window (Read mode, Normal/Insert/Visual Vim modes, Overflow, or over open
+  cards and popovers). Commands pull dynamically from the live keymap catalog with live active
+  shortcut badges, fuzzy/prefix/substring ranking with matched-character highlighting, session
+  MRU recency, dimmed discovery rows for unavailable actions, contextual Lab pass actions when
+  active, and exact focus, caret, Overflow and Vim visual selection preservation on Escape and
+  command execution.
 - Refined UI motion and reduced-motion accessibility across panels, popovers, tooltips, and
   alternatives: shared strong ease-out and drawer curves (`--ease-out`, `--ease-in-out`,
   `--ease-drawer`), faster asymmetric drawer exits, interruptible origin-aware Lab popover and
