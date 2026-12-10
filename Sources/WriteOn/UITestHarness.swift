@@ -720,6 +720,7 @@ final class UITestHarness {
                 case .blank: return ["kind": "blank"]
                 case .file(let url, _): return ["kind": "file", "file": url.lastPathComponent]
                 case .draft(let draft): return ["kind": "draft", "name": draft.name]
+                case .held(let url, _, _): return ["kind": "held", "file": url.lastPathComponent]
                 case .recovered(let draft): return ["kind": "recovered", "name": draft.name]
                 }
             }

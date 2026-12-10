@@ -69,6 +69,9 @@ enum DocumentStart {
     case file(URL, text: String)
     /// An untitled document kept in the app's own folder, restored cleanly.
     case draft(Draft)
+    /// A file-backed document whose saved versions could not be read on open, restored with
+    /// its held edits while the file on disk remains untouched until manual Save.
+    case held(URL, draft: Draft, onDisk: String)
     /// Unsaved work from before a crash, or a file copy that could not be written back.
     case recovered(Draft)
 }
@@ -186,6 +189,20 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             id = draft.id
             hasDraft = true
             dirty = false
+            heading = draft.name
+            if draft.closed {
+                var reopened = draft
+                reopened.closed = false
+                store.keep(reopened)
+            }
+        case .held(let url, let draft, let onDisk):
+            id = draft.id
+            let standardized = url.standardizedFileURL
+            fileURL = standardized
+            diskKnownText[standardized] = onDisk
+            hasDraft = true
+            autosaveProblem = "held"
+            dirty = true
             heading = draft.name
             if draft.closed {
                 var reopened = draft
@@ -569,6 +586,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     func takeStart() -> [String: Any] {
         if startTaken {
             if let draft = store.draft(id) {
+                if draft.held, let fileURL {
+                    return ["kind": "held", "text": draft.text, "name": fileURL.lastPathComponent]
+                }
                 if fileURL == nil && formerURL == nil {
                     return ["kind": "draft", "text": draft.text, "name": draft.name]
                 }
@@ -585,6 +605,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         case .blank: return ["kind": "blank"]
         case .file(let url, let text): return ["kind": "file", "text": text, "name": url.lastPathComponent]
         case .draft(let draft): return ["kind": "draft", "text": draft.text, "name": draft.name]
+        case .held(let url, let draft, _): return ["kind": "held", "text": draft.text, "name": url.lastPathComponent]
         case .recovered(let draft): return ["kind": "recovered", "text": draft.text, "name": draft.name]
         }
     }
@@ -633,6 +654,33 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         onSessionChanged?()
     }
 
+    /// Puts a held file-backed draft (from Open Recent ▸ Drafts) in this window, keeping the
+    /// backing file untouched until saved by hand.
+    func loadHeld(_ url: URL, draft: Draft, onDisk: String) {
+        let standardized = url.standardizedFileURL
+        id = draft.id
+        fileURL = standardized
+        store.onIO { self.diskKnownText[standardized] = onDisk }
+        formerURL = nil
+        hasDraft = true
+        autosaveProblem = "held"
+        dirty = true
+        heading = draft.name
+        writeGeneration += 1
+        if draft.closed {
+            var reopened = draft
+            reopened.closed = false
+            store.keep(reopened)
+        }
+        if startTaken {
+            bridge.emit("draft.opened", ["kind": "held", "text": draft.text, "name": standardized.lastPathComponent])
+        } else {
+            start = .held(standardized, draft: draft, onDisk: onDisk)
+        }
+        reflect()
+        onSessionChanged?()
+    }
+
     private func heard(_ told: [String: Any]) {
         if let rev = told["revision"] as? Int, rev > latestRevision { latestRevision = rev }
         dirty = told["dirty"] as? Bool ?? dirty
@@ -665,7 +713,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
         if let url = fileURL {
             let targetURL = url.standardizedFileURL
-            let fallback = Draft(id: currentID, text: text, name: currentName, path: targetURL.path, closed: effectiveClosing)
+            let fallback = Draft(id: currentID, text: text, name: currentName, path: targetURL.path, closed: effectiveClosing, held: holdFile)
             if holdFile {
                 // File opened with unreadable version data: keep disk bytes untouched until manual Save.
                 store.ioQueue.async { [weak self] in

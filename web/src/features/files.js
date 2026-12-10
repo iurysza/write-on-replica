@@ -11,6 +11,8 @@ import { sampleState, blankState } from '../sample.js';
 // 0.42 s after each change.
 const SETTLE_MS = 420;
 const RECOVERED = 'Recovered after Write On quit unexpectedly. Kept here until you save it to a file.';
+const heldNote = (name) =>
+  `Not auto-saving “${name}”: its saved versions could not be read. Keeping a copy here. Save by hand to update the file.`;
 
 export function createFiles({ editor, ui, commands, native, tooltips }) {
   const saveButton = document.getElementById('save');
@@ -79,7 +81,7 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
 
   /** Shows what the shell handed over: `{ kind, text?, name? }` (see `doc.start`). */
   function show(start) {
-    const hasText = start.kind === 'file' || start.kind === 'draft' || start.kind === 'recovered';
+    const hasText = start.kind === 'file' || start.kind === 'draft' || start.kind === 'held' || start.kind === 'recovered';
     const from = hasText ? parse(start.text) : null;
     loading = true;
     editor.setState(from?.state ?? (start.kind === 'welcome' ? sampleState() : blankState()));
@@ -89,13 +91,15 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
     editor.focus();
     editor.select({ block: 0, offset: 0 });
     clearTimeout(settling);
-    const initialDirty = start.kind === 'recovered';
-    const holdFile = start.kind === 'file' && Boolean(from?.note);
-    autosave.reset({ kind: start.kind, text: asIs(), dirty: initialDirty, holdFile });
+    const initialDirty = start.kind === 'recovered' || start.kind === 'held';
+    const holdFile = start.kind === 'held' || (start.kind === 'file' && Boolean(from?.note));
+    const initialProblem = start.kind === 'held' ? { status: 'held', note: heldNote(start.name) } : null;
+    autosave.reset({ kind: start.kind === 'held' ? 'file' : start.kind, text: asIs(), dirty: initialDirty, holdFile, problem: initialProblem });
     dirty = initialDirty;
     light();
     tell();
-    if (start.kind === 'recovered') tooltips.say(saveButton, RECOVERED, 8000);
+    if (start.kind === 'held') tooltips.say(saveButton, heldNote(start.name), 8000);
+    else if (start.kind === 'recovered') tooltips.say(saveButton, RECOVERED, 8000);
     else if (from?.note) tooltips.say(openButton, holdFile ? `${from.note} Auto-save is off until you save by hand.` : from.note, 8000);
   }
 

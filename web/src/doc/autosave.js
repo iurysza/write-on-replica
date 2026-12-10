@@ -133,15 +133,15 @@ export function createAutosaveController({
     },
 
     /** Resets tracking when a document is opened or switched in this window. */
-    reset({ kind, text, dirty = false, holdFile: hold = false }) {
+    reset({ kind, text, dirty = false, holdFile: hold = false, problem: initialProblem = null }) {
       clearTimers();
       epoch += 1;
       startKind = kind;
       holdFile = Boolean(hold);
       initialText = text;
       savedText = dirty ? null : text;
-      problem = null;
-      lastNotedStatus = null;
+      problem = initialProblem;
+      lastNotedStatus = initialProblem?.status ?? null;
       revision += 1;
       savedRevision = dirty ? revision - 1 : revision;
       rerun = false;

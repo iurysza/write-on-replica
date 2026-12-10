@@ -13,6 +13,9 @@ struct Draft {
     /// True when the person closed the window on purpose: kept reachable in Open Recent,
     /// and not opened again automatically at launch.
     var closed: Bool = false
+    /// True when auto-save was intentionally held because the backing file's saved versions
+    /// (`write_on` record) could not be read on open.
+    var held: Bool = false
     /// When the draft was last written, for ordering in menus and recovery.
     var updatedAt: Date = Date()
 
@@ -218,6 +221,7 @@ final class FileStore {
         onIO {
             var record: [String: Any] = ["version": 1, "name": draft.name, "text": draft.text, "closed": draft.closed]
             if let path = draft.path { record["path"] = path }
+            if draft.held { record["held"] = true }
             do {
                 try FileManager.default.createDirectory(at: draftsDirectory, withIntermediateDirectories: true)
                 try JSONSerialization.data(withJSONObject: record).write(to: draftURL(draft.id), options: .atomic)
@@ -247,6 +251,7 @@ final class FileStore {
                 name: record["name"] as? String ?? "",
                 path: record["path"] as? String,
                 closed: record["closed"] as? Bool ?? false,
+                held: record["held"] as? Bool ?? false,
                 updatedAt: updatedAt
             )
         }

@@ -1,70 +1,58 @@
 // launch: --setting welcomed=true --state build/results/ui/autosave-1-damaged/state
 // Damaged write_on record, part two:
-// - edits from before quit are restored on relaunch while damaged.md stays untouched on disk
-// - manual Save writes the file and resumes normal auto-save afterward
+// - after a clean quit and relaunch, edits are restored while damaged.md stays untouched on disk
+// - the notice states the real reason (not "quit unexpectedly")
+// - further edits stay held in Drafts without touching damaged.md
+// - manual Cmd+S writes straight to damaged.md without opening a Save panel, and auto-save resumes
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
 
 const $ = (s) => document.querySelector(s);
+const tip = $('#tooltip');
 const shell = () => t.call('test.shell');
+const asked = async () => (await t.call('test.dialogs')).asked;
 const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
-const base64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
 const DAMAGED =
   '# Half a record\r\n\r\nThe text is all here.\r\n\r\n' +
   '<!-- write_on {"version":1,"html":"<p># Half a record</p><p><br></p><p>The text is all <span data-vid=\\"cutsh0rt\\">he';
 
-// 1. Edits from part one are restored on relaunch, and damaged.md on disk is still untouched.
+// 1. Edits from part one are restored on relaunch, bound to damaged.md, while disk stays byte-identical.
 t.assert(editor.getState().html.includes('Edit1. Focus. Close. Quit.'), 'all edits restored on relaunch');
 t.same(await onDisk('../autosave-1-damaged/damaged.md'), DAMAGED, 'damaged.md on disk is still byte-identical after relaunch');
 {
   const s = await shell();
-  t.equal([s.dirty, s.edited, $('#save').classList.contains('is-on')], [true, true, true], 'restored edits remain marked edited until saved');
+  t.equal([s.file, s.dirty, s.edited, s.problem, $('#save').classList.contains('is-on')], ['damaged.md', true, true, 'held', true], 'relaunch stays bound to damaged.md in held state');
+  await t.until(() => Number(getComputedStyle(tip).opacity) > 0.99, 1500, 'held notice to show on relaunch');
+  t.assert(!tip.textContent.includes('quit unexpectedly'), `must not claim unexpected quit: ${tip.textContent}`);
+  t.assert(tip.textContent.includes('Not auto-saving') && tip.textContent.includes('saved versions'), `notice gives real reason on relaunch: ${tip.textContent}`);
+  await t.snap('damaged-relaunch');
 }
 
-// 2. Open a fresh damaged file directly, verify edits hold, then manual Cmd+S writes it and resumes auto-save.
-const DAMAGED2 =
-  '# Second damaged\n\nBody line.\n\n' +
-  '<!-- write_on {"version":1,"html":"<p># Second damaged</p><p><br></p><p>Body <span data-vid=\\"br0ken\\">li';
-await t.writeFile('damaged2.md', base64(DAMAGED2));
-// Save recovered draft first so this window becomes file-backed, then open damaged2.md cleanly via a fresh file flow.
-await t.call('test.dialogs', { answers: [{ save: 'recovered.md' }] });
+// 2. Typing after relaunch STILL keeps damaged.md byte-identical and updates the draft.
+editor.focus();
+editor.select({ block: 2, offset: editor.blocks[2].runs.map((r) => r.text).join('').length });
+await t.settle();
+await t.type(' AfterRelaunch.');
+await t.until(async () => (await shell()).drafts[0]?.text.includes('AfterRelaunch.'), 3000, 'post-relaunch edit to go to Drafts');
+t.same(await onDisk('../autosave-1-damaged/damaged.md'), DAMAGED, 'post-relaunch typing still leaves damaged.md byte-identical');
+
+// 3. Manual Cmd+S writes straight to damaged.md with NO Save panel, and removes the draft.
 await t.chord('Cmd+S');
-await t.until(async () => (await shell()).file === 'recovered.md' && !(await shell()).dirty, 2500, 'recovered draft to save');
-t.same(await onDisk('../autosave-1-damaged/damaged.md'), DAMAGED, 'original damaged.md still byte-identical');
-// Now test manual Save directly on damaged2.md using a pristine second window or loading via Open:
-// Open damaged2.md in a real second window and test manual Save + resumed auto-save in it.
-await t.call('test.multiWindow', { enabled: true });
-await t.call('test.dialogs', { answers: [{ open: ['damaged2.md'] }] });
-await t.key('o', { ctrl: true });
-await t.until(async () => {
-  const s = await shell();
-  return s.openWindows.length === 2 && s.openWindows[1].ready;
-}, 4000, 'damaged2.md to open in window 2');
-
-await t.call('test.window', {
-  index: 1,
-  action: 'eval',
-  js: `window.writeOn.editor.focus(); window.writeOn.editor.select({ block: 2, offset: 10 }); document.execCommand('insertText', false, ' Hand.');`,
-});
-await t.until(async () => (await shell()).drafts.some((d) => d.text.includes('Hand.')), 3000, 'window 2 edit to go to Drafts');
-t.same(await onDisk('damaged2.md'), DAMAGED2, 'damaged2.md stays byte-identical before manual Save');
-
-// Manual Save (Cmd+S) writes damaged2.md directly and clears the draft.
-await t.call('test.window', { index: 1, action: 'eval', js: `window.writeOn.commands.run('save');` });
-await t.until(async () => (await onDisk('damaged2.md'))?.includes('Hand.') && !(await shell()).openWindows[1].dirty, 3000, 'manual Save to write damaged2.md');
-t.equal((await shell()).drafts.length, 0, 'draft removed after manual Save');
-
-// After manual Save, auto-save resumes as normal!
-await t.call('test.window', {
-  index: 1,
-  action: 'eval',
-  js: `window.writeOn.editor.focus(); document.execCommand('insertText', false, ' Resumed.');`,
-});
-await t.until(async () => (await onDisk('damaged2.md'))?.includes('Resumed.') && !(await shell()).openWindows[1].dirty, 3000, 'auto-save to resume after manual Save');
+await t.until(async () => !(await shell()).dirty && !(await shell()).edited, 3000, 'manual Cmd+S to write straight to damaged.md');
+t.equal((await asked()).length, 0, 'Cmd+S wrote straight to damaged.md without opening a Save panel');
 {
   const s = await shell();
-  t.equal([s.openWindows[1].dirty, s.openWindows[1].edited, s.drafts.length], [false, false, 0], 'auto-save resumed cleanly with no edited dot and no drafts');
+  t.equal([s.file, s.problem, s.drafts.length, $('#save').classList.contains('is-on')], ['damaged.md', null, 0, false], 'held state and draft cleared after manual Save');
+  const saved = await onDisk('../autosave-1-damaged/damaged.md');
+  t.assert(saved?.includes('Edit1. Focus. Close. Quit. AfterRelaunch.'), 'damaged.md on disk now has all saved edits');
 }
-await t.call('test.multiWindow', { enabled: false });
+
+// 4. After manual Save, auto-save resumes as normal on damaged.md.
+await t.type(' Resumed.');
+await t.until(async () => (await onDisk('../autosave-1-damaged/damaged.md'))?.includes('Resumed.') && !(await shell()).dirty, 3000, 'auto-save to resume after manual Save');
+{
+  const s = await shell();
+  t.equal([s.file, s.dirty, s.edited, s.problem, s.drafts.length], ['damaged.md', false, false, null, 0], 'auto-save resumed cleanly with no edited dot and no drafts');
+}

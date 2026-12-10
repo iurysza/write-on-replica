@@ -180,11 +180,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     /// Leaving the app: flush any pending edits so nothing waits in memory.
     func applicationDidResignActive(_ notification: Notification) {
+        guard !isTerminating else { return }
         flushAll(then: {})
     }
 
     /// Before the Mac sleeps: flush any pending edits to disk.
     @objc func willSleep(_ notification: Notification) {
+        guard !isTerminating else { return }
         flushAll(then: {})
     }
 
@@ -211,10 +213,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 })
                 if let draft = matchingDraft {
                     openedDraftIDs.insert(draft.id)
-                    if let onDisk = try? store.read(url), onDisk == draft.text {
-                        store.discardDraft(draft.id)
-                        openedFileURLs.insert(url)
-                        starts.append(.file(url, text: onDisk))
+                    if let onDisk = try? store.read(url) {
+                        if onDisk == draft.text {
+                            store.discardDraft(draft.id)
+                            openedFileURLs.insert(url)
+                            starts.append(.file(url, text: onDisk))
+                        } else if draft.held {
+                            openedFileURLs.insert(url)
+                            starts.append(.held(url, draft: draft, onDisk: onDisk))
+                        } else {
+                            openedFileURLs.insert(url)
+                            starts.append(.recovered(draft))
+                        }
                     } else {
                         openedFileURLs.insert(url)
                         starts.append(.recovered(draft))
@@ -228,11 +238,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 openedDraftIDs.insert(draft.id)
                 if let path = draft.path {
                     let url = URL(fileURLWithPath: path).standardizedFileURL
-                    if let onDisk = try? store.read(url), onDisk == draft.text {
-                        store.discardDraft(draft.id)
-                        if !openedFileURLs.contains(url) {
+                    if let onDisk = try? store.read(url) {
+                        if onDisk == draft.text {
+                            store.discardDraft(draft.id)
+                            if !openedFileURLs.contains(url) {
+                                openedFileURLs.insert(url)
+                                starts.append(.file(url, text: onDisk))
+                            }
+                        } else if draft.held {
                             openedFileURLs.insert(url)
-                            starts.append(.file(url, text: onDisk))
+                            starts.append(.held(url, draft: draft, onDisk: onDisk))
+                        } else {
+                            openedFileURLs.insert(url)
+                            starts.append(.recovered(draft))
                         }
                     } else {
                         openedFileURLs.insert(url)
@@ -250,8 +268,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         for draft in allDrafts where !draft.closed && !openedDraftIDs.contains(draft.id) {
             if let path = draft.path {
                 let url = URL(fileURLWithPath: path).standardizedFileURL
-                if let onDisk = try? store.read(url), onDisk == draft.text {
-                    store.discardDraft(draft.id)
+                if let onDisk = try? store.read(url) {
+                    if onDisk == draft.text {
+                        store.discardDraft(draft.id)
+                        continue
+                    }
+                    if openedFileURLs.contains(url) { continue }
+                    openedDraftIDs.insert(draft.id)
+                    openedFileURLs.insert(url)
+                    starts.append(draft.held ? .held(url, draft: draft, onDisk: onDisk) : .recovered(draft))
                     continue
                 }
                 if openedFileURLs.contains(url) { continue }
@@ -272,6 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func saveSession(clean: Bool) {
+        // Once termination has started, never overwrite the clean shutdown snapshot with clean: false.
+        guard !isTerminating || clean else { return }
         let entries: [SessionEntry] = controllers.filter { !$0.isClosing }.compactMap { c in
             if let url = c.fileURL {
                 return SessionEntry(kind: .file, id: c.id, path: url.path)
@@ -529,6 +556,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         guard let draft = store.draft(id) else { return }
         let unwritten = current.flatMap { $0.isPristine ? $0 : nil } ?? controllers.first { $0.isPristine }
+        if draft.held, let path = draft.path {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            if let onDisk = try? store.read(url) {
+                if let unwritten {
+                    unwritten.loadHeld(url, draft: draft, onDisk: onDisk)
+                    unwritten.show()
+                } else {
+                    openWindow(.held(url, draft: draft, onDisk: onDisk))
+                }
+                return
+            }
+        }
         if let unwritten {
             unwritten.loadDraft(draft)
             unwritten.show()
@@ -648,7 +687,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         isTerminating = true
         flushForQuit { [weak self] in
             let may = self?.leaving(true) ?? true
-            if !may { self?.isTerminating = false }
+            if !may {
+                self?.isTerminating = false
+                self?.saveSession(clean: false)
+            }
             sender.reply(toApplicationShouldTerminate: may)
         }
         return .terminateLater

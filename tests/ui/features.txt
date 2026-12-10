@@ -11,7 +11,7 @@ ghost: ghost
 overflow: overflow
 lab: lab-marks lab-trim lab-keys-menu lab-keys-cards lab-keys-vim lab-keys-rebind
 files: files files-notes blank recover-1-crash recover-2-relaunch
-autosave: autosave-1-quit autosave-2-relaunch autosave-1-untitled autosave-2-untitled-relaunch autosave-1-multi autosave-2-multi-relaunch autosave-1-close-quit autosave-2-close-quit-relaunch autosave-overlap autosave-failures autosave-1-damaged autosave-2-damaged-relaunch autosave-1-legacy autosave-2-legacy-relaunch
+autosave: autosave-1-quit autosave-2-relaunch autosave-1-untitled autosave-2-untitled-relaunch autosave-1-multi autosave-2-multi-relaunch autosave-1-close-quit autosave-2-close-quit-relaunch autosave-overlap autosave-failures autosave-1-damaged autosave-2-damaged-relaunch autosave-held-reopen autosave-1-legacy autosave-2-legacy-relaunch
 menus: menu menubar keys
 view: readmode remembered narrow source textsize textsize-kept textsize-narrow
 share: linkedin
