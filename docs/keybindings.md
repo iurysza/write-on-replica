@@ -149,7 +149,7 @@ Its key comes from the keymap, so it is given in `defaults.js` or `addDefaults`,
 ## Vim mode
 
 Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is built on this
-key layer and is off by default. Turn it on in Settings (⌘,) under **Vim mode**, or bind
+key layer and is off by default. Turn it on in Settings (⌘,) under **Shortcuts ▸ Vim mode**, or bind
 the global `vim.toggle` command in `keybindings.json`.
 
 When enabled, it defines the `normal` and `visual` modes (`typing: false`) and registers its commands
