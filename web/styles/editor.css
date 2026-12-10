@@ -141,7 +141,7 @@ body:not(.is-alternates) #decor {
   opacity: 0.11;
 }
 
-/* Vim normal mode: quiet block cursor painted outside #editor so the document DOM stays clean. */
+/* Vim normal and visual mode: fixed block cursor painted outside #editor so the document DOM stays clean. */
 #vim-caret {
   display: none;
   position: absolute;
@@ -151,10 +151,24 @@ body:not(.is-alternates) #decor {
   border-radius: 1.5px;
   box-sizing: border-box;
 }
-body.is-vim:not(.is-read) #vim-caret.is-showing {
+body.is-vim #vim-caret.is-showing {
   display: block;
 }
-[data-keys="normal"] body.is-vim:not(.is-read) #editor,
-[data-keys="visual"] body.is-vim:not(.is-read) #editor {
+/* In visual mode the cursor character sits inside a ::selection wash; paint a crisp frame
+   above #editor and #decor without covering the glyph inside, so the active cursor end is
+   unmistakable across every theme and on translucent windows. */
+[data-keys="visual"] body.is-vim #vim-caret::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border: 1.5px solid var(--accent);
+  border-bottom: 2.5px solid var(--text);
+  border-radius: 1.5px;
+  box-sizing: border-box;
+}
+[data-keys="normal"] body.is-vim #editor,
+[data-keys="visual"] body.is-vim #editor {
   caret-color: transparent;
 }

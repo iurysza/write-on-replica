@@ -175,23 +175,30 @@ await t.key('p', { ctrl: true });
 t.equal([showing(vid), selected()], ['fast red', 'fast red'], 'and Ctrl+P');
 await t.key('y');
 t.equal([keys.mode, vim.register().text], ['normal', 'fast red'], 'an operator acts on the version that shows');
-// A selection that begins outside the group: the cursor end says which group.
+// A selection that begins outside the group or extends past it into plain text still acts
+// on that group whenever it is the only multi-variant group intersecting the selection.
 await t.key('0');
 await t.key('v');
 await t.key('w');
 t.equal([selected(), tints()], ['The f', 1], 'a selection from plain text whose cursor has come onto the group');
 await t.key('Tab');
-t.equal([showing(vid), selected(), keys.mode], ['nimble', 'nimble', 'visual'], 'Tab acts on the group under the cursor, and the selection becomes that group');
+t.equal([showing(vid), selected(), keys.mode], ['nimble', 'nimble', 'visual'], 'Tab acts on the single intersecting group, and the selection becomes that group');
 await t.key('w');
-t.equal([selected(), tints()], ['nimble f', 0], 'a motion takes the cursor off it: no tint');
-{
-  const was = editor.getState().html;
-  await t.key('Tab');
-  await t.key('Tab', { shift: true });
-  t.equal([editor.getState().html, keys.mode, selected()], [was, 'visual', 'nimble f'], 'and there Tab and Shift+Tab change nothing: the selection stays as it is');
-}
+t.equal([selected(), tints()], ['nimble f', 1], 'extending into plain text still tints the single intersecting group even with cursor on plain text');
+await t.key('Tab');
+t.equal([showing(vid), keys.mode, selected()], ['swift tawny', 'visual', 'swift tawny'], 'Tab cycles it without requiring exact full-text selection');
+await t.key('Tab', { shift: true });
+t.equal([showing(vid), selected()], ['nimble', 'nimble'], 'Shift+Tab cycles back');
 await t.key('Escape');
-await t.key('b');
+// V (Visual Line) on a line containing a single inline group triggers it even from plain text.
+await t.key('0');
+await t.key('V');
+t.equal([indicator(), selected(), tints()], ['VISUAL LINE', text(0), 1], 'V on a line with one inline group tints that group');
+await t.key('Tab');
+t.equal([showing(vid), keys.mode, indicator(), selected()], ['swift tawny', 'visual', 'VISUAL', 'swift tawny'], 'Tab from V cycles that single group and selects it');
+await t.key('Escape');
+await t.key('0');
+await t.key('w');
 // By line, on a line that is a group.
 {
   const line = groupOf('swift tawny');
@@ -220,6 +227,55 @@ await t.key('Escape');
 t.equal([alternatives.careted(), groupOf('hound') !== undefined, keys.mode], [groupOf('hound'), true, 'normal'], 'and Esc leaves the caret on that group');
 await t.key('n', { ctrl: true });
 t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'Ctrl+N turns it back');
+
+// --- 2-group overlap requires narrowing or exact full-text selection ----------------------------
+{
+  const dog = groupOf('hound');
+  // Line 0 now has two multi-variant groups: `vid` ("swift tawny") and `dog` ("dog").
+  await t.key('V');
+  t.equal([indicator(), tints()], ['VISUAL LINE', 0], 'V across two groups shows no tint (ambiguous overlap)');
+  const wasLine = editor.getState().html;
+  await t.key('Tab');
+  await t.key('Tab', { shift: true });
+  t.equal([editor.getState().html, keys.mode, indicator()], [wasLine, 'visual', 'VISUAL LINE'], 'Tab and Shift+Tab refuse while two groups overlap');
+  await t.key('Escape');
+
+  // Charwise span touching both groups also refuses.
+  await t.key('0');
+  await t.key('w');
+  await t.key('v');
+  await t.key('$');
+  t.equal(tints(), 0, 'charwise selection spanning both groups shows no tint');
+  const wasSpan = editor.getState().html;
+  await t.key('Tab');
+  t.equal([editor.getState().html, keys.mode], [wasSpan, 'visual'], 'Tab refuses on charwise 2-group overlap');
+  await t.key('Escape');
+
+  // Selecting exact full text of one group resolves it cleanly.
+  await t.key('0');
+  await t.key('w');
+  await t.key('v');
+  await t.key('e');
+  await t.key('e');
+  t.equal([selected(), tints()], ['swift tawny', 1], 'exact full-text selection of the first group tints it');
+  await t.key('Tab');
+  t.equal([showing(vid), selected()], ['quick brown', 'quick brown'], 'Tab cycles the first group once selected cleanly');
+  await t.key('Tab', { shift: true });
+  t.equal([showing(vid), selected()], ['swift tawny', 'swift tawny'], 'Shift+Tab returns it');
+  await t.key('Escape');
+
+  // Same for the second group.
+  await t.key('$');
+  await t.key('b');
+  await t.key('v');
+  await t.key('e');
+  t.equal([selected(), tints()], ['dog', 1], 'exact full-text selection of the second group tints it');
+  await t.key('Tab');
+  t.equal([showing(dog), selected()], ['hound', 'hound'], 'Tab cycles the second group');
+  await t.key('Tab', { shift: true });
+  t.equal([showing(dog), selected()], ['dog', 'dog'], 'Shift+Tab returns it');
+  await t.key('Escape');
+}
 
 // V and the panel: a whole line.
 await t.key('j');

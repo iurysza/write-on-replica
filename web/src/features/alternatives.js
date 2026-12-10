@@ -6,7 +6,7 @@ import { ToneSession } from '../doc/tone.js';
 import { newId } from '../doc/ids.js';
 import { makeGroup, addVariant, setActive, setVariantText, removeVariant } from '../doc/model.js';
 import { showVariant, clearGroup, wrapInline, setBlockGroup, locateGroup, lengthOf, carryCaret } from '../doc/blocks.js';
-import { resolveTarget, groupAtCaret } from '../doc/target.js';
+import { resolveTarget, groupAtCaret, groupForSelection } from '../doc/target.js';
 
 const HOVER_IDLE_MS = 1750; // a pause this long ends a run of arrow presses
 // New text arrives soft and dim. The softness clears in the first third of the time (WebKit
@@ -467,15 +467,18 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
   // pointer does looks as it always has.
   let led = false;
   const onCharacter = () => !keys.typing;
-  // A mode can keep a selection of its own, with a cursor at one end of it (Vim's visual
-  // mode). It says here where that cursor is, and is told where a group is once another of
-  // its variants shows. See `selecting`, below.
-  let selection = null; // { cursor: () => position | null, select: (where) => void }
+  // A mode can keep a selection of its own, with a range and a cursor at one end of it
+  // (Vim's visual mode). It says here what that selection covers, and is told where a group
+  // is once another of its variants shows. See `selecting`, below.
+  let selection = null; // { cursor: () => position | null, range?: () => span | null, select: (where) => void }
 
-  /** The cursor of a selection that a mode keeps in the text, or null: there is none, or read mode. */
-  function cursor() {
+  /** The active selection a mode keeps in the text (`{ span, cursor }`), or null: none, or read mode. */
+  function activeSelection() {
     if (!selection || ui.get('read') || document.activeElement !== editor.root) return null;
-    return selection.cursor();
+    const at = selection.cursor?.() ?? null;
+    const span = selection.range?.() ?? null;
+    if (!at && !span) return null;
+    return { span, cursor: at };
   }
 
   /** The id of the group the caret is on, or null: no caret in the text, text selected, read mode. */
@@ -486,15 +489,20 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return groupAtCaret(editor.blocks, editor.groups, selection.start, { onCharacter: onCharacter() });
   }
 
-  /** The group the keys act on: the one under the cursor of a mode's selection, or the one the caret is on. */
+  /** The group the keys act on: the group of a mode's visual selection, or the one the caret is on. */
   function stepped() {
-    const at = cursor();
-    return at ? groupAtCaret(editor.blocks, editor.groups, at, { onCharacter: true }) : careted();
+    const active = activeSelection();
+    if (active) {
+      return active.span
+        ? groupForSelection(editor.blocks, editor.groups, active.span, active.cursor)
+        : groupAtCaret(editor.blocks, editor.groups, active.cursor, { onCharacter: true });
+    }
+    return careted();
   }
 
   /** The group to tint for the caret: the one the keys act on, unless the caret is in a word being typed. */
   function marked() {
-    if (cursor()) return stepped();
+    if (activeSelection()) return stepped();
     const vid = careted();
     return vid && (onCharacter() || led) ? vid : null;
   }
@@ -515,7 +523,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
 
   /** Ctrl+N or Ctrl+P: the next or previous variant of the group the keys act on. */
   function step(direction) {
-    const selected = Boolean(cursor());
+    const selected = Boolean(activeSelection());
     const vid = stepped();
     if (!vid || cycle(vid, direction) < 0) return;
     // The keyboard is at work: a group the pointer rests on gives up its tint and the
@@ -598,9 +606,10 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     },
     /**
      * A mode that keeps a selection of its own in the text says so here (Vim's visual mode).
-     * `cursor()` is where the moving end of the selection is, or null while there is none:
-     * the group there is the one tinted and the one `alternatives.next` and `.previous` act
-     * on. `select(where)` is called once another variant of it shows, with its place (from
+     * `range()` gives the active selection `{ start, end }` and `cursor()` gives its moving
+     * end, or null while there is none: the unambiguous group intersecting the selection (or
+     * exact match on overlap) is tinted and cycled by `alternatives.next` and `.previous`.
+     * `select(where)` is called once another variant of it shows, with its place (from
      * locateGroup), for the mode to make its selection of.
      */
     selecting(mode) {

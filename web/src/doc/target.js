@@ -95,6 +95,8 @@ export function resolveTarget(blocks, groups, selection, scope = null) {
   return kind === 'paragraph' ? fresh('paragraph', 0, text.length) : fresh(kind, grown.start, grown.end);
 }
 
+const isMultiVariant = (groups, vid) => Boolean(vid && groups[vid] && groups[vid].variants.length > 1);
+
 /**
  * The group a caret is on, or null.
  * @param position { block, offset }
@@ -114,4 +116,65 @@ export function groupAtCaret(blocks, groups, position, { onCharacter = false } =
     at = end;
   }
   return null;
+}
+
+/**
+ * The multi-variant group a visual selection acts on, or null.
+ *
+ * An exact single-block match (`inlineGroupOver` or whole paragraph group) always returns
+ * that group. Otherwise collects all distinct multi-variant groups (`variants.length > 1`)
+ * intersecting `span` (paragraph `block.vid` on covered blocks and inline `run.vid`
+ * overlapping the span): returns the group when exactly one intersects, and null when none
+ * or two or more overlap (requiring exact full-text selection to disambiguate).
+ *
+ * @param span   { start: { block, offset }, end: { block, offset } } | null
+ * @param cursor { block, offset } | null
+ */
+export function groupForSelection(blocks, groups, span, cursor = null) {
+  if (!span || !span.start || !span.end || !blocks.length) return null;
+  let { start, end } = span;
+  if (start.block > end.block || (start.block === end.block && start.offset > end.offset)) {
+    [start, end] = [end, start];
+  }
+  const fromBlock = Math.max(0, start.block);
+  const toBlock = Math.min(blocks.length - 1, end.block);
+  if (fromBlock > toBlock) return null;
+
+  if (start.block === end.block && start.offset === end.offset) {
+    const vid = groupAtCaret(blocks, groups, cursor ?? start, { onCharacter: true });
+    return isMultiVariant(groups, vid) ? vid : null;
+  }
+
+  if (start.block === end.block && start.block >= 0 && start.block < blocks.length) {
+    const block = blocks[start.block];
+    const exactInline = inlineGroupOver(block, groups, start.offset, end.offset);
+    if (isMultiVariant(groups, exactInline)) return exactInline;
+    if (isMultiVariant(groups, block.vid) && start.offset === 0 && end.offset === textOf(block).length) {
+      return block.vid;
+    }
+  }
+
+  const intersecting = new Set();
+  for (let b = fromBlock; b <= toBlock; b += 1) {
+    const block = blocks[b];
+    const blockLen = textOf(block).length;
+    const blockStart = b === start.block ? Math.max(0, start.offset) : 0;
+    const blockEnd = b === end.block ? Math.min(blockLen, end.offset) : blockLen;
+    if (isMultiVariant(groups, block.vid) && (blockLen === 0 || blockEnd > blockStart)) {
+      intersecting.add(block.vid);
+      if (intersecting.size > 1) return null;
+    }
+    if (blockEnd <= blockStart) continue;
+    let at = 0;
+    for (const piece of block.runs) {
+      const pieceEnd = at + piece.text.length;
+      if (pieceEnd > blockStart && at < blockEnd && isMultiVariant(groups, piece.vid)) {
+        intersecting.add(piece.vid);
+        if (intersecting.size > 1) return null;
+      }
+      at = pieceEnd;
+    }
+  }
+
+  return intersecting.size === 1 ? [...intersecting][0] : null;
 }

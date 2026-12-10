@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTarget, groupAtCaret } from '../../web/src/doc/target.js';
+import { resolveTarget, groupAtCaret, groupForSelection } from '../../web/src/doc/target.js';
 import { htmlToBlocks } from '../../web/src/doc/format.js';
 import { textOf } from '../../web/src/doc/blocks.js';
 
@@ -152,4 +152,95 @@ test('a caret anywhere in a paragraph group is on it, and one nowhere is on noth
   assert.equal(groupAtCaret(blocks, GROUPS, { block: 9, offset: 0 }), null);
   // A mark whose group is gone is not a group.
   assert.equal(groupAtCaret(B('<p>A <span data-vid="gone">word</span>.</p>'), GROUPS, { block: 0, offset: 3 }), null);
+});
+
+// --- the group a visual selection acts on ----------------------------------------------------
+
+test('groupForSelection resolves a single char, partial overlap, enclosing plain text, or V on a line with one group', () => {
+  const blocks = B('<p>The <span data-vid="w">quick brown</span> fox jumps.</p><p>Plain second line.</p>');
+  const text0 = textOf(blocks[0]);
+  const start = text0.indexOf('quick brown');
+  const end = start + 'quick brown'.length;
+
+  // Single character inside the group (`v` on 'q' or 'n').
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: start }, end: { block: 0, offset: start + 1 } }, { block: 0, offset: start }), 'w');
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: end - 1 }, end: { block: 0, offset: end } }, { block: 0, offset: end - 1 }), 'w');
+
+  // Partial selection inside the group.
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: start }, end: { block: 0, offset: start + 5 } }), 'w');
+
+  // Selection across plain text + 1 group (including cursor on plain text beside it, like "quick brown f").
+  assert.equal(
+    groupForSelection(blocks, GROUPS, { start: { block: 0, offset: start }, end: { block: 0, offset: end + 2 } }, { block: 0, offset: end + 1 }),
+    'w',
+  );
+  // Selection enclosing plain text on both sides ("The quick brown fox").
+  assert.equal(
+    groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 0, offset: text0.indexOf('fox') + 3 } }, { block: 0, offset: text0.indexOf('fox') + 2 }),
+    'w',
+  );
+
+  // Visual Line (`V`) on a paragraph containing one inline group.
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 0, offset: text0.length } }, { block: 0, offset: 0 }), 'w');
+
+  // Multi-block selection across 1 group + plain paragraph.
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 1, offset: textOf(blocks[1]).length } }), 'w');
+
+  // Plain text only -> null.
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 0, offset: 3 } }), null);
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 1, offset: 0 }, end: { block: 1, offset: 5 } }), null);
+});
+
+test('groupForSelection resolves a paragraph group on partial, single-char, or full-line selection', () => {
+  const blocks = B('<p data-vid="para">A whole paragraph. In two sentences.</p><p>Plain.</p>');
+  const len = textOf(blocks[0]).length;
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 2 }, end: { block: 0, offset: 3 } }), 'para');
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 2 }, end: { block: 0, offset: 7 } }), 'para');
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 0, offset: len } }), 'para');
+  assert.equal(groupForSelection(blocks, GROUPS, { start: { block: 0, offset: 0 }, end: { block: 1, offset: 6 } }), 'para');
+});
+
+test('groupForSelection refuses ambiguous 2-group overlap until narrowed or matched exactly', () => {
+  const twoGroups = {
+    g1: { scope: 'word', variants: ['quick', 'fast'], active: 0 },
+    g2: { scope: 'word', variants: ['fox', 'hound'], active: 0 },
+    para: GROUPS.para,
+    one: { scope: 'word', variants: ['solo'], active: 0 },
+  };
+  const blocks = B('<p>The <span data-vid="g1">quick</span> brown <span data-vid="g2">fox</span>.</p><p data-vid="para">Second paragraph.</p>');
+  const text0 = textOf(blocks[0]);
+  const g1Start = text0.indexOf('quick');
+  const g1End = g1Start + 'quick'.length;
+  const g2Start = text0.indexOf('fox');
+  const g2End = g2Start + 'fox'.length;
+
+  // V on a line with 2 groups -> null (overlap).
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: 0 }, end: { block: 0, offset: text0.length } }), null);
+
+  // Charwise span touching both g1 and g2 -> null (overlap).
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g1Start }, end: { block: 0, offset: g2Start + 1 } }), null);
+
+  // Multi-block span touching g2 and paragraph group on block 1 -> null.
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g2Start }, end: { block: 1, offset: 4 } }), null);
+
+  // Exact full-text selection of g1 or g2 resolves cleanly.
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g1Start }, end: { block: 0, offset: g1End } }), 'g1');
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g2Start }, end: { block: 0, offset: g2End } }), 'g2');
+
+  // Narrowing to touch only g1 (even partially or with plain text) resolves g1.
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g1Start }, end: { block: 0, offset: g1Start + 2 } }), 'g1');
+  assert.equal(groupForSelection(blocks, twoGroups, { start: { block: 0, offset: g1Start }, end: { block: 0, offset: g2Start } }), 'g1');
+
+  // Single-variant groups (variants.length <= 1) are ignored and do not create ambiguity.
+  const withSingle = B('<p>The <span data-vid="g1">quick</span> <span data-vid="one">solo</span>.</p>');
+  assert.equal(groupForSelection(withSingle, twoGroups, { start: { block: 0, offset: 0 }, end: { block: 0, offset: textOf(withSingle[0]).length } }), 'g1');
+  assert.equal(groupForSelection(withSingle, twoGroups, { start: { block: 0, offset: 10 }, end: { block: 0, offset: 14 } }), null);
+
+  // Multi-run group (e.g. bold inside group) counts as one distinct group, not two.
+  const multiRun = B('<p>The <span data-vid="g1"><b>qui</b>ck</span> fox.</p>');
+  assert.equal(groupForSelection(multiRun, twoGroups, { start: { block: 0, offset: 0 }, end: { block: 0, offset: textOf(multiRun[0]).length } }), 'g1');
+
+  // Null/empty inputs return null.
+  assert.equal(groupForSelection(blocks, twoGroups, null), null);
+  assert.equal(groupForSelection([], twoGroups, { start: { block: 0, offset: 0 }, end: { block: 0, offset: 1 } }), null);
 });

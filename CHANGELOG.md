@@ -6,6 +6,12 @@ release that brings it.
 
 ## Unreleased
 
+- Vim mode's fixed block caret now stays visible in Normal and Visual mode even when Read mode
+  is on, with a crisp visual-mode frame above selections across all themes. In Vim visual
+  mode, `Tab`, `Shift+Tab`, `Ctrl+N` and `Ctrl+P` now cycle any single alternative group
+  intersecting the selection (single-character `v`, partial overlaps, plain text enclosing one
+  group, or `V` on a line with one group), requiring exact full-text selection only when two or
+  more groups overlap.
 - Adjustable writing column width in **Settings ▸ Appearance ▸ Text**. Choose from Narrow
   (600 px), Compact (680 px), Usual (780 px), Wide (920 px), Wider (1120 px) or Full (window
   width inside the gutters). Width changes sync live across every open window, persist across

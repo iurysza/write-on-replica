@@ -43,17 +43,24 @@ t.equal(getComputedStyle(indicator).display, 'block', 'the mode indicator shows 
 t.equal(indicator.textContent, 'NORMAL', 'the mode indicator reads NORMAL');
 await t.snap('vim-normal');
 
-// Read mode stays just the text: both the mode label and block caret hide in read mode and return with the tools.
+// Read mode hides the mode label, while keeping the fixed block caret in both normal and visual mode.
 const vimCaret = document.getElementById('vim-caret');
-t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [true, 'block'], 'block caret shows in normal mode with tools on');
+const caretHiddenNative = () => getComputedStyle(editor.root).caretColor === 'rgba(0, 0, 0, 0)';
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display, caretHiddenNative()], [true, 'block', true], 'block caret shows and native caret hides in normal mode with tools on');
 ui.set({ read: true });
 await t.settle();
 t.equal(getComputedStyle(indicator).visibility, 'hidden', 'mode indicator hides in read mode');
-t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [false, 'none'], 'block caret hides in read mode');
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display, caretHiddenNative()], [true, 'block', true], 'block caret stays visible and native caret stays hidden in normal mode with read mode on');
+await t.snap('vim-normal-read');
+await t.key('v');
+await t.key('e');
+t.equal([keys.mode, vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display, caretHiddenNative()], ['visual', true, 'block', true], 'block caret stays visible in visual mode with read mode on');
+await t.snap('vim-visual-read');
+await t.key('Escape');
 ui.set({ read: false });
 await t.settle();
 t.equal(getComputedStyle(indicator).visibility, 'visible', 'mode indicator returns when tools show');
-t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display], [true, 'block'], 'block caret returns when tools show');
+t.equal([vimCaret.classList.contains('is-showing'), getComputedStyle(vimCaret).display, caretHiddenNative()], [true, 'block', true], 'block caret stays visible when tools return');
 
 // --- Escape priority with Vim mode ON -------------------------------------------------------
 

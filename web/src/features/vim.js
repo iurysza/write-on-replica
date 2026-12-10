@@ -153,8 +153,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   function paintCaret() {
     if (!caretEl) return;
     let pos = null;
-    if (ui.get('read')) pos = null;
-    else if (visualReady()) pos = clampNormal(editor.blocks, visual.cursor);
+    if (visualReady()) pos = clampNormal(editor.blocks, visual.cursor);
     else if (normalReady()) {
       const selection = editor.selection();
       if (selection?.collapsed) pos = clampNormal(editor.blocks, selection.start);
@@ -301,12 +300,14 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   }
 
   // Alternatives by keys (features/alternatives.js): Tab, Shift+Tab, Ctrl+N and Ctrl+P act on
-  // the group under the cursor end of the selection. The text changes under the selection,
-  // which ends the mode as any change does; the selection is then made again, by character,
-  // of exactly the group as it now reads, with the cursor on its last character. So the key
-  // again shows the next version, and `d`, `c` or `y` act on the one that shows.
+  // the unambiguous group intersecting the selection (or an exact match when groups overlap).
+  // The text changes under the selection, which ends the mode as any change does; the
+  // selection is then made again, by character, of exactly the group as it now reads, with
+  // the cursor on its last character. So the key again shows the next version, and `d`, `c`
+  // or `y` act on the one that shows.
   alternatives?.selecting({
     cursor: () => (visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null),
+    range: () => (visual && keys.mode === VISUAL ? rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise)) : null),
     select(where) {
       const last = prevGraphemeOffset(textOf(editor.blocks[where.block]), where.end, 1);
       clearPending();
