@@ -17,7 +17,10 @@ t.assert($('#toggle-alternates').classList.contains('is-on'), 'and is lit');
 // Nothing is written back just for having started.
 const saved = await t.call('settings.get', {});
 t.equal([saved.read, saved.alternates], [false, false], 'the stored settings are as they were');
-t.equal(Object.keys(saved).sort(), ['alternates', 'read', 'sound'], 'with nothing added (a scripted run is given sound: false)');
+// With what is stored comes the look the window is in, which the shell works out and does not store.
+const told = ['theme', 'translucency', 'translucent'];
+t.equal(Object.keys(saved).filter((name) => !told.includes(name)).sort(), ['alternates', 'read', 'sound'], 'with nothing added (a scripted run is given sound: false)');
+t.equal([saved.theme, saved.translucent], ['write-on', false], 'and the look is the one the app comes in');
 
 // The toggle is for this window, while it is open: nothing of it is stored.
 await t.click(...t.center($('#toggle-alternates')));

@@ -75,9 +75,10 @@ Three rules hold across the whole app:
 | Persistence | `FileStore.swift`, `web/src/doc/autosave.js`, `web/src/features/files.js` | Serialized `ioQueue`, atomic `replaceItemAt` writes, `Drafts/`, `session.json` and auto-save scheduling | Document markup structure |
 | AI transport and secrets | `Credentials.swift`, `AIClient.swift`, `AIWire.swift` | Keychain/env/login-shell lookup, wire translation, provider adaptation, SSE streaming and key redaction | Prompt text or response validation |
 | Settings and updates | `AppSettings.swift`, `SettingsWindowController.swift`, `Updates.swift` | Preferences, four-section AppKit Settings window, HTTPS release signature verification | Editing behavior |
+| Themes | `Themes.swift`, `web/src/theme.js`, `web/src/features/theme.js`, `web/themes/` | Theme files, which theme is in force (`WindowLook`), window ground and blur, page color properties and contrast rules | Layout or editing behavior |
 | Document model | `web/src/doc/` | Pure blocks, groups, Markdown round-tripping, undo history, Vim motions and Lab trims | DOM or AppKit |
 | Editing surface | `web/src/editor/` | `contenteditable` sync, selection mapping and SVG underlines/tints (`decor.js`) | File I/O or network |
-| Features and effects | `web/src/features/`, `web/src/fx/` | Alternatives, panel, Lab, Overflow, Ghost, Source view, Vim, Tab, font/size, sound and explosions | Direct disk or keychain access |
+| Features and effects | `web/src/features/`, `web/src/fx/` | Alternatives, panel, Lab, Overflow, Ghost, Source view, Vim, Tab, font/size, theme, sound and explosions | Direct disk or keychain access |
 | Keyboard layer | `web/src/keys/`, `web/src/commands.js`, `KeyBindings.swift` | Command registry, chord parsing, per-mode keymaps and `keybindings.json` sync | Document transforms |
 | UI test harness | `UITestHarness.swift`, `tests/ui/_harness.js` | Offscreen `--ui-test` execution, native input synthesis and isolation guards | Production runtime behavior |
 
@@ -127,15 +128,25 @@ In memory, a document is `{ blocks, groups, overflow }`. `web/src/editor/editor.
 | Group | Methods | Role |
 | --- | --- | --- |
 | App and UI | `app.info`, `app.ready`, `app.command`, `log` | Version/runtime info, ready signal, rebound shell commands (`new`, `close`, `settings`, `minimize`, `quit`), stderr error forwarding |
-| Preferences and keys | `settings.get`, `settings.set`, `keys.get`, `keys.resolved` | Interface flags (`read`, `sound`, `vim`, `textSize`, `font`), `keybindings.json` loading and menu bar sync |
+| Preferences and keys | `settings.get`, `settings.set`, `keys.get`, `keys.resolved` | Interface flags (`read`, `sound`, `vim`, `textSize`, `font`, `themeMode`, `themeLight`, `themeDark`, `translucent`, `translucency`), the theme in force (`theme`), `keybindings.json` loading and menu bar sync |
 | System | `clipboard.write`, `browser.open` | Pasteboard writes and allowlisted `https://x.com/intent/post` handoff |
 | Documents | `doc.start`, `doc.state`, `doc.autosave`, `file.save`, `file.open` | Initial content, dirty/title/menu state, background auto-save, explicit Save/Save As and Open panel |
 | AI | `ai.start`, `ai.cancel`, `ai.model` | Streaming AI requests scoped per window, cancellation and active model name |
 
 ### Shell to page (`bridge.emit` and `bridge.ask`)
 
-- `bridge.emit` pushes `ai.delta`, `ai.done`, `ai.error`, `file.opened`, `draft.opened`, `doc.autosaved`, `menu.command`, `keys.changed` and `settings.changed` (`sound`, `vim`, `font`, `textSize`).
+- `bridge.emit` pushes `ai.delta`, `ai.done`, `ai.error`, `file.opened`, `draft.opened`, `doc.autosaved`, `menu.command`, `keys.changed` and `settings.changed` (`sound`, `vim`, `font`, `textSize`, `theme`, `translucent`, `translucency`).
 - `bridge.ask("flush")` is the shell's synchronous-style question on window close, app quit, focus loss and Mac sleep (bounded by a 3-second timeout so a hung web process cannot stall close or quit). `web/src/features/files.js` replies with `autosave.prepareFlush()`, handing over the latest serialized snapshot, revision and `holdFile` flag.
+
+## Themes and the translucent window
+
+Every color the page uses is a custom property in `web/styles/base.css`; the other stylesheets name no color, which `tests/unit/theme.test.js` enforces. A theme is one JSON file in `web/themes/` (see [Adding a theme](using.md#adding-a-theme)). `web/src/theme.js` is the pure part: it validates a file (`themeFrom`), mixes the optional colors from the required ones (`DERIVED`), turns a theme into property values (`propertiesOf`) and measures contrast (`readings`, `groundAt`). `Themes.swift` reads the same files for the shell.
+
+The shell decides which theme is in force. `AppSettings` keeps the mode (`themeMode`) and one pick per look (`themeLight`, `themeDark`); `AppDelegate.look` combines them with the system's appearance into a `WindowLook`, and `AppDelegate.showLook` applies it to every window and emits `settings.changed`. `DocumentWindowController.apply(look:)` sets the window's ground and its light or dark appearance. The page (`web/src/features/theme.js`) is told only the theme's name, fetches its file and sets the properties on `<html>`. In the default dark theme it sets nothing, so the page is exactly what `base.css` says, and `app.ready` waits for the theme so the window never shows in other colors first. A kept theme whose file is gone falls back to the app's own theme of that kind.
+
+For a translucent window the page paints no ground (`html.is-translucent`). The shell stacks an `NSVisualEffectView` and a tint view in the theme's ground color under the web view. `groundAt` gives the tint's opacity for a strength: it never goes below the opacity at which the text keeps its contrast over a pure white or pure black backdrop, so readability does not depend on what is behind the window.
+
+**Settings** draws its own ground, sidebar and cards from the theme in force (`SettingsLook`), with system controls in the theme's light or dark appearance.
 
 ## Documents, auto-save and session restore
 
@@ -214,4 +225,4 @@ Verification combines pure Node unit tests (`tests/unit/`), headless real-app UI
 
 ## Upstream design specs
 
-Historical upstream design specs live in `docs/superpowers/specs/` (original clip measurements and section 9 decisions from `2026-10-11-write-on-replica-design.md`, plus the Apple silicon and bold/italic specs). Source comments reference section numbers from the 11 October 2026 spec. For fork additions (auto-save, keybindings, keyboard-driven Lab, Vim mode, fonts, text size and `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.
+Historical upstream design specs live in `docs/superpowers/specs/` (original clip measurements and section 9 decisions from `2026-10-11-write-on-replica-design.md`, plus the Apple silicon and bold/italic specs). Source comments reference section numbers from the 11 October 2026 spec. For fork additions (auto-save, keybindings, keyboard-driven Lab, Vim mode, fonts, text size, themes and `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.
