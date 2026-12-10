@@ -13,6 +13,7 @@
 
 import { htmlToBlocks, blocksToHtml } from '../doc/format.js';
 import { cloneGroups } from '../doc/model.js';
+import { tidyReviews, cloneReviews, remapReviews } from '../doc/review.js';
 import { History } from '../doc/history.js';
 import * as doc from '../doc/blocks.js';
 import { blockKey, createBlockElement, updateBlockElement, readBlock, isTidy } from './dom.js';
@@ -53,6 +54,7 @@ export function createEditor(root) {
   let blocks = [{ kind: 'blank', runs: [] }];
   let groups = {};
   let overflow = '';
+  let reviews = [];
   let keys = []; // blockKey of what each <p> currently shows
   let composing = false;
   let pending = null; // { before, key }: a native edit is in flight
@@ -108,16 +110,29 @@ export function createEditor(root) {
    */
   function change(label, fn, { coalesceKey = null, meta = null, record = true } = {}) {
     const before = snapshot();
-    const draft = { blocks, groups: cloneGroups(groups), overflow, selection: null };
+    const draft = { blocks, groups: cloneGroups(groups), overflow, reviews, selection: null };
     fn(draft);
     const tidy = doc.normalizeBlocks(draft.blocks, draft.groups);
-    const same = draft.overflow === overflow && sameKeys(tidy.blocks.map(blockKey), keys) && JSON.stringify(tidy.groups) === JSON.stringify(groups);
+    const blocksChanged = !sameKeys(tidy.blocks.map(blockKey), keys);
+    const nextReviews =
+      draft.reviews !== reviews
+        ? tidyReviews(draft.reviews)
+        : blocksChanged && reviews.length > 0
+          ? remapReviews(reviews, before.blocks, tidy.blocks)
+          : reviews;
+    const reviewsChanged = nextReviews !== reviews && JSON.stringify(nextReviews) !== JSON.stringify(reviews);
+    const same =
+      draft.overflow === overflow &&
+      !blocksChanged &&
+      JSON.stringify(tidy.groups) === JSON.stringify(groups) &&
+      !reviewsChanged;
     if (!same) {
       if (record) history.record(before, { coalesceKey, meta: meta ?? { label } });
       blocks = tidy.blocks;
       groups = tidy.groups;
       overflow = draft.overflow;
-      render(blocks);
+      reviews = nextReviews;
+      if (blocksChanged) render(blocks);
     }
     if (draft.selection) select(draft.selection.start, draft.selection.end ?? draft.selection.start);
     if (!same) emit('change', { label, record });
@@ -224,6 +239,7 @@ export function createEditor(root) {
 
     blocks = tidy.blocks;
     groups = tidy.groups;
+    if (changed && reviews.length > 0) reviews = remapReviews(reviews, before.blocks, tidy.blocks);
     if (rerender) {
       render(blocks);
       if (selection) select(selection.start, selection.end);
@@ -395,10 +411,32 @@ export function createEditor(root) {
 
   // --- history ------------------------------------------------------------------------------
 
-  function restore(state) {
+  function restore(state, { direction, meta } = {}) {
+    const prevBlocks = blocks;
     blocks = state.blocks;
     groups = state.groups;
     overflow = state.overflow;
+    if (reviews.length > 0) {
+      let nextReviews = remapReviews(reviews, prevBlocks, blocks);
+      if (meta?.reviewApply) {
+        const { id, prevStatus, prevAnchor } = meta.reviewApply;
+        nextReviews = nextReviews.map((item) => {
+          if (item.id !== id) return item;
+          if (direction === 'undo') {
+            return {
+              ...item,
+              status: prevStatus ?? 'open',
+              ...(prevAnchor ? { anchor: { ...prevAnchor } } : {}),
+            };
+          }
+          if (direction === 'redo') {
+            return { ...item, status: 'applied' };
+          }
+          return item;
+        });
+      }
+      reviews = nextReviews;
+    }
     render(blocks);
     if (state.selection) select(state.selection.start, state.selection.end);
   }
@@ -419,7 +457,7 @@ export function createEditor(root) {
       if (!entry) return moved;
       moved = true;
       emit('travel', { direction, meta: entry.meta }); // the page still shows what is about to change
-      restore(entry.state);
+      restore(entry.state, { direction, meta: entry.meta });
       // A step that was only the interface's has to be taken by what made it. If that is
       // no longer there, the step means nothing now, and this press goes on to the next.
       const claim = { taken: !entry.meta?.mark };
@@ -472,6 +510,9 @@ export function createEditor(root) {
     get overflow() {
       return overflow;
     },
+    get reviews() {
+      return reviews;
+    },
     get canUndo() {
       return history.canUndo;
     },
@@ -480,7 +521,11 @@ export function createEditor(root) {
     },
 
     /** The document as it is saved. */
-    getState: () => ({ html: blocksToHtml(blocks), groups: cloneGroups(groups), overflow }),
+    getState: () => {
+      const state = { html: blocksToHtml(blocks), groups: cloneGroups(groups), overflow };
+      if (reviews.length > 0) state.reviews = cloneReviews(reviews);
+      return state;
+    },
 
     /** Loads a document, discarding the current one and its history. */
     setState(state, { caret } = {}) {
@@ -488,11 +533,22 @@ export function createEditor(root) {
       blocks = tidy.blocks;
       groups = tidy.groups;
       overflow = state.overflow ?? '';
+      reviews = tidyReviews(state.reviews);
       history.clear();
       pending = null;
       render(blocks);
       if (caret) select(caret);
       emit('change', { label: 'load' });
+    },
+
+    setReviews(next, { label = 'review' } = {}) {
+      return change(
+        label,
+        (draft) => {
+          draft.reviews = next;
+        },
+        { record: false },
+      );
     },
 
     change,

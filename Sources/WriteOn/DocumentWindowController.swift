@@ -120,7 +120,16 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
     /// Under which this document's draft or fallback copy is kept.
     private(set) var id: String
+    /// Short stable handle used by the local control socket and `writeon` CLI (e.g. "w1").
+    let controlID: String
     private(set) var fileURL: URL?
+
+    var displayTitle: String {
+        if let url = fileURL { return url.lastPathComponent }
+        if !heading.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return heading }
+        let title = window.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? "Untitled" : title
+    }
     /// Whether this window has changes not yet persisted to its backing destination (or a
     /// backing file that could not be written).
     private(set) var dirty = false
@@ -173,8 +182,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     ///     visible and focused even when the Mac is locked.
     init(
         webRoot: URL, settings: AppSettings, store: FileStore, keys: KeyBindings, asking: Asking, ai: AIClient,
-        start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false, look: WindowLook = WindowLook()
+        start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false, look: WindowLook = WindowLook(),
+        controlID: String = "w1"
     ) {
+        self.controlID = controlID
         self.look = look
         self.scripted = scripted
         self.settings = settings

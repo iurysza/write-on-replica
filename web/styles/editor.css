@@ -41,9 +41,17 @@
   padding: calc(18vh + 0.85px) 0 45vh;
 }
 
-/* What is painted behind the text: the tint under the group the pointer is on. A word or
-   sentence is tinted line by line, the ends of the run fading out; a paragraph as a block. */
+/* What is painted behind the text: the tint under the group the pointer is on, plus
+   review highlights and applied-suggestion flashes. A word or sentence is tinted line by
+   line, the ends of the run fading out; a paragraph as a block. */
 #underlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#underlay .tint-layer,
+#underlay .review-layer,
+#underlay .flash-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -60,6 +68,92 @@
 #underlay .tint.paragraph {
   background: var(--hover);
   border-radius: 4px;
+}
+
+/* Review highlights in #underlay: never mutate #editor text DOM. */
+body.is-booting #underlay .review-layer,
+body.is-read #underlay .review-layer,
+body.is-booting #underlay .flash-layer,
+body.is-read #underlay .flash-layer {
+  visibility: hidden;
+}
+#underlay .review-hl.inline {
+  position: absolute;
+  border-radius: 3px;
+  box-sizing: border-box;
+  background: var(--review-wash);
+  border-bottom: 1.5px solid var(--review-line);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+#underlay .review-hl.inline.is-suggestion {
+  border-bottom-style: dashed;
+}
+#underlay .review-hl.inline.is-hovered,
+#underlay .review-hl.inline.is-active {
+  background: var(--review-wash-active);
+  border-bottom-color: var(--review-line-active);
+}
+#underlay .review-hl.inline.is-resolved {
+  opacity: 0.45;
+}
+#underlay .review-hl.paragraph {
+  position: absolute;
+  border-radius: 4px;
+  background: transparent;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+#underlay .review-hl.paragraph.is-hovered,
+#underlay .review-hl.paragraph.is-active {
+  background: var(--review-wash);
+}
+#underlay .review-bar {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--review-bar);
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    transform 140ms var(--ease-out),
+    opacity 140ms ease;
+}
+#underlay .review-bar::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+}
+#underlay .review-bar.is-suggestion {
+  border-radius: 1px;
+}
+#underlay .review-bar.is-hovered,
+#underlay .review-bar.is-active {
+  background: var(--review-bar-active);
+}
+#underlay .review-bar.is-resolved {
+  opacity: 0.45;
+}
+body.is-read #underlay .review-bar {
+  pointer-events: none;
+}
+#underlay .review-pulse {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--review-flash);
+  pointer-events: none;
+}
+#underlay .review-applied-flash {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--review-ins-bg);
+  border-bottom: 1.5px solid var(--review-ins);
+  box-sizing: border-box;
+  pointer-events: none;
 }
 
 /* The marks under and beside text that has alternatives; drawn by editor/decor.js. */

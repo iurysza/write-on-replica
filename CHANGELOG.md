@@ -6,6 +6,17 @@ release that brings it.
 
 ## Unreleased
 
+- Added a read-and-review-only local `writeon` CLI (`Sources/WriteOnCLI`, bundled at
+  `Write_On.app/Contents/SharedSupport/bin/writeon`) and Unix-domain socket control server
+  (`~/Library/Application Support/Write_On/control.sock`, mode `0600`) paired with a native
+  **Review** sidebar (`Ctrl+Shift+C`, **View ▸ Review**) for document-level comments,
+  right-margin paragraph annotations, inline quote highlights, and in-place suggestions.
+  Review highlights draw in `#underlay` without mutating `#editor` DOM, stay theme-aware across
+  all 12 themes, pulse on arrival/focus with reduced-motion support, sync with clicks and
+  keyboard navigation (`Ctrl+Shift+]`, `Ctrl+Shift+[`, `Ctrl+Shift+Return`, `Ctrl+Shift+E`),
+  and apply suggestions in place as normal undoable `Cmd+Z` edits completely separate from
+  Alternatives. Review notes persist inside `<!-- write_on {...} -->` only when non-empty and
+  never leak into Readable source view, Markdown export, or Post to X.
 - Scoped passes in **The Lab**: select 10 or more non-ghosted words (by mouse, `Shift`+arrows, or
   Vim `v`/`V` visual mode) before opening **The Lab** (`Cmd+K`, **LAB** button, or Command Palette)
   to scan, query the AI, trim, mark, and fix typos strictly inside the selected passage. The Lab

@@ -73,6 +73,32 @@
   /* Behind the fix a walk-through is asking about. */
   --lab-wash: rgba(var(--lab-rgb), 0.22);
   --lab-glow: rgba(var(--lab-rgb), 0.55);
+  /* Review annotations and in-place suggestions: warm amber/gold distinct from accent and Lab. */
+  --review-rgb: 232, 179, 86;
+  --review: rgb(var(--review-rgb));
+  --review-wash: rgba(var(--review-rgb), 0.14);
+  --review-wash-active: rgba(var(--review-rgb), 0.26);
+  --review-line: rgba(var(--review-rgb), 0.62);
+  --review-line-active: rgba(var(--review-rgb), 0.95);
+  --review-bar: rgba(var(--review-rgb), 0.58);
+  --review-bar-active: rgba(var(--review-rgb), 0.94);
+  --review-flash: rgba(var(--review-rgb), 0.34);
+  --review-badge-bg: rgba(var(--review-rgb), 0.16);
+  --review-card-bg: rgba(var(--text-rgb), 0.03);
+  --review-card-hover: rgba(var(--text-rgb), 0.06);
+  --review-card-active: rgba(var(--review-rgb), 0.1);
+  --review-card-edge: rgba(var(--text-rgb), 0.09);
+  --review-card-edge-active: rgba(var(--review-rgb), 0.42);
+  --review-btn-bg: rgba(var(--text-rgb), 0.06);
+  --review-btn-hover: rgba(var(--text-rgb), 0.12);
+  --review-apply-bg: rgba(var(--review-rgb), 0.18);
+  --review-apply-hover: rgba(var(--review-rgb), 0.3);
+  --review-del-bg: rgba(var(--lab-rgb), 0.16);
+  --review-del-text: rgba(var(--text-rgb), 0.56);
+  --review-ins-rgb: 116, 198, 138;
+  --review-ins: rgb(var(--review-ins-rgb));
+  --review-ins-bg: rgba(var(--review-ins-rgb), 0.16);
+  --review-resolved-text: rgba(var(--text-rgb), 0.44);
   /* The row of a menu the pointer or the keyboard is on. */
   --row-lit: rgba(var(--text-rgb), 0.09);
   /* Subtle pill ground for group labels in the command palette. */

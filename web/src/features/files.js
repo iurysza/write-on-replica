@@ -36,7 +36,7 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
       dirty,
       name: suggestedName(editor.blocks),
       // For the menu bar: its ticks, and whether Undo and Redo have anything to do.
-      flags: { read: ui.get('read'), alternates: ui.get('alternates'), overflow: ui.get('overflow') },
+      flags: { read: ui.get('read'), alternates: ui.get('alternates'), overflow: ui.get('overflow'), review: ui.get('review') },
       can: { undo: editor.canUndo, redo: editor.canRedo },
     };
     const key = JSON.stringify(state);
@@ -65,11 +65,11 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
     tell();
   }
 
-  editor.on('change', ({ record }) => {
+  editor.on('change', ({ label, record }) => {
     if (loading) return;
     // The panel looking at a word is not the writer's change, and waits to be compared like
-    // everything else.
-    if (record !== false) {
+    // everything else. Review notes persist via auto-save without entering the undo stack.
+    if (record !== false || label === 'review') {
       dirty = true;
       autosave.markChanged();
     }

@@ -17,12 +17,13 @@
 // headings as "<p># …</p>", inline groups as <span data-vid="id">, paragraph groups as
 // <p data-vid="id">, ghost runs as <span data-ghost>, bold as <strong> and italic as <em>.
 //
-// In memory a document is a DocState: { html, groups, overflow }.
+// In memory a document is a DocState: { html, groups, overflow, reviews? }.
 
 import { isValidGroup, tidyGroup } from './model.js';
 import { clearGroup } from './blocks.js';
 import { isId } from './ids.js';
 import { readEmphasis, writeEmphasis, readingOf } from './emphasis.js';
+import { tidyReviews, remapReviews } from './review.js';
 
 const OVERFLOW_MARK = '<!-- overflow -->';
 const META_OPEN = '<!-- write_on ';
@@ -362,7 +363,7 @@ function groupsInDocumentOrder(blocks, groups) {
  * state needs recording at all. A document with no groups and no ghost runs whose blocks
  * can be read straight back from its Markdown is written as plain Markdown.
  */
-function layout(state) {
+function layout(state, { includeReviews = true } = {}) {
   const all = state.groups ?? {};
   let blocks = htmlToBlocks(state.html);
   // A group of one is the panel looking at a word, not something to keep (design spec 5.1).
@@ -370,9 +371,10 @@ function layout(state) {
     if (group?.variants?.length === 1) blocks = clearGroup(blocks, vid);
   }
   const groups = groupsInDocumentOrder(blocks, all);
+  const reviews = includeReviews ? tidyReviews(state.reviews) : [];
   const rawOverflow = (state.overflow ?? '').replace(/\r\n?/g, '\n');
   const overflow = rawOverflow.trim() ? trimBlankLines(rawOverflow) : '';
-  const hasMarks = Object.keys(groups).length > 0 || blocks.some((b) => b.vid || b.runs.some((r) => r.ghost || r.vid));
+  const hasMarks = Object.keys(groups).length > 0 || reviews.length > 0 || blocks.some((b) => b.vid || b.runs.some((r) => r.ghost || r.vid));
 
   const exactBody = blocksToMarkdown(blocks);
   // Blank lines at the top are written as they stand, as in the author's files. Those at
@@ -384,7 +386,7 @@ function layout(state) {
   // A plain file with no overflow keeps its lines exactly, blank edges included.
   const body = plain && !overflow ? exactBody : framedBody;
 
-  return { blocks, groups, body, overflow, plain };
+  return { blocks, groups, reviews, body, overflow, plain };
 }
 
 // Text inside the comment must not be able to end it.
@@ -398,13 +400,15 @@ function guardComment(json) {
  * reader does not show. A blank line goes between one part and the next.
  */
 function parts(state, pretty) {
-  const { blocks, groups, body, overflow, plain } = layout(state);
+  const { blocks, groups, reviews, body, overflow, plain } = layout(state, { includeReviews: !pretty });
   const list = [{ kind: 'text', text: body }];
   if (overflow) list.push({ kind: 'mark', text: OVERFLOW_MARK }, { kind: 'text', text: overflow });
   if (plain) return list;
 
   if (!pretty) {
-    const meta = guardComment(JSON.stringify({ version: 1, html: blocksToHtml(blocks), groups }));
+    const record = { version: 1, html: blocksToHtml(blocks), groups };
+    if (reviews.length > 0) record.reviews = reviews;
+    const meta = guardComment(JSON.stringify(record));
     return [...list, { kind: 'meta', text: `${META_OPEN}${meta}${META_CLOSE}` }];
   }
   const html = blocks.map((block) => `    ${blockToHtml(block)}`).join('\n');
@@ -548,11 +552,13 @@ export function parse(fileText) {
 
   let blocks = fromMarkdown;
   let groups = {};
+  let reviews = [];
   let note = damaged ? 'The alternatives saved in this file could not be read. The text is intact.' : null;
 
   if (meta) {
     const unread = { ids: new Set() };
     const recorded = htmlToBlocks(meta.html, unread);
+    const loadedReviews = tidyReviews(meta.reviews);
     const total = new Set(recorded.flatMap((b) => [b.vid, ...b.runs.map((r) => r.vid)]).filter(Boolean)).size + unread.ids.size;
     // Blank lines at either end do not count: files differ in whether they keep them. A file
     // that 1.2.3 and earlier wrote has no markers or escapes in its Markdown, and its record still holds.
@@ -561,6 +567,7 @@ export function parse(fileText) {
       const { kept, dropped } = keepValidGroups(recorded, meta.groups);
       blocks = recorded;
       groups = kept;
+      reviews = loadedReviews;
       const lost = dropped + unread.ids.size;
       if (lost) note = `${lost} of ${total} alternatives in this file could not be read.`;
     } else {
@@ -581,12 +588,15 @@ export function parse(fileText) {
           keptCount += 1;
         }
       }
+      reviews = remapReviews(loadedReviews, recorded, blocks);
       note = `The text was changed outside Write On, so it was read as it is now. ${keptCount} of ${total} alternatives were kept.`;
     }
   }
 
   if (blocks.length === 0) blocks = [{ kind: 'blank', runs: [] }];
-  return { state: { html: blocksToHtml(blocks), groups, overflow: overflow ?? '' }, note };
+  const state = { html: blocksToHtml(blocks), groups, overflow: overflow ?? '' };
+  if (reviews.length > 0) state.reviews = reviews;
+  return { state, note };
 }
 
 // --- plain text --------------------------------------------------------------------------

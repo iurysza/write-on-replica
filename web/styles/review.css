@@ -1,0 +1,405 @@
+/* Review sidebar: 330px right-side drawer matching Write On's calm editorial aesthetic.
+   All colors come from base.css tokens so every theme (dark, light, translucent) stays legible. */
+
+#review {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 330px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 64px 0 68px;
+  border-left: 1px solid var(--edge);
+  background: var(--panel);
+  transform: translateX(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 160ms var(--ease-drawer),
+    visibility 0s linear 160ms;
+}
+body.is-review:not(.is-read) #review {
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 220ms var(--ease-drawer),
+    visibility 0s linear 0s;
+}
+
+/* --- header ----------------------------------------------------------------------------- */
+
+#review .review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 20px 12px 22px;
+  border-bottom: 1px solid var(--edge);
+  flex-shrink: 0;
+}
+#review .review-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#review .review-title {
+  margin: 0;
+  color: var(--review);
+  font: var(--label);
+}
+#review .review-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--review-badge-bg);
+  color: var(--review);
+  font: 500 10px/1 var(--mono);
+  box-sizing: border-box;
+}
+#review .review-count:empty {
+  display: none;
+}
+#review .review-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#review .review-filter {
+  display: inline-flex;
+  border-radius: 5px;
+  padding: 2px;
+  background: var(--review-card-bg);
+  border: 1px solid var(--review-card-edge);
+}
+#review .review-filter[hidden],
+#review .review-clear[hidden] {
+  display: none;
+}
+#review .review-filter-btn {
+  margin: 0;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--dim-text);
+  font: 400 10px/14px var(--mono);
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+#review .review-filter-btn.is-active {
+  background: var(--review-btn-bg);
+  color: var(--text);
+}
+#review .review-clear {
+  margin: 0;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--dim-text);
+  font: 400 10px/14px var(--mono);
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+
+/* --- body & sections -------------------------------------------------------------------- */
+
+#review .review-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 14px 16px 20px 18px;
+}
+#review .review-body::-webkit-scrollbar {
+  display: none;
+}
+#review .review-empty {
+  margin: 48px 0 0;
+  text-align: center;
+  color: var(--dim-text);
+  font: 400 12px/18px var(--mono);
+}
+#review .review-empty[hidden] {
+  display: none;
+}
+
+#review .review-section {
+  margin: 0 0 18px;
+}
+#review .review-section:last-child {
+  margin-bottom: 0;
+}
+#review .review-section[hidden] {
+  display: none;
+}
+#review .review-section-title {
+  margin: 0 0 8px 4px;
+  color: var(--dim-text);
+  font: 500 10px/14px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#review .review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- cards ------------------------------------------------------------------------------ */
+
+#review .review-card {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--review-card-edge);
+  background: var(--review-card-bg);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+#review .review-card.is-active {
+  background: var(--review-card-active);
+  border-color: var(--review-card-edge-active);
+}
+#review .review-card.is-resolved {
+  opacity: 0.65;
+}
+#review .review-card.is-arriving {
+  animation: review-card-arrive 160ms var(--ease-out);
+}
+@keyframes review-card-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+#review .review-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+#review .review-loc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim-text);
+  font: 400 10.5px/15px var(--mono);
+}
+#review .review-loc .para {
+  color: var(--review);
+  font-weight: 500;
+}
+#review .review-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+#review .review-author {
+  color: var(--dim-text);
+  font: 400 10px/14px var(--mono);
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#review .review-kind {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--review-btn-bg);
+  color: var(--dim-text);
+  font: 500 9.5px/14px var(--mono);
+  letter-spacing: 0.03em;
+}
+#review .review-kind.is-suggestion {
+  background: var(--review-badge-bg);
+  color: var(--review);
+}
+#review .review-detached {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--review-del-bg);
+  color: var(--dim-text);
+  font: 400 9.5px/14px var(--mono);
+}
+
+#review .review-text {
+  margin: 0;
+  color: var(--text);
+  font: 400 12.5px/18.5px var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#review .review-card.is-resolved .review-text {
+  color: var(--review-resolved-text);
+}
+
+/* --- suggestion diff preview ------------------------------------------------------------ */
+
+#review .review-diff {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 12px/18px var(--write);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#review .review-diff .diff-del {
+  background: var(--review-del-bg);
+  color: var(--review-del-text);
+  text-decoration: line-through;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+#review .review-diff .diff-ins {
+  background: var(--review-ins-bg);
+  color: var(--review-ins);
+  text-decoration: none;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+/* --- card actions ----------------------------------------------------------------------- */
+
+#review .review-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+#review .review-btn {
+  margin: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--review-btn-bg);
+  color: var(--text);
+  font: 500 11px/15px var(--mono);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+#review .review-btn.is-primary {
+  background: var(--review-apply-bg);
+  color: var(--review);
+}
+#review .review-btn.is-quiet {
+  background: none;
+  color: var(--dim-text);
+}
+#review .review-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#review .review-btn:not(:disabled):active,
+#review .review-filter-btn:active,
+#review .review-clear:active {
+  transform: scale(0.97);
+}
+#review .review-status {
+  color: var(--dim-text);
+  font: 400 10.5px/15px var(--mono);
+}
+#review .review-status.is-applied {
+  color: var(--review-ins);
+}
+
+/* --- footer hint ------------------------------------------------------------------------ */
+
+#review .review-hint {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 52px;
+  margin: 0;
+  color: var(--dim-text);
+  font: 400 10px/14px var(--mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- hover states gated to fine pointers ------------------------------------------------ */
+
+@media (hover: hover) and (pointer: fine) {
+  #review .review-card:hover:not(.is-active) {
+    background: var(--review-card-hover);
+  }
+  #review .review-btn:not(:disabled):hover {
+    background: var(--review-btn-hover);
+  }
+  #review .review-btn.is-primary:not(:disabled):hover {
+    background: var(--review-apply-hover);
+  }
+  #review .review-btn.is-quiet:not(:disabled):hover,
+  #review .review-clear:hover,
+  #review .review-filter-btn:hover:not(.is-active) {
+    color: var(--text);
+  }
+}
+
+/* --- reduced motion --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  #review {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 150ms;
+  }
+  body.is-review:not(.is-read) #review {
+    opacity: 1;
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 0s;
+  }
+  #review .review-card.is-arriving {
+    animation: review-card-fade 140ms ease;
+  }
+  #review .review-btn:not(:disabled):active,
+  #review .review-filter-btn:active,
+  #review .review-clear:active {
+    transform: none;
+  }
+}
+@keyframes review-card-fade {
+  from {
+    opacity: 0;
+  }
+}

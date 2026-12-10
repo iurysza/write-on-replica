@@ -119,6 +119,9 @@ export function propertiesOf(theme) {
     '--paragraph-dot': hexOf(colors['paragraph-dot']),
     '--ring': hexOf(colors.ring),
     '--lab-rgb': list(colors.lab),
+    // Review annotations and in-place suggestions: warm amber/gold distinct from accent and Lab.
+    '--review-rgb': dark ? '232, 179, 86' : '184, 114, 16',
+    '--review-ins-rgb': dark ? '116, 198, 138' : '38, 128, 72',
     // A shadow under a card: deep on a dark ground, where little shows; slight on a light one.
     '--shadow-deep': dark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.16)',
     '--shadow': dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(0, 0, 0, 0.13)',
@@ -128,7 +131,8 @@ export function propertiesOf(theme) {
 /** The names `propertiesOf` gives, for taking a theme off again. */
 export const PROPERTIES = [
   '--bg', '--text-rgb', '--accent-rgb', '--panel', '--popover', '--popover-edge', '--dim-icon', '--dim-text', '--edge', '--faint', '--faint-lit',
-  '--tip', '--lab-label', '--lab-dash', '--hover-rgb', '--sentence-rgb', '--paragraph-bar', '--paragraph-dot', '--ring', '--lab-rgb', '--shadow-deep', '--shadow',
+  '--tip', '--lab-label', '--lab-dash', '--hover-rgb', '--sentence-rgb', '--paragraph-bar', '--paragraph-dot', '--ring', '--lab-rgb',
+  '--review-rgb', '--review-ins-rgb', '--shadow-deep', '--shadow',
 ];
 
 /** The least the text may stand out from its ground, whatever is behind a translucent window. */

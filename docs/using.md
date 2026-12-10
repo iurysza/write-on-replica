@@ -32,6 +32,38 @@ Press `Ctrl+/` to ghost the selection (or the word at the caret when nothing is 
 
 Press `Ctrl+Shift+D` to open **Overflow**, a side panel for passages you want nearby but not in the piece. Press `Ctrl+Shift+X` to stash the selection (or the current paragraph) at the end of **Overflow**. Inside **Overflow**, select text and press `Ctrl+Return` to move it into the page, or drag selected text directly onto the page.
 
+### Review sidebar and the `writeon` CLI
+
+Press `Ctrl+Shift+C` (or choose **View > Review**, or click the review button beside Overflow at the bottom right) to open the **Review** sidebar. Opening **Review** closes **Overflow**, and opening **Overflow** closes **Review**.
+
+Review notes live alongside the document without touching the editor's DOM or Alternatives:
+
+- **General comments** stay pinned at the top of the sidebar for whole-document feedback.
+- **Inline comments and suggestions** tint the quoted passage in warm amber beneath the text (solid underline for comments, dashed underline for suggestions). Clicking an inline highlight or a right-margin paragraph bar focuses its card in the sidebar; clicking a card scrolls to the passage and pulses its highlight.
+- **Paragraph annotations** mark the right margin of a paragraph so they stay clear of Alternatives bars on the left.
+- **In-place suggestions** render a word-level diff preview with **Apply** and **Dismiss**. Applying a suggestion edits the text directly in place as one normal undoable step (`Cmd+Z` reverts both the text edit and the suggestion's status) and never creates an Alternatives group.
+- Keyboard commands: `Ctrl+Shift+C` toggles the sidebar, `Ctrl+Shift+]` / `Ctrl+Shift+[` step through notes, `Ctrl+Shift+Return` applies the active suggestion and `Ctrl+Shift+E` resolves the active note. All review commands also appear in the `Cmd+P` Command Palette.
+- Open review notes persist inside the trailing `<!-- write_on {...} -->` comment and remap automatically as you edit. Clearing all notes omits the `reviews` key completely so saved `.md` files stay clean, and Markdown export, Readable source view and **Post to X** never include review notes.
+
+Agents and scripts can inspect open documents and leave review notes through the bundled `writeon` CLI (`Write_On.app/Contents/SharedSupport/bin/writeon`), which speaks newline-delimited JSON-RPC over `~/Library/Application Support/Write_On/control.sock` (mode `0600`). The CLI is strictly read-and-review-only: it never exposes direct text-editing or formatting commands.
+
+```bash
+writeon windows --json
+writeon read --format json
+writeon review comment --general --body "Tight opening; trim section 2." --author "Claude"
+writeon review comment --block 2 --body "Consider splitting this paragraph."
+writeon review suggest --quote "very good" --replace "crisp" --body "Stronger adjective"
+echo '[{"quote":"filler","replace":"padding","body":"More concrete"}]' | writeon review batch --json
+writeon review list --status open --json
+writeon review focus <id>
+writeon review resolve <id>
+writeon review delete <id>
+writeon review clear [--resolved]
+writeon review open | close
+```
+
+Use `--window <id>` to target a specific window (defaults to the frontmost document) and `--socket <path>` (or `WRITEON_SOCKET`) to override the socket path.
+
 ### Bold, italic and spelling
 
 Toggle bold with **Format > Bold** (`Ctrl+B` or `Cmd+B`) and italic with **Format > Italic** (`Ctrl+I` or `Cmd+I`) on the selection or the word at the caret. You can also type Markdown directly: `**words**` turns bold and `*words*` turns italic as you type the closing marker, removing the asterisks. Undo once to get the asterisks back. An asterisk surrounded by spaces stays literal, as in `5 * 3`.

@@ -16,6 +16,7 @@ import { initAIAlternatives } from './features/ai-alternatives.js';
 import { initGhost } from './features/ghost.js';
 import { initEmphasis } from './features/emphasis.js';
 import { createOverflow } from './features/overflow.js';
+import { createReview } from './features/review.js';
 import { createSourceView } from './features/sourceview.js';
 import { createLab } from './features/lab.js';
 import { initSharing } from './features/share.js';
@@ -80,6 +81,7 @@ initTab({ editor, ui, keys, commands, alternatives });
 initGhost({ editor, commands });
 initEmphasis({ editor, commands });
 const overflow = createOverflow({ editor, ui, commands });
+const review = createReview({ editor, ui, decor, commands, native });
 // While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
 const source = createSourceView({ editor, ui, commands, native, trimmed });
@@ -138,7 +140,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim, palette };
+window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
 
 // Everything is listening: now the document.
 files.show(start);

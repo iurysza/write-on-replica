@@ -105,10 +105,42 @@ export function createDecor({ svg, underlay, editor }) {
   // key changes, which is everything its shape depends on. Most keystrokes move nothing.
   const drawn = new Map();
   let tintKey = '';
+  let reviewKey = '';
+  let reviewActiveId = null;
+  let reviewHoveredId = null;
+  let reviewClickHandler = null;
+  let reviewHoverHandler = null;
   let queued = false;
   let serial = 0;
   let hovered = null; // id of the group to tint: the one under the pointer
   let careted = null; // and the one the caret is on
+
+  // Split #underlay into dedicated layers so review highlights and applied-suggestion
+  // flashes never collide with alternatives hover/caret tints.
+  const tintLayer = document.createElement('div');
+  tintLayer.className = 'tint-layer';
+  const reviewLayer = document.createElement('div');
+  reviewLayer.className = 'review-layer';
+  const flashLayer = document.createElement('div');
+  flashLayer.className = 'flash-layer';
+  underlay.replaceChildren(tintLayer, reviewLayer, flashLayer);
+
+  reviewLayer.addEventListener('mousedown', (event) => {
+    const bar = event.target.closest?.('.review-bar');
+    if (bar) event.preventDefault();
+  });
+  reviewLayer.addEventListener('click', (event) => {
+    const bar = event.target.closest?.('.review-bar');
+    if (bar?.dataset.reviewId) reviewClickHandler?.(bar.dataset.reviewId);
+  });
+  reviewLayer.addEventListener('mouseover', (event) => {
+    const bar = event.target.closest?.('.review-bar');
+    if (bar?.dataset.reviewId) reviewHoverHandler?.(bar.dataset.reviewId);
+  });
+  reviewLayer.addEventListener('mouseout', (event) => {
+    const bar = event.target.closest?.('.review-bar');
+    if (bar) reviewHoverHandler?.(null);
+  });
   // The group the panel is working on has a dot for every row of the panel's list, which
   // can be longer than the group: the empty row, the row that is asking, suggestions
   // arriving. In the clips the dots under the word keep step with that list.
@@ -253,6 +285,129 @@ export function createDecor({ svg, underlay, editor }) {
   }
 
   const fixed = (value) => value.toFixed(2);
+  const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  /** Computes highlight boxes for a single anchored review item, relative to `origin`. */
+  function reviewBoxes(item, origin) {
+    const anchor = item.anchor;
+    if (!anchor || anchor.detached) return [];
+    const block = editor.blocks[anchor.block];
+    if (!block) return [];
+    const target = editor.blockElement(anchor.block);
+    if (!target) return [];
+
+    if (item.scope === 'paragraph') {
+      const lines = lineBoxes(rectsOf(target));
+      if (!lines.length) return [];
+      const blockRect = target.getBoundingClientRect();
+      const top = lines[0].top - origin.top - 2;
+      const bottom = lines[lines.length - 1].bottom - origin.top + 2;
+      const height = Math.max(8, bottom - top);
+      return [
+        {
+          role: 'hl',
+          scope: 'paragraph',
+          id: item.id,
+          kind: item.kind,
+          active: item.id === reviewActiveId,
+          hovered: item.id === reviewHoveredId,
+          resolved: item.status !== 'open',
+          left: blockRect.left - origin.left - 4,
+          top,
+          width: blockRect.width + 8,
+          height,
+        },
+        {
+          role: 'bar',
+          scope: 'paragraph',
+          id: item.id,
+          kind: item.kind,
+          active: item.id === reviewActiveId,
+          hovered: item.id === reviewHoveredId,
+          resolved: item.status !== 'open',
+          left: blockRect.right - origin.left + 14,
+          top: top + 2,
+          width: 3,
+          height: Math.max(6, height - 4),
+        },
+      ];
+    }
+
+    if (anchor.end <= anchor.start) return [];
+    const range = editor.rangeFor(anchor.block, anchor.start, anchor.end);
+    const lines = lineBoxes(range.getClientRects());
+    if (!lines.length) return [];
+    return lines.map((line) => ({
+      role: 'hl',
+      scope: 'inline',
+      id: item.id,
+      kind: item.kind,
+      active: item.id === reviewActiveId,
+      hovered: item.id === reviewHoveredId,
+      resolved: item.status !== 'open',
+      left: line.left - origin.left - 2,
+      top: line.top - origin.top - 1,
+      width: Math.max(4, line.right - line.left + 4),
+      height: Math.max(8, line.bottom - line.top + 3),
+    }));
+  }
+
+  function reviewPiece(box) {
+    const div = document.createElement('div');
+    const classes = [
+      box.role === 'bar' ? 'review-bar' : `review-hl ${box.scope}`,
+      box.kind === 'suggestion' ? 'is-suggestion' : 'is-comment',
+    ];
+    if (box.active) classes.push('is-active');
+    if (box.hovered) classes.push('is-hovered');
+    if (box.resolved) classes.push('is-resolved');
+    div.className = classes.join(' ');
+    div.dataset.reviewId = box.id;
+    Object.assign(div.style, {
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+    });
+    return div;
+  }
+
+  function drawReviews(origin) {
+    const items = editor.reviews ?? [];
+    const boxes = [];
+    for (const item of items) {
+      if (item.scope === 'document' || !item.anchor || item.anchor.detached) continue;
+      if (item.status !== 'open' && item.id !== reviewActiveId) continue;
+      boxes.push(...reviewBoxes(item, origin));
+    }
+    const nextKey = boxes
+      .map(
+        (b) =>
+          `${b.role}|${b.scope}|${b.id}|${b.kind}|${b.active ? 1 : 0}|${b.hovered ? 1 : 0}|${b.resolved ? 1 : 0}|${fixed(b.left)}|${fixed(b.top)}|${fixed(b.width)}|${fixed(b.height)}`,
+      )
+      .join(';');
+    if (nextKey !== reviewKey) {
+      reviewKey = nextKey;
+      reviewLayer.replaceChildren(...boxes.map(reviewPiece));
+    }
+  }
+
+  function spawnOverlayRects(rects, className, keyframes, options) {
+    for (const rect of rects) {
+      const div = document.createElement('div');
+      div.className = className;
+      Object.assign(div.style, {
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      });
+      flashLayer.append(div);
+      const anim = div.animate(keyframes, options);
+      anim.onfinish = () => div.remove();
+      anim.oncancel = () => div.remove();
+    }
+  }
 
   function draw() {
     queued = false;
@@ -296,8 +451,10 @@ export function createDecor({ svg, underlay, editor }) {
     const key = tinted.map((box) => `${box.name}|${fixed(box.left)}|${fixed(box.right)}|${fixed(box.top)}|${fixed(box.bottom)}|${box.lead}|${box.trail}`).join(';');
     if (key !== tintKey) {
       tintKey = key;
-      underlay.replaceChildren(...tinted.map(tintPiece));
+      tintLayer.replaceChildren(...tinted.map(tintPiece));
     }
+
+    drawReviews(origin);
   }
 
   /** Redraws before the next frame; any number of calls make one drawing. */
@@ -374,6 +531,84 @@ export function createDecor({ svg, underlay, editor }) {
       if (vid === careted) return;
       careted = vid;
       schedule();
+    },
+
+    /** Updates active/hovered review IDs for in-text highlight syncing. */
+    setReviewState({ activeId = reviewActiveId, hoveredId = reviewHoveredId } = {}) {
+      if (activeId === reviewActiveId && hoveredId === reviewHoveredId) return;
+      reviewActiveId = activeId;
+      reviewHoveredId = hoveredId;
+      schedule();
+    },
+
+    /** Registers handlers for margin-bar clicks and hover. */
+    onReviewInteract({ onClick, onHover } = {}) {
+      reviewClickHandler = onClick ?? null;
+      reviewHoverHandler = onHover ?? null;
+    },
+
+    /** Plays a crisp arrival or focus pulse on a review highlight. */
+    pulseReview(id, mode = 'focus') {
+      if (!id) return;
+      draw();
+      const item = (editor.reviews ?? []).find((entry) => entry.id === id);
+      if (!item || item.scope === 'document' || !item.anchor || item.anchor.detached) return;
+      const origin = svg.getBoundingClientRect();
+      const boxes = reviewBoxes(item, origin).filter((box) => box.role === 'hl');
+      if (!boxes.length) return;
+      const reduce = reducedMotion();
+      const duration = mode === 'arrive' ? (reduce ? 180 : 260) : reduce ? 180 : 280;
+      const easing = reduce ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)';
+      if (mode === 'arrive' && !reduce) {
+        for (const node of reviewLayer.querySelectorAll(`[data-review-id="${CSS.escape(id)}"]`)) {
+          node.animate([{ opacity: 0, transform: 'scaleY(0.92)' }, { opacity: 1, transform: 'scaleY(1)' }], {
+            duration: 240,
+            easing,
+          });
+        }
+      }
+      spawnOverlayRects(
+        boxes,
+        'review-pulse',
+        reduce ? [{ opacity: 0.55 }, { opacity: 0 }] : [{ opacity: 0.9, transform: 'scale(1.01)' }, { opacity: 0, transform: 'scale(1)' }],
+        { duration, easing },
+      );
+    },
+
+    /** Plays a crisp 130ms arrival highlight over newly applied suggestion text. */
+    flashAppliedRange({ block, start, end, scope = 'inline' } = {}) {
+      if (!Number.isInteger(block) || block < 0 || block >= editor.blocks.length) return;
+      const target = editor.blockElement(block);
+      if (!target) return;
+      const origin = svg.getBoundingClientRect();
+      let lines = [];
+      if (scope === 'paragraph' || end <= start) {
+        lines = lineBoxes(rectsOf(target));
+      } else {
+        const range = editor.rangeFor(block, start, end);
+        lines = lineBoxes(range.getClientRects());
+      }
+      if (!lines.length) return;
+      const rects = lines.map((line) => ({
+        left: line.left - origin.left - 2,
+        top: line.top - origin.top - 1,
+        width: Math.max(6, line.right - line.left + 4),
+        height: Math.max(8, line.bottom - line.top + 3),
+      }));
+      const reduce = reducedMotion();
+      const easing = reduce ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)';
+      spawnOverlayRects(
+        rects,
+        'review-applied-flash',
+        reduce ? [{ opacity: 0.75 }, { opacity: 0 }] : [{ opacity: 1, transform: 'scaleY(0.94)' }, { opacity: 0.85, transform: 'scaleY(1)', offset: 0.35 }, { opacity: 0, transform: 'scaleY(1)' }],
+        { duration: reduce ? 160 : 260, easing },
+      );
+      if (!reduce) {
+        target.animate([{ opacity: 0.82 }, { opacity: 1 }], {
+          duration: 130,
+          easing,
+        });
+      }
     },
   };
 }

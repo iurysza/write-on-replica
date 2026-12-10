@@ -76,9 +76,10 @@ Three rules hold across the whole app:
 | AI transport and secrets | `Credentials.swift`, `AIClient.swift`, `AIWire.swift` | Keychain/env/login-shell lookup, wire translation, provider adaptation, SSE streaming and key redaction | Prompt text or response validation |
 | Settings and updates | `AppSettings.swift`, `SettingsWindowController.swift`, `ShortcutsEditorView.swift`, `Updates.swift` | Preferences, four-section AppKit Settings window, shortcut recorder UI, HTTPS release signature verification | Editing behavior |
 | Themes | `Themes.swift`, `web/src/theme.js`, `web/src/features/theme.js`, `web/themes/` | Theme files, which theme is in force (`WindowLook`), window ground and blur, page color properties and contrast rules | Layout or editing behavior |
-| Document model | `web/src/doc/` | Pure blocks, groups, Markdown round-tripping, undo history, Vim motions and Lab trims | DOM or AppKit |
-| Editing surface | `web/src/editor/` | `contenteditable` sync, selection mapping and SVG underlines/tints (`decor.js`) | File I/O or network |
-| Features and effects | `web/src/features/`, `web/src/fx/` | Alternatives, panel, Lab, Overflow, Ghost, Source view, Vim, Tab, font/size, theme, sound and explosions | Direct disk or keychain access |
+| Document model | `web/src/doc/` | Pure blocks, groups, review anchors/remapping/wordDiff (`review.js`), Markdown round-tripping, undo history, Vim motions and Lab trims | DOM or AppKit |
+| Editing surface | `web/src/editor/` | `contenteditable` sync, selection mapping, SVG underlines/tints and underlay review highlights (`decor.js`) | File I/O or network |
+| Features and effects | `web/src/features/`, `web/src/fx/` | Alternatives, panel, Review sidebar, Lab, Overflow, Ghost, Source view, Vim, Tab, font/size, theme, sound and explosions | Direct disk or keychain access |
+| Local control socket and CLI | `Sources/WriteOn/ControlServer.swift`, `Sources/WriteOnCLI/main.swift` | Mode-`0600` Unix domain socket JSON-RPC (`control.sock`) and zero-dependency `writeon` CLI strictly allowlisted to read + review methods | Direct text editing or formatting mutations |
 | Keyboard layer | `web/src/keys/`, `web/src/commands.js`, `KeyBindings.swift`, `KeyBindingsEditor.swift` | Command registry, chord parsing, per-mode keymaps, runtime catalog (`catalog.js`) and `keybindings.json` sync and surgical JSONC edits | Document transforms |
 | UI test harness | `UITestHarness.swift`, `tests/ui/_harness.js` | Offscreen `--ui-test` execution, native input synthesis and isolation guards | Production runtime behavior |
 
@@ -137,6 +138,7 @@ In memory, a document is `{ blocks, groups, overflow }`. `web/src/editor/editor.
 
 - `bridge.emit` pushes `ai.delta`, `ai.done`, `ai.error`, `file.opened`, `draft.opened`, `doc.autosaved`, `menu.command`, `keys.changed` and `settings.changed` (`sound`, `vim`, `font`, `textSize`, `theme`, `translucent`, `translucency`).
 - `bridge.ask("flush")` is the shell's synchronous-style question on window close, app quit, focus loss and Mac sleep (bounded by a 3-second timeout so a hung web process cannot stall close or quit). `web/src/features/files.js` replies with `autosave.prepareFlush()`, handing over the latest serialized snapshot, revision and `holdFile` flag.
+- `bridge.ask("cli.*")` serves `ControlServer.swift` for strictly allowlisted read and review requests (`cli.windowInfo`, `cli.doc.read`, `cli.review.*`), routed per window by `DocumentWindowController.controlID` (`w1`, `w2`, …). During `--ui-test` runs the control server stays disabled unless `--control-socket <path>` is passed explicitly.
 
 ## Themes and the translucent window
 

@@ -1555,6 +1555,7 @@ final class UITestHarness {
             extraWindow = nil
         }
         controller.pasteboard.releaseGlobally() // the run's own, made for it
+        app.stopControlServer()
         exit(passed ? 0 : 1)
     }
 }

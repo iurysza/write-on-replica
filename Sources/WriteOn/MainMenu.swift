@@ -146,6 +146,7 @@ struct MainMenu {
         menu.addItem(command("Alternates", "alternates"))
         menu.addItem(.separator())
         menu.addItem(command("Overflow", "overflow", "d", [.control, .shift]))
+        menu.addItem(command("Review", "review", "c", [.control, .shift]))
         menu.addItem(command("Source", "source", "u", [.control]))
         menu.addItem(.separator())
         menu.addItem(command("Larger Text", "view.fontLarger", "=", [.command]))

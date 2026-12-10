@@ -191,7 +191,37 @@ body.is-lab #lab svg {
   color: var(--accent);
 }
 
-/* --- the Overflow toggle ---------------------------------------------------------------- */
+/* --- the Review & Overflow toggles ------------------------------------------------------ */
+
+#toggle-review {
+  right: 60px;
+  bottom: 23px;
+}
+#toggle-review.has-open {
+  color: var(--lit-icon);
+}
+body.is-review #toggle-review,
+body.is-review #toggle-review.is-hovered {
+  color: var(--review);
+}
+#toggle-review .badge {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 7px;
+  box-sizing: border-box;
+  background: var(--review);
+  color: var(--bg);
+  font: 700 8.5px/14px var(--mono);
+  text-align: center;
+  pointer-events: none;
+}
+#toggle-review .badge:empty {
+  display: none;
+}
 
 #toggle-overflow {
   right: 22px;

@@ -3,6 +3,8 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private(set) var controllers: [DocumentWindowController] = []
     private var harness: UITestHarness?
+    private var controlServer: ControlServer?
+    private var nextControlID = 0
     private var webRoot: URL?
     private(set) var settings = AppSettings.standard
     private(set) var store = FileStore()
@@ -169,6 +171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             for extra in restored.dropFirst() { openWindow(extra, pageSize: test.pageSize) }
             if !restored.isEmpty { saveSession(clean: false) }
             // Never activated: the keyboard and pointer stay with whoever is at the Mac.
+            if let socketPath = ControlServer.explicitSocketPath(from: CommandLine.arguments) {
+                startControlServer(at: socketPath)
+            }
             harness = UITestHarness(options: test, controller: controller, app: self, answers: answers)
             harness?.start()
             return
@@ -184,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if !restored.isEmpty || controllers.contains(where: { $0.fileURL != nil || $0.hasDraft }) {
             saveSession(clean: false)
         }
+        startControlServer(at: ControlServer.explicitSocketPath(from: CommandLine.arguments) ?? ControlServer.defaultSocketPath)
         // Not brought to the front by force: the system does that for an app opened from
         // Finder or the Dock, and leaves one alone that was asked to open in the background.
         // A check by itself waits until the app is open, and says nothing unless it has an update.
@@ -400,9 +406,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             windowsAskedFor.append(start)
             return nil
         }
+        nextControlID += 1
+        let controlID = "w\(nextControlID)"
         let controller = DocumentWindowController(
             webRoot: webRoot, settings: settings, store: store, keys: keys, asking: asking, ai: client,
-            start: start, pageSize: pageSize, scripted: scripted, look: look
+            start: start, pageSize: pageSize, scripted: scripted, look: look, controlID: controlID
         )
         controller.onClosed = { [weak self] closed in
             guard let self else { return }
@@ -747,7 +755,132 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(clear)
     }
 
+    // MARK: Local Control Server (read + review only)
+
+    private func startControlServer(at path: String) {
+        let server = ControlServer(socketPath: path) { [weak self] method, params, reply in
+            guard let self else {
+                reply(.failure(.init(code: "shutting_down", message: "Write On is shutting down.")))
+                return
+            }
+            self.handleControlRequest(method: method, params: params, reply: reply)
+        }
+        do {
+            try server.start()
+            controlServer = server
+        } catch {
+            FileHandle.standardError.write(Data("[control] failed to start at \(path): \(error.localizedDescription)\n".utf8))
+        }
+    }
+
+    func stopControlServer() {
+        controlServer?.stop()
+        controlServer = nil
+    }
+
+    private func handleControlRequest(
+        method: String,
+        params: [String: Any],
+        reply: @escaping (Result<[String: Any], ControlServer.RPCError>) -> Void
+    ) {
+        if method == "windows" {
+            let active = controllers.filter { !$0.isClosing }
+            let frontController = front
+            var entries = Array<[String: Any]?>(repeating: nil, count: active.count)
+            let group = DispatchGroup()
+
+            for (index, controller) in active.enumerated() {
+                var base: [String: Any] = [
+                    "id": controller.controlID,
+                    "title": controller.displayTitle,
+                    "path": controller.fileURL?.path ?? NSNull(),
+                    "front": controller === frontController,
+                    "words": 0,
+                    "chars": 0,
+                    "reviewCount": 0,
+                ]
+                guard controller.pageIsReady else {
+                    entries[index] = base
+                    continue
+                }
+                group.enter()
+                controller.bridge.ask("cli.windowInfo", [:]) { result in
+                    if case .success(let raw) = result, let info = raw as? [String: Any] {
+                        if let words = info["words"] as? Int { base["words"] = words }
+                        if let chars = info["chars"] as? Int { base["chars"] = chars }
+                        if let count = info["reviewCount"] as? Int { base["reviewCount"] = count }
+                    }
+                    entries[index] = base
+                    group.leave()
+                }
+            }
+
+            group.notify(queue: .main) {
+                reply(.success(["windows": entries.compactMap { $0 }]))
+            }
+            return
+        }
+
+        let target: DocumentWindowController?
+        if let requested = params["window"] as? String, !requested.isEmpty {
+            target = controllers.first { !$0.isClosing && $0.controlID == requested }
+            if target == nil {
+                reply(.failure(.init(
+                    code: "unknown_window",
+                    message: "No open window with id \"\(requested)\". Run `writeon windows` to list open windows."
+                )))
+                return
+            }
+        } else {
+            target = front
+            if target == nil {
+                reply(.failure(.init(code: "no_window", message: "No document window is open in Write On.")))
+                return
+            }
+        }
+
+        guard let controller = target else {
+            reply(.failure(.init(code: "no_window", message: "No document window is open in Write On.")))
+            return
+        }
+        guard controller.pageIsReady else {
+            reply(.failure(.init(code: "not_ready", message: "Window \"\(controller.controlID)\" is still loading.")))
+            return
+        }
+
+        var forwarded = params
+        forwarded.removeValue(forKey: "window")
+        controller.bridge.ask("cli.\(method)", forwarded) { result in
+            switch result {
+            case .failure(let err):
+                reply(.failure(.init(code: "bridge_error", message: err.message)))
+            case .success(let raw):
+                var dict = raw as? [String: Any] ?? [:]
+                if let ok = dict["ok"] as? Bool, !ok {
+                    let code = dict["code"] as? String ?? "review_error"
+                    let message = dict["error"] as? String ?? "Review command failed."
+                    var details = dict
+                    details.removeValue(forKey: "ok")
+                    details.removeValue(forKey: "code")
+                    details.removeValue(forKey: "error")
+                    reply(.failure(.init(code: code, message: message, details: details)))
+                    return
+                }
+                dict["window"] = controller.controlID
+                if method == "doc.read" {
+                    dict["title"] = controller.displayTitle
+                    dict["path"] = controller.fileURL?.path ?? NSNull()
+                }
+                reply(.success(dict))
+            }
+        }
+    }
+
     // MARK: Quitting
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopControlServer()
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         isTerminating = true

@@ -17,6 +17,11 @@ const GLOBAL_GROUPS = {
   'alternatives.next': 'Alternatives',
   'alternatives.previous': 'Alternatives',
   alternates: 'Alternatives',
+  review: 'Review',
+  'review.next': 'Review',
+  'review.previous': 'Review',
+  'review.apply': 'Review',
+  'review.resolve': 'Review',
   stash: 'Overflow & Lab',
   overflow: 'Overflow & Lab',
   use: 'Overflow & Lab',
@@ -40,7 +45,7 @@ const GLOBAL_GROUPS = {
   'vim.toggle': 'Window & App',
 };
 
-const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
+const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
 
 const VIM_META = {
   'vim.toggle': { label: 'Toggle Vim mode', group: 'Window & App' },
@@ -84,6 +89,7 @@ function inferGlobalGroup(entry) {
   if (GLOBAL_GROUPS[entry.command]) return GLOBAL_GROUPS[entry.command];
   if (entry.command.startsWith('text.')) return 'Writing';
   if (entry.command.startsWith('alternatives.')) return 'Alternatives';
+  if (entry.command.startsWith('review.')) return 'Review';
   if (entry.command.startsWith('view.')) return 'View';
   if (entry.command.startsWith('lab.')) return 'Overflow & Lab';
   if (entry.command.startsWith('file.')) return 'File';

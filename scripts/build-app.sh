@@ -15,12 +15,20 @@ build=(swift build -c "$CONFIG" --package-path "$ROOT" --scratch-path "$ROOT/.bu
 "${build[@]}"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$("${build[@]}" --show-bin-path)/WriteOn" "$APP/Contents/MacOS/WriteOn"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/SharedSupport/bin"
+BIN_DIR="$("${build[@]}" --show-bin-path)"
+cp "$BIN_DIR/WriteOn" "$APP/Contents/MacOS/WriteOn"
+if [ -f "$BIN_DIR/WriteOnCLI" ]; then
+  cp "$BIN_DIR/WriteOnCLI" "$APP/Contents/SharedSupport/bin/writeon"
+fi
 # A release build may go to someone else's Mac. What a debugger would use to find the source
 # names every file by its full path on the Mac that built it, home folder and all, so it is
 # taken out. (The signature this breaks is made again below.)
-[ "$CONFIG" != release ] || strip -S -no_code_signature_warning "$APP/Contents/MacOS/WriteOn"
+if [ "$CONFIG" = release ]; then
+  strip -S -no_code_signature_warning "$APP/Contents/MacOS/WriteOn"
+  [ -f "$APP/Contents/SharedSupport/bin/writeon" ] && strip -S -no_code_signature_warning "$APP/Contents/SharedSupport/bin/writeon"
+fi
+[ -f "$APP/Contents/SharedSupport/bin/writeon" ] && codesign --force --sign - "$APP/Contents/SharedSupport/bin/writeon" >/dev/null 2>&1 || true
 cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 # The name the app shows, Write On (the file is Write_On.app).
 cp -R "$ROOT/packaging/en.lproj" "$APP/Contents/Resources/en.lproj"
