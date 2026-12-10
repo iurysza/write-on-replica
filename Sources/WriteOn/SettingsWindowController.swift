@@ -477,7 +477,11 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         themeGrid.themes = themes.filter { $0.kind == list }
         themeGrid.chosen = settings.theme(list, among: themes).id
         let light = settings.theme(.light, among: themes).name, dark = settings.theme(.dark, among: themes).name
-        themeNote.stringValue = "Light: \(light) · Dark: \(dark). \(now == .dark ? "Dark" : "Light") is on screen now."
+        // A theme that is kept but whose file is gone, or is no longer a theme: said, not passed over.
+        let gone = [(Theme.Kind.light, settings.themeLight), (.dark, settings.themeDark)]
+            .filter { kind, id in !themes.contains { $0.id == id && $0.kind == kind } }.map { $0.1 }
+        let missing = gone.isEmpty ? "" : " \(gone.joined(separator: " and ")) cannot be read, so the app’s own \(gone.count == 1 ? "is" : "are") used."
+        themeNote.stringValue = "Light: \(light) · Dark: \(dark). \(now == .dark ? "Dark" : "Light") is on screen now.\(missing)"
         translucentSwitch.state = settings.translucent ? .on : .off
         strengthSlider.integerValue = settings.translucency
         strengthSlider.isEnabled = settings.translucent

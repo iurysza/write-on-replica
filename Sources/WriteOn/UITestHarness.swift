@@ -705,6 +705,11 @@ final class UITestHarness {
         bridge.on("test.textSize", sync: { params in
             ["size": AppSettings.textSize(from: params["kept"])] as [String: Any]
         })
+        // test.theme { holding } -> { theme }: whether the shell takes what a file holds for a
+        // theme, which has to be as the page does (themeFrom in web/src/theme.js).
+        bridge.on("test.theme", sync: { params in
+            ["theme": Theme(id: "x", holding: params["holding"]) != nil] as [String: Any]
+        })
         // test.font { kept } -> { name }: the font the shell makes of a kept value, which has
         // to be the font the page makes of it (nameFrom in web/src/font.js).
         bridge.on("test.font", sync: { params in
