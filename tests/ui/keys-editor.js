@@ -354,6 +354,31 @@ await t.call('test.secondWindow', { action: 'close' });
   }
 }
 
+// --- 10b. Escape priority in Settings: recording -> conflict banner -> close window ----------------
+
+{
+  await settings({ section: 'shortcuts', keysResetAll: true });
+  await settings({ section: 'shortcuts', keysStartRecord: 'bold' });
+  const before = (await settings()).closeRequests;
+  let after = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(after.keysRecording, null, 'Escape stops recording first');
+  t.equal(after.closeRequests, before, 'Escape while recording does not close Settings');
+
+  await settings({ section: 'shortcuts', keysStartRecord: 'lab' });
+  after = await settings({ keysPress: { key: 'r', ctrl: true, shift: true } });
+  t.equal(after.keysHasConflict, true, 'conflict banner appears');
+  after = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(after.keysHasConflict, false, 'Escape dismisses conflict banner first');
+  t.equal(after.closeRequests, before, 'Escape on conflict banner does not close Settings');
+
+  after = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(after.closeRequests, before + 1, 'Escape on idle Shortcuts closes Settings');
+
+  await settings({ section: 'general' });
+  after = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(after.closeRequests, before + 2, 'Escape on General closes Settings');
+}
+
 // --- 11. Leave persisted state for keys-editor-relaunch.js -----------------------------------------
 
 await writeDisk(`// Persisted across relaunch\n{\n  "keys": {\n    "future.keep": ["F9"]\n  },\n  "modes": {\n    "normal": {\n      "vim.left": ["q"]\n    }\n  }\n}\n`);

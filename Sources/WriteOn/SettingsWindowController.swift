@@ -246,6 +246,13 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onCheckKeys?()
     }
 
+    private(set) var closeRequests = 0
+
+    func closeFromEscape() {
+        closeRequests += 1
+        window?.performClose(nil)
+    }
+
     func windowWillClose(_ notification: Notification) {
         shortcutsEditor.stopRecording()
     }
@@ -1041,7 +1048,13 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.onEscape = { [weak self] in self?.shortcutsEditor.handleEscape() ?? false }
+        window.onEscape = { [weak self, weak window] in
+            guard let self, let window else { return false }
+            if self.shortcutsEditor.handleEscape() { return true }
+            if window.attachedSheet != nil { return false }
+            self.closeFromEscape()
+            return true
+        }
         window.contentView = content
         window.contentMinSize = NSSize(width: 680, height: 400)
         window.setContentSize(NSSize(width: 780, height: 520))

@@ -15,12 +15,16 @@ final class SettingsWindow: NSWindow {
         return !heavy && (event.keyCode == 53 || event.characters == "\u{1b}")
     }
 
+    private var isComposingText: Bool {
+        (firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if let recorder = activeRecorder, event.type == .keyDown {
             recorder.handleRecordedKey(event)
             return
         }
-        if activeRecorder == nil, isPlainEscape(event), onEscape?() == true {
+        if activeRecorder == nil, !isComposingText, isPlainEscape(event), onEscape?() == true {
             return
         }
         super.sendEvent(event)
@@ -31,7 +35,7 @@ final class SettingsWindow: NSWindow {
             recorder.handleRecordedKey(event)
             return true
         }
-        if activeRecorder == nil, isPlainEscape(event), onEscape?() == true {
+        if activeRecorder == nil, !isComposingText, isPlainEscape(event), onEscape?() == true {
             return true
         }
         return super.performKeyEquivalent(with: event)

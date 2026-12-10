@@ -6,6 +6,8 @@ release that brings it.
 
 ## Unreleased
 
+- Pressing `Escape` in **Settings** now closes the Settings window (after cancelling any active
+  shortcut recording, conflict banner, open sheet, or IME composition first).
 - UI copy polish, redesigned modal cards, Global-only Shortcuts editor, and UI font size setting:
   - Tightened chrome copy to crisp macOS-style labels and single-line captions across Settings (General, Appearance, AI, Shortcuts), Command Palette, Keyboard Shortcuts card, The Lab menu/guide/hints, context menu, and menus while preserving all command IDs and `keybindings.json` schema.
   - Removed Vim Normal / Visual / Insert mode tabs and Vim keybinding editing from **Settings ▸ Shortcuts** ("Vim is Vim") while keeping the **Vim mode** and **Move by wrapped lines** toggles and full backwards compatibility for existing `keybindings.json` mode entries.

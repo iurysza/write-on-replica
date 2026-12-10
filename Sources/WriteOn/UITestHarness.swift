@@ -557,6 +557,7 @@ final class UITestHarness {
                     ]
                 }
                 reply(.success([
+                    "closeRequests": panel.closeRequests,
                     "keyNote": panel.keyNote.stringValue,
                     "keyField": panel.keyField.stringValue,
                     "forgettable": !panel.forgetButton.isHidden,
