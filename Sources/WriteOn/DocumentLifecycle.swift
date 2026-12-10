@@ -112,6 +112,8 @@ enum DocumentEvent: Equatable {
     case writeFinished(generation: Int, revision: Int?, outcome: WriteOutcome, closing: Bool)
     /// Save or Save As wrote the text to `url` (write `generation`).
     case savedTo(URL, generation: Int)
+    /// Save or Save As (write `generation`) could not write the text.
+    case saveFailed(generation: Int)
     /// A file, draft or held draft was put in place of a pristine page.
     case loaded(DocumentIdentity, Persistence)
     /// A CLI request on this window started / finished.
@@ -265,6 +267,12 @@ struct DocumentState: Equatable {
                 persistence = .pending(revision: latestPageRevision)
             }
             return drained()
+        case .saveFailed(let generation):
+            pendingWrites = max(0, pendingWrites - 1)
+            if generation == writeGeneration, case .writing = persistence {
+                persistence = .pending(revision: latestPageRevision)
+            }
+            return drained()
         case .loaded(let nextIdentity, let nextPersistence):
             guard isOpen else { return [.reject] }
             identity = nextIdentity
@@ -383,7 +391,13 @@ struct DocumentState: Equatable {
         let written = revision ?? latestPageRevision
         let caughtUp = written >= latestPageRevision
         let settled: Persistence = caughtUp ? .clean(revision: written) : .pending(revision: latestPageRevision)
-        if caughtUp { persistedRevision = max(persistedRevision, written) }
+        switch outcome {
+        case .saved, .draftKept, .draftDiscarded:
+            // What was written did reach the disk, even when the page has moved on since.
+            persistedRevision = max(persistedRevision, written)
+        case .problem:
+            break
+        }
         switch outcome {
         case .saved:
             if case .file = identity { persistence = settled }

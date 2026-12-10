@@ -26,11 +26,14 @@ SCENARIO="$TMP/scenario.js"
 mkdir -p "$OUT" "$HOME_DIR"
 
 APP_PID=""
+APP2_PID=""
 cleanup() {
-  if [ -n "$APP_PID" ]; then
-    kill "$APP_PID" 2>/dev/null || true
-    wait "$APP_PID" 2>/dev/null || true
-  fi
+  for pid in "$APP_PID" "$APP2_PID"; do
+    if [ -n "$pid" ]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -233,4 +236,80 @@ md_after = run("read", "--format", "markdown").stdout.strip()
 assert md_after == md_before, f"Document changed!\nBefore:\n{md_before}\nAfter:\n{md_after}"
 
 print("PASS all CLI read, review, batch, focus, resolve, delete, clear, and error checks!")
+PY
+
+# 5. Quitting drains CLI requests (Findings 3 and 20): a review comment already on its way
+# finishes and is saved before the quit flush, and a request arriving while quitting is refused.
+SOCK2="$TMP/control2.sock"
+OUT2="$TMP/out2"
+HOME2="$TMP/home2"
+SCENARIO2="$TMP/drain.js"
+mkdir -p "$OUT2" "$HOME2"
+cat >"$SCENARIO2" <<'EOF'
+// The page takes its time over review comments, so one is surely under way when quitting starts.
+const real = window.__writeon.answer;
+window.__writeon.answer = async (question, params) => {
+  if (question === 'cli.review.comment') {
+    window.__commenting = true;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return real(question, params);
+};
+const { editor, ui } = window.writeOn;
+ui.set({ read: false });
+editor.setState({ html: '<p># Drain Draft</p><p>The opening line sets a steady rhythm.</p>', groups: {}, overflow: '' });
+await t.until(async () => (await t.call('test.shell')).drafts.length === 1, 4000, 'the draft to be kept');
+window.__ready = true;
+await t.until(() => window.__commenting === true, 20000, 'the first CLI comment to arrive');
+t.equal((await t.call('test.quit', { stayTerminating: true })).quits, true, 'quit finishes after the comment drains');
+const draft = (await t.call('test.shell')).drafts[0];
+t.assert(draft.text.includes('Drained before the flush.'), 'the in-flight comment is in the draft saved on quit');
+t.assert(!draft.text.includes('Too late.'), 'the comment sent while quitting is not');
+EOF
+
+CFFIXED_USER_HOME="$HOME2" WRITEON_WEB_ROOT="$ROOT/web" \
+  "$APP_BIN" --ui-test "$SCENARIO2" --out "$OUT2" --timeout 30 --control-socket "$SOCK2" \
+  >"$TMP/app2.log" 2>&1 &
+APP2_PID=$!
+for _ in $(seq 100); do [ -S "$SOCK2" ] && break; sleep 0.1; done
+[ -S "$SOCK2" ] || { echo "FAIL: timed out waiting for the drain run's control socket" >&2; cat "$TMP/app2.log" >&2; exit 1; }
+
+python3 -I - "$CLI_BIN" "$SOCK2" <<'PY'
+import json, subprocess, sys, time
+CLI, SOCK = sys.argv[1], sys.argv[2]
+cmd = lambda body: [CLI, "--socket", SOCK, "review", "comment", "--general", "--body", body, "--json"]
+# Wait for the page to be ready (its draft kept), shown by the window's word count.
+for _ in range(100):
+    w = subprocess.run([CLI, "--socket", SOCK, "windows", "--json"], capture_output=True, text=True)
+    if w.returncode == 0 and json.loads(w.stdout)["windows"] and json.loads(w.stdout)["windows"][0].get("words", 0) >= 5:
+        break
+    time.sleep(0.1)
+time.sleep(0.5)
+first = subprocess.Popen(cmd("Drained before the flush."), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+# Read-only probes until quitting has begun: from then on, new requests are refused.
+refused = None
+for _ in range(100):
+    probe = subprocess.run([CLI, "--socket", SOCK, "windows", "--json"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        refused = probe
+        break
+    time.sleep(0.05)
+assert refused is not None and json.loads(refused.stderr)["error"]["code"] == "shutting_down", refused and refused.stderr
+assert first.poll() is None, "quitting began while the first comment was still under way"
+second = subprocess.run(cmd("Too late."), capture_output=True, text=True)
+assert second.returncode != 0, f"a request while quitting must be refused: {second.stdout}"
+assert json.loads(second.stderr)["error"]["code"] == "shutting_down", second.stderr
+out, err = first.communicate(timeout=10)
+assert first.returncode == 0, f"the in-flight comment must finish: {err}"
+assert json.loads(out)["review"]["body"] == "Drained before the flush.", out
+print("PASS in-flight CLI request drains before quit; new request refused with shutting_down")
+PY
+
+wait "$APP2_PID" || true
+APP2_PID=""
+python3 -I - "$OUT2/result.json" <<'PY'
+import json, sys
+result = json.load(open(sys.argv[1]))
+assert result["ok"], result["failures"]
+print("PASS drained comment persisted in the draft saved on quit")
 PY

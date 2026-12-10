@@ -82,7 +82,7 @@ func testRevisionOrdering() {
     s.apply(.writeFinished(generation: gen, revision: 1, outcome: .saved, closing: false))
     expect(s.dirty, "an older write does not make a newer edit look clean (F6)")
     expectEqual(s.persistence, .pending(revision: 2), "still pending at the newer revision")
-    expectEqual(s.persistedRevision, 0, "revision 1 is not caught up with 2")
+    expectEqual(s.persistedRevision, 1, "revision 1 reached the disk, though the page is at 2")
 
     s.apply(.writeQueued(revision: 2, closing: false))
     s.apply(.writeFinished(generation: s.writeGeneration, revision: 2, outcome: .saved, closing: false))
@@ -101,6 +101,34 @@ func testRevisionOrdering() {
     // Revisions never go backward.
     s.apply(.heard(revision: 1, dirty: true))
     expectEqual(s.latestPageRevision, 3, "an older doc.state does not lower the revision")
+}
+
+func testSaveFailedAndPartialCatchUp() {
+    var s = onFile()
+    s.apply(.heard(revision: 1, dirty: true))
+    s.apply(.writeQueued(revision: 1, closing: false))
+    let gen = s.writeGeneration
+    expectEqual(s.apply(.saveFailed(generation: gen)), [], "a failed save on an open window does nothing else")
+    expectEqual(s.pendingWrites, 0, "a failed save is no longer pending")
+    expectEqual(s.persistence, .pending(revision: 1), "a failed save leaves the edit pending")
+
+    // A failed save on a window closed with writes queued still lets it go.
+    var c = untitled()
+    c.apply(.heard(revision: 1, dirty: true))
+    c.apply(.writeQueued(revision: 1, closing: false))
+    c.apply(.closeRequested)
+    c.apply(.closeFlushAnswered(needsWrite: false))
+    expectEqual(c.apply(.windowClosed), [], "closed with a write queued")
+    expectEqual(c.lifecycle, .closedPendingWrite, "kept alive for the write")
+    expectEqual(c.apply(.saveFailed(generation: c.writeGeneration)), [.release], "the failed save drains it")
+
+    // Partial catch-up: a draft write of revision 2 while the page is at 3.
+    var u = untitled()
+    u.apply(.heard(revision: 3, dirty: true))
+    u.apply(.writeQueued(revision: 2, closing: false))
+    u.apply(.writeFinished(generation: u.writeGeneration, revision: 2, outcome: .draftKept, closing: false))
+    expectEqual(u.persistedRevision, 2, "the written revision is persisted")
+    expect(u.dirty, "still dirty: revision 3 is not written")
 }
 
 func testUndoBackToSaved() {
@@ -441,6 +469,7 @@ struct LifecycleMachinesTest {
         testDerivedState()
         testPristineRequiresOpen()
         testRevisionOrdering()
+        testSaveFailedAndPartialCatchUp()
         testUndoBackToSaved()
         testWriteOutcomes()
         testLoaded()

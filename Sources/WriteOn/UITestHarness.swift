@@ -958,8 +958,11 @@ final class UITestHarness {
             ["name": AppSettings.fontName(from: params["kept"])] as [String: Any]
         })
         // test.shell -> what the shell knows of the document and keeps about it.
-        bridge.on("test.shell", sync: { [weak self] _ in
+        // `light: true` leaves out what is read on the I/O queue (drafts, session), so a scenario
+        // can look while `test.holdIO` holds that queue.
+        bridge.on("test.shell", sync: { [weak self] params in
             guard let self else { return nil }
+            let light = params["light"] as? Bool == true
             let name = { (path: String?) -> Any in path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? NSNull() }
             let windows: [[String: Any]] = self.app.windowsAskedFor.map { start in
                 switch start {
@@ -968,7 +971,7 @@ final class UITestHarness {
                 case .file(let url, _): return ["kind": "file", "file": url.lastPathComponent]
                 case .draft(let draft): return ["kind": "draft", "name": draft.name]
                 case .held(let url, _, _): return ["kind": "held", "file": url.lastPathComponent]
-                case .recovered(let draft): return ["kind": "recovered", "name": draft.name]
+                case .recovered(let draft, _): return ["kind": "recovered", "name": draft.name]
                 }
             }
             let openWindows: [[String: Any]] = self.app.controllers.map { c in
@@ -980,9 +983,22 @@ final class UITestHarness {
                     "edited": c.window.isDocumentEdited,
                     "hasDraft": c.hasDraft,
                     "ready": c.pageIsReady,
+                    "open": c.isOpen,
+                    "closing": c.isClosing,
                 ]
             }
-            let session: Any = self.app.store.loadSession().map { s in
+            let lifecycleName = { (c: DocumentWindowController) -> String in
+                switch c.lifecycle {
+                case .open: return "open"
+                case .closing: return "closing"
+                case .closedPendingWrite: return "closedPendingWrite"
+                case .closed: return "closed"
+                }
+            }
+            let closingWindows: [[String: Any]] = self.app.closingControllers.map { c in
+                ["id": c.id, "file": name(c.fileURL?.path), "lifecycle": lifecycleName(c), "visible": c.window.isVisible]
+            }
+            let session: Any = light ? NSNull() : self.app.store.loadSession().map { s in
                 [
                     "clean": s.clean,
                     "windows": s.entries.map { ["kind": $0.kind.rawValue, "id": $0.id, "file": name($0.path)] as [String: Any] },
@@ -994,11 +1010,16 @@ final class UITestHarness {
                 "edited": self.controller.window.isDocumentEdited,
                 "hasDraft": self.controller.hasDraft,
                 "problem": self.controller.autosaveProblem ?? NSNull(),
+                // How far the page and the disk are (M3): the newest revision told of, and on disk.
+                "revision": self.controller.latestPageRevision,
+                "persistedRevision": self.controller.persistedRevision,
                 "title": self.controller.window.title,
-                "drafts": self.app.store.drafts().map { ["id": $0.id, "name": $0.name, "file": name($0.path), "text": $0.text, "closed": $0.closed] as [String: Any] },
+                "drafts": light ? [] : self.app.store.drafts().map { ["id": $0.id, "name": $0.name, "file": name($0.path), "text": $0.text, "closed": $0.closed] as [String: Any] },
                 "recents": self.app.store.recents.map { $0.lastPathComponent },
                 "session": session,
                 "openWindows": openWindows,
+                // Windows closed with writes still queued, kept alive until those land (Finding 11).
+                "closingWindows": closingWindows,
                 // The kinds of file the app tells the system it opens, and how it ranks itself for them.
                 "opens": (Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []).map { type in
                     ["types": type["LSItemContentTypes"] ?? [String](), "role": type["CFBundleTypeRole"] ?? "", "rank": type["LSHandlerRank"] ?? ""]
@@ -1161,9 +1182,13 @@ final class UITestHarness {
                 reply(.success(["closes": true] as [String: Any]))
             }
         }
-        bridge.on("test.quit") { [weak self] _, reply in
+        // test.quit { stayTerminating? }: flushes as quitting does (CLI requests drain first).
+        // The app runs on afterward unless `stayTerminating`, which leaves it quitting so a
+        // scenario can see new CLI requests refused.
+        bridge.on("test.quit") { [weak self] params, reply in
             guard let self else { return }
-            self.app.flushForQuit { reply(.success(["quits": true] as [String: Any])) }
+            let stay = params["stayTerminating"] as? Bool ?? false
+            self.app.flushForQuit(restoreRunningAfter: !stay) { reply(.success(["quits": true] as [String: Any])) }
         }
         // What the page would be given if it had to start over now.
         bridge.on("test.restart", sync: { [weak self] _ in
@@ -1204,16 +1229,23 @@ final class UITestHarness {
             }
             return ["requests": self.aiRequests, "canceled": Array(self.aiCanceled)] as [String: Any]
         })
-        bridge.on("ai.start", sync: { [weak self] params in
+        scriptAI(on: controller)
+        // Every other window a scripted run opens asks the same scripted provider.
+        app.onControllerMade = { [weak self] made in self?.scriptAI(on: made) }
+    }
+
+    /// Answers `ai.start` and `ai.cancel` from `target`'s page with the scripted provider.
+    private func scriptAI(on target: DocumentWindowController) {
+        target.bridge.on("ai.start", sync: { [weak self] params in
             guard let self, let id = params["id"] as? String else { throw Bridge.Failure("ai.start needs an id") }
             self.aiRequests.append(params)
             let script = self.aiScript
             let first = ((script["firstMs"] as? NSNumber)?.doubleValue ?? 0) / 1000
             let every = ((script["everyMs"] as? NSNumber)?.doubleValue ?? 0) / 1000
-            let send: (TimeInterval, String, [String: Any]) -> Void = { [weak self] delay, event, payload in
+            let send: (TimeInterval, String, [String: Any]) -> Void = { [weak self, weak target] delay, event, payload in
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     guard let self, !self.aiCanceled.contains(id) else { return }
-                    self.controller.bridge.emit(event, payload)
+                    target?.bridge.emit(event, payload)
                 }
             }
             let answer = {
@@ -1231,7 +1263,7 @@ final class UITestHarness {
             if script["hold"] as? Bool == true { self.aiHeld.append(answer) } else { answer() }
             return nil
         })
-        bridge.on("ai.cancel", sync: { [weak self] params in
+        target.bridge.on("ai.cancel", sync: { [weak self] params in
             if let id = params["id"] as? String { self?.aiCanceled.insert(id) }
             return nil
         })

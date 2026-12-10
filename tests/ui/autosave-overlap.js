@@ -20,10 +20,12 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
 
 // --- 1. Close overlapping an in-flight autosave --------------------------------------------------
 {
-  await t.call('test.holdIO', { hold: true });
   await t.insert(' one');
   const older = asIs();
-  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: 100 });
+  // The page's own revision for this text, as doc.state told the shell (read before holding I/O).
+  const rev = (await shell()).revision;
+  await t.call('test.holdIO', { hold: true });
+  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: rev });
   await t.insert(' CLOSE_LAST');
   const newest = asIs();
   const closing = t.call('test.close');
@@ -36,10 +38,12 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
 
 // --- 2. Focus loss (resignActive) overlapping an in-flight autosave ------------------------------
 {
-  await t.call('test.holdIO', { hold: true });
   await t.insert(' two');
   const older = asIs();
-  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: 200 });
+  // The page's own revision for this text, as doc.state told the shell (read before holding I/O).
+  const rev = (await shell()).revision;
+  await t.call('test.holdIO', { hold: true });
+  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: rev });
   await t.insert(' FOCUS_LAST');
   const newest = asIs();
   await t.call('test.appEvent', { name: 'resignActive' });
@@ -54,10 +58,12 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
 {
   const dialogsBefore = (await asked()).length;
   await t.call('test.dialogs', { answers: [{ changed: 'cancel' }] });
-  await t.call('test.holdIO', { hold: true });
   await t.insert(' three');
   const older = asIs();
-  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: 300 });
+  // The page's own revision for this text, as doc.state told the shell (read before holding I/O).
+  const rev = (await shell()).revision;
+  await t.call('test.holdIO', { hold: true });
+  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: rev });
   await t.insert(' SAVE_LAST');
   const newest = asIs();
   commands.run('save');
@@ -73,10 +79,12 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
 {
   await t.call('test.dialogs', { answers: [{ save: 'other.md' }] });
   const dialogsBefore = (await asked()).length;
-  await t.call('test.holdIO', { hold: true });
   await t.insert(' four');
   const older = asIs();
-  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: 400 });
+  // The page's own revision for this text, as doc.state told the shell (read before holding I/O).
+  const rev = (await shell()).revision;
+  await t.call('test.holdIO', { hold: true });
+  const inflight = native.call('doc.autosave', { text: older, name: 'Overlap', empty: false, pristine: false, revision: rev });
   await t.insert(' SAVEAS_LAST');
   const savedAs = asIs();
   commands.run('save-as');

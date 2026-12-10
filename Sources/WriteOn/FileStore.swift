@@ -215,7 +215,13 @@ final class FileStore {
 
     // MARK: Session
 
-    func saveSession(_ session: Session) {
+    /// Writes session.json. `wait: false` queues it behind the writes already on the I/O queue
+    /// instead of holding the main thread for them (a window closing while a slow write runs).
+    func saveSession(_ session: Session, wait: Bool = true) {
+        if !wait {
+            ioQueue.async { [self] in saveSession(session) }
+            return
+        }
         onIO {
             let windows: [[String: Any]] = session.entries.map { entry in
                 var dict: [String: Any] = ["kind": entry.kind.rawValue, "id": entry.id]
