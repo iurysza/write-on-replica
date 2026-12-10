@@ -31,6 +31,7 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
 
   function ask(vid) {
     stop();
+    if (sealed) return;
     const group = editor.groups[vid];
     const where = locateGroup(editor.blocks, vid);
     if (!group || !where) return;
@@ -106,6 +107,13 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
 
   panel.ai.on(ask, stop);
 
+  // A closing window: no more suggestions arrive and nothing is added to the document.
+  let sealed = false;
+  function seal() {
+    sealed = true;
+    stop();
+  }
+
   // The command opens the panel on the selection or word, or stays on the target it has,
   // and asks at once.
   commands.register('ai-alternatives', () => {
@@ -114,4 +122,6 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
     returning = fromText;
     if (!panel.ai.begin()) returning = false;
   });
+
+  return { stop, seal };
 }

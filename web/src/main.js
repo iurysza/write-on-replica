@@ -77,7 +77,7 @@ const panel = createPanel({ editor, ui, alternatives, commands, decor });
 const menu = createContextMenu({ editor, ui, alternatives, commands, keys });
 const cards = createCards({ editor, keys });
 const ai = createAIClient(native);
-initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
+const aiAlternatives = initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
 initTab({ editor, ui, keys, commands, alternatives });
 initGhost({ editor, commands });
 initEmphasis({ editor, commands });
@@ -91,7 +91,19 @@ initReadMode({ editor, ui, commands });
 const tooltips = initTooltips();
 initReach({ editor });
 initSharing({ editor, ui, commands, native, tooltips, sound, explosions, trimmed });
-const files = createFiles({ editor, ui, commands, native, tooltips });
+// When a closing window hands over its last text, every AI request stops first, so that no
+// suggestion lands in the document after that text was taken.
+const files = createFiles({
+  editor,
+  ui,
+  commands,
+  native,
+  tooltips,
+  onSeal: () => {
+    aiAlternatives.seal();
+    ai.cancelAll();
+  },
+});
 // The menu bar's items run the same commands as the keys.
 native.on('menu.command', ({ name }) => keys.perform(name));
 // Settings changed in the Settings window apply to every open window at once.

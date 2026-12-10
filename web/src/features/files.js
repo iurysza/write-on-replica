@@ -4,55 +4,64 @@
 
 import { serialize, parse, suggestedName } from '../doc/format.js';
 import { createAutosaveController } from '../doc/autosave.js';
+import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.js';
 import { sampleState, blankState } from '../sample.js';
 
 // After the last change, before working out whether there is anything pending to save and
 // letting the Save icon say so. In the clips the icon follows the document, both ways,
 // 0.42 s after each change.
 const SETTLE_MS = 420;
-const RECOVERED = 'Recovered after Write On quit unexpectedly. Kept here until you save it to a file.';
 const heldNote = (name) =>
   `Not auto-saving “${name}”: its saved versions could not be read. Keeping a copy here. Save by hand to update the file.`;
 
-export function createFiles({ editor, ui, commands, native, tooltips }) {
+/**
+ * `onSeal` is called once, when the shell takes the last text of a closing window, before
+ * that text is read: whatever could still change the document (AI answers on their way)
+ * must stop there.
+ */
+export function createFiles({ editor, ui, commands, native, tooltips, onSeal = () => {} }) {
   const saveButton = document.getElementById('save');
   const openButton = document.getElementById('open');
   const scroller = document.getElementById('scroll');
-  let dirty = false;
-  let told = null; // what the shell was last told
-  let loading = false;
+  let view = initialFileView(); // see doc/file-view.js
   let settling = 0;
 
   const asIs = () => serialize(editor.getState());
 
-  /** The Save icon lights while edits have not yet been persisted (or a file write failed). */
-  function light() {
-    saveButton.classList.toggle('is-on', dirty);
-  }
-
-  /** Keeps the shell up to date on the document's name, state and menu flags. */
-  function tell({ force = false } = {}) {
-    const state = {
-      dirty,
+  /** What `doc.state` says now: name, menu flags and the revision it is true of. */
+  const payload = () =>
+    docStatePayload({
+      dirty: view.dirty,
+      revision: autosave.revision,
       name: suggestedName(editor.blocks),
       // For the menu bar: its ticks, and whether Undo and Redo have anything to do.
       flags: { read: ui.get('read'), alternates: ui.get('alternates'), overflow: ui.get('overflow'), review: ui.get('review') },
       can: { undo: editor.canUndo, redo: editor.canRedo },
-    };
-    const key = JSON.stringify(state);
-    if (!force && key === told) return;
-    told = key;
-    native.call('doc.state', state).catch(() => {});
+    });
+
+  /** Runs the view machine and its effects. The Save icon lights while edits are pending. */
+  function step(event) {
+    const next = transitionFileView(view, event);
+    view = next.state;
+    for (const effect of next.effects) {
+      if (effect.type === 'markChanged') autosave.markChanged();
+      else if (effect.type === 'tell') native.call('doc.state', effect.payload).catch(() => {});
+      else if (effect.type === 'arm-settle') {
+        clearTimeout(settling);
+        settling = setTimeout(settle, SETTLE_MS);
+      } else if (effect.type === 'disarm-settle') clearTimeout(settling);
+      else if (effect.type === 'seal') onSeal();
+    }
+    // The icon follows the document after it settles, not on each keystroke (see SETTLE_MS).
+    if (event.type !== 'change' && event.type !== 'ui') saveButton.classList.toggle('is-on', view.dirty);
   }
 
   const autosave = createAutosaveController({
     readSnapshot: () => ({ text: asIs(), name: suggestedName(editor.blocks) }),
-    persist: (payload) => native.call('doc.autosave', payload),
-    onState: ({ dirty: nextDirty, status, note }) => {
-      dirty = nextDirty;
-      light();
-      // If a newer keystroke arrived mid-write, re-assert dirty=true to the shell.
-      tell({ force: status === 'saved' && nextDirty });
+    persist: (data) => native.call('doc.autosave', data),
+    // If a newer keystroke arrived mid-write, re-assert dirty=true to the shell.
+    onState: ({ dirty, status, note }) => {
+      step({ type: 'autosaved', dirty, force: status === 'saved' && dirty, payload: payload() });
       if (note) tooltips.say(saveButton, note, 8000);
     },
   });
@@ -60,46 +69,34 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
   // Whether the document still differs from what is persisted: undoing a change back to
   // what was saved leaves nothing pending to save.
   function settle() {
-    dirty = autosave.isDirtyText(asIs());
-    light();
-    tell();
+    step({ type: 'settled', dirty: autosave.isDirtyText(asIs()), payload: payload() });
   }
 
+  // The panel looking at a word is not the writer's change, and waits to be compared like
+  // everything else. Review notes persist via auto-save without entering the undo stack.
   editor.on('change', ({ label, record }) => {
-    if (loading) return;
-    // The panel looking at a word is not the writer's change, and waits to be compared like
-    // everything else. Review notes persist via auto-save without entering the undo stack.
-    if (record !== false || label === 'review') {
-      dirty = true;
-      autosave.markChanged();
-    }
-    tell();
-    clearTimeout(settling);
-    settling = setTimeout(settle, SETTLE_MS);
+    step({ type: 'change', counts: record !== false || label === 'review', payload: payload() });
   });
-  ui.on(tell);
+  ui.on(() => step({ type: 'ui', payload: payload() }));
 
-  /** Shows what the shell handed over: `{ kind, text?, name? }` (see `doc.start`). */
+  /** Shows what the shell handed over: `{ kind, text?, name?, unexpected? }` (see `doc.start`). */
   function show(start) {
     const hasText = start.kind === 'file' || start.kind === 'draft' || start.kind === 'held' || start.kind === 'recovered';
     const from = hasText ? parse(start.text) : null;
-    loading = true;
+    step({ type: 'load' });
+    if (view.kind !== 'loading') return; // a closing window takes no new document
     editor.setState(from?.state ?? (start.kind === 'welcome' ? sampleState() : blankState()));
-    loading = false;
     scroller.scrollTop = 0;
     // The keyboard is in the text from the start: a window just opened can be typed in.
     editor.focus();
     editor.select({ block: 0, offset: 0 });
-    clearTimeout(settling);
     const initialDirty = start.kind === 'recovered' || start.kind === 'held';
     const holdFile = start.kind === 'held' || (start.kind === 'file' && Boolean(from?.note));
     const initialProblem = start.kind === 'held' ? { status: 'held', note: heldNote(start.name) } : null;
     autosave.reset({ kind: start.kind === 'held' ? 'file' : start.kind, text: asIs(), dirty: initialDirty, holdFile, problem: initialProblem });
-    dirty = initialDirty;
-    light();
-    tell();
+    step({ type: 'shown', dirty: initialDirty, payload: payload() });
     if (start.kind === 'held') tooltips.say(saveButton, heldNote(start.name), 8000);
-    else if (start.kind === 'recovered') tooltips.say(saveButton, RECOVERED, 8000);
+    else if (start.kind === 'recovered') tooltips.say(saveButton, recoveredNote(start), 8000);
     else if (from?.note) tooltips.say(openButton, holdFile ? `${from.note} Auto-save is off until you save by hand.` : from.note, 8000);
   }
 
@@ -120,7 +117,12 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
   openButton.addEventListener('click', () => commands.run('open'));
 
   native.answer('save', () => save());
-  native.answer('flush', () => autosave.prepareFlush());
+  // A closing window's flush seals the page first: AI stops, then the last text is read.
+  native.answer('flush', (params) => {
+    const seal = params?.seal === true;
+    if (seal) step({ type: 'seal' });
+    return autosave.prepareFlush({ seal });
+  });
   native.on('doc.autosaved', (outcome) => autosave.applyFlushed(outcome));
   native.on('file.opened', (file) => show({ kind: 'file', ...file }));
   native.on('draft.opened', (draft) => show(draft));

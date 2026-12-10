@@ -19,6 +19,11 @@ export function createAIClient(native) {
     live.delete(id);
     how(request);
   };
+  const cancel = (id) => {
+    if (!live.has(id)) return;
+    settle(id, (r) => r.reject(Object.assign(new Error('canceled'), { canceled: true })));
+    native.call('ai.cancel', { id }).catch(() => {});
+  };
   native.on('ai.delta', ({ id, text }) => live.get(id)?.onText(text));
   native.on('ai.done', ({ id }) => settle(id, (request) => request.resolve()));
   native.on('ai.error', ({ id, message, cutShort }) => settle(id, (request) => request.reject(Object.assign(new Error(message), { cutShort: Boolean(cutShort) }))));
@@ -41,10 +46,14 @@ export function createAIClient(native) {
       return {
         done,
         cancel() {
-          settle(id, (r) => r.reject(Object.assign(new Error('canceled'), { canceled: true })));
-          native.call('ai.cancel', { id }).catch(() => {});
+          cancel(id);
         },
       };
+    },
+
+    /** Calls off every request under way, as if each had been canceled (a closing window). */
+    cancelAll() {
+      for (const id of [...live.keys()]) cancel(id);
     },
   };
 }
