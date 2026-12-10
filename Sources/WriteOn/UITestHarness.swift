@@ -94,6 +94,8 @@ final class UITestHarness {
     private var aiCanceled: Set<String> = []
     /// Answers that wait for `test.ai { release: true }`.
     private var aiHeld: [() -> Void] = []
+    /// Optional semaphore holding `FileStore.ioQueue` for deterministic overlap scenarios.
+    private var ioHold: DispatchSemaphore?
 
     init(options: UITestOptions, controller: DocumentWindowController, app: AppDelegate, answers: ScriptedAsking) {
         self.options = options
@@ -487,7 +489,8 @@ final class UITestHarness {
     private func target(of item: NSMenuItem) -> NSObject? {
         guard let action = item.action else { return nil }
         if let own = item.target as? NSObject { return own }
-        let chain: [NSObject] = [controller.webView, controller.window, controller, NSApp, app]
+        let active = app.controllers.last ?? controller
+        let chain: [NSObject] = [active.webView, active.window, active, NSApp, app]
         return chain.first { $0.responds(to: action) }
     }
 
@@ -701,6 +704,32 @@ final class UITestHarness {
             try FileManager.default.createDirectory(at: draftsDir, withIntermediateDirectories: true)
             let data = try JSONSerialization.data(withJSONObject: record)
             try data.write(to: draftsDir.appendingPathComponent(id).appendingPathExtension("json"), options: .atomic)
+            return nil
+        })
+        // Toggles real multi-window creation mid-scenario (e.g. so menubar.js can test File ▸ Close on a real window).
+        bridge.on("test.multiWindow", sync: { [weak self] params in
+            guard let self, let enabled = params["enabled"] as? Bool else {
+                throw Bridge.Failure("test.multiWindow needs enabled: true | false")
+            }
+            self.app.allowsMultiWindow = enabled
+            return nil
+        })
+        // Pauses or resumes FileStore.ioQueue so a scenario can deterministically hold a write in flight.
+        bridge.on("test.holdIO", sync: { [weak self] params in
+            guard let self, let hold = params["hold"] as? Bool else {
+                throw Bridge.Failure("test.holdIO needs hold: true | false")
+            }
+            if hold {
+                guard self.ioHold == nil else { return nil }
+                let sem = DispatchSemaphore(value: 0)
+                self.ioHold = sem
+                self.app.store.ioQueue.async {
+                    _ = sem.wait(timeout: .now() + 10)
+                }
+            } else if let sem = self.ioHold {
+                self.ioHold = nil
+                sem.signal()
+            }
             return nil
         })
         // Triggers real AppDelegate lifecycle events (focus loss, Mac sleep) for flush tests.
@@ -1096,6 +1125,8 @@ final class UITestHarness {
     private func finish(ok: Bool, failures: [String], logs: [String]) {
         guard !finished else { return }
         finished = true
+        ioHold?.signal()
+        ioHold = nil
         // Whatever the scenario found, a run that came to the front or took the keyboard
         // has disturbed someone, and that is a failure of the run.
         var intrusions: [String] = []

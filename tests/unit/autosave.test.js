@@ -290,3 +290,25 @@ test('a stale in-flight write is ignored after reset() switches documents', asyn
   assert.equal(ctrl.dirty, false);
   assert.equal(ctrl.problem, null);
 });
+
+test('a superseded write outcome does not overwrite state or show a stale note', async () => {
+  const clock = makeClock();
+  let text = 'one\n';
+  const notes = [];
+  const ctrl = createAutosaveController({
+    debounceMs: 200,
+    maxWaitMs: 1000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    readSnapshot: () => ({ text, name: '' }),
+    persist: async () => ({ status: 'superseded', note: 'stale' }),
+    onState: ({ note }) => {
+      if (note) notes.push(note);
+    },
+  });
+  ctrl.reset({ kind: 'file', text: 'orig\n' });
+  ctrl.markChanged();
+  await clock.advance(200);
+  assert.equal(ctrl.problem, null);
+  assert.deepEqual(notes, []);
+});

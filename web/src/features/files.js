@@ -29,7 +29,7 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
   }
 
   /** Keeps the shell up to date on the document's name, state and menu flags. */
-  function tell() {
+  function tell({ force = false } = {}) {
     const state = {
       dirty,
       name: suggestedName(editor.blocks),
@@ -38,7 +38,7 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
       can: { undo: editor.canUndo, redo: editor.canRedo },
     };
     const key = JSON.stringify(state);
-    if (key === told) return;
+    if (!force && key === told) return;
     told = key;
     native.call('doc.state', state).catch(() => {});
   }
@@ -46,10 +46,11 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
   const autosave = createAutosaveController({
     readSnapshot: () => ({ text: asIs(), name: suggestedName(editor.blocks) }),
     persist: (payload) => native.call('doc.autosave', payload),
-    onState: ({ dirty: nextDirty, note }) => {
+    onState: ({ dirty: nextDirty, status, note }) => {
       dirty = nextDirty;
       light();
-      tell();
+      // If a newer keystroke arrived mid-write, re-assert dirty=true to the shell.
+      tell({ force: status === 'saved' && nextDirty });
       if (note) tooltips.say(saveButton, note, 8000);
     },
   });

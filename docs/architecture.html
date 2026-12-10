@@ -452,11 +452,11 @@ native.on('menu.command', ({ name }) =&gt; shortcuts.perform(name));</pre>
             <thead><tr><th>Message</th><th>Carries</th><th>What it is for</th></tr></thead>
             <tbody>
               <tr class="group"><td colspan="3"><span class="chip is-page">page → shell</span>&nbsp; Requests, each answered</td></tr>
-              <tr><td class="name"><code>doc.start</code></td><td>→ <code>{ kind, text?, name? }</code></td><td>What this window opens with: <code>welcome</code>, <code>blank</code>, <code>file</code> or <code>recovered</code>.</td></tr>
+              <tr><td class="name"><code>doc.start</code></td><td>→ <code>{ kind, text?, name? }</code></td><td>What this window opens with: <code>welcome</code>, <code>blank</code>, <code>file</code>, <code>draft</code> or <code>recovered</code>.</td></tr>
               <tr><td class="name"><code>doc.state</code></td><td><code>{ dirty, name, flags, can }</code></td><td>Keeps the window title, the dot in the close button, the menu's ticks and Undo and Redo in step with the page.</td></tr>
-              <tr><td class="name"><code>file.save</code></td><td><code>{ text, as }</code> → <code>{ saved }</code></td><td>Write the document. The shell picks the file, asking if it must.</td></tr>
+              <tr><td class="name"><code>doc.autosave</code></td><td><code>{ text, name, empty, pristine, revision }</code> → <code>{ status, note? }</code></td><td>Debounced auto-save: writes to the backing file atomically, or to <code>Drafts/</code> for an untitled document or fallback copy.</td></tr>
+              <tr><td class="name"><code>file.save</code></td><td><code>{ text, as }</code> → <code>{ saved }</code></td><td>Explicit Save or Save As. The shell picks the file, asking if it must.</td></tr>
               <tr><td class="name"><code>file.open</code></td><td></td><td>Show the Open panel.</td></tr>
-              <tr><td class="name"><code>draft.write</code></td><td><code>{ text }</code></td><td>A copy of unsaved work, kept against a crash.</td></tr>
               <tr><td class="name"><code>ai.start</code>, <code>ai.cancel</code></td><td><code>{ id, messages, maxTokens, effort, schema? }</code></td><td>Start a request to the model, or call one off.</td></tr>
               <tr><td class="name"><code>ai.model</code></td><td>→ <code>{ model }</code></td><td>The name of the model in force, for the Lab to say what it waits for. Never the key.</td></tr>
               <tr><td class="name"><code>settings.get</code>, <code>settings.set</code></td><td><code>{ read, alternates, sound }</code></td><td>The three switches the app remembers between launches.</td></tr>
@@ -466,12 +466,14 @@ native.on('menu.command', ({ name }) =&gt; shortcuts.perform(name));</pre>
 
               <tr class="group"><td colspan="3"><span class="chip is-shell">shell → page</span>&nbsp; Events</td></tr>
               <tr><td class="name"><code>menu.command</code></td><td><code>{ name }</code></td><td>A menu-bar item was chosen. The page runs the same command its shortcut would.</td></tr>
-              <tr><td class="name"><code>file.opened</code></td><td><code>{ text, name }</code></td><td>A file was put in this window.</td></tr>
+              <tr><td class="name"><code>file.opened</code>, <code>draft.opened</code></td><td><code>{ text, name, kind? }</code></td><td>A file or closed draft was put in this window.</td></tr>
+              <tr><td class="name"><code>doc.autosaved</code></td><td><code>{ status, revision, note? }</code></td><td>The shell finished a flushed auto-save (on focus loss or sleep) and tells the page its outcome.</td></tr>
               <tr><td class="name"><code>ai.delta</code>, <code>ai.done</code>, <code>ai.error</code></td><td><code>{ id, text }</code>, <code>{ id }</code>, <code>{ id, message }</code></td><td>The answer, a piece at a time, then how it ended.</td></tr>
               <tr><td class="name"><code>settings.changed</code></td><td><code>{ sound }</code></td><td>Sound was switched in Settings. Every open window hears it.</td></tr>
 
-              <tr class="group"><td colspan="3"><span class="chip is-shell">shell → page</span>&nbsp; The one question</td></tr>
-              <tr><td class="name"><code>save</code></td><td>→ <code>{ saved }</code></td><td>You chose Save while closing a window. The page saves exactly as it does for Ctrl+S and says how it went.</td></tr>
+              <tr class="group"><td colspan="3"><span class="chip is-shell">shell → page</span>&nbsp; Questions</td></tr>
+              <tr><td class="name"><code>flush</code></td><td>→ <code>{ text, name, empty, pristine, changed, revision }</code></td><td>Asked on window close, quit, focus loss and Mac sleep so pending edits flush to disk immediately with no prompt.</td></tr>
+              <tr><td class="name"><code>save</code></td><td>→ <code>{ saved }</code></td><td>Runs the explicit Save flow on the page and reports how it went.</td></tr>
             </tbody>
           </table>
         </div>
@@ -758,8 +760,8 @@ one way&lt;/span&gt;&lt;/p&gt;…","groups":{"t1tle01":{"scope":"sentence","vari
 
         <h3>Closing, crashing, and more than one window</h3>
         <ul>
-          <li><strong>Closing with unsaved changes</strong> is the one time the shell asks the page a question. The shell shows Save, Cancel, Don't Save. On Save it calls <code>bridge.ask("save")</code>, the page runs the sequence above, and the window closes only if the answer is <code>{ saved: true }</code>. Quitting does this for each unsaved window in turn.</li>
-          <li><strong>Drafts.</strong> At most every three seconds the page hands unsaved work to the shell with <code>draft.write</code>. The shell keeps it as a JSON file in <code>~/Library/Application Support/Write_On/Drafts</code> and deletes it when the document is saved or let go. At launch, every draft still there reopens as an unsaved document.</li>
+          <li><strong>Closing and quitting</strong> never prompt "Save?". On window close, quit, focus loss or Mac sleep the shell calls <code>bridge.ask("flush")</code> and writes pending edits on its serial I/O queue before closing or exiting. Open windows are recorded in <code>session.json</code> and restored on the next launch.</li>
+          <li><strong>Auto-save and drafts.</strong> Edits are debounced (800 ms, capped at 3 s while typing continuously) and sent via <code>doc.autosave</code>. Untitled documents are kept as JSON files in <code>~/Library/Application Support/Write_On/Drafts</code>; closing an empty one discards it, while closing a non-empty one marks it closed so it does not auto-reopen and stays reachable under File ▸ Open Recent ▸ Drafts. File-backed documents auto-save atomically back to their file; if the file changed outside Write On, was deleted or cannot be written, a fallback copy is kept in <code>Drafts</code> with a non-blocking note.</li>
           <li><strong>If only the page dies,</strong> the shell reloads it. The page asks <code>doc.start</code> again and gets its draft back, or its file.</li>
           <li><strong>Opening a file</strong> uses the window that already has it, else a window nobody has written in, else a new one.</li>
           <li><strong>Reading</strong> tries UTF-8, then an encoding the file declares, then Latin-1, so a file is never refused for its encoding.</li>

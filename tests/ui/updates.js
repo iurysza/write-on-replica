@@ -161,6 +161,10 @@ const byItself = async (later, name, answers = []) => {
 
 // --- installing it flushes open work without prompting, as Quit does ---------------------------------------
 
+await answer({ save: 'kept.md' });
+await t.chord('Cmd+S');
+await t.until(async () => (await shell()).file === 'kept.md', 2500, 'document to be saved as kept.md');
+heard = (await dialogs()).length;
 editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
@@ -171,8 +175,8 @@ await t.type('Auto-saved. ');
   t.equal(said.map((d) => d.kind), ['working', 'working', 'update'], 'Install and Relaunch flushes without asking "Save?"');
   const now = await updates();
   t.equal([now.version, now.source, now.signed], ['99.0.0', 'v99.0.0', true], 'the new version is in the copy’s place, signed as the copy was');
-  t.equal(now.reopened?.app, start.bundle, 'and the app would open again');
+  t.equal([now.reopened?.app, now.reopened?.files], [start.bundle, ['kept.md']], 'and the app would open again with the document');
   const s = await shell();
-  t.equal([s.dirty, s.drafts.length, s.session?.clean], [false, 1, true], 'the untitled document was flushed to Drafts and recorded in the session before relaunch');
-  t.assert(s.drafts[0].text.includes('Auto-saved. '), 'flushed draft holds the typed text');
+  t.equal([s.file, s.dirty, s.edited, s.session?.clean], ['kept.md', false, false, true], 'the pending edit was flushed and session recorded before relaunch');
+  t.assert((await t.call('test.readFile', { name: 'kept.md' })).text.startsWith('Auto-saved. '), 'flushed file on disk holds the typed text');
 }

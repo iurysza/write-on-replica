@@ -61,6 +61,7 @@ export function createAutosaveController({
 
   function applyOutcome(outcome, { text, rev }) {
     const status = outcome?.status ?? 'failed';
+    if (status === 'superseded') return;
     if (status === 'saved') {
       savedText = text;
       problem = null;

@@ -36,8 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// A UI test run: never in front, and nothing shown that waits for a person.
     private var scripted = false
     /// Whether opening another window creates a real controller (always true in the real app,
-    /// opt-in via `--multi-window` in scripted runs so single-window tests keep `windowsAskedFor`).
-    private var allowsMultiWindow = true
+    /// opt-in via `--multi-window` or `test.multiWindow` in scripted runs so single-window
+    /// tests keep `windowsAskedFor`).
+    var allowsMultiWindow = true
     /// True while the app is quitting so window teardown does not drop windows from session.json.
     private var isTerminating = false
     /// The Open panel is up. One at a time.
@@ -236,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func saveSession(clean: Bool) {
-        let entries: [SessionEntry] = controllers.compactMap { c in
+        let entries: [SessionEntry] = controllers.filter { !$0.isClosing }.compactMap { c in
             if let url = c.fileURL {
                 return SessionEntry(kind: .file, id: c.id, path: url.path)
             }
@@ -639,6 +640,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     /// Flushes every open window to disk (files and untitled drafts), then runs `done`.
+    /// A window already closing finishes its own close-flush (keeping `closed = true`)
+    /// rather than being flushed again as an open window.
     func flushAll(then done: @escaping () -> Void) {
         let open = controllers
         guard !open.isEmpty else {
@@ -648,7 +651,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let group = DispatchGroup()
         for controller in open {
             group.enter()
-            controller.flush(closing: false) { group.leave() }
+            if controller.isClosing {
+                controller.whenCloseFlushed { group.leave() }
+            } else {
+                controller.flush(closing: false) { group.leave() }
+            }
         }
         group.notify(queue: .main) {
             self.store.ioQueue.async { DispatchQueue.main.async(execute: done) }
