@@ -6,6 +6,11 @@ release that brings it.
 
 ## Unreleased
 
+- Added repository-level agent guidance (`AGENTS.md`), zero-dependency static checks
+  (`npm run lint` / `scripts/lint.mjs`, wired into `scripts/check.sh`), automatic `swiftc`
+  fallback in `scripts/build-app.sh` for CLT SwiftPM manifest-link failures, and updated
+  documentation and verification skill references (`README.md`, `docs/keybindings.md`,
+  `docs/development.md`, `.agents/skills/verify-write-on/`).
 - Added a read-and-review-only local `writeon` CLI (`Sources/WriteOnCLI`, bundled at
   `Write_On.app/Contents/SharedSupport/bin/writeon`) and Unix-domain socket control server
   (`~/Library/Application Support/Write_On/control.sock`, mode `0600`) paired with a native

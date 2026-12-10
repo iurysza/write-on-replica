@@ -9,13 +9,15 @@ Write_On is Jason Fried's idea, design and name from [his post on X](https://x.c
 This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds:
 
 - auto-save as you type, with no save prompts on close or quit, untitled drafts stored in the app folder and open windows restored on relaunch
+- a searchable **Command Palette** (`Cmd+P`) covering global, editor, view, Lab and review commands
 - interactive keybinding customization in **Settings > Shortcuts** synced directly with `keybindings.json`, plus a modal keymap layer
-- optional Vim mode (normal, insert and visual modes)
-- keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode) and `Tab` typing a tab in the text
-- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, plus card and walk-through keys)
-- a four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`)
-- light and dark themes, one file each in `web/themes/`, that can follow the system, and an optional translucent window background
-- a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`)
+- optional Vim mode (normal, insert and visual modes, plus an optional visual wrapped-line toggle for `j`/`k`)
+- keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode for any single unambiguous intersected group) and `Tab` typing a tab in the text
+- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, card and walk-through keys, and scoped passes on selections of 10+ words)
+- a native **Review** sidebar (`Ctrl+Shift+C`) with in-text highlights, paragraph annotations, general notes, and undoable in-place suggestions driven by a read-and-review-only `writeon` CLI over a mode-`0600` local Unix socket
+- a four-section **Settings** window with selectable writing fonts, adjustable text size (`12px` to `40px`), and adjustable text column width (`Normal`, `Wide`, `Full`)
+- light and dark themes, one file each in `web/themes/`, that can follow the system, an optional translucent window background, and refined transitions with `prefers-reduced-motion` support
+- a zero-dependency static linter (`npm run lint`), repeat-run benchmark script (`scripts/bench-all.sh`) and evidence-capturing verification script (`scripts/verify.sh`)
 
 ![Write On editor showing the welcome piece with tools enabled and the pointer on a word with alternatives](docs/images/tools.png)
 
@@ -36,7 +38,7 @@ scripts/build-app.sh
 open build/Write_On.app
 ```
 
-Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. If `scripts/build-app.sh` hits a SwiftPM manifest link error on Command Line Tools with Swift 6.3.2, see the `swiftc` workaround in [Development and testing](docs/development.md#prerequisites-and-build-layout). Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
+Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. `scripts/build-app.sh` automatically falls back to direct `swiftc` compilation if Command Line Tools hits the Swift 6.3.2 SwiftPM manifest link error (see [Development and testing](docs/development.md#prerequisites-and-build-layout)). Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
 
 The first window opens on a short welcome piece in read mode. Click the word count at the top left, or press `Ctrl+Shift+R`, to turn the tools on. Every later window starts blank, and **Help > The Welcome Piece** brings the sample back.
 
@@ -57,6 +59,7 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 
 | Shortcut | Action |
 | --- | --- |
+| `Cmd+P` | Open the searchable Command Palette |
 | `Ctrl+Shift+R` or click word count | Toggle read mode |
 | `Ctrl+Shift+A` | Open the alternatives panel for the selection or word |
 | `Ctrl+Shift+G` | Request AI alternatives for the selection or word |
@@ -66,6 +69,7 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Ctrl+B` / `Cmd+B`, `Ctrl+I` / `Cmd+I` | Toggle bold or italic |
 | `Ctrl+Shift+X` | Stash the selection or paragraph in Overflow |
 | `Ctrl+Shift+D` | Toggle the Overflow panel |
+| `Ctrl+Shift+C` | Toggle the Review sidebar (`Ctrl+Shift+]` / `[` navigate, `Ctrl+Shift+Return` apply, `Ctrl+Shift+E` resolve) |
 | `Ctrl+Return` | Move selected Overflow text into the page |
 | `Ctrl+U` or `M↓` icon | Open the Markdown and saved-file view |
 | `Cmd+K` | Open or close the Lab menu (`Ctrl+J`/`Ctrl+K` or arrows for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, `Escape` to close) |
@@ -83,7 +87,8 @@ Read the guides in `docs/` for full user instructions, architecture and contribu
 - [User guide](docs/using.md): auto-save, Lab keyboard flow, themes and how to add one, shortcut customization, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): the **Settings > Shortcuts** editor, `keybindings.json`, reserved keys, command names, modal keymaps, Lab keys and Vim bindings
 - [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, auto-save and session restore, AI networking and the keychain, and verification
-- [Development and testing](docs/development.md): scripts, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
+- [Development and testing](docs/development.md): scripts, linting, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
+- [Agent guide](AGENTS.md): repository invariants, build/test commands and review traps for coding agents
 - [Changelog](CHANGELOG.md): release history and unreleased fork changes
 
 ## Credits and license

@@ -23,11 +23,11 @@ There is no server. Build once, then each scenario starts its own copy of the ap
 that copy exits when the scenario ends.
 
 ```sh
-scripts/build-app.sh                      # builds build/Write_On.app (SwiftPM)
+scripts/build-app.sh                      # builds build/Write_On.app (SwiftPM, auto-falls back to swiftc on CLT 26.5)
 WRITEON_BUILD=/path/to/build.sh scripts/verify.sh …   # another build command, given the repo folder
 ```
 
-Use `WRITEON_BUILD` where `scripts/build-app.sh` cannot build (a broken SwiftPM, for one).
+Use `WRITEON_BUILD` when overriding the build command (or `WRITEON_BUILD_MODE=swiftc` to skip SwiftPM directly).
 Changes under `web/` need no rebuild: a run reads the page from the working copy. Changes
 under `Sources/` or `packaging/` need one, and the doctor says so.
 
@@ -36,7 +36,7 @@ from nothing: settings in memory, drafts in `build/results/ui/<scenario>/state`,
 folder of its own in `build/results/ui/<scenario>/home` (`CFFIXED_USER_HOME`), so the real
 `~/Library/Application Support/Write_On` is never read or written.
 
-Saved settings (`defaults read com.thesimhons.writeon`) are NOT moved by the home folder:
+Saved settings (`defaults read dev.iurysouza.writeon`) are NOT moved by the home folder:
 macOS keeps them by the app's identifier. A run never writes them (its settings are in
 memory) and the harness fails any run during which they changed. That check cannot tell
 who changed them, so if a real copy of Write On is open and saves a setting mid-run, the
@@ -88,11 +88,11 @@ the app's window, so WebKit and AppKit handle them as they do a person's.
 | see | `await t.snap('name')`, `await t.pixels(x, y, w, h)` |
 | note | `t.log(…)` (lands in result.json) |
 
-Stable handles in the page: `#editor`, `#panel`, `#overflow`, `#menu` (context menu),
+Stable handles in the page: `#editor`, `#panel`, `#overflow`, `#review`, `#palette`, `#menu` (context menu),
 `#source`, `#card`, `#labcard`, `#labmenu`, `#wordcount`, `#save`, `#open`, `#post-x`,
-`#linkedin`, `#lab`, `#toggle-alternates`, `#toggle-overflow`, `#open-source`,
+`#linkedin`, `#lab`, `#toggle-alternates`, `#toggle-review`, `#toggle-overflow`, `#open-source`,
 `#open-shortcuts`. The page's own objects are on `window.writeOn` (`editor`, `ui`,
-`commands`, `panel`, `overflow`, `source`, `lab`, `files`, `sound`): use them to set up a
+`commands`, `keys`, `panel`, `overflow`, `review`, `palette`, `source`, `lab`, `files`, `sound`, `textwidth`): use them to set up a
 state and to read the result, and use real keys, clicks and menu picks for the action
 under test.
 
@@ -179,6 +179,8 @@ evidence folder in cleanup; `verify.sh` copies results there so that it outlives
 | `scripts/verify.sh [feature\|scenario]… [--evidence DIR] [--no-build] [--no-unit] [--launch]` | everything, with evidence |
 | `scripts/verify.sh --list` / `--doctor` | the feature map / the readiness check |
 | `scripts/ui-test.sh <scenario> [--ai mock] [--zoom 2] [--size WxH] [--timeout S] [--setting name=value]` | one scenario, results in `build/results/ui/<scenario>/` |
-| `scripts/check.sh [scenario…]` | the repo's own gate: unit tests, secrets check, build, scenarios; no evidence |
+| `scripts/check.sh [scenario…]` | the repo's own gate: lint, unit tests, secrets check, build, scenarios; no evidence |
+| `scripts/test-cli-review.sh` | end-to-end verification of the `writeon` CLI and Unix-socket `ControlServer` |
+| `npm run lint` | zero-dep static checks (syntax, boundaries, CSS vars/colors, `features.txt`, doc links) |
 | `npm test` | unit tests of the document logic (`tests/unit`) |
 | `scripts/bench.sh <name>` | one measurement from `tests/perf` |

@@ -4,19 +4,49 @@
 # The app is built for Apple silicon only.
 # WRITEON_APP names another place for the bundle, so that a copy can be built and tested
 # while the one in build/ is open.
+# WRITEON_BUILD_MODE=swiftc skips SwiftPM and compiles directly with swiftc; otherwise
+# SwiftPM is tried first and direct swiftc is used as an automatic fallback when Command
+# Line Tools hits the Swift 6.3.2 PackageDescription manifest link failure.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${1:-release}"
 APP="${WRITEON_APP:-$ROOT/build/Write_On.app}"
 
-# The build has a folder of its own. SwiftPM keeps one plan to a folder, and in one that it
-# shares with a plain `swift build`, a build can be handed the wrong plan, and fail.
-build=(swift build -c "$CONFIG" --package-path "$ROOT" --scratch-path "$ROOT/.build/arm64" --arch arm64)
-"${build[@]}"
+compile_with_swiftc() {
+  local out="$ROOT/.build/manual/$CONFIG"
+  local flags=(-swift-version 5 -target arm64-apple-macosx13.0)
+  if [ "$CONFIG" = release ]; then flags+=(-O); else flags+=(-Onone -g); fi
+  mkdir -p "$out"
+  swiftc "${flags[@]}" -module-name WriteOn "$ROOT"/Sources/WriteOn/*.swift -o "$out/WriteOn"
+  if [ -d "$ROOT/Sources/WriteOnCLI" ]; then
+    swiftc "${flags[@]}" -module-name WriteOnCLI "$ROOT"/Sources/WriteOnCLI/*.swift -o "$out/WriteOnCLI"
+  fi
+  BIN_DIR="$out"
+}
+
+BIN_DIR=""
+if [ "${WRITEON_BUILD_MODE:-}" = "swiftc" ]; then
+  compile_with_swiftc
+else
+  # The build has a folder of its own. SwiftPM keeps one plan to a folder, and in one that it
+  # shares with a plain `swift build`, a build can be handed the wrong plan, and fail.
+  build=(swift build -c "$CONFIG" --package-path "$ROOT" --scratch-path "$ROOT/.build/arm64" --arch arm64)
+  build_log="$(mktemp)"
+  trap 'rm -f "$build_log"' EXIT
+  if "${build[@]}" >"$build_log" 2>&1; then
+    cat "$build_log"
+    BIN_DIR="$("${build[@]}" --show-bin-path)"
+  elif grep -qE "PackageDescription|manifest.*link|ld: symbol\(s\) not found" "$build_log"; then
+    echo "build-app: SwiftPM manifest linking failed on this CLT; falling back to swiftc" >&2
+    compile_with_swiftc
+  else
+    cat "$build_log" >&2
+    exit 1
+  fi
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/SharedSupport/bin"
-BIN_DIR="$("${build[@]}" --show-bin-path)"
 cp "$BIN_DIR/WriteOn" "$APP/Contents/MacOS/WriteOn"
 if [ -f "$BIN_DIR/WriteOnCLI" ]; then
   cp "$BIN_DIR/WriteOnCLI" "$APP/Contents/SharedSupport/bin/writeon"

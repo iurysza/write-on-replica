@@ -70,7 +70,7 @@ A chord is one key press written with modifiers joined by `+`, such as `Ctrl+Shi
 Default global commands defined in `web/src/keys/defaults.js`:
 
 - editing and formatting: `alternatives`, `ai-alternatives`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `ghost`, `bold`, `italic`, `stash`, `use`, `undo`, `redo`
-- views, Lab and panels: `read`, `alternates`, `overflow`, `source`, `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
+- views, Lab, Review and panels: `palette`, `read`, `alternates`, `overflow`, `review`, `review.next`, `review.previous`, `review.apply`, `review.resolve`, `source`, `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
 - files and sharing: `save`, `save-as`, `open`, `post`
 - shell-owned window commands: `new`, `close`, `settings`, `minimize`, `quit`
 - Vim toggle: `vim.toggle` (registered in `web/src/features/vim.js`, unbound by default)
@@ -180,7 +180,7 @@ The Lab menu, proposal cards and walk-throughs work completely from the keyboard
 
 ## Vim mode
 
-Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind `vim.toggle` in `keybindings.json`.
+Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind `vim.toggle` in `keybindings.json`. **Settings > Shortcuts** also includes a wrapped-line navigation toggle (`j`/`k` moving by visual wrapped lines instead of logical paragraphs).
 
 | Mode | Commands and default keys |
 | --- | --- |
@@ -204,7 +204,7 @@ Because visual mode updates the page's real selection, commands that act on sele
 
 `alternatives.next` (`Ctrl+N`) and `alternatives.previous` (`Ctrl+P`) are `global` commands with `yields: true` (`web/src/features/alternatives.js`). They enable whenever no overlay (`source`, `lab` or a card) is open and the caret is on a group with more than one version, with Vim mode on or off. Anywhere else they yield so `Ctrl+N` and `Ctrl+P` move down and up a line as usual.
 
-In Vim `visual` mode, `Tab` and `Shift+Tab` are also bound to `alternatives.next` and `alternatives.previous`. They act on the group under the cursor end of the selection and reselect the newly shown version (`alternatives.selecting`). When the cursor end is not on a group, visual mode's `unbound` handler consumes those version keys so `Ctrl+N` does not collapse the selection. To bind `Tab` and `Shift+Tab` to versions in Vim `normal` mode, add a `modes` entry in `keybindings.json`:
+In Vim `visual` mode, `Tab` and `Shift+Tab` are also bound to `alternatives.next` and `alternatives.previous`. They cycle any single unambiguous alternative group intersecting the visual selection (`groupForSelection` in `web/src/doc/target.js`) and reselect the newly shown version (`alternatives.selecting`). If a visual selection spans multiple overlapping or distinct groups, narrow the selection first; when the selection hits no group, visual mode's `unbound` handler consumes those version keys so `Ctrl+N` does not collapse the selection. To bind `Tab` and `Shift+Tab` to versions in Vim `normal` mode, add a `modes` entry in `keybindings.json`:
 
 ```jsonc
 {

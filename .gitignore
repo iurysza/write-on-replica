@@ -16,3 +16,9 @@ xcuserdata/
 
 # source clips and measurements; the videos are the author's and stay local
 reference/
+
+# local agent scaffolding and throwaway UI probe scenarios
+.claude/
+.pi/
+skills-lock.json
+tests/ui/zz-*.js

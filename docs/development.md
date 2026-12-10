@@ -25,16 +25,20 @@ Set `WRITEON_APP=build/dev/Write_On.app` ahead of `scripts/build-app.sh`, `scrip
 
 Two developer hooks stay enabled in every build: Safari's Web Inspector can attach to the `WKWebView` from Safari's **Develop** menu, and setting `WRITEON_WEB_ROOT` loads `web/` directly from disk rather than from inside the app bundle. Because `scripts/ui-test.sh` sets `WRITEON_WEB_ROOT` to your working copy, edits under `web/` require no Swift rebuild.
 
-On Command Line Tools with Swift 6.3.2, `scripts/build-app.sh` can fail during SwiftPM manifest linking (`PackageDescription.SwiftVersion`, `ld: symbol(s) not found`). To bypass SwiftPM, compile `Sources/WriteOn/*.swift` directly with `swiftc -O -swift-version 5 -target arm64-apple-macosx13.0 -module-name WriteOn`, then copy the binary, `packaging/Info.plist`, `packaging/en.lproj`, `web/` and `packaging/AppIcon.icns` into `build/Write_On.app`, strip debug symbols and sign the bundle with `scripts/sign-app.sh` (or `codesign --force --sign -`). Pass your wrapper via `WRITEON_BUILD` when running `scripts/verify.sh`.
+On Command Line Tools with Swift 6.3.2, SwiftPM can fail during manifest linking (`PackageDescription.SwiftVersion`, `ld: symbol(s) not found`). `scripts/build-app.sh` detects this automatically and falls back to compiling `Sources/WriteOn/*.swift` (`-module-name WriteOn`) and `Sources/WriteOnCLI/*.swift` (`-module-name WriteOnCLI`) directly with `swiftc`, then bundles `WriteOn` into `Contents/MacOS/WriteOn` and `WriteOnCLI` into `Contents/SharedSupport/bin/writeon` (keeping the CLI out of `Contents/MacOS/` avoids case-insensitive APFS collisions between `WriteOn` and `writeon`). Set `WRITEON_BUILD_MODE=swiftc` to skip SwiftPM upfront, or pass a custom wrapper via `WRITEON_BUILD` when running `scripts/verify.sh`.
+
+For coding agents working in this repo, see [AGENTS.md](../AGENTS.md) for architecture boundaries, invariants, and verification rules.
 
 ## Scripts reference
 
 | Script | Purpose |
 | --- | --- |
+| `npm run lint` | Run zero-dependency static checks (`scripts/lint.mjs`): JS syntax, pure-module boundaries, CSS color/var/motion rules, `features.txt` sync, Swift `try!`, stale bundle IDs and doc links. |
 | `npm test` or `node --test` | Run all unit test suites in `tests/unit/` for pure JavaScript modules. |
-| `scripts/build-app.sh [release\|debug]` | Build `build/Write_On.app` for `arm64` via SwiftPM, strip debug symbols in release builds, stamp `WriteOnSource` and `WriteOnCommit` and sign. |
+| `scripts/build-app.sh [release\|debug]` | Build `build/Write_On.app` (and bundled `Contents/SharedSupport/bin/writeon`) for `arm64` via SwiftPM with automatic `swiftc` fallback, strip debug symbols in release builds, stamp `WriteOnSource` and `WriteOnCommit` and sign. |
 | `scripts/verify.sh [feature\|scenario]` | Run unit tests, build, run mapped scenarios from `tests/ui/features.txt` and write an evidence bundle (`SUMMARY.md`, `summary.json`, logs and PNG snapshots). |
-| `scripts/check.sh [scenario ...]` | Run `npm test`, `scripts/check-secrets.sh`, `scripts/build-app.sh` and all UI scenarios with `--ai mock`. |
+| `scripts/check.sh [scenario ...]` | Run `npm run lint`, `npm test`, `scripts/check-secrets.sh`, `scripts/build-app.sh` and all UI scenarios with `--ai mock`. |
+| `scripts/test-cli-review.sh` | Run end-to-end integration tests for the `writeon` CLI and Unix-socket `ControlServer`. |
 | `scripts/ui-test.sh <scenario> [flags]` | Run one headless scenario from `tests/ui/` and save snapshots and `result.json` under `build/results/ui/<scenario>/`. |
 | `scripts/launch-check.sh` | Launch the real app briefly in the background and verify it comes up (requires no other copy running). |
 | `scripts/bench.sh <name>` | Run one performance measurement from `tests/perf/` (`typing`, `interact`, `launch`, `scroll`, `wasm`). |
