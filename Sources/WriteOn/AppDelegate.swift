@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private(set) var keys = KeyBindings()
     private var asking: Asking = Panels()
     /// The key for the AI service: from Settings (the keychain), the environment or the login shell.
-    private(set) var credentials = Credentials(saved: KeychainSecret(service: "com.thesimhons.writeon", account: "LunaRoute API key"))
+    private(set) var credentials = Credentials(saved: KeychainSecret(service: Bundle.main.bundleIdentifier ?? "dev.iurysouza.writeon", account: "LunaRoute API key"))
     private lazy var client = AIClient(credentials: credentials, settings: settings)
     private(set) lazy var settingsPanel: SettingsWindowController = {
         let panel = SettingsWindowController(

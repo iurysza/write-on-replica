@@ -26,7 +26,7 @@
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.thesimhons.writeon</string>
+    <string>dev.iurysouza.writeon</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -59,7 +59,7 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <key>WriteOnUpdates</key>
-    <string>https://api.github.com/repos/joeysim/write-on-replica/releases/latest</string>
+    <string>https://api.github.com/repos/iurysza/write-on-replica/releases/latest</string>
     <key>UTImportedTypeDeclarations</key>
     <array>
         <dict>

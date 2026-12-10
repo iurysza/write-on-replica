@@ -11,7 +11,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/build/Write_On.app"
-ID="com.thesimhons.writeon"
+ID="dev.iurysouza.writeon"
 [ -d "$APP" ] || { echo "launch-check: build the app first (scripts/build-app.sh)" >&2; exit 2; }
 running() { pgrep -f "Write_On.app/Contents/MacOS/WriteOn" | while read -r pid; do ps -o args= -p "$pid" | grep -qv -- "--ui-test" && echo "$pid"; done; }
 [ -z "$(running)" ] || { echo "launch-check: Write_On is already running; quit it first" >&2; exit 2; }

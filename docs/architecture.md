@@ -196,7 +196,7 @@ sequenceDiagram
     end
 ```
 
-`Credentials` resolves configuration in order: **Settings** (API key in the login keychain under `com.thesimhons.writeon`, address/format/model in `AppSettings`), process environment (`WRITEON_*` and legacy `LUNAROUTE_*`), then a one-time background login shell lookup (`$SHELL -l -i`, 5-second timeout) so Finder-launched copies pick up `~/.zprofile` and `~/.zshrc`.
+`Credentials` resolves configuration in order: **Settings** (API key in the login keychain under `dev.iurysouza.writeon`, address/format/model in `AppSettings`), process environment (`WRITEON_*` and legacy `LUNAROUTE_*`), then a one-time background login shell lookup (`$SHELL -l -i`, 5-second timeout) so Finder-launched copies pick up `~/.zprofile` and `~/.zshrc`.
 
 `AIWire` translates between OpenAI chat completions and Anthropic messages. When a provider refuses optional fields (`max_tokens`, `reasoning_effort`, Anthropic `output_config`), `AIClient` adapts and caches the working shape per endpoint and model in `Ways`. Streams split strictly on LF (`0x0A`) so raw U+2028/U+2029 inside JSON strings do not break frames.
 

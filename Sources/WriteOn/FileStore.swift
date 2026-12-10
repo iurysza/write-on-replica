@@ -82,7 +82,7 @@ final class FileStore {
     /// Serial queue for autosave disk I/O so typing never blocks on writes, and explicit
     /// saves or flushes strictly follow any in-flight autosave.
     let ioQueue: DispatchQueue = {
-        let queue = DispatchQueue(label: "com.thesimhons.writeon.filestore", qos: .utility)
+        let queue = DispatchQueue(label: "dev.iurysouza.writeon.filestore", qos: .utility)
         queue.setSpecific(key: FileStore.ioKey, value: ())
         return queue
     }()
