@@ -26,6 +26,7 @@ Keep business logic pure and in `web/src/doc/`, `web/src/keys/`, or `web/src/ai/
 Run from the repository (or worktree) root:
 
 ```sh
+npm run hooks                      # enable .githooks/pre-commit (runs lint + unit tests in <1s)
 npm run lint                       # zero-dep static checks (syntax, boundaries, CSS, links, features.txt)
 npm test                           # Node unit tests (tests/unit/*.test.js)
 scripts/check-secrets.sh           # secret scan across working tree and git history

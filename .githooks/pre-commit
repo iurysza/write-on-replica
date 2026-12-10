@@ -1,0 +1,20 @@
+#!/bin/bash
+# Fast pre-commit gate: static lint + Node unit tests (~0.7s).
+# Enable with: npm run hooks  (sets git config core.hooksPath .githooks)
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node not found in PATH; skipping lint and unit tests" >&2
+  exit 0
+fi
+
+node scripts/lint.mjs
+out="$(node --test "tests/unit/*.test.js" 2>&1)" || {
+  echo "$out" >&2
+  echo "pre-commit: unit tests failed" >&2
+  exit 1
+}
+summary="$(printf '%s\n' "$out" | grep -E '^ℹ (tests|pass|fail)' | sed 's/^ℹ //' | tr '\n' ' ')"
+echo "pre-commit: unit ${summary}"

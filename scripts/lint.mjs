@@ -10,10 +10,13 @@
 //   - tests/ui/features.txt matches tests/ui/*.js with no leftover zz-*.js probes
 //   - repo hygiene (no stale com.thesimhons.writeon, no hardcoded /Users/ paths, no Swift try!, valid doc links)
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -60,7 +63,7 @@ function stripCommentsAndStrings(src) {
   }
 }
 
-// 2. JS syntax check via node --check
+// 2. JS syntax check via node --check (parallelized for sub-second pre-commit speed)
 {
   const jsFiles = [
     ...walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js')),
@@ -70,14 +73,20 @@ function stripCommentsAndStrings(src) {
       .filter((f) => f.endsWith('.js') || f.endsWith('.mjs'))
       .map((f) => join(ROOT, 'scripts', f)),
   ];
-  for (const file of jsFiles) {
-    try {
-      execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
-    } catch (err) {
-      const stderr = err.stderr ? err.stderr.toString('utf8').trim().split('\n')[0] : err.message;
-      fail('js-syntax', `${rel(file)}: ${stderr}`);
+  const CONCURRENCY = 12;
+  let index = 0;
+  const worker = async () => {
+    while (index < jsFiles.length) {
+      const file = jsFiles[index++];
+      try {
+        await execFileAsync(process.execPath, ['--check', file]);
+      } catch (err) {
+        const stderr = err.stderr ? err.stderr.toString('utf8').trim().split('\n')[0] : err.message;
+        fail('js-syntax', `${rel(file)}: ${stderr}`);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jsFiles.length) }, worker));
 }
 
 // 3. Pure module boundaries & no console.log in web/src

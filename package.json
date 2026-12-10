@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "hooks": "git config core.hooksPath .githooks",
     "lint": "node scripts/lint.mjs",
     "test": "node --test \"tests/unit/*.test.js\""
   }

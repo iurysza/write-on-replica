@@ -33,6 +33,7 @@ For coding agents working in this repo, see [AGENTS.md](../AGENTS.md) for archit
 
 | Script | Purpose |
 | --- | --- |
+| `npm run hooks` | Point `core.hooksPath` at `.githooks` so commits run fast static lint and Node unit tests automatically. |
 | `npm run lint` | Run zero-dependency static checks (`scripts/lint.mjs`): JS syntax, pure-module boundaries, CSS color/var/motion rules, `features.txt` sync, Swift `try!`, stale bundle IDs and doc links. |
 | `npm test` or `node --test` | Run all unit test suites in `tests/unit/` for pure JavaScript modules. |
 | `scripts/build-app.sh [release\|debug]` | Build `build/Write_On.app` (and bundled `Contents/SharedSupport/bin/writeon`) for `arm64` via SwiftPM with automatic `swiftc` fallback, strip debug symbols in release builds, stamp `WriteOnSource` and `WriteOnCommit` and sign. |
