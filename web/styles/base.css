@@ -67,6 +67,9 @@
 
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --hand: "Caveat", "Bradley Hand", cursive;
+  /* The font of the writing: the piece, its versions in the panel, Overflow and the source
+     view. Settings can name another (features/font.js); the labels keep --mono. */
+  --write: var(--mono);
   /* The handwritten labels: panel tabs, "Overflow", card titles. */
   --label: 400 20.2px/28px var(--hand);
 

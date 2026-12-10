@@ -116,7 +116,7 @@ body:not(.is-alternates) #decor {
 #editor {
   position: relative;
   outline: none;
-  font: 400 var(--size, 20px) / var(--line) var(--mono);
+  font: 400 var(--size, 20px) / var(--line) var(--write);
   white-space: pre-wrap;
   overflow-wrap: break-word;
   caret-color: var(--text);

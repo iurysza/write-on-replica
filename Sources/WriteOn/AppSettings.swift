@@ -137,6 +137,46 @@ final class AppSettings {
         set { updateInterface(["textSize": newValue]) }
     }
 
+    /// A font the text of the piece can be set in, by the name Settings shows.
+    struct WritingFont {
+        enum Kind { case mono, serif, sans }
+        let name: String
+        let kind: Kind
+        /// Comes with macOS under no family name of its own (web/src/font.js asks for it by
+        /// a general name), or with the app: there is nothing to look for.
+        let alwaysHere: Bool
+    }
+
+    /// The font the app comes with, and the short list Settings offers before "Other…"
+    /// (web/src/font.js has the same names, and says how the page asks for each).
+    static let usualFont = "IBM Plex Mono"
+    static let fonts: [WritingFont] = [
+        WritingFont(name: usualFont, kind: .mono, alwaysHere: true),
+        WritingFont(name: "SF Mono", kind: .mono, alwaysHere: true),
+        WritingFont(name: "New York", kind: .serif, alwaysHere: true),
+        WritingFont(name: "Charter", kind: .serif, alwaysHere: false),
+        WritingFont(name: "Iowan Old Style", kind: .serif, alwaysHere: false),
+        WritingFont(name: "SF Pro", kind: .sans, alwaysHere: true),
+        WritingFont(name: "Avenir Next", kind: .sans, alwaysHere: false),
+    ]
+
+    /// The name of a font, from what was kept: text of a sensible length with nothing in it
+    /// but what a name has. Anything else is the usual font. The page reads the same value
+    /// with `nameFrom` (web/src/font.js) and must agree.
+    static func fontName(from kept: Any?) -> String {
+        guard let text = kept as? String else { return usualFont }
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.utf16.count <= 100, !name.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return usualFont }
+        return name
+    }
+
+    /// The font of the text of the piece. The usual one unless another has been chosen.
+    /// Whether it is on this Mac is for whoever shows it to find out.
+    var font: String {
+        get { Self.fontName(from: interface["font"]) }
+        set { updateInterface(["font": Self.fontName(from: newValue)]) }
+    }
+
     /// Merges `changes` into the interface settings. Only flags, numbers and text are kept.
     func updateInterface(_ changes: [String: Any]) {
         var next = interface
