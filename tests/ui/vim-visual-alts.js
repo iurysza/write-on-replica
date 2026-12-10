@@ -1,8 +1,8 @@
 // launch: --setting vim=true --setting read=false
 // The alternatives flow by keys alone, Vim mode on: a visual selection (v, V and motions),
 // the panel opened on exactly that range, variants typed and added with Return, Escape back
-// to the text with the caret on the new group in normal mode, and Ctrl+N and Ctrl+P to go
-// through them. Tab and Shift+Tab do that in visual mode only.
+// to the text with the caret on the new group in normal mode, and Ctrl+N / Ctrl+P or
+// Tab / Shift+Tab to go through them in both normal and visual modes.
 const { editor, keys, ui, panel, vim, alternatives } = window.writeOn;
 await document.fonts.ready;
 
@@ -150,10 +150,10 @@ await t.key('p', { ctrl: true });
 t.equal(showing(vid), 'swift tawny', 'round the other way');
 t.equal(editor.canUndo, true, 'the variants are steps to undo');
 {
-  const was = editor.getState().html;
   await t.key('Tab');
+  t.equal([showing(vid), keys.mode, document.activeElement === editor.root], ['quick brown', 'normal', true], 'in normal mode Tab on the group shows the next version and stays in normal mode');
   await t.key('Tab', { shift: true });
-  t.equal([editor.getState().html, showing(vid), keys.mode, document.activeElement === editor.root], [was, 'swift tawny', 'normal', true], 'in normal mode Tab and Shift+Tab on the group do nothing: no version, no tab, no leaving the text');
+  t.equal([showing(vid), keys.mode, document.activeElement === editor.root], ['swift tawny', 'normal', true], 'in normal mode Shift+Tab shows the previous version');
 }
 
 // --- visual mode: Tab, Shift+Tab, Ctrl+N and Ctrl+P ---------------------------------------------
@@ -211,7 +211,7 @@ await t.key('w');
 t.equal([alternatives.careted(), tints()], [null, 0], 'moving the caret off the group drops the tint');
 const off = editor.getState().html;
 await t.key('Tab');
-t.equal([editor.getState().html, keys.mode], [off, 'normal'], 'and Tab there does nothing in normal mode: no tab is written');
+t.equal([editor.getState().html, keys.mode, document.activeElement === editor.root], [off, 'normal', true], 'and Tab off a group does nothing in normal mode: no tab is written and focus stays in the text');
 t.equal(window.writeOn.commands.can('alternatives.next'), false, 'off a group the command cannot run, so Ctrl+N is left to the text as before');
 await t.key('b');
 t.equal([alternatives.careted(), tints()], [vid, 1], 'back on it, it is tinted again');

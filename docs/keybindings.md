@@ -92,7 +92,7 @@ Turn Vim mode on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bi
 | `normal` motions | `vim.left` (`h`), `vim.down` (`j`), `vim.up` (`k`), `vim.right` (`l`), `vim.wordForward` (`w`), `vim.wordBackward` (`b`), `vim.wordEnd` (`e`), `vim.lineStart` (`0`), `vim.firstNonBlank` (`^`), `vim.lineEnd` (`$`), `vim.top` (`g g`), `vim.bottom` (`G`) |
 | `normal` insert entry | `vim.insert` (`i`), `vim.append` (`a`), `vim.insertLineStart` (`I`), `vim.appendLineEnd` (`A`), `vim.openBelow` (`o`), `vim.openAbove` (`O`) |
 | `normal` operators and edits | `vim.delete` (`d`), `vim.change` (`c`), `vim.yank` (`y`), `vim.deleteChar` (`x`), `vim.putAfter` (`p`), `vim.putBefore` (`P`), `vim.undo` (`u`), `vim.redo` (`Ctrl+R`), `vim.cancel` (`Escape`) |
-| `normal` visual entry | `vim.visual` (`v`), `vim.visualLine` (`V`) |
+| `normal` visual & versions | `vim.visual` (`v`), `vim.visualLine` (`V`), `alternatives.next` (`Tab`), `alternatives.previous` (`Shift+Tab`) |
 | `visual` | all motions above, `vim.delete` (`d`, `x`), `vim.change` (`c`), `vim.yank` (`y`), `vim.visual` (`v`), `vim.visualLine` (`V`), `vim.visualExit` (`Escape`), `alternatives.next` (`Tab`), `alternatives.previous` (`Shift+Tab`) |
 | `global` | `vim.toggle` (unbound by default) |
 
@@ -102,5 +102,5 @@ Counts (`3w`, `10j`, `2dd`, `d2w`) and doubled operators (`dd`, `cc`, `yy`) reus
 ### Visual mode and version cycling
 
 - `v` / `V` start characterwise or linewise visual selection; operators (`d`, `x`, `c`, `y`) and selection commands (`alternatives`, `ai-alternatives`, `bold`, `italic`, `ghost`, `stash`) act on the selection.
-- `Ctrl+N` / `Ctrl+P` cycle versions when the caret is on an alternative group (and yield to normal cursor movement elsewhere). In Vim `visual` mode, `Tab` / `Shift+Tab` also cycle a single intersected group.
+- `Ctrl+N` / `Ctrl+P` cycle versions when the caret is on an alternative group (and yield to normal cursor movement elsewhere). In Vim `normal` and `visual` modes, `Tab` / `Shift+Tab` also cycle versions on an underlined group (or a single intersected group in visual mode).
 - `Tab` inserts a literal tab inside the editor when Vim is off or in insert mode (unbind `text.tab` / `text.tabBack` to restore browser focus movement).

@@ -30,7 +30,7 @@ function shortcutsCard(keys, { header }) {
   const note = el(
     'p',
     'note',
-    'Point at underlined text and use arrow keys to cycle alternatives, or Delete to remove. In Vim Visual mode, use Tab and Shift+Tab.',
+    'Point at underlined text and use arrow keys to cycle alternatives, or Delete to remove. In Vim Normal or Visual mode, use Tab and Shift+Tab.',
   );
   body.append(list, note);
   return [header('Keyboard Shortcuts'), body];

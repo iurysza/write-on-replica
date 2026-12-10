@@ -522,13 +522,14 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       return false;
     },
   };
-  keys.defineMode(NORMAL, modal);
+  const VERSIONS = ['alternatives.next', 'alternatives.previous'];
+  const forVersions = (chord) => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
+  const normalTab = (chord) => chord === 'Tab' || chord === 'Shift+Tab';
+  keys.defineMode(NORMAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && normalTab(chord)) });
   // The keys for versions (Tab, Shift+Tab, Ctrl+N, Ctrl+P, or the person's own) are left
   // alone when the cursor is on no group. In visual mode they must not go on to the text:
   // Ctrl+N there is the Mac's "down a line", which would put a caret in place of the
   // selection and leave the mode holding a selection that is gone.
-  const VERSIONS = ['alternatives.next', 'alternatives.previous'];
-  const forVersions = (chord) => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
   keys.defineMode(VISUAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && forVersions(chord)) });
 
   // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
@@ -720,6 +721,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     'vim.cancel': ['Escape'],
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
+    'alternatives.next': ['Tab'],
+    'alternatives.previous': ['Shift+Tab'],
   });
   keys.keymap.addDefaults(VISUAL, {
     ...Object.fromEntries(MOTION_COMMANDS.map(([name, , defaults]) => [name, defaults])),
@@ -729,8 +732,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
     'vim.visualExit': ['Escape'],
-    // Only here is Tab a key for versions: in insert mode it is left to the browser, and in normal
-    // mode it does nothing. keybindings.json can give it to these commands in any mode.
+    // In normal and visual modes Tab/Shift+Tab cycle versions; in insert mode Tab writes a tab.
     'alternatives.next': ['Tab'],
     'alternatives.previous': ['Shift+Tab'],
   });

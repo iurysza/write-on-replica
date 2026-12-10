@@ -6,6 +6,9 @@ release that brings it.
 
 ## Unreleased
 
+- Bound `Tab` and `Shift+Tab` to cycle alternatives in **Vim Normal mode** as well as Visual mode
+  when the block caret is on an underlined group (keeping `Tab` as a literal tab in Insert mode and
+  leaving focus in the editor when pressed off a group in Normal mode).
 - Pressing `Escape` in **Settings** now closes the Settings window (after cancelling any active
   shortcut recording, conflict banner, open sheet, or IME composition first).
 - UI copy polish, redesigned modal cards, Global-only Shortcuts editor, and UI font size setting:

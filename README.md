@@ -38,7 +38,7 @@ The first window opens on a short welcome piece in read mode. Click the word cou
 
 Write On layers five tools onto a plain text surface, keeping your writing in one Markdown file.
 
-- Alternatives stay under the text as hand-drawn underlines for words and sentences, or a margin bar for paragraphs. Rest the pointer on underlined text and press the arrow keys to cycle versions, or place the caret on underlined text and press `Ctrl+N` or `Ctrl+P` (`Tab` and `Shift+Tab` also cycle versions in Vim visual mode). Open the left panel (`Ctrl+Shift+A`) to add versions or type `??` for AI suggestions.
+- Alternatives stay under the text as hand-drawn underlines for words and sentences, or a margin bar for paragraphs. Rest the pointer on underlined text and press the arrow keys to cycle versions, or place the caret on underlined text and press `Ctrl+N` or `Ctrl+P` (`Tab` and `Shift+Tab` also cycle versions in Vim normal and visual modes). Open the left panel (`Ctrl+Shift+A`) to add versions or type `??` for AI suggestions.
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** (`Cmd+K`) runs AI passes from the keyboard that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
@@ -56,7 +56,7 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Ctrl+Shift+A` | Open the alternatives panel for the selection or word |
 | `Ctrl+Shift+G` | Request AI alternatives for the selection or word |
 | `Ctrl+N` / `Ctrl+P` | Cycle versions when the caret is on underlined text (in plain text, move down or up a line) |
-| `Tab` | Type a tab in the text (Vim insert or Vim off), or cycle versions in Vim visual mode |
+| `Tab` | Type a tab in the text (Vim insert or Vim off), or cycle versions in Vim normal and visual modes |
 | `Ctrl+/` | Ghost or revive the selection or word |
 | `Ctrl+B` / `Cmd+B`, `Ctrl+I` / `Cmd+I` | Toggle bold or italic |
 | `Ctrl+Shift+X` | Stash the selection or paragraph in Overflow |

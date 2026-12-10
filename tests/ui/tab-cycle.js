@@ -27,7 +27,7 @@ const plain = 'Most of the tension in a draft is in one word.';
 
 t.equal([keys.mode, ui.get('vim')], ['insert', false], 'Vim mode is off');
 t.equal([keys.keymap.keysFor('alternatives.next'), keys.keymap.keysFor('alternatives.previous')], [['Ctrl+N'], ['Ctrl+P']], 'Ctrl+N and Ctrl+P are the keys of two commands');
-t.equal([keys.keymap.keysFor('alternatives.next', 'insert'), keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual')], [['Ctrl+N'], ['Ctrl+N'], ['Tab', 'Ctrl+N']], 'in every mode, and only Vim’s visual mode adds Tab');
+t.equal([keys.keymap.keysFor('alternatives.next', 'insert'), keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual')], [['Ctrl+N'], ['Tab', 'Ctrl+N'], ['Tab', 'Ctrl+N']], 'Ctrl+N in every mode, and Vim normal and visual modes add Tab');
 
 // --- away from any group: as before -------------------------------------------------------------
 
@@ -141,10 +141,10 @@ await t.settle();
 t.equal(commands.can('alternatives.next'), false, 'nor behind a card');
 {
   const labels = [...document.querySelectorAll('#card .shortcut')].map((row) => [row.querySelector('.label').textContent, row.querySelector('.keys').textContent]);
-  t.assert(labels.some(([label, key]) => key === 'Ctrl+N' && /next version/.test(label)), 'the shortcuts card lists Ctrl+N');
-  t.assert(labels.some(([label, key]) => key === 'Ctrl+P' && /one before/.test(label)), 'and Ctrl+P');
+  t.assert(labels.some(([label, key]) => key === 'Ctrl+N' && /Next Alternative|next version/i.test(label)), 'the shortcuts card lists Ctrl+N');
+  t.assert(labels.some(([label, key]) => key === 'Ctrl+P' && /Previous Alternative|one before/i.test(label)), 'and Ctrl+P');
   t.assert(!labels.some(([, key]) => key === 'Tab' || key === 'Shift+Tab'), 'and no row for Tab');
-  t.assert(/visual mode, Tab and Shift\+Tab/.test(document.querySelector('#card .note').textContent), 'its note says where Tab is a key for versions');
+  t.assert(/Normal or Visual mode, use Tab and Shift\+Tab/i.test(document.querySelector('#card .note').textContent), 'its note says where Tab is a key for versions');
   await t.snap('shortcuts-card');
 }
 await t.key('Escape');
