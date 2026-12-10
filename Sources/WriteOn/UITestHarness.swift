@@ -88,6 +88,8 @@ final class UITestHarness {
     }
 
     private var nativeMenus = 0
+    /// Optional second headless document window opened by a scenario (test.secondWindow).
+    private var extraWindow: DocumentWindowController?
     // The scripted AI provider (`--ai mock`): what to answer next, and what was asked.
     private var aiScript: [String: Any] = [:]
     private var aiRequests: [[String: Any]] = []
@@ -376,6 +378,67 @@ final class UITestHarness {
             if params["fontChoose"] as? Bool == true { send(panel.fontChooser.chooseButton) }
             if params["fontCancel"] as? Bool == true { send(panel.fontChooser.cancelButton) }
             if params["revealKeys"] as? Bool == true { send(panel.revealButton) }
+            // Keys editor controls in Settings ▸ Shortcuts.
+            let keysEditor = panel.shortcutsEditor
+            if let scopeName = params["keysScope"] as? String {
+                guard let scope = ShortcutsEditorView.Scope(rawValue: scopeName),
+                      let idx = ShortcutsEditorView.Scope.allCases.firstIndex(of: scope)
+                else { return reply(.failure(Bridge.Failure("test.settings knows no keysScope called \(scopeName)"))) }
+                keysEditor.scopeControl.selectedSegment = idx
+                send(keysEditor.scopeControl)
+            }
+            if let cmd = params["keysFocus"] as? String {
+                let win = panel.ensureWindow()
+                guard let row = keysEditor.row(for: cmd) else {
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope.rawValue)")))
+                }
+                win.makeFirstResponder(row.recorder)
+            }
+            if let cmd = params["keysStartRecord"] as? String {
+                let win = panel.ensureWindow()
+                guard let row = keysEditor.row(for: cmd) else {
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope.rawValue)")))
+                }
+                win.makeFirstResponder(row.recorder)
+                row.recorder.startRecording()
+            }
+            if let press = params["keysPress"] as? [String: Any] {
+                let win = panel.ensureWindow()
+                do {
+                    let (down, _) = try self.buildKeyEvents(press, windowNumber: win.windowNumber)
+                    if win.activeRecorder != nil {
+                        if down.modifierFlags.contains(.command) {
+                            _ = win.performKeyEquivalent(with: down)
+                        } else {
+                            win.sendEvent(down)
+                        }
+                    } else if !win.performKeyEquivalent(with: down) {
+                        if let responder = win.firstResponder {
+                            responder.keyDown(with: down)
+                        } else {
+                            return reply(.failure(Bridge.Failure("keysPress: Settings window has no firstResponder")))
+                        }
+                    }
+                } catch {
+                    return reply(.failure(error as? Bridge.Failure ?? Bridge.Failure(error.localizedDescription)))
+                }
+            }
+            if params["keysConflictReplace"] as? Bool == true { send(keysEditor.conflictReplaceButton) }
+            if params["keysConflictCancel"] as? Bool == true { send(keysEditor.conflictCancelButton) }
+            if params["keysDismissNotice"] as? Bool == true { send(keysEditor.dismissNoticeButton) }
+            if let cmd = params["keysClear"] as? String {
+                guard let row = keysEditor.row(for: cmd) else {
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd)")))
+                }
+                send(row.clearButton)
+            }
+            if let cmd = params["keysReset"] as? String {
+                guard let row = keysEditor.row(for: cmd) else {
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd)")))
+                }
+                send(row.resetButton)
+            }
+            if params["keysResetAll"] as? Bool == true { send(keysEditor.resetAllButton) }
             if let size = params["textSize"] as? Int {
                 guard panel.textSizePopup.selectItem(withTag: size) else { return reply(.failure(Bridge.Failure("test.settings knows no text size \(size)"))) }
                 send(panel.textSizePopup)
@@ -397,6 +460,27 @@ final class UITestHarness {
                     let file = name + ".png"
                     try? png.write(to: self.options.output.appendingPathComponent(file))
                     self.snapshots.append(file)
+                }
+                let conflictDefault = keysEditor.conflictCancelButton.keyEquivalent == "\r"
+                    ? "cancel"
+                    : (keysEditor.conflictReplaceButton.keyEquivalent == "\r" ? "replace" : "")
+                let focusedButtonName: String? = panel.window?.firstResponder === keysEditor.conflictCancelButton
+                    ? "cancel"
+                    : (panel.window?.firstResponder === keysEditor.conflictReplaceButton ? "replace" : nil)
+                let focusedButton: Any = focusedButtonName ?? NSNull()
+                let focusedRecorder: Any = (panel.window?.firstResponder as? KeyRecorderControl)?.command ?? NSNull()
+                let keysRows: [[String: Any]] = keysEditor.rows.map { row in
+                    [
+                        "command": row.entry.command,
+                        "label": row.entry.label,
+                        "group": row.entry.group,
+                        "keys": row.recorder.keys,
+                        "display": row.recorder.displayedText,
+                        "custom": row.recorder.isCustom,
+                        "canClear": row.clearButton.isEnabled,
+                        "canReset": row.resetButton.isEnabled,
+                        "canFocus": row.recorder.canBecomeKeyView,
+                    ]
                 }
                 reply(.success([
                     "keyNote": panel.keyNote.stringValue,
@@ -421,6 +505,15 @@ final class UITestHarness {
                     "chooserPicked": panel.fontChooser.listed.indices.contains(panel.fontChooser.table.selectedRow) ? panel.fontChooser.listed[panel.fontChooser.table.selectedRow] : "",
                     "chooserCanChoose": panel.fontChooser.chooseButton.isEnabled,
                     "keysPath": panel.keysPath.stringValue,
+                    "keysScope": keysEditor.scope.rawValue,
+                    "keysRecording": keysEditor.recordingCommand ?? NSNull(),
+                    "keysNotice": keysEditor.noticeMessage,
+                    "keysHasConflict": keysEditor.pendingConflict != nil,
+                    "keysConflictDefault": conflictDefault,
+                    "keysFocusedButton": focusedButton,
+                    "keysCanResetAll": keysEditor.resetAllButton.isEnabled,
+                    "keysFocused": focusedRecorder,
+                    "keysRows": keysRows,
                     "clipped": panel.clipped(),
                     "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
@@ -626,13 +719,117 @@ final class UITestHarness {
             } else if params["text"] is NSNull {
                 try? FileManager.default.removeItem(at: keys.fileURL)
             }
-            if params["text"] != nil { self.app.reloadKeysIfChanged() }
+            if params["text"] != nil, params["silent"] as? Bool != true { self.app.reloadKeysIfChanged() }
             return [
                 "path": keys.fileURL.path,
                 "text": (try? String(contentsOf: keys.fileURL, encoding: .utf8)) ?? NSNull(),
                 "problems": keys.problems,
             ] as [String: Any]
         })
+        // test.keysEdit { op, text?, mode?, command?, keys?, knownByMode?, chord?, yields? } -> result:
+        // exercises Swift's JSONCEditor and KeyBindingsRules directly so scenarios can verify
+        // byte-for-byte parity with web/src/keys/edit.js.
+        bridge.on("test.keysEdit", sync: { params in
+            guard let op = params["op"] as? String else { throw Bridge.Failure("test.keysEdit needs op") }
+            switch op {
+            case "set":
+                let text = params["text"] as? String
+                let mode = params["mode"] as? String ?? KeyBindingsRules.globalMode
+                let command = params["command"] as? String ?? ""
+                let keys = params["keys"] as? [String] ?? []
+                do {
+                    return ["text": try JSONCEditor.setBinding(text, mode: mode, command: command, keys: keys)] as [String: Any]
+                } catch {
+                    return ["error": error.localizedDescription] as [String: Any]
+                }
+            case "remove":
+                let text = params["text"] as? String
+                let mode = params["mode"] as? String ?? KeyBindingsRules.globalMode
+                let command = params["command"] as? String ?? ""
+                do {
+                    return ["text": try JSONCEditor.removeBinding(text, mode: mode, command: command) ?? NSNull()] as [String: Any]
+                } catch {
+                    return ["error": error.localizedDescription] as [String: Any]
+                }
+            case "resetAll":
+                let text = params["text"] as? String
+                let rawKnown = params["knownByMode"] as? [String: [String]] ?? [:]
+                do {
+                    return ["text": try JSONCEditor.resetAllBindings(text, knownByMode: rawKnown) ?? NSNull()] as [String: Any]
+                } catch {
+                    return ["error": error.localizedDescription] as [String: Any]
+                }
+            case "reserved":
+                let chord = params["chord"] as? String ?? ""
+                let mode = params["mode"] as? String ?? KeyBindingsRules.globalMode
+                let command = params["command"] as? String
+                let yields = params["yields"] as? Bool ?? false
+                return ["reason": KeyBindingsRules.reservedReason(for: chord, mode: mode, command: command, yields: yields) ?? NSNull()] as [String: Any]
+            case "parseKeys":
+                let text = params["text"] as? String ?? ""
+                return ["parsed": KeyBindingsRules.parseKeys(text) ?? NSNull()] as [String: Any]
+            default:
+                throw Bridge.Failure("unknown test.keysEdit op: \(op)")
+            }
+        })
+        // test.secondWindow { action: "open" | "eval" | "key" | "close", ... }: opens a real
+        // second headless DocumentWindowController so scenarios can prove changes apply across
+        // every open window at once.
+        bridge.on("test.secondWindow") { [weak self] params, reply in
+            guard let self, let action = params["action"] as? String else {
+                return reply(.failure(Bridge.Failure("test.secondWindow needs action")))
+            }
+            switch action {
+            case "open":
+                if let existing = self.extraWindow {
+                    existing.pasteboard.releaseGlobally()
+                    existing.window.close()
+                    self.extraWindow = nil
+                }
+                guard let second = self.app.openWindow(.blank, pageSize: self.options.pageSize, force: true) else {
+                    return reply(.failure(Bridge.Failure("could not open second window")))
+                }
+                self.extraWindow = second
+                second.onPageLog = { [weak self] level, message in
+                    if level == "error" { self?.pageErrors.append("window2: \(message)") }
+                }
+                if second.pageIsReady {
+                    reply(.success(["open": true] as [String: Any]))
+                } else {
+                    second.onPageReady = { reply(.success(["open": true] as [String: Any])) }
+                }
+            case "eval":
+                guard let second = self.extraWindow, let script = params["script"] as? String else {
+                    return reply(.failure(Bridge.Failure("secondWindow eval needs an open window and script")))
+                }
+                second.webView.evaluateJavaScript(script) { value, error in
+                    if let error {
+                        reply(.failure(Bridge.Failure(error.localizedDescription)))
+                    } else {
+                        reply(.success(["value": value ?? NSNull()] as [String: Any]))
+                    }
+                }
+            case "key":
+                guard let second = self.extraWindow else {
+                    return reply(.failure(Bridge.Failure("secondWindow key needs an open window")))
+                }
+                do {
+                    try self.sendKey(params, to: second.window)
+                    reply(.success(["sent": true] as [String: Any]))
+                } catch {
+                    reply(.failure(error as? Bridge.Failure ?? Bridge.Failure(error.localizedDescription)))
+                }
+            case "close":
+                if let second = self.extraWindow {
+                    second.pasteboard.releaseGlobally()
+                    second.window.close()
+                    self.extraWindow = nil
+                }
+                reply(.success(["open": false] as [String: Any]))
+            default:
+                reply(.failure(Bridge.Failure("unknown secondWindow action: \(action)")))
+            }
+        }
         // test.textSize { kept } -> { size }: the size the shell makes of a kept value, which
         // has to be the size the page makes of it (sizeFrom in web/src/textsize.js).
         bridge.on("test.textSize", sync: { params in
@@ -1128,9 +1325,7 @@ final class UITestHarness {
         }
     }
 
-    private func sendKey(_ params: [String: Any]) throws {
-        if NSApp.keyWindow != nil { keyGrabs += 1 }
-        guard let window = controller.webView.window else { throw Bridge.Failure("the web view has no window") }
+    private func buildKeyEvents(_ params: [String: Any], windowNumber: Int) throws -> (down: NSEvent, up: NSEvent) {
         guard let name = params["key"] as? String, let key = KeyMap.lookup(name) else {
             throw Bridge.Failure("unknown key: \(params["key"] ?? "nil")")
         }
@@ -1149,21 +1344,30 @@ final class UITestHarness {
             characters = String(UnicodeScalar(UInt8(scalar.value & 0x1f)))
         }
 
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
+        func make(_ type: NSEvent.EventType) throws -> NSEvent {
             guard let event = NSEvent.keyEvent(
                 with: type,
                 location: .zero,
                 modifierFlags: flags,
                 timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber,
+                windowNumber: windowNumber,
                 context: nil,
                 characters: characters,
                 charactersIgnoringModifiers: ignoring,
                 isARepeat: false,
                 keyCode: key.code
             ) else { throw Bridge.Failure("could not build the key event") }
-            deliver(event, in: window)
+            return event
         }
+        return (try make(.keyDown), try make(.keyUp))
+    }
+
+    private func sendKey(_ params: [String: Any], to targetWindow: NSWindow? = nil) throws {
+        if NSApp.keyWindow != nil { keyGrabs += 1 }
+        guard let window = targetWindow ?? controller.webView.window else { throw Bridge.Failure("the web view has no window") }
+        let (down, up) = try buildKeyEvents(params, windowNumber: window.windowNumber)
+        deliver(down, in: window)
+        deliver(up, in: window)
     }
 
     /// Follows AppKit's order for a key press: with Command down it is a key equivalent,
@@ -1219,6 +1423,11 @@ final class UITestHarness {
         ]
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.output.appendingPathComponent("result.json"))
+        }
+        if let second = extraWindow {
+            second.pasteboard.releaseGlobally()
+            second.window.close()
+            extraWindow = nil
         }
         controller.pasteboard.releaseGlobally() // the run's own, made for it
         exit(passed ? 0 : 1)

@@ -31,6 +31,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         panel.keysFile = { [weak self] in self?.keys.fileURL ?? URL(fileURLWithPath: "/") }
         panel.onRevealKeys = { [weak self] in self?.openKeybindings(nil) }
+        panel.keysCatalog = { [weak self] in (self?.keys.catalog ?? [], self?.keys.invalidJson) }
+        panel.onCheckKeys = { [weak self] in self?.reloadKeysIfChanged() }
+        panel.onSyncKeysFromDisk = { [weak self] in self?.syncKeysFromDisk() }
+        panel.onSetKey = { [weak self] mode, command, newKeys, conflicts in
+            self?.editKeys { try $0.applySet(mode: mode, command: command, keys: newKeys, replacing: conflicts) }
+        }
+        panel.onClearKey = { [weak self] mode, command in
+            self?.editKeys { try $0.applyClear(mode: mode, command: command) }
+        }
+        panel.onResetKey = { [weak self] mode, command in
+            self?.editKeys { try $0.applyReset(mode: mode, command: command) }
+        }
+        panel.onResetAllKeys = { [weak self] in
+            self?.editKeys { try $0.applyResetAll() }
+        }
         settingsMade = true
         return panel
     }()
@@ -283,9 +298,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func reloadKeysIfChanged() {
-        guard keys.hasChanged else { return }
-        let text = keys.read()
+        syncKeysFromDisk()
+    }
+
+    /// Synchronously re-reads `keybindings.json` from disk if it changed, updating Settings
+    /// and the menu bar immediately and pushing the new text to every open document window.
+    func syncKeysFromDisk() {
+        let (changed, text) = keys.syncFromDisk()
+        guard changed else { return }
+        MainMenu.show(keys.menu, in: NSApp.mainMenu)
+        if settingsMade { settingsPanel.refreshKeys() }
         controllers.forEach { $0.keysChanged(text) }
+    }
+
+    /// Runs a keybindings.json edit from Settings, updates the menu bar and Settings at once,
+    /// and pushes the updated file text to every open document window.
+    private func editKeys(_ work: (KeyBindings) throws -> String?) -> String? {
+        do {
+            let text = try work(keys)
+            MainMenu.show(keys.menu, in: NSApp.mainMenu)
+            if settingsMade { settingsPanel.refreshKeys() }
+            if let text {
+                controllers.forEach { $0.keysChanged(text) }
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// A click on the Dock icon with no window to show: a new one, which is the app's to
@@ -324,9 +363,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @discardableResult
-    func openWindow(_ start: DocumentStart, pageSize: NSSize? = nil) -> DocumentWindowController? {
+    func openWindow(_ start: DocumentStart, pageSize: NSSize? = nil, force: Bool = false) -> DocumentWindowController? {
         guard let webRoot else { fatalError("openWindow before launch finished") }
-        if scripted, !allowsMultiWindow, !controllers.isEmpty {
+        if scripted, !force, !allowsMultiWindow, !controllers.isEmpty {
             windowsAskedFor.append(start)
             return nil
         }
@@ -348,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.onKeysResolved = { [weak self] untold, from in
             guard let self else { return }
             MainMenu.show(self.keys.menu, in: NSApp.mainMenu)
+            if self.settingsMade { self.settingsPanel.refreshKeys() }
             if !untold.isEmpty {
                 self.asking.tell("Some of your keys could not be used.", detail: untold.joined(separator: "\n") + "\n\nThe rest of \(KeyBindings.fileName) is in use. Write On ▸ Open Keybindings File… shows it.", for: from.window)
             }
