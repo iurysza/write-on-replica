@@ -190,6 +190,30 @@ final class AppSettings {
         set { updateInterface(["scanStrength": newValue.rawValue]) }
     }
 
+    /// How fast the Lab reading beam sweeps down the text (web/src/fx/scan-shader.js says the same).
+    enum ScanSpeed: String, CaseIterable {
+        case slow, usual, fast
+
+        var title: String {
+            switch self {
+            case .slow: return "Slow"
+            case .usual: return "Usual"
+            case .fast: return "Fast"
+            }
+        }
+    }
+
+    static func scanSpeed(from kept: Any?) -> ScanSpeed {
+        guard let raw = kept as? String, let speed = ScanSpeed(rawValue: raw) else { return .usual }
+        return speed
+    }
+
+    /// The Lab scan beam speed preset. Usual unless another has been chosen.
+    var scanSpeed: ScanSpeed {
+        get { Self.scanSpeed(from: interface["scanSpeed"]) }
+        set { updateInterface(["scanSpeed": newValue.rawValue]) }
+    }
+
     /// Whether Vim `j` and `k` move by visual wrapped line instead of whole paragraphs.
     var vimVisualLines: Bool {
         get { interface["vimVisualLines"] as? Bool ?? false }

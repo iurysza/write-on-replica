@@ -57,6 +57,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// The width of the writing column was chosen here: open windows are to follow.
     var onTextWidth: ((AppSettings.TextWidth) -> Void)?
     var onScanStrength: ((AppSettings.ScanStrength) -> Void)?
+    var onScanSpeed: ((AppSettings.ScanSpeed) -> Void)?
     /// Vim wrapped-line navigation was turned on or off: open windows are to follow.
     var onVimVisualLines: ((Bool) -> Void)?
     /// The font of the text was chosen here: open windows are to follow.
@@ -112,6 +113,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// Light, Dark or Match system.
     let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let scanStrengthControl = NSSegmentedControl(labels: AppSettings.ScanStrength.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
+    let scanSpeedControl = NSSegmentedControl(labels: AppSettings.ScanSpeed.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     /// Which of the two lists of themes the grid shows: the light ones or the dark ones.
     let themeListControl = NSSegmentedControl(labels: ["Light", "Dark"], trackingMode: .selectOne, target: nil, action: nil)
     let themeGrid = ThemeGrid()
@@ -182,7 +184,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
             (revealButton, #selector(revealKeys(_:))),
             (themeModeControl, #selector(saveThemeMode(_:))), (themeListControl, #selector(saveThemeList(_:))),
-            (scanStrengthControl, #selector(saveScanStrength(_:))),
+            (scanStrengthControl, #selector(saveScanStrength(_:))), (scanSpeedControl, #selector(saveScanSpeed(_:))),
             (translucentSwitch, #selector(saveTranslucent(_:))), (strengthSlider, #selector(saveStrength(_:))),
         ] {
             control.target = self
@@ -300,6 +302,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showTextSize()
         showTextWidth()
         showScanStrength()
+        showScanSpeed()
         showFont()
         showThemes()
         showKeysFile()
@@ -465,6 +468,20 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// Shows the Lab scan beam strength preset now in force.
     func showScanStrength() {
         scanStrengthControl.selectedSegment = AppSettings.ScanStrength.allCases.firstIndex(of: settings.scanStrength) ?? 1
+    }
+
+    @objc private func saveScanSpeed(_ sender: NSSegmentedControl) {
+        let speeds = AppSettings.ScanSpeed.allCases
+        guard speeds.indices.contains(scanSpeedControl.selectedSegment) else { return }
+        let speed = speeds[scanSpeedControl.selectedSegment]
+        guard speed != settings.scanSpeed else { return }
+        settings.scanSpeed = speed
+        onScanSpeed?(speed)
+    }
+
+    /// Shows the Lab scan beam speed preset now in force.
+    func showScanSpeed() {
+        scanSpeedControl.selectedSegment = AppSettings.ScanSpeed.allCases.firstIndex(of: settings.scanSpeed) ?? 1
     }
 
     // MARK: The font
@@ -908,6 +925,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 ]),
                 card("The Lab", [
                     row("Scan glow", note: Self.note("How strongly the reading beam lights up words while the AI reads."), control: scanStrengthControl),
+                    row("Scan speed", note: Self.note("How fast the reading beam sweeps across the text."), control: scanSpeedControl),
                 ]),
             ]),
             .ai: page([

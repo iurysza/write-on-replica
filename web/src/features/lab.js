@@ -19,7 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
-import { createScanShader, sweepPlan, scanStrengthFrom } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -88,11 +88,12 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength, savedScanSpeed }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
   const scanShader = createScanShader(document.getElementById('scan-shader'));
+  let scanSpeed = scanSpeedFrom(savedScanSpeed);
   const applyScanStrength = (raw) => {
     const level = scanStrengthFrom(raw);
     document.documentElement.dataset.scanStrength = level;
@@ -101,6 +102,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   applyScanStrength(savedScanStrength);
   native?.on('settings.changed', (changed) => {
     if (changed?.scanStrength !== undefined) applyScanStrength(changed.scanStrength);
+    if (changed?.scanSpeed !== undefined) {
+      scanSpeed = scanSpeedFrom(changed.scanSpeed);
+      if (pass?.mode === 'reading' && sweep) startSweep();
+    }
   });
   const tip = document.getElementById('labtip');
   const button = document.getElementById('lab');
@@ -570,39 +575,42 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   let sweep = null;
 
-  /** Vertical bounds to sweep over: every non-empty block, or only the scoped passage. */
+  /** Vertical bounds to sweep continuously over: first to last block (including empty paragraphs), or the scoped passage. */
   function sweepBoxes() {
     if (!pass?.scope) {
-      return editor.blocks
+      const nonEmpty = editor.blocks
         .map((block, index) => (block.runs.length ? editor.blockElement(index).getBoundingClientRect() : null))
         .filter(Boolean);
+      if (nonEmpty.length === 0) return [];
+      return [{ top: nonEmpty[0].top, bottom: nonEmpty[nonEmpty.length - 1].bottom }];
     }
-    const boxes = [];
+    const rects = [];
     for (const paragraph of pass.paragraphs ?? []) {
       if (!paragraph.map.length) continue;
       const start = paragraph.map[0];
       const end = paragraph.map[paragraph.map.length - 1] + 1;
       const range = editor.rangeFor(paragraph.block, start, end);
-      const rects = [...range.getClientRects()].filter((rect) => rect.height > 0 && rect.width > 0);
-      if (rects.length > 0) {
-        boxes.push({
-          top: Math.min(...rects.map((rect) => rect.top)),
-          bottom: Math.max(...rects.map((rect) => rect.bottom)),
-        });
-      } else {
+      const found = [...range.getClientRects()].filter((rect) => rect.height > 0 && rect.width > 0);
+      if (found.length > 0) rects.push(...found);
+      else {
         const rect = range.getBoundingClientRect();
-        if (rect.height > 0) boxes.push({ top: rect.top, bottom: rect.bottom });
+        if (rect.height > 0) rects.push(rect);
       }
     }
-    return boxes;
+    if (rects.length === 0) return [];
+    return [{ top: Math.min(...rects.map((rect) => rect.top)), bottom: Math.max(...rects.map((rect) => rect.bottom)) }];
   }
 
-  /** Sends the line down each block of text in turn, top to bottom, and round again. */
+  /** Sends the line continuously down the text, top to bottom, and round again. */
   function startSweep() {
     stopSweep();
+    // Clear any active text selection so the highlight doesn't fight the scan beam.
+    if (keys.mode === 'visual') keys.setMode('normal');
+    const sel = editor.selection();
+    if (sel && !sel.collapsed) editor.select(sel.end);
     if (reducedMotion()) return;
     const origin = page.getBoundingClientRect().top;
-    const plan = sweepPlan(sweepBoxes(), origin);
+    const plan = sweepPlan(sweepBoxes(), origin, scanSpeed);
     if (!plan) return;
     scan.classList.add('is-on');
     scanShader.start();

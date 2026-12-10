@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
         panel.onTextWidth = { [weak self] _ in self?.showTextWidth() }
         panel.onScanStrength = { [weak self] _ in self?.showScanStrength() }
+        panel.onScanSpeed = { [weak self] _ in self?.showScanSpeed() }
         panel.onVimVisualLines = { [weak self] _ in self?.showVimVisualLines() }
         panel.onFont = { [weak self] name in
             // Every open window sets its text in the font that was chosen.
@@ -672,6 +673,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             controller.bridge.emit("settings.changed", ["scanStrength": strength])
         }
         if settingsMade { settingsPanel.showScanStrength() }
+    }
+
+    /// The Lab scan beam speed preset has changed: every window follows, and Settings if it is there.
+    private func showScanSpeed(except source: DocumentWindowController? = nil) {
+        let speed = settings.scanSpeed.rawValue
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", ["scanSpeed": speed])
+        }
+        if settingsMade { settingsPanel.showScanSpeed() }
     }
 
     /// Vim wrapped-line navigation was toggled: every other window follows, and Settings if it is there.

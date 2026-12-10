@@ -1,9 +1,17 @@
 // WebGL fragment shader for the Lab scan beam's luminous trail, plus height-proportional
 // sweep timing so single-paragraph scopes glide calmly instead of strobing.
 
-const SCAN_PX_PER_SEC = 260;
-const SCAN_MIN_MS = 1250;
-const SCAN_MAX_MS = 4500;
+export const SCAN_SPEEDS = ['slow', 'usual', 'fast'];
+export const SCAN_SPEED_CONFIG = {
+  slow: { pxPerSec: 160, minMs: 1850, maxMs: 6500 },
+  usual: { pxPerSec: 260, minMs: 1250, maxMs: 4500 },
+  fast: { pxPerSec: 400, minMs: 850, maxMs: 3000 },
+};
+
+/** A scan speed preset the app knows, from a saved value (AppSettings.ScanSpeed agrees). */
+export function scanSpeedFrom(raw) {
+  return typeof raw === 'string' && SCAN_SPEEDS.includes(raw) ? raw : 'usual';
+}
 
 export const SCAN_STRENGTHS = ['subtle', 'usual', 'vivid'];
 export const SCAN_STRENGTH_SCALE = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
@@ -15,14 +23,15 @@ export function scanStrengthFrom(raw) {
 
 /**
  * Builds height-proportional WAAPI keyframes and duration for sweeping `#scan` over `boxes`.
- * Small scopes (e.g. a single paragraph) stay calm via `SCAN_MIN_MS`, while taller scopes
- * maintain a steady vertical speed up to `SCAN_MAX_MS`.
+ * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
+ * a steady vertical speed up to `maxMs`.
  */
-export function sweepPlan(boxes, origin = 0) {
+export function sweepPlan(boxes, origin = 0, speed = 'usual') {
   if (!boxes?.length) return null;
+  const { pxPerSec, minMs, maxMs } = SCAN_SPEED_CONFIG[scanSpeedFrom(speed)];
   const heights = boxes.map((box) => Math.max(1, box.bottom - box.top));
   const totalHeight = heights.reduce((sum, height) => sum + height, 0);
-  const duration = Math.min(SCAN_MAX_MS, Math.max(SCAN_MIN_MS, Math.round((totalHeight / SCAN_PX_PER_SEC) * 1000)));
+  const duration = Math.min(maxMs, Math.max(minMs, Math.round((totalHeight / pxPerSec) * 1000)));
   const frames = [];
   let covered = 0;
   for (let i = 0; i < boxes.length; i += 1) {
