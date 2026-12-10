@@ -88,9 +88,9 @@ test('scissorBand clips WebGL rendering to a bottom-up strip around the beam', (
 });
 
 test('revealDuration and revealDelay synchronize per-word reveals with beam position', () => {
-  assert.equal(revealDuration(108), 380); // single paragraph floor
-  assert.equal(revealDuration(540), 600); // 900 px/s
-  assert.equal(revealDuration(2000), 680); // ceiling
+  assert.equal(revealDuration(108), 900); // single paragraph floor
+  assert.equal(revealDuration(540), 1500); // 360 px/s
+  assert.equal(revealDuration(2000), 1750); // ceiling
   assert.equal(revealDelay(100, 100, 500, 500), 0);
   assert.equal(revealDelay(300, 100, 500, 500), 250);
   assert.equal(revealDelay(500, 100, 500, 500), 500);

@@ -103,7 +103,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   const button = document.getElementById('lab');
   const scroller = document.getElementById('scroll');
   const page = document.getElementById('page');
-  const scanShader = createScanShader(document.getElementById('scan-shader'), { scan, page });
+  const scanShader = createScanShader(document.getElementById('scan-shader'), { scan, page, editorEl: editor.root });
   let scanSpeed = scanSpeedFrom(savedScanSpeed);
   const applyScanStrength = (raw) => {
     const level = scanStrengthFrom(raw);
@@ -660,10 +660,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   let precaptured = null;
   let dropSnapCleanup = null;
 
-  const canUseSnapshot = () =>
-    Boolean(native?.inApp) &&
-    !reducedMotion() &&
-    !document.documentElement.classList.contains('is-translucent');
+  const canUseSnapshot = () => Boolean(native?.inApp) && !reducedMotion();
 
   function captureRectFor(bounds = null) {
     const pageRect = page.getBoundingClientRect();
@@ -895,7 +892,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
           if (!isTrim && span.isConnected) {
             span.animate(
               [{ backgroundColor: 'var(--lab-wash)' }, { backgroundColor: 'transparent' }],
-              { duration: 220, easing: EASE_OUT },
+              { duration: 300, easing: EASE_OUT },
             );
           }
         }, delay);

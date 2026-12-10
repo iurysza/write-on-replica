@@ -1,6 +1,7 @@
 // WebGL fragment shader for the Lab scan beam: a stationary, gl.scissor-clipped GPU layer
 // locked 1:1 to editor pixels so refraction, liquid waves, and RGB chromatic aberration
 // distort the real text with zero compositor-thread drift and <0.3ms/frame GPU cost.
+// Works in both opaque and translucent windows (sampling transparent RGBA glyphs + masking #editor).
 
 export const SCAN_SPEEDS = ['slow', 'usual', 'fast'];
 export const SCAN_SPEED_CONFIG = {
@@ -46,11 +47,12 @@ export function scissorBand(beamLocalY, stripHalf, canvasHeightCss, dpr = 1) {
 }
 
 /**
- * Duration (ms) for the brisk final reveal pass top-to-bottom across `totalHeight` px.
- * Fast enough to feel decisive while letting the eye follow the beam painting each word.
+ * Duration (ms) for the final reveal pass top-to-bottom across `totalHeight` px.
+ * Deliberate and smooth (360 px/s, 900–1750ms) so the eye can follow the beam painting
+ * each underline and fading each trim cut as it passes.
  */
 export function revealDuration(totalHeight) {
-  return Math.min(680, Math.max(380, Math.round((Math.max(1, totalHeight) / 900) * 1000)));
+  return Math.min(1750, Math.max(900, Math.round((Math.max(1, totalHeight) / 360) * 1000)));
 }
 
 /**
@@ -107,6 +109,7 @@ uniform float u_time;
 uniform vec3 u_lab;
 uniform vec3 u_accent;
 uniform float u_light;
+uniform float u_translucent;
 uniform float u_strength;
 uniform float u_style;
 uniform float u_beamY;
@@ -117,15 +120,15 @@ uniform float u_hasSnap;
 uniform float u_snapMix;
 uniform vec2 u_texel;
 
-vec3 sampleSnap(vec2 uv) {
-  return texture2D(u_snap, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+vec4 sampleSnap(vec2 uv) {
+  return texture2D(u_snap, clamp(uv, vec2(0.001), vec2(0.999)));
 }
 
-vec3 sampleBlur(vec2 uv, float radiusCss) {
+vec4 sampleBlur(vec2 uv, float radiusCss) {
   if (radiusCss <= 0.08) return sampleSnap(uv);
   vec2 r = radiusCss * u_texel;
   vec2 d = r * 0.72;
-  vec3 acc = sampleSnap(uv) * 0.24;
+  vec4 acc = sampleSnap(uv) * 0.24;
   acc += sampleSnap(uv + vec2( r.x,  0.0)) * 0.11;
   acc += sampleSnap(uv + vec2(-r.x,  0.0)) * 0.11;
   acc += sampleSnap(uv + vec2( 0.0,  r.y)) * 0.11;
@@ -206,12 +209,12 @@ void main() {
     float warpEnv = pow(smoothstep(1.0, 0.12, dist), 1.35) * warpEdgeX;
     float replaceMask = smoothstep(1.0, 0.22, dist) * warpEdgeX * u_snapMix;
 
-    vec3 textColor;
+    vec4 tx;
     if (u_style < 0.5) {
       // 0: Beam — cylindrical glass-rod refraction (vertical swell at core + soft shoulder blur).
       float refractY = -signedY * exp(-dist * dist * 4.2) * 4.0 * u_strength * warpEnv * u_texel.y;
       float blurR = (1.1 + 2.4 * smoothstep(0.0, 0.48, dist)) * u_strength * warpEnv;
-      textColor = sampleBlur(baseUv + vec2(0.0, refractY), blurR);
+      tx = sampleBlur(baseUv + vec2(0.0, refractY), blurR);
     } else if (u_style < 1.5) {
       // 1: Liquid — organic 2D water-glass refraction + frosted bokeh blur + subtle glass dispersion.
       vec2 disp = vec2(
@@ -221,36 +224,50 @@ void main() {
       float blurR = (1.6 + 1.45 * (0.5 + 0.5 * wA)) * u_strength * warpEnv;
       vec2 rimChroma = vec2(1.15, 0.35) * u_strength * warpEnv * u_texel;
       vec2 warped = baseUv + disp;
-      float r = sampleBlur(warped - rimChroma, blurR).r;
-      float g = sampleBlur(warped, blurR).g;
-      float b = sampleBlur(warped + rimChroma, blurR).b;
-      textColor = vec3(r, g, b);
+      vec4 r = sampleBlur(warped - rimChroma, blurR);
+      vec4 g = sampleBlur(warped, blurR);
+      vec4 b = sampleBlur(warped + rimChroma, blurR);
+      tx = vec4(r.r, g.g, b.b, max(r.a, max(g.a, b.a)));
     } else {
       // 2: Prism — true RGB chromatic aberration split across the letters + glint boost.
       float split = (2.8 + 3.2 * glint) * u_strength * warpEnv;
       vec2 chromaOff = vec2(split, split * 0.28) * u_texel;
       float blurR = (0.85 + 1.35 * glint) * u_strength * warpEnv;
-      float r = sampleBlur(baseUv - chromaOff, blurR).r;
-      float g = sampleBlur(baseUv, blurR * 0.75).g;
-      float b = sampleBlur(baseUv + chromaOff, blurR).b;
-      textColor = vec3(r, g, b);
+      vec4 r = sampleBlur(baseUv - chromaOff, blurR);
+      vec4 g = sampleBlur(baseUv, blurR * 0.75);
+      vec4 b = sampleBlur(baseUv + chromaOff, blurR);
+      tx = vec4(r.r, g.g, b.b, max(r.a, max(g.a, b.a)));
+    }
+
+    if (u_translucent > 0.5) {
+      // Translucent window: tx holds premultiplied RGBA glyphs on transparent vibrancy.
+      // Composite warped glyphs + luminous glow while #editor masks out the sharp text behind it.
+      vec3 textRgb = tx.rgb * replaceMask;
+      float textA = tx.a * replaceMask;
+      float glowA = clamp(glowIntensity * (u_light > 0.5 ? 0.42 : 0.68), 0.0, 0.88) * u_snapMix;
+      vec3 outRgb = u_light > 0.5
+        ? mix(textRgb, glowColor * textA, clamp(glowIntensity * 0.4, 0.0, 0.5)) + glowColor * glowA * (1.0 - textA)
+        : textRgb + glowColor * glowA;
+      float outA = clamp(textA + glowA * (1.0 - textA), 0.0, 1.0);
+      gl_FragColor = vec4(clamp(outRgb, 0.0, 1.0), outA);
+      return;
     }
 
     vec3 lit;
     if (u_light > 0.5) {
       // Light mode: tint refracted ink/paper gently instead of washing out to white.
       float tintMix = clamp(glowIntensity * 0.36, 0.0, 0.44);
-      lit = mix(textColor, glowColor, tintMix) + vec3(0.08 * glint * core * u_strength);
+      lit = mix(tx.rgb, glowColor, tintMix) + vec3(0.08 * glint * core * u_strength);
     } else {
       // Dark mode: additive optical glow lifts the refracted text cleanly.
-      lit = textColor + glowColor * glowIntensity * 0.68;
+      lit = tx.rgb + glowColor * glowIntensity * 0.68;
     }
 
     gl_FragColor = vec4(clamp(lit, 0.0, 1.0) * replaceMask, replaceMask);
     return;
   }
 
-  // Fallback overlay mode (before snapshot arrives, translucent window, mid-scan scroll, or reveal pass).
+  // Fallback overlay mode (before snapshot arrives, mid-scan scroll, or live reveal pass).
   float alpha = clamp(glowIntensity * (u_light > 0.5 ? 0.55 : 0.74), 0.0, 0.92);
   gl_FragColor = vec4(glowColor * alpha, alpha);
 }
@@ -283,9 +300,10 @@ export const SCAN_EDGE_MARGIN = 24;
 /**
  * Drives the stationary WebGL shader on `canvas` aligned 1:1 with the editor page, clipping each
  * frame with `gl.scissor` to the narrow band around `scan`. Samples a Retina page snapshot when
- * available to directly refract, blur, and chromatically split the real DOM text.
+ * available to directly refract, blur, and chromatically split the real DOM text (in both opaque
+ * and translucent windows).
  */
-export function createScanShader(canvas, { scan, page } = {}) {
+export function createScanShader(canvas, { scan, page, editorEl } = {}) {
   if (!canvas || !scan || !page) {
     return { start() {}, stop() {}, setStrength() {}, setStyle() {}, setSnapshot() {}, clearSnapshot() {}, setCapturing() {} };
   }
@@ -302,6 +320,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
   let labRgb = [200 / 255, 16 / 255, 66 / 255];
   let accentRgb = [129 / 255, 124 / 255, 212 / 255];
   let isLight = 0;
+  let isTranslucent = 0;
   let strengthLevel = 'usual';
   let strength = SCAN_STRENGTH_SCALE.usual;
   let stripHalf = SCAN_STRIP_HALF.usual;
@@ -351,6 +370,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
       lab: gl.getUniformLocation(program, 'u_lab'),
       accent: gl.getUniformLocation(program, 'u_accent'),
       light: gl.getUniformLocation(program, 'u_light'),
+      translucent: gl.getUniformLocation(program, 'u_translucent'),
       strength: gl.getUniformLocation(program, 'u_strength'),
       style: gl.getUniformLocation(program, 'u_style'),
       beamY: gl.getUniformLocation(program, 'u_beamY'),
@@ -380,6 +400,14 @@ export function createScanShader(canvas, { scan, page } = {}) {
     placeCanvas({ x, y: 0, w: Math.max(2, right - x), h: Math.max(2, window.innerHeight) });
   }
 
+  function clearEditorMask() {
+    if (!editorEl) return;
+    editorEl.classList.remove('is-scan-masked');
+    editorEl.style.removeProperty('--scan-mask-y');
+    editorEl.style.removeProperty('--scan-mask-inner');
+    editorEl.style.removeProperty('--scan-mask-outer');
+  }
+
   function resize() {
     if (!gl) return 1;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -405,6 +433,19 @@ export function createScanShader(canvas, { scan, page } = {}) {
     }
     const beamCenterY = scan.getBoundingClientRect().top + 0.75;
     const beamLocalY = beamCenterY - canvasRect.top;
+    const activeSnap = Boolean(snapTex && snapRect);
+
+    // In translucent windows, punch out the horizontal beam band from #editor so sharp text
+    // never ghosts underneath the distorted transparent-RGBA letters on live vibrancy.
+    if (isTranslucent && activeSnap && editorEl) {
+      const editorTop = editorEl.getBoundingClientRect().top;
+      editorEl.style.setProperty('--scan-mask-y', `${(beamCenterY - editorTop).toFixed(1)}px`);
+      editorEl.style.setProperty('--scan-mask-inner', `${(stripHalf * 0.22).toFixed(1)}px`);
+      editorEl.style.setProperty('--scan-mask-outer', `${stripHalf.toFixed(1)}px`);
+      editorEl.classList.add('is-scan-masked');
+    } else if (editorEl?.classList.contains('is-scan-masked')) {
+      clearEditorMask();
+    }
 
     // Fast tile-clear across canvas, then gl.scissor strictly to the strip around the beam.
     gl.disable(gl.SCISSOR_TEST);
@@ -417,7 +458,6 @@ export function createScanShader(canvas, { scan, page } = {}) {
       gl.scissor(0, band.y, canvas.width, band.height);
       gl.useProgram(program);
       gl.activeTexture(gl.TEXTURE0);
-      const activeSnap = Boolean(snapTex && snapRect);
       gl.bindTexture(gl.TEXTURE_2D, activeSnap ? snapTex : dummyTex);
       gl.uniform1i(uniforms.snap, 0);
       gl.uniform1f(uniforms.hasSnap, activeSnap ? 1 : 0);
@@ -431,6 +471,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
       gl.uniform3fv(uniforms.lab, labRgb);
       gl.uniform3fv(uniforms.accent, accentRgb);
       gl.uniform1f(uniforms.light, isLight);
+      gl.uniform1f(uniforms.translucent, isTranslucent);
       gl.uniform1f(uniforms.strength, strength);
       gl.uniform1f(uniforms.style, styleIndex);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -445,6 +486,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
     snapTex = null;
     snapRect = null;
     snapLoadedAt = 0;
+    clearEditorMask();
     canvas.classList.remove('has-snapshot');
     scan.classList.remove('has-snapshot');
     if (active) placeFallback();
@@ -463,6 +505,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
       return;
     }
     snapRect = snapshot.rect;
+    isTranslucent = document.documentElement.classList.contains('is-translucent') ? 1 : 0;
     snapLoadedAt = immediate ? performance.now() - SNAP_FADE_MS : performance.now();
     placeCanvas(snapRect);
     canvas.classList.add('has-snapshot');
@@ -480,6 +523,7 @@ export function createScanShader(canvas, { scan, page } = {}) {
     labRgb = parseRgbVar('--lab-rgb', labRgb);
     accentRgb = parseRgbVar('--accent-rgb', accentRgb);
     isLight = document.documentElement.style.colorScheme === 'light' ? 1 : 0;
+    isTranslucent = document.documentElement.classList.contains('is-translucent') ? 1 : 0;
     startedAt = performance.now();
     placeFallback();
     canvas.classList.add('is-on');

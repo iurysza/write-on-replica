@@ -537,9 +537,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     }
 
     /// Captures a cropped sRGB RGBA snapshot of the visible editor column for the Lab scan
-    /// shader to sample directly on the GPU without PNG or base64 overhead.
+    /// shader to sample directly on the GPU without PNG or base64 overhead. Works in both
+    /// opaque and translucent windows (preserving alpha in translucent mode).
     private func captureScanSnapshot(_ params: [String: Any], reply: @escaping Bridge.Reply) {
-        guard !look.translucent else { return reply(.success(nil)) }
         let bounds = webView.bounds
         let raw = CGRect(
             x: (params["x"] as? NSNumber)?.doubleValue ?? 0,

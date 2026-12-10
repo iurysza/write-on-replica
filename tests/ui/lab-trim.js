@@ -281,7 +281,7 @@ t.same(html(), before, 'the text itself is untouched');
 t.assert(!editor.canUndo, 'and nothing has been done that could be undone');
 {
   const span = spanOf('in my view');
-  await t.until(() => !shown(scan) && getComputedStyle(span).opacity === '0.22', 1500, 'reveal sweep and trim fade to settle');
+  await t.until(() => !shown(scan) && getComputedStyle(span).opacity === '0.22', 2800, 'reveal sweep and trim fade to settle');
   t.assert(!shown(scan), 'the line is gone');
   t.equal(getComputedStyle(span).opacity, '0.22', 'faded words are drawn at 22%, twice as strong as ghosted ones');
   t.equal(title(), summary('Slight trim'), 'the card counts the words before and after: a tenth, as near as can be');

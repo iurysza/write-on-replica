@@ -414,12 +414,34 @@ html[data-scan-strength="vivid"][style*="color-scheme: light"] #scan::before {
   opacity: 0;
   transition: none;
 }
+/* In translucent windows, punch out the horizontal beam strip from #editor so sharp DOM text
+   never ghosts underneath the distorted transparent-RGBA letters on live macOS vibrancy. */
+#editor.is-scan-masked {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--mask-ink) 0,
+    var(--mask-ink) calc(var(--scan-mask-y) - var(--scan-mask-outer)),
+    transparent calc(var(--scan-mask-y) - var(--scan-mask-inner)),
+    transparent calc(var(--scan-mask-y) + var(--scan-mask-inner)),
+    var(--mask-ink) calc(var(--scan-mask-y) + var(--scan-mask-outer)),
+    var(--mask-ink) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--mask-ink) 0,
+    var(--mask-ink) calc(var(--scan-mask-y) - var(--scan-mask-outer)),
+    transparent calc(var(--scan-mask-y) - var(--scan-mask-inner)),
+    transparent calc(var(--scan-mask-y) + var(--scan-mask-inner)),
+    var(--mask-ink) calc(var(--scan-mask-y) + var(--scan-mask-outer)),
+    var(--mask-ink) 100%
+  );
+}
 
 /* What a trim would cut: there, but stepping back. Twice the strength of ghosted text. */
 #editor [data-trim] {
   opacity: 0.22;
   cursor: pointer;
-  transition: opacity 180ms var(--ease-out);
+  transition: opacity 260ms var(--ease-out);
 }
 #editor [data-trim].is-revealing {
   opacity: 1;
@@ -442,8 +464,8 @@ html[data-scan-strength="vivid"][style*="color-scheme: light"] #scan::before {
 #editor [data-mark] {
   cursor: pointer;
   transition:
-    background-color 160ms var(--ease-out),
-    text-decoration-color 180ms var(--ease-out);
+    background-color 180ms var(--ease-out),
+    text-decoration-color 260ms var(--ease-out);
 }
 #editor [data-mark].is-revealing {
   text-decoration-color: transparent;

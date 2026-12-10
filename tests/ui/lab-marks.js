@@ -99,7 +99,7 @@ await t.wait(5600);
 t.assert(/^Waiting for glm-5\.3… [56] s$/.test(hint()), `the card says what it waits for: ${hint()}`);
 await release();
 await t.until(() => marked().length > 0, 4000, 'the marks to arrive');
-await t.until(() => getComputedStyle(scan).visibility === 'hidden' && editor.root.querySelectorAll('[data-mark].is-revealing').length === 0, 1500, 'the final reveal sweep to finish');
+await t.until(() => getComputedStyle(scan).visibility === 'hidden' && editor.root.querySelectorAll('[data-mark].is-revealing').length === 0, 2800, 'the final reveal sweep to finish');
 await t.until(() => getComputedStyle(markOf('really quite')).textDecorationColor === 'rgb(200, 16, 66)', 1000, 'mark underline fade to settle');
 t.equal(hint(), WHY, 'and once the answer has come, the line is as it was');
 t.equal(marked(), ['really quite', 'plain'], 'what the model quoted is marked; a quote that is not in the text is dropped');
