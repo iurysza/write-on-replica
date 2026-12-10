@@ -7,7 +7,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  width: 330px;
+  width: min(calc(330px * max(1, var(--ui-scale))), calc(100vw - 48px));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -51,18 +51,23 @@ body.is-review:not(.is-read) #review {
   margin: 0;
   color: var(--review);
   font: var(--label);
+  font-size: calc(20.2px * var(--ui-scale));
+  line-height: calc(28px * var(--ui-scale));
 }
 #review .review-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
   padding: 0 5px;
   border-radius: 9px;
   background: var(--review-badge-bg);
   color: var(--review);
-  font: 500 10px/1 var(--mono);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: 1;
   box-sizing: border-box;
 }
 #review .review-count:empty {
@@ -91,7 +96,10 @@ body.is-review:not(.is-read) #review {
   border-radius: 3px;
   background: none;
   color: var(--dim-text);
-  font: 400 10px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   cursor: pointer;
   transition:
     color 140ms ease,
@@ -109,7 +117,10 @@ body.is-review:not(.is-read) #review {
   border-radius: 4px;
   background: none;
   color: var(--dim-text);
-  font: 400 10px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   cursor: pointer;
   transition:
     color 140ms ease,
@@ -133,7 +144,10 @@ body.is-review:not(.is-read) #review {
   margin: 48px 0 0;
   text-align: center;
   color: var(--dim-text);
-  font: 400 12px/18px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(18px * var(--ui-scale));
 }
 #review .review-empty[hidden] {
   display: none;
@@ -151,7 +165,10 @@ body.is-review:not(.is-read) #review {
 #review .review-section-title {
   margin: 0 0 8px 4px;
   color: var(--dim-text);
-  font: 500 10px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -208,7 +225,10 @@ body.is-review:not(.is-read) #review {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dim-text);
-  font: 400 10.5px/15px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10.5px * var(--ui-scale));
+  line-height: calc(15px * var(--ui-scale));
 }
 #review .review-loc .para {
   color: var(--review);
@@ -222,7 +242,10 @@ body.is-review:not(.is-read) #review {
 }
 #review .review-author {
   color: var(--dim-text);
-  font: 400 10px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -233,7 +256,10 @@ body.is-review:not(.is-read) #review {
   border-radius: 4px;
   background: var(--review-btn-bg);
   color: var(--dim-text);
-  font: 500 9.5px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: calc(9.5px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   letter-spacing: 0.03em;
 }
 #review .review-kind.is-suggestion {
@@ -245,13 +271,19 @@ body.is-review:not(.is-read) #review {
   border-radius: 4px;
   background: var(--review-del-bg);
   color: var(--dim-text);
-  font: 400 9.5px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(9.5px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
 }
 
 #review .review-text {
   margin: 0;
   color: var(--text);
-  font: 400 12.5px/18.5px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12.5px * var(--ui-scale));
+  line-height: calc(18.5px * var(--ui-scale));
   white-space: pre-wrap;
   overflow-wrap: break-word;
   -webkit-user-select: text;
@@ -270,7 +302,10 @@ body.is-review:not(.is-read) #review {
   border: 1px solid var(--edge);
   background: var(--bg);
   color: var(--text);
-  font: 400 12px/18px var(--write);
+  font-family: var(--write);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(18px * var(--ui-scale));
   white-space: pre-wrap;
   overflow-wrap: break-word;
   -webkit-user-select: text;
@@ -306,7 +341,10 @@ body.is-review:not(.is-read) #review {
   border-radius: 5px;
   background: var(--review-btn-bg);
   color: var(--text);
-  font: 500 11px/15px var(--mono);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: calc(11px * var(--ui-scale));
+  line-height: calc(15px * var(--ui-scale));
   cursor: pointer;
   transition:
     background-color 140ms ease,
@@ -332,7 +370,10 @@ body.is-review:not(.is-read) #review {
 }
 #review .review-status {
   color: var(--dim-text);
-  font: 400 10.5px/15px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10.5px * var(--ui-scale));
+  line-height: calc(15px * var(--ui-scale));
 }
 #review .review-status.is-applied {
   color: var(--review-ins);
@@ -347,7 +388,10 @@ body.is-review:not(.is-read) #review {
   bottom: 52px;
   margin: 0;
   color: var(--dim-text);
-  font: 400 10px/14px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;

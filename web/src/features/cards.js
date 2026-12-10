@@ -1,5 +1,4 @@
-// Cards: a small sheet of text over the page. The keyboard icon opens the one that
-// lists the shortcuts.
+// Modal cards over the page: Keyboard Shortcuts and The Lab guide.
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -8,21 +7,38 @@ const el = (tag, className, text) => {
   return node;
 };
 
-function shortcutsCard(keys) {
-  const list = el('div', 'list');
+function makeHeader(titleText, onClose) {
+  const head = el('header', 'card-head');
+  head.append(el('h2', 'title', titleText));
+  const closeBtn = el('button', 'card-close');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.append(el('kbd', 'kbd', 'Esc'));
+  closeBtn.addEventListener('click', onClose);
+  head.append(closeBtn);
+  return head;
+}
+
+function shortcutsCard(keys, { header }) {
+  const body = el('div', 'card-body');
+  const list = el('div', 'list card-group');
   for (const shortcut of keys.listed()) {
     const row = el('div', 'shortcut');
     row.append(el('span', 'label', shortcut.label), el('span', 'keys', shortcut.keys));
     list.append(row);
   }
-  const note = el('p', 'note', 'With the pointer on anything underlined, the arrow keys show its other versions and Delete removes the one showing. In Vim’s visual mode, Tab and Shift+Tab show them too.');
-  return [el('h2', 'title', 'Shortcuts'), list, note];
+  const note = el(
+    'p',
+    'note',
+    'Point at underlined text and use arrow keys to cycle alternatives, or Delete to remove. In Vim Visual mode, use Tab and Shift+Tab.',
+  );
+  body.append(list, note);
+  return [header('Keyboard Shortcuts'), body];
 }
 
 export function createCards({ editor, keys }) {
   const card = document.getElementById('card');
   const scrim = document.getElementById('scrim');
-  const makers = { shortcuts: () => shortcutsCard(keys) };
   let showing = null;
 
   function close() {
@@ -32,9 +48,16 @@ export function createCards({ editor, keys }) {
     editor.focus();
   }
 
+  const helpers = {
+    close,
+    header: (titleText) => makeHeader(titleText, close),
+  };
+  const makers = { shortcuts: () => shortcutsCard(keys, helpers) };
+
   function open(name) {
-    card.replaceChildren(...makers[name]());
+    card.replaceChildren(...makers[name](helpers));
     card.dataset.card = name;
+    card.scrollTop = 0;
     showing = name;
     document.body.classList.add('is-card');
   }
@@ -55,7 +78,7 @@ export function createCards({ editor, keys }) {
   );
 
   return {
-    /** Adds a kind of card: `make()` returns its contents. */
+    /** Adds a kind of card: `make(helpers)` returns its contents. */
     define(name, make) {
       makers[name] = make;
     },

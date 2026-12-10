@@ -145,7 +145,7 @@ final class AppSettings {
             switch self {
             case .narrow: return "Narrow (600 px)"
             case .compact: return "Compact (680 px)"
-            case .usual: return "Usual (780 px)"
+            case .usual: return "Default (780 px)"
             case .wide: return "Wide (920 px)"
             case .wider: return "Wider (1120 px)"
             case .full: return "Full"
@@ -166,6 +166,33 @@ final class AppSettings {
         set { updateInterface(["textWidth": newValue.rawValue]) }
     }
 
+    /// The size of the app's UI chrome (web/src/uisize.js says the same).
+    enum UISize: String, CaseIterable {
+        case small, usual, large
+
+        var title: String {
+            switch self {
+            case .small: return "Small"
+            case .usual: return "Default"
+            case .large: return "Large"
+            }
+        }
+    }
+
+    /// A UI font size the app knows, from what was kept. Anything else is the default.
+    /// The page reads the same value with `uiSizeFrom` (web/src/uisize.js) and must agree.
+    static func uiSize(from kept: Any?) -> UISize {
+        guard let raw = kept as? String else { return .usual }
+        if raw == "default" { return .usual }
+        return UISize(rawValue: raw) ?? .usual
+    }
+
+    /// The UI chrome font size preset. Default unless another has been chosen.
+    var uiSize: UISize {
+        get { Self.uiSize(from: interface["uiSize"]) }
+        set { updateInterface(["uiSize": newValue.rawValue]) }
+    }
+
     /// How strongly the Lab reading beam lights up words as it scans (web/src/fx/scan-shader.js says the same).
     enum ScanStrength: String, CaseIterable {
         case subtle, usual, vivid
@@ -173,7 +200,7 @@ final class AppSettings {
         var title: String {
             switch self {
             case .subtle: return "Subtle"
-            case .usual: return "Usual"
+            case .usual: return "Default"
             case .vivid: return "Vivid"
             }
         }
@@ -197,7 +224,7 @@ final class AppSettings {
         var title: String {
             switch self {
             case .slow: return "Slow"
-            case .usual: return "Usual"
+            case .usual: return "Default"
             case .fast: return "Fast"
             }
         }

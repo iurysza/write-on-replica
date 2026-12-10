@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         )
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
         panel.onTextWidth = { [weak self] _ in self?.showTextWidth() }
+        panel.onUISize = { [weak self] _ in self?.showUISize() }
         panel.onScanStrength = { [weak self] _ in self?.showScanStrength() }
         panel.onScanSpeed = { [weak self] _ in self?.showScanSpeed() }
         panel.onScanStyle = { [weak self] _ in self?.showScanStyle() }
@@ -440,6 +441,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.onTextWidth = { [weak self] from in
             self?.showTextWidth(except: from)
         }
+        controller.onUISize = { [weak self] from in
+            self?.showUISize(except: from)
+        }
         controller.onVimVisualLines = { [weak self] from in
             self?.showVimVisualLines(except: from)
         }
@@ -665,6 +669,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             controller.bridge.emit("settings.changed", ["textWidth": width])
         }
         if settingsMade { settingsPanel.showTextWidth() }
+    }
+
+    /// The UI chrome font size has changed: every other window follows, and Settings if it is there.
+    private func showUISize(except source: DocumentWindowController? = nil) {
+        let size = settings.uiSize.rawValue
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", ["uiSize": size])
+        }
+        if settingsMade { settingsPanel.showUISize() }
     }
 
     /// The Lab scan beam strength preset has changed: every window follows, and Settings if it is there.

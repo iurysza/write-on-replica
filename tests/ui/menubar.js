@@ -48,7 +48,7 @@ t.equal(
 );
 t.equal(
   titles(await menu('View')).slice(0, 14),
-  ['Command Palette ⌘P', '-', 'Read Mode ⌃⇧R', 'Alternates', '-', 'Overflow ⌃⇧D', 'Review ⌃⇧C', 'Source ⌃U', '-', 'Larger Text ⌘=', 'Smaller Text ⌘-', 'Usual Text Size ⌘0', '-', 'Enter Full Screen fnF'],
+  ['Command Palette ⌘P', '-', 'Read Mode ⌃⇧R', 'Alternates', '-', 'Overflow ⌃⇧D', 'Review ⌃⇧C', 'Source ⌃U', '-', 'Larger Text ⌘=', 'Smaller Text ⌘-', 'Default Text Size ⌘0', '-', 'Enter Full Screen fnF'],
   'View: the page’s switches, under the Control keys they have on the page',
 );
 t.equal(
@@ -57,7 +57,7 @@ t.equal(
   'Tools: what the page does to the text',
 );
 t.equal(titles(await menu('Window')).slice(0, 4), ['Minimize ⌘M', 'Zoom', '-', 'Bring All to Front'], 'Window');
-t.equal(titles(await menu('Help')).slice(-2), ['Keyboard Shortcuts', 'The Welcome Piece'], 'Help');
+t.equal(titles(await menu('Help')).slice(-2), ['Keyboard Shortcuts', 'Welcome Document'], 'Help');
 t.assert((await menu('File')).every((item) => item.separator || item.enabled), 'with a document in front, everything in File can be chosen');
 
 // --- the page's switches, and their ticks ----------------------------------------------------------
@@ -178,8 +178,8 @@ await pick('File', 'Open Recent', 'Clear Menu');
 // New, Open and the welcome piece each ask for a window.
 await t.key('n', { meta: true });
 await t.until(async () => (await shell()).windows.length === 2, 1500, 'Command+N to ask for a window');
-await pick('Help', 'The Welcome Piece');
-await t.until(async () => (await shell()).windows.length === 3, 1500, 'Help ▸ The Welcome Piece to ask for one');
+await pick('Help', 'Welcome Document');
+await t.until(async () => (await shell()).windows.length === 3, 1500, 'Help ▸ Welcome Document to ask for one');
 t.equal((await shell()).windows.slice(1).map((w) => w.kind), ['blank', 'welcome'], 'a blank page, and the welcome piece');
 await answer({ open: [] });
 await t.key('o', { meta: true });

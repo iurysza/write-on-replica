@@ -6,6 +6,12 @@ release that brings it.
 
 ## Unreleased
 
+- UI copy polish, redesigned modal cards, Global-only Shortcuts editor, and UI font size setting:
+  - Tightened chrome copy to crisp macOS-style labels and single-line captions across Settings (General, Appearance, AI, Shortcuts), Command Palette, Keyboard Shortcuts card, The Lab menu/guide/hints, context menu, and menus while preserving all command IDs and `keybindings.json` schema.
+  - Removed Vim Normal / Visual / Insert mode tabs and Vim keybinding editing from **Settings ▸ Shortcuts** ("Vim is Vim") while keeping the **Vim mode** and **Move by wrapped lines** toggles and full backwards compatibility for existing `keybindings.json` mode entries.
+  - Redesigned **The Lab** guide card and **Keyboard Shortcuts** card with a clean UI font stack, header with clickable `Esc` keycap pill, structured sections (**Proofread**, **Mark**, **Trim**), compact rows, and a single callout footer stating the no-rewrite promise, styled exclusively with CSS custom properties from `base.css`.
+  - Added a persisted **UI font size** setting (**Small**, **Default**, **Large**) under **Settings ▸ Appearance ▸ Interface** that scales all web chrome (cards, Lab menu/card/tip, Command Palette, Review sidebar, Overflow, Alternatives panel, Source view, context menu, tooltips, word count, and Vim mode badge) across open windows without affecting editor prose size.
+
 - Context audit & mechanical invariant enforcement: converted prose rules into executable static checks in `scripts/lint.mjs` (reduced-motion CSS coverage, keyboard/overlay wiring order and capture-phase `isComposing` guards, CLI read/review allowlist and `0600` socket permissions, `FileStore.ioQueue` `diskKnownText` discipline, WebKit/browser/asset/update trust boundaries, and APFS case-insensitivity safety) plus Swift/JS parity unit tests (`tests/unit/settings-parity.test.js`), fixed five drift bugs caught by those checks (four missing `isComposing` guards and missing reduced-motion CSS in `editor.css`), and pruned dead agent-facing prose following a blinded 18-run ablation eval.
 
 - Fixed **The Lab ▸ Fix punctuation and typos** rejecting valid multi-word typo fixes (such as

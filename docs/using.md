@@ -4,7 +4,7 @@ This guide covers every editor feature, the Markdown file format, AI provider se
 
 ## Writing and editing
 
-The first window opens on a short welcome piece in read mode: just the text and a word count at the top left. Click the word count, or press `Ctrl+Shift+R`, to toggle the tools on and off. Every window after the first starts blank, and **Help > The Welcome Piece** opens the sample again.
+The first window opens on a short welcome piece in read mode: just the text and a word count at the top left. Click the word count, or press `Ctrl+Shift+R`, to toggle the tools on and off. Every window after the first starts blank, and **Help > Welcome Document** opens the sample again.
 
 ### Command palette
 
@@ -74,7 +74,7 @@ Spell checking, autocorrection and smart quotes are off by default regardless of
 
 ### Themes
 
-Write On opens in its own dark theme. Open **Settings > Appearance > Theme** to choose **Light**, **Dark** or **Match system**, which follows the light or dark look of macOS as it changes.
+Write On opens in its own dark theme. Open **Settings > Appearance > Theme** to choose **Light**, **Dark** or **System**, which follows the light or dark look of macOS as it changes.
 
 Under **Colors**, pick one theme for the light look and one for the dark: the **Light** and **Dark** switch beside it shows each list, and the note under it names both picks and which is on screen. Click a theme, or Tab to the grid and use the arrow keys, `Home` and `End`. The page, the window, its title bar and **Settings** change at once, in every open window, and the picks persist across launches.
 
@@ -112,15 +112,17 @@ A file that is not a valid theme is left out of the grid. Run `node --test` afte
 
 **Settings > Appearance > Window > Translucent background** lets what is behind the window show through, blurred. It is off by default. **Strength** sets how much shows through; at every strength the theme's ground stays solid enough that the text keeps its contrast whatever is behind the window. The setting applies to every open window and persists across launches.
 
-### Font, text size and column width
+### Font, text size, column width and UI font size
 
 The text of the piece starts in IBM Plex Mono at 20px in a 780px column.
 
+Open **Settings > Appearance > Interface > UI font size** to choose **Small**, **Default** or **Large**. This scales cards, **The Lab**, Command Palette, **Review**, **Overflow**, the alternatives panel, Source view, context menus, tooltips, the word count and the Vim mode indicator across all open windows while leaving the editor's prose size untouched.
+
 Open **Settings > Appearance > Font** to choose from a curated list (IBM Plex Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro and Avenir Next) or choose **Other...** to search every font installed on your Mac. The piece, its versions in the alternatives panel, **Overflow** and the Markdown view use the chosen font; menus, buttons and handwritten labels stay fixed. The font persists across launches and syncs to every open window. If a chosen font is no longer installed on the Mac, the text falls back to IBM Plex Mono until it returns, and **Settings** notes the fallback.
 
-Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to change text size in 2px steps between 12px and 40px, and **View > Usual Text Size** (`Cmd+0`) to return to 20px. **Settings > Appearance > Text size** offers the same values. Line spacing scales proportionally and alternative marks stay aligned under their words. Text size persists across launches and syncs to every open window. Only the piece text changes size: panels, **Overflow** and the Markdown view stay fixed.
+Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to change text size in 2px steps between 12px and 40px, and **View > Default Text Size** (`Cmd+0`) to return to 20px. **Settings > Appearance > Text size** offers the same values. Line spacing scales proportionally and alternative marks stay aligned under their words. Text size persists across launches and syncs to every open window. Only the piece text changes size: panels, **Overflow** and the Markdown view stay fixed.
 
-Open **Settings > Appearance > Text width** to narrow or widen the writing column, from **Narrow (600 px)** and **Compact (680 px)** through **Usual (780 px)**, **Wide (920 px)** and **Wider (1120 px)** up to **Full** (the window width inside the gutters). Width changes apply immediately across every open window, persist across launches, and relayout alternative marks, the Vim block caret and Source view at once. Narrower windows still clamp the column inside the gutters.
+Open **Settings > Appearance > Text width** to narrow or widen the writing column, from **Narrow (600 px)** and **Compact (680 px)** through **Default (780 px)**, **Wide (920 px)** and **Wider (1120 px)** up to **Full** (the window width inside the gutters). Width changes apply immediately across every open window, persist across launches, and relayout alternative marks, the Vim block caret and Source view at once. Narrower windows still clamp the column inside the gutters.
 
 ### The Lab
 
@@ -166,11 +168,11 @@ Press `Escape` in the editor to enter normal mode. Open overlays (the alternativ
 
 Pressing `Ctrl+Shift+A` or `Ctrl+Shift+G` during visual mode creates alternatives for the exact visual selection. Pressing `Escape` in the panel returns the caret to that group in normal mode so `Ctrl+N` and `Ctrl+P` cycle its versions right away. While in visual mode, `Tab`, `Shift+Tab`, `Ctrl+N` and `Ctrl+P` cycle any single alternative group intersecting the selection (including a single character, a partial overlap, plain text enclosing one group or `V` on a line with one group) and reselect the newly shown version; when two or more groups overlap in the selection, select one group cleanly to cycle it.
 
-Moving a line with `dd` then `p` keeps its heading, ghosted text and alternative groups. Duplicating a line with `yy` then `p` (or pasting a second time) keeps formatting and ghosted text without duplicating group IDs. Inputs outside the page (alternatives panel rows and **Overflow**) always remain in insert typing. Every Vim command can be rebound under `"modes"` in `keybindings.json` or in **Settings > Shortcuts**; see [Commands, keys and modes](keybindings.md).
+Moving a line with `dd` then `p` keeps its heading, ghosted text and alternative groups. Duplicating a line with `yy` then `p` (or pasting a second time) keeps formatting and ghosted text without duplicating group IDs. Inputs outside the page (alternatives panel rows and **Overflow**) always remain in insert typing. Vim bindings stay standard and are not edited in **Settings > Shortcuts**; existing `"modes"` overrides in `keybindings.json` remain supported for backwards compatibility (see [Commands, keys and modes](keybindings.md)).
 
 ### Customizing shortcuts
 
-Open **Settings > Shortcuts** (`Cmd+,`) to view and change shortcuts directly in the app. Commands are grouped by category under **Global**, **Normal**, **Visual** and **Insert** tabs so you can customize both main shortcuts and per-mode Vim bindings.
+Open **Settings > Shortcuts** (`Cmd+,`) to view and change global app shortcuts directly in the app. Commands are grouped by category, alongside the **Vim mode** and **Move by wrapped lines** toggles.
 
 Click a command's shortcut pill (or navigate with `Tab` and the `Up`/`Down` arrow keys and press `Return` or `Space`), then press the new key. Press `Escape` to cancel recording, `Backspace` to clear a binding, `Shift+Backspace` to reset a row to its default, or use the Clear, Reset and **Reset All** buttons.
 

@@ -6,7 +6,7 @@
   z-index: 40;
   left: 0;
   top: 0;
-  width: 376px;
+  width: min(calc(376px * max(1, var(--ui-scale))), calc(100vw - 16px));
   box-sizing: border-box;
   padding: 5px;
   border: 1px solid var(--popover-edge);
@@ -30,11 +30,15 @@
 #menu .item {
   display: flex;
   justify-content: space-between;
-  height: 31px;
+  gap: 12px;
+  height: calc(31px * var(--ui-scale));
   padding: 0 10px;
   border-radius: 8px;
   color: var(--text);
-  font: 400 13px/31px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(31px * var(--ui-scale));
   white-space: pre;
   cursor: pointer;
 }
@@ -95,54 +99,201 @@ body.is-source #source {
 #card {
   left: 50%;
   top: 50%;
-  width: 500px;
-  max-height: calc(100% - 96px);
-  padding: 22px 26px 24px;
+  width: min(calc(500px * max(1, var(--ui-scale))), calc(100vw - 48px));
+  max-height: calc(100% - 88px);
+  padding: 0;
+  border-radius: 14px;
+  box-shadow: 0 20px 56px var(--shadow-deep);
   color: var(--text);
-  font: 400 13px/22px var(--mono);
+  font-family: var(--ui);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.45;
   overflow-y: auto;
   transform: translate(-50%, -50%) scale(0.96);
 }
 body.is-card #card {
   transform: translate(-50%, -50%) scale(1);
 }
-#card .title {
-  margin: 0 0 10px;
-  color: var(--accent);
-  font: var(--label);
-}
-#card .shortcut {
+#card .card-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  height: 31px;
-  line-height: 31px;
-  white-space: pre;
+  gap: 12px;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--card-divider);
 }
-#card .shortcut .keys {
+#card .title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: calc(15px * var(--ui-scale));
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+#card .card-close {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out);
+}
+#card .card-close:active {
+  transform: scale(0.95);
+}
+#card .card-close .kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border: 1px solid var(--keycap-edge);
+  border-radius: 6px;
+  background: var(--keycap-bg);
   color: var(--dim-text);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: calc(11px * var(--ui-scale));
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
 }
-#card .note {
-  margin: 14px 0 0;
+#card .card-close:hover .kbd {
+  color: var(--text);
+  background: var(--row-lit);
+}
+#card .card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 14px 18px 16px;
+}
+#card .card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#card .card-section-title {
+  margin: 0;
+  padding-left: 4px;
   color: var(--dim-text);
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: calc(10.5px * var(--ui-scale));
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-#card .hint {
-  margin: 10px 0 0;
-  color: var(--dim-text);
-  font-size: 12px;
+#card .card-group {
+  background: var(--card-surface);
+  border: 1px solid var(--card-divider);
+  border-radius: 10px;
+  overflow: hidden;
 }
-/* An entry of the Lab's guide: what an idea is called, and what it does. */
 #card .entry {
-  margin: 0 0 9px;
+  padding: 8px 12px;
+}
+#card .entry + .entry {
+  border-top: 1px solid var(--card-divider);
 }
 #card .entry .label,
 #card .entry .about {
   display: block;
 }
+#card .entry .label {
+  color: var(--text);
+  font-family: var(--ui);
+  font-weight: 500;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.35;
+}
 #card .entry .about {
+  margin-top: 2px;
   color: var(--dim-text);
-  font-size: 12px;
-  line-height: 19px;
+  font-family: var(--ui);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.4;
+}
+#card .card-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--card-callout-edge);
+  border-radius: 10px;
+  background: var(--card-callout-bg);
+}
+#card .card-callout-icon {
+  flex: none;
+  width: calc(15px * var(--ui-scale));
+  height: calc(15px * var(--ui-scale));
+  margin-top: 1px;
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#card .card-callout .note {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--ui);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.45;
+}
+#card[data-card="shortcuts"] .card-body {
+  gap: 10px;
+  padding: 12px 18px 14px;
+}
+#card .shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: calc(27px * var(--ui-scale));
+  padding: 2px 12px;
+  font-family: var(--ui);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.35;
+}
+#card .shortcut + .shortcut {
+  border-top: 1px solid var(--card-divider);
+}
+#card .shortcut .label {
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#card .shortcut .keys {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--keycap-edge);
+  border-radius: 5px;
+  background: var(--keycap-bg);
+  color: var(--dim-text);
+  font-family: var(--mono);
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.35;
+  white-space: pre;
+}
+#card .note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--dim-text);
+  font-family: var(--ui);
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.45;
 }
 
 /* --- the source view ---------------------------------------------------------------------- */
@@ -184,6 +335,8 @@ body.is-source #source {
   background: none;
   color: var(--dim-text);
   font: var(--label);
+  font-size: calc(20.2px * var(--ui-scale));
+  line-height: calc(28px * var(--ui-scale));
   cursor: pointer;
 }
 #source .copy {
@@ -202,7 +355,10 @@ body.is-source #source {
 #source .bytes {
   margin-left: auto;
   color: var(--dim-text);
-  font: 400 13px/28px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(28px * var(--ui-scale));
 }
 #source .copy {
   margin-left: 15.5px;
@@ -221,7 +377,10 @@ body.is-source #source {
   overflow-y: auto;
   outline: none;
   color: var(--text);
-  font: 400 13px/21px var(--write);
+  font-family: var(--write);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(21px * var(--ui-scale));
   white-space: pre-wrap;
   tab-size: 4;
   overflow-wrap: anywhere;
@@ -230,7 +389,7 @@ body.is-source #source {
   user-select: text;
 }
 #source .line {
-  min-height: var(--pitch);
+  min-height: calc(var(--pitch) * var(--ui-scale));
 }
 /* Half a pixel up, and each line rounds to the same device pixel as the clip's. */
 #source .line:first-child {
@@ -289,7 +448,10 @@ body.is-palette #palette {
   background: transparent;
   color: var(--text);
   caret-color: var(--accent);
-  font: 400 14px/22px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(14px * var(--ui-scale));
+  line-height: calc(22px * var(--ui-scale));
   -webkit-user-select: text;
   user-select: text;
 }
@@ -302,7 +464,10 @@ body.is-palette #palette {
   border: 1px solid var(--edge);
   border-radius: 5px;
   color: var(--dim-text);
-  font: 400 11px/16px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(11px * var(--ui-scale));
+  line-height: calc(16px * var(--ui-scale));
   letter-spacing: 0.02em;
 }
 #palette .list {
@@ -315,12 +480,15 @@ body.is-palette #palette {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
+  min-height: calc(34px * var(--ui-scale));
   padding: 5px 10px;
   box-sizing: border-box;
   border-radius: 8px;
   color: var(--text);
-  font: 400 13px/20px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(20px * var(--ui-scale));
   cursor: pointer;
 }
 #palette .row .label {
@@ -341,13 +509,19 @@ body.is-palette #palette {
   border-radius: 4px;
   background: var(--palette-group-bg);
   color: var(--dim-text);
-  font: 400 11px/17px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(11px * var(--ui-scale));
+  line-height: calc(17px * var(--ui-scale));
   white-space: nowrap;
 }
 #palette .row .keys {
   flex: none;
   color: var(--dim-text);
-  font: 400 12px/18px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(18px * var(--ui-scale));
   white-space: pre;
   text-align: right;
 }
@@ -372,7 +546,10 @@ body.is-palette #palette {
   padding: 26px 14px;
   text-align: center;
   color: var(--dim-text);
-  font: 400 13px/20px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(20px * var(--ui-scale));
 }
 
 /* --- explosions --------------------------------------------------------------------------- */
@@ -409,6 +586,7 @@ body.is-palette #palette {
   body.is-palette #palette {
     transition: opacity 110ms ease;
   }
+  #card .card-close:active,
   #source .copy:active {
     transform: none;
   }

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as textsize from '../../web/src/textsize.js';
 import * as textwidth from '../../web/src/textwidth.js';
+import * as uisize from '../../web/src/uisize.js';
 import * as font from '../../web/src/font.js';
 import * as theme from '../../web/src/theme.js';
 import { MUST_KEEP_KEY, RESERVED_OWNER } from '../../web/src/keys/keymap.js';
@@ -75,6 +76,25 @@ test('Swift AppSettings.TextWidth and web/src/textwidth.js agree on cases, title
   const fallback = /static\s+func\s+textWidth\([\s\S]*?else\s*\{\s*return\s+\.([a-z]+)\s*\}/.exec(appSettingsSwift);
   assert.ok(fallback, 'AppSettings.textWidth(from:) fallback must exist');
   assert.equal(fallback[1], textwidth.USUAL);
+});
+
+test('Swift AppSettings.UISize and web/src/uisize.js agree on cases, titles, and default', () => {
+  const swiftCases = extractSwiftEnumCases(appSettingsSwift, 'UISize');
+  assert.deepEqual(
+    swiftCases,
+    uisize.SIZES.map((s) => s.id),
+  );
+  const uiSizeBlock = /enum\s+UISize:\s*String[\s\S]*?\n    \}/.exec(appSettingsSwift);
+  assert.ok(uiSizeBlock, 'AppSettings.UISize enum must exist');
+  for (const entry of uisize.SIZES) {
+    const titleRe = new RegExp(`case\\s+\\.${entry.id}:\\s*return\\s+"([^"]+)"`);
+    const m = titleRe.exec(uiSizeBlock[0]);
+    assert.ok(m, `AppSettings.UISize.${entry.id} title must exist`);
+    assert.equal(m[1], entry.label);
+  }
+  const fallback = /static\s+func\s+uiSize\([\s\S]*?else\s*\{\s*return\s+\.([a-z]+)\s*\}/.exec(appSettingsSwift);
+  assert.ok(fallback, 'AppSettings.uiSize(from:) fallback must exist');
+  assert.equal(fallback[1], uisize.USUAL);
 });
 
 test('Swift AppSettings scan presets and web/src/fx/scan-shader.js agree on cases and defaults', () => {

@@ -40,7 +40,7 @@ t.equal(shown.textWidth, 'usual', 'Settings shows usual selected');
 t.equal(shown.clipped, [], 'Settings Appearance has no clipped text');
 t.assert(
   shown.textWidths[0].startsWith('Narrow') &&
-    shown.textWidths.includes('Usual (780 px)') &&
+    shown.textWidths.includes('Default (780 px)') &&
     shown.textWidths.at(-1) === 'Full',
   `Settings offers widths from narrow to full with usual marked: ${shown.textWidths.join(', ')}`,
 );

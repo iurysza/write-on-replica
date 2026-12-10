@@ -92,13 +92,11 @@ t.equal(rowOf(shown, 'quit')?.keys, ['Cmd+Q'], 'Settings shows default Cmd+Q on 
 t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'Settings shows default keys on bold row');
 t.equal(shown.keysCanResetAll, true, 'Reset All enabled when ignored hand edits exist');
 
-// Normal mode row also shows the read-guard problem and keeps default 'h'.
-const normalShown = await settings({ keysScope: 'normal' });
-t.equal(rowOf(normalShown, 'vim.left')?.keys, ['h'], 'vim.left keeps default h');
+// Normal mode keymap still enforces the read guard and keeps default 'h' (even though Settings has no Vim tabs).
+t.equal(keys.keymap.keysIn('normal', 'vim.left'), ['h'], 'vim.left keeps default h in keymap');
 t.assert(
-  rowOf(normalShown, 'vim.left')?.problemVisible === true &&
-    (rowOf(normalShown, 'vim.left')?.problem ?? '').includes('Cmd+Q'),
-  `vim.left shows Cmd+Q row problem (${rowOf(normalShown, 'vim.left')?.problem})`,
+  (keys.keymap.rowProblem('normal', 'vim.left') ?? '').includes('Cmd+Q'),
+  `vim.left records Cmd+Q read-guard problem (${keys.keymap.rowProblem('normal', 'vim.left')})`,
 );
 
 // --- 2. Reset works on the empty Quit row (and recording Cmd+Q repairs it too) ---------------------
@@ -146,12 +144,6 @@ let afterBom = (await t.call('test.keys')).text;
 t.equal(afterBom.charCodeAt(0), 0xfeff, 'BOM preserved after global set');
 t.assert(!/(?<!\r)\n/.test(afterBom), 'CRLF preserved after global set');
 t.equal((await t.call('test.keys')).problems, [], 'BOM file parsed with zero problems');
-
-await settings({ keysScope: 'normal', keysStartRecord: 'vim.left' });
-await settings({ keysPress: { key: 'F8' } });
-afterBom = (await t.call('test.keys')).text;
-t.equal(afterBom.charCodeAt(0), 0xfeff, 'BOM preserved after mode set');
-t.assert(!/(?<!\r)\n/.test(afterBom), 'CRLF preserved after mode set');
 
 await settings({ keysScope: 'global', keysReset: 'bold' });
 afterBom = (await t.call('test.keys')).text;

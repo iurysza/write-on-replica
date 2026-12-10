@@ -161,7 +161,7 @@ await t.until(() => menu.getAnimations({ subtree: false }).length === 0, 1500, '
     ['The Lab guide…', 'Fix punctuation and typos', 'Mark the weakest sentences', 'Mark sentences that run long', 'Mark convoluted sentences', 'Mark words that don’t fit the tone', 'Mark hedges and filler'],
     'its seven lines, word for word',
   );
-  t.equal(rows()[0].querySelector('.note').textContent, 'what each idea does', 'the first says what it is for');
+  t.equal(rows()[0].querySelector('.note').textContent, 'Overview', 'the first says what it is for');
   t.equal(
     levels().map((button) => [button.querySelector('.name').textContent, button.querySelector('.amount')?.textContent ?? '']),
     [['Original', ''], ['Slight trim', '~10%'], ['Tighten more', '~20%'], ['Even sharper', '~30%'], ['Cut in half', '~50%']],
@@ -219,7 +219,7 @@ t.assert(!ui.get('lab'), 'choosing a level closes the popover');
 t.assert(shown(card), 'and puts a card at the foot of the page');
 {
   t.equal(title(), 'Slight trim Reading…', 'the card names the trim and says it is reading');
-  t.equal(card.querySelector('.hint').textContent, 'Faded words would be ghosted. Click one to revive it.', 'with what the fading will mean');
+  t.equal(card.querySelector('.hint').textContent, 'Faded words will be ghosted. Click a passage to revive it.', 'with what the fading will mean');
   t.equal(actions(), ['Ghost all', 'Cancel'], 'and two buttons');
   await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, 'the card to finish opening');
   const box = card.getBoundingClientRect();
@@ -521,7 +521,7 @@ await load();
   await t.settle();
   const asks = (await asked()).length;
   await choose('Slight trim');
-  t.equal(card.querySelector('.hint').textContent, 'There is nothing here to read.', 'a page with no paragraphs has nothing for a pass to read');
+  t.equal(card.querySelector('.hint').textContent, 'Add text before running The Lab.', 'a page with no paragraphs has nothing for a pass to read');
   t.equal((await asked()).length, asks, 'and the model is not asked');
   await act('Done');
   await load();
@@ -537,7 +537,7 @@ await load();
   t.equal(title(), 'Slight trim Reading…', 'while it still reads');
   await t.call('test.ai', { release: true });
   await t.until(() => lab.pass() === 'proposal', 4000, 'the proposal');
-  t.equal(card.querySelector('.hint').textContent, 'Faded words would be ghosted. Click one to revive it.', 'and once the answer has come, the line is as it was');
+  t.equal(card.querySelector('.hint').textContent, 'Faded words will be ghosted. Click a passage to revive it.', 'and once the answer has come, the line is as it was');
   await act('Cancel');
 }
 
@@ -573,14 +573,14 @@ await act('Cancel');
 await answer([{ s: 1, text: 'Something else entirely.', need: 5 }]);
 await choose('Cut in half');
 await t.until(() => actions().length === 1, 3000, 'the card to give up');
-t.equal(card.querySelector('.hint').textContent, 'The AI found nothing it could cut without rewording.', 'an answer with nothing usable says so');
+t.equal(card.querySelector('.hint').textContent, 'Nothing could be cut without rewording.', 'an answer with nothing usable says so');
 t.same(html(), before, 'and changes nothing');
 await act('Done');
 // A piece the model would not shorten.
 await answer(SAID.map((said, i) => ({ s: said.s, text: [S1, S2, P2][i] ?? said.text, need: 5 })));
 await choose('Slight trim');
 await t.until(() => actions().length === 1, 3000, 'the card to give up');
-t.equal(card.querySelector('.hint').textContent, 'The AI found nothing to cut.', 'an answer that would cut nothing says that');
+t.equal(card.querySelector('.hint').textContent, 'Nothing to cut.', 'an answer that would cut nothing says that');
 await act('Done');
 // An answer that leaves out most of the piece is asked for once more. (The real model did
 // it once in a dozen askings: one sentence of twenty-seven, and then it stopped.)

@@ -17,7 +17,7 @@ const first = await t.call('test.look', {});
 t.equal([first.theme, first.opaque, first.blur, first.ground], ['write-on', true, false, ground()], 'the window is opaque, in the same ground as the page');
 
 const shown = await settings({ section: 'appearance' });
-t.equal(shown.themeModes, ['Light', 'Dark', 'Match system'], 'Settings offers light, dark and as the system is');
+t.equal(shown.themeModes, ['Light', 'Dark', 'System'], 'Settings offers Light, Dark, and System');
 t.equal([shown.themeMode, shown.themeList, shown.theme], ['dark', 'dark', 'write-on'], 'and shows the dark themes, the app’s own chosen');
 t.assert(shown.themes.length >= 3 && shown.themes[0] === 'write-on', 'the app’s own comes first');
 t.assert(shown.keyReachable.includes('Colors') && shown.keyReachable.includes('Theme'), `Tab reaches the theme controls (${shown.keyReachable.join(', ')})`);

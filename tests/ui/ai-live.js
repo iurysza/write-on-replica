@@ -165,7 +165,7 @@ const mark = async (label, counted) => {
   // its answer could be read, in the shape the Lab asked for, is what is looked for.
   const before = editor.getState().html;
   const pass = await mark('Mark hedges and filler', /^Mark hedges and filler \d+ marked$/);
-  t.assert(pass.found ? pass.marked.length > 0 : pass.said === 'The AI marked nothing.', `the answer could be read: ${pass.said}`);
+  t.assert(pass.found ? pass.marked.length > 0 : pass.said === 'Nothing to mark.', `the answer could be read: ${pass.said}`);
   t.equal(editor.getState().html, before, 'and nothing in the piece is changed');
   lab.dismiss();
   await t.settle();

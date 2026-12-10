@@ -6,7 +6,7 @@ export const USUAL = 'usual';
 export const WIDTHS = [
   { id: 'narrow', label: 'Narrow (600 px)', css: '600px', px: 600 },
   { id: 'compact', label: 'Compact (680 px)', css: '680px', px: 680 },
-  { id: 'usual', label: 'Usual (780 px)', css: '780px', px: 780 },
+  { id: 'usual', label: 'Default (780 px)', css: '780px', px: 780 },
   { id: 'wide', label: 'Wide (920 px)', css: '920px', px: 920 },
   { id: 'wider', label: 'Wider (1120 px)', css: '1120px', px: 1120 },
   { id: 'full', label: 'Full', css: '100%', px: null },

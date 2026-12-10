@@ -24,6 +24,7 @@ import { initReach } from './features/reach.js';
 import { createFiles } from './features/files.js';
 import { initTextSize } from './features/textsize.js';
 import { initTextWidth } from './features/textwidth.js';
+import { initUISize } from './features/uisize.js';
 import { initFont } from './features/font.js';
 import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
@@ -108,6 +109,13 @@ const textWidth = initTextWidth({
     window.dispatchEvent(new Event('resize'));
   },
 });
+const uiSize = initUISize({
+  native,
+  saved: saved?.uiSize,
+  laidOut: () => {
+    window.dispatchEvent(new Event('resize'));
+  },
+});
 // And its font. The marks, the block caret and the source view are measured from the text:
 // they hear that it has been laid out afresh the way they hear of everything else that
 // does that, a font arriving and the window changing.
@@ -140,7 +148,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
+window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
 
 // Everything is listening: now the document.
 files.show(start);

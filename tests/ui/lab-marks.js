@@ -77,7 +77,7 @@ const MARKS = {
     { n: 1, text: 'words that are not there', reason: 'Made up.' },
   ],
 };
-const WHY = 'Hover a mark to see why. Click one to dismiss it.';
+const WHY = 'Hover a mark to see why. Click to dismiss.';
 // The answer waits until the test releases it, so the test sees the reading state on a slow
 // Mac too. A delay of 0.9 s was used before, and on a slow Mac at GitHub the answer came first.
 await answer(MARKS, { firstMs: 0, hold: true });
@@ -187,8 +187,8 @@ for (const [label, asks] of [
   const asks = await count();
   await answer({ marks: [] });
   await pick('Mark convoluted sentences');
-  await t.until(() => /nothing/.test(hint()), 3000, 'the card to say there is nothing');
-  t.equal([title(), hint(), actions().join(' | ')], ['Mark convoluted sentences', 'The AI marked nothing.', 'Done'], 'an answer with no marks says so');
+  await t.until(() => /nothing/i.test(hint()), 3000, 'the card to say there is nothing');
+  t.equal([title(), hint(), actions().join(' | ')], ['Mark convoluted sentences', 'Nothing to mark.', 'Done'], 'an answer with no marks says so');
   t.equal(await count(), asks + 1, 'from one request: nothing to mark is an answer');
   await act('Done');
 }
@@ -227,7 +227,7 @@ const FIXES = {
     { n: 4, find: 'fine', replace: 'fine', reason: 'Nothing to change.' },
   ],
 };
-const FIX_HINT = 'Hover a mark to see the fix. Click one to keep the original.';
+const FIX_HINT = 'Hover a mark to see the fix. Click to keep the original.';
 await answer(FIXES, { firstMs: 0, hold: true });
 await pick('Fix punctuation and typos');
 t.equal([title(), hint(), actions().join(' | ')], ['Fix punctuation and typos Reading…', FIX_HINT, 'Done'], 'the typo pass reads like the others');
@@ -338,8 +338,8 @@ await load();
   const asks = await count();
   await answer({ fixes: [] });
   await pick('Fix punctuation and typos');
-  await t.until(() => /no slips/.test(hint()), 3000, 'the card to say there is nothing');
-  t.equal([title(), hint(), actions().join(' | ')], ['Fix punctuation and typos', 'The AI found no slips.', 'Done'], 'a clean page says so');
+  await t.until(() => /no typos/i.test(hint()), 3000, 'the card to say there is nothing');
+  t.equal([title(), hint(), actions().join(' | ')], ['Fix punctuation and typos', 'No typos or punctuation slips found.', 'Done'], 'a clean page says so');
   t.equal(await count(), asks + 2, 'after asking twice');
   await act('Done');
 }
@@ -370,7 +370,7 @@ for (const [what, first, also = {}] of [
   await answer({ marks: [{ n: 1, text: 'words that are not there', reason: 'Made up.' }] });
   await pick('Mark the weakest sentences');
   await t.until(() => lab.pass() === 'failed', 4000, 'the card to give up');
-  t.equal([title(), hint(), actions().join(' | ')], ['Mark the weakest sentences', 'The AI quoted words that are not in the text. Try again.', 'Done'], 'two answers that quote nothing in the text: the card says so');
+  t.equal([title(), hint(), actions().join(' | ')], ['Mark the weakest sentences', 'Response did not match the text. Try again.', 'Done'], 'two answers that quote nothing in the text: the card says so');
   t.equal(await count(), asks + 2, 'after asking twice');
   await act('Done');
 }
@@ -407,17 +407,17 @@ for (const [what, first, also = {}] of [
     [
       'rewrite rejection',
       { fixes: [{ n: 1, find: "can't avoid to be take a back", replace: "can't help being taken aback", reason: 'Rephrase.' }] },
-      'The AI tried to rewrite the text instead of fixing typos. Try again.',
+      'Response rewrote text instead of fixing typos. Try again.',
     ],
     [
       'no-op rejection',
       { fixes: [{ n: 1, find: 'Berlin', replace: 'Berlin', reason: 'No change.' }] },
-      'The AI found no slips.',
+      'No typos or punctuation slips found.',
     ],
     [
       'unmatched quote rejection',
       { fixes: [{ n: 1, find: 'words not in the paragraph', replace: 'words', reason: 'Not there.' }] },
-      'The AI quoted words that are not in the text. Try again.',
+      'Response did not match the text. Try again.',
     ],
   ]) {
     const asks = await count();
@@ -445,8 +445,13 @@ for (const [what, first, also = {}] of [
     ['Fix punctuation and typos', 'Mark the weakest sentences', 'Mark sentences that run long', 'Mark convoluted sentences', 'Mark words that don’t fit the tone', 'Mark hedges and filler', 'Slight trim to Cut in half'],
     'it lists every idea',
   );
-  for (const [label, about] of entries) t.equal(about.split(/(?<=[.!?])\s+/).length, 2, `two sentences on “${label}”`);
-  t.assert(/never rewrites/.test(sheet.textContent), 'and says the AI never rewrites');
+  for (const [label, about] of entries) {
+    t.assert(about.length > 10 && !/Nothing is changed\./.test(about), `tight non-repetitive copy on “${label}”: ${about}`);
+  }
+  const sections = [...sheet.querySelectorAll('.card-section-title')].map((n) => n.textContent);
+  t.equal(sections, ['Proofread', 'Mark', 'Trim'], 'guide card groups passes into Proofread, Mark, and Trim');
+  t.assert(sheet.querySelector('.card-close .kbd')?.textContent === 'Esc', 'header shows Esc keycap close pill');
+  t.assert(/never rewrites/i.test(sheet.textContent), 'and states the core promise once in the callout footer');
   const box = sheet.getBoundingClientRect();
   t.assert(box.top > 20 && box.bottom < innerHeight - 20, 'the card fits the window');
   await t.until(() => getComputedStyle(menu).visibility === 'hidden', 1000, 'the popover to be out of the way');

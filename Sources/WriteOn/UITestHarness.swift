@@ -438,26 +438,24 @@ final class UITestHarness {
                 panel.strengthSlider.integerValue = strength
                 send(panel.strengthSlider)
             }
-            // Keys editor controls in Settings ▸ Shortcuts.
+            // Keys editor controls in Settings ▸ Shortcuts (Global app shortcuts only).
             let keysEditor = panel.shortcutsEditor
             if let scopeName = params["keysScope"] as? String {
-                guard let scope = ShortcutsEditorView.Scope(rawValue: scopeName),
-                      let idx = ShortcutsEditorView.Scope.allCases.firstIndex(of: scope)
-                else { return reply(.failure(Bridge.Failure("test.settings knows no keysScope called \(scopeName)"))) }
-                keysEditor.scopeControl.selectedSegment = idx
-                send(keysEditor.scopeControl)
+                guard scopeName == KeyBindingsRules.globalMode else {
+                    return reply(.failure(Bridge.Failure("test.settings only exposes global shortcuts in Settings (not \(scopeName))")))
+                }
             }
             if let cmd = params["keysFocus"] as? String {
                 let win = panel.ensureWindow()
                 guard let row = keysEditor.row(for: cmd) else {
-                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope.rawValue)")))
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope)")))
                 }
                 win.makeFirstResponder(row.recorder)
             }
             if let cmd = params["keysStartRecord"] as? String {
                 let win = panel.ensureWindow()
                 guard let row = keysEditor.row(for: cmd) else {
-                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope.rawValue)")))
+                    return reply(.failure(Bridge.Failure("keys editor has no row called \(cmd) in \(keysEditor.scope)")))
                 }
                 win.makeFirstResponder(row.recorder)
                 row.recorder.startRecording()
@@ -508,6 +506,13 @@ final class UITestHarness {
                 guard index >= 0 else { return reply(.failure(Bridge.Failure("test.settings knows no text width called \(width)"))) }
                 panel.textWidthPopup.selectItem(at: index)
                 send(panel.textWidthPopup)
+            }
+            if let uiSize = params["uiSize"] as? String {
+                guard let size = AppSettings.UISize(rawValue: uiSize),
+                      let index = AppSettings.UISize.allCases.firstIndex(of: size)
+                else { return reply(.failure(Bridge.Failure("test.settings knows no uiSize called \(uiSize)"))) }
+                panel.uiSizeControl.selectedSegment = index
+                send(panel.uiSizeControl)
             }
             if let updates = params["updates"] as? Bool {
                 panel.updatesSwitch.state = updates ? .on : .off
@@ -586,7 +591,8 @@ final class UITestHarness {
                     "strength": panel.strengthSlider.integerValue,
                     "strengthEnabled": panel.strengthSlider.isEnabled,
                     "keyReachable": panel.keyReachable(),
-                    "keysScope": keysEditor.scope.rawValue,
+                    "keysScope": keysEditor.scope,
+                    "keysHasModeTabs": false,
                     "keysRecording": keysEditor.recordingCommand ?? NSNull(),
                     "keysNotice": keysEditor.noticeMessage,
                     "keysHasConflict": keysEditor.pendingConflict != nil,
@@ -600,6 +606,8 @@ final class UITestHarness {
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
                     "textWidth": panel.textWidthPopup.selectedItem?.representedObject as? String ?? "",
                     "textWidths": panel.textWidthPopup.itemArray.map(\.title),
+                    "uiSize": AppSettings.UISize.allCases.indices.contains(panel.uiSizeControl.selectedSegment) ? AppSettings.UISize.allCases[panel.uiSizeControl.selectedSegment].rawValue : "",
+                    "uiSizes": AppSettings.UISize.allCases.map(\.title),
                     "updates": panel.updatesSwitch.state == .on,
                     "updatesEnabled": panel.updatesSwitch.isEnabled,
                     "updatesNote": panel.updatesNote.stringValue,
@@ -932,6 +940,11 @@ final class UITestHarness {
         // which has to be the width the page makes of it (widthFrom in web/src/textwidth.js).
         bridge.on("test.textWidth", sync: { params in
             ["width": AppSettings.textWidth(from: params["kept"]).rawValue] as [String: Any]
+        })
+        // test.uiSize { kept } -> { size }: the UI size the shell makes of a kept value,
+        // which has to be the size the page makes of it (uiSizeFrom in web/src/uisize.js).
+        bridge.on("test.uiSize", sync: { params in
+            ["size": AppSettings.uiSize(from: params["kept"]).rawValue] as [String: Any]
         })
         // test.theme { holding } -> { theme }: whether the shell takes what a file holds for a
         // theme, which has to be as the page does (themeFrom in web/src/theme.js).

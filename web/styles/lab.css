@@ -11,7 +11,7 @@
   left: 0;
   right: 0;
   bottom: 13px;
-  width: 620px;
+  width: min(calc(620px * max(1, var(--ui-scale))), calc(100vw - 32px));
   box-sizing: border-box;
   margin: 0 auto;
   padding: 10px 0 14px;
@@ -48,7 +48,10 @@
   gap: 10px;
   margin: 0 12px;
   padding: 0 4px 2px;
-  font: 400 12px/20px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(20px * var(--ui-scale));
 }
 #labmenu .scope[hidden],
 #labmenu .scope-rule[hidden],
@@ -61,7 +64,7 @@
   gap: 4px;
 }
 #labmenu .scope-btn {
-  height: 24px;
+  height: calc(24px * var(--ui-scale));
   box-sizing: border-box;
   margin: 0;
   padding: 0 9px;
@@ -69,7 +72,10 @@
   border-radius: 5px;
   background: none;
   color: var(--dim-text);
-  font: 400 12px/22px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(22px * var(--ui-scale));
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -98,19 +104,22 @@
 }
 #labmenu .scope-note {
   color: var(--dim-text);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui-scale));
   white-space: nowrap;
 }
 
 #labmenu .row {
   display: flex;
   justify-content: space-between;
-  height: 32.5px;
+  height: calc(32.5px * var(--ui-scale));
   margin: 0 6px;
   padding: 0 10px;
   border-radius: 8px;
   color: var(--text);
-  font: 400 14px/32.5px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(14px * var(--ui-scale));
+  line-height: calc(32.5px * var(--ui-scale));
   white-space: pre;
   cursor: pointer;
 }
@@ -121,7 +130,7 @@
   position: relative;
   top: -0.5px;
   color: var(--dim-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale));
 }
 /* The clip's browser sets each line of text on a whole pixel, so with lines 32.5px apart
    every other one stands half a pixel lower. */
@@ -150,7 +159,7 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  height: 45.5px;
+  height: calc(45.5px * var(--ui-scale));
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -158,7 +167,10 @@
   border-radius: 5px;
   background: none;
   color: var(--text);
-  font: 400 13px/16px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: calc(16px * var(--ui-scale));
   cursor: pointer;
   transition:
     background-color 140ms ease,
@@ -175,12 +187,12 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 6.8px;
+  top: calc(6.8px * var(--ui-scale));
 }
 #labmenu .level .amount {
-  top: 22.8px;
+  top: calc(22.8px * var(--ui-scale));
   color: var(--dim-text);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale));
 }
 #labmenu .level.is-hovered {
   background: var(--row-lit);
@@ -207,7 +219,7 @@
   left: 0;
   right: 0;
   bottom: 55px;
-  width: 500px;
+  width: min(calc(500px * max(1, var(--ui-scale))), calc(100vw - 32px));
   box-sizing: border-box;
   margin: 0 auto;
   padding: 8px 14px 10px;
@@ -216,7 +228,10 @@
   background: var(--popover);
   box-shadow: 0 10px 20px var(--shadow);
   color: var(--text);
-  font: 400 12px/19.5px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(19.5px * var(--ui-scale));
   opacity: 0;
   transform: translateY(6px) scale(0.97);
   transform-origin: bottom center;
@@ -233,7 +248,7 @@
     opacity 150ms var(--ease-out);
 }
 #labcard p {
-  height: 19.5px;
+  height: calc(19.5px * var(--ui-scale));
   margin: 0;
   white-space: pre;
 }
@@ -247,7 +262,10 @@
   border-radius: 999px;
   background: var(--palette-group-bg);
   color: var(--dim-text);
-  font: 400 10.5px/16px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10.5px * var(--ui-scale));
+  line-height: calc(16px * var(--ui-scale));
   vertical-align: 1px;
 }
 /* With the space before it, 12px after the name. */
@@ -269,7 +287,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
+  height: calc(22px * var(--ui-scale));
   box-sizing: border-box;
   margin: 0;
   padding: 0.5px 8px 0;
@@ -277,7 +295,10 @@
   border-radius: 5px;
   background: none;
   color: var(--text);
-  font: 400 12px/20px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(20px * var(--ui-scale));
   white-space: nowrap;
   cursor: pointer;
   opacity: 1;
@@ -295,7 +316,7 @@
 }
 #labcard .actions button .key {
   color: var(--dim-text);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale));
 }
 #labcard .actions button.is-hovered {
   background: var(--row-lit);
@@ -490,7 +511,10 @@ html[data-scan-strength="vivid"][style*="color-scheme: light"] #scan::before {
   background: var(--popover);
   box-shadow: 0 6px 16px var(--shadow);
   color: var(--text);
-  font: 400 12px/18px var(--mono);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: calc(18px * var(--ui-scale));
   white-space: pre-wrap;
   pointer-events: none;
   opacity: 0;

@@ -95,7 +95,7 @@ final class KeyRecorderControl: NSView {
         self.keys = keys
         self.isCustom = isCustom
         super.init(frame: .zero)
-        toolTip = "Click or press Return to record a shortcut"
+        toolTip = "Click or press Return to record shortcut"
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -257,23 +257,11 @@ final class KeyRecorderControl: NSView {
 
 // MARK: - ShortcutsEditorView
 
-/// The Keys editor inside Settings ▸ Shortcuts: mode selector (Global, Normal, Visual,
-/// Insert), Reset All button, inline conflict/refusal banner, and grouped command rows
-/// built dynamically from the runtime catalog (defaults.js + keymap).
+/// The Global app shortcuts editor inside Settings ▸ Shortcuts: Reset All button, inline
+/// conflict/refusal banner, and grouped Global command rows built dynamically from the
+/// runtime catalog (defaults.js + keymap). Vim motions are fixed ("Vim is Vim") and not
+/// edited here; existing keybindings.json mode overrides remain backwards-compatible.
 final class ShortcutsEditorView: NSView {
-    enum Scope: String, CaseIterable {
-        case global, normal, visual, insert
-
-        var title: String {
-            switch self {
-            case .global: return "Global"
-            case .normal: return "Normal"
-            case .visual: return "Visual"
-            case .insert: return "Insert"
-            }
-        }
-    }
-
     struct PendingConflict {
         let mode: String
         let command: String
@@ -306,14 +294,13 @@ final class ShortcutsEditorView: NSView {
     var onApplyResetAll: (() -> String?)?
     var onLayoutChanged: (() -> Void)?
 
-    private(set) var scope: Scope = .global
+    let scope: String = KeyBindingsRules.globalMode
     private(set) var catalog: [KeyBindingEntry] = []
     private(set) var invalidJson: String?
     private(set) var rows: [CommandRow] = []
     private(set) var pendingConflict: PendingConflict?
     private(set) var noticeMessage: String = ""
 
-    let scopeControl = NSSegmentedControl(labels: Scope.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let resetAllButton = NSButton(title: "Reset All", target: nil, action: nil)
     let conflictCancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     let conflictReplaceButton = NSButton(title: "Replace", target: nil, action: nil)
@@ -336,25 +323,19 @@ final class ShortcutsEditorView: NSView {
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     private func build() {
-        let title = NSTextField(labelWithString: "Keys")
+        let title = NSTextField(labelWithString: "App Shortcuts")
         title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         title.setContentHuggingPriority(.required, for: .horizontal)
-
-        scopeControl.controlSize = .small
-        scopeControl.selectedSegment = 0
-        scopeControl.target = self
-        scopeControl.action = #selector(scopeChanged(_:))
-        scopeControl.setAccessibilityLabel("Shortcut mode")
 
         resetAllButton.controlSize = .small
         resetAllButton.bezelStyle = .rounded
         resetAllButton.target = self
         resetAllButton.action = #selector(resetAllClicked(_:))
         resetAllButton.isEnabled = false
-        resetAllButton.toolTip = "Reset all customized shortcuts back to their defaults"
+        resetAllButton.toolTip = "Reset all app shortcuts to defaults"
 
         let header = NSView()
-        for view in [title, scopeControl, resetAllButton] as [NSView] {
+        for view in [title, resetAllButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -363,12 +344,10 @@ final class ShortcutsEditorView: NSView {
             title.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             resetAllButton.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             resetAllButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            scopeControl.trailingAnchor.constraint(equalTo: resetAllButton.leadingAnchor, constant: -8),
-            scopeControl.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            scopeControl.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 10),
+            resetAllButton.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 10),
             header.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
-            scopeControl.topAnchor.constraint(greaterThanOrEqualTo: header.topAnchor),
-            scopeControl.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
+            resetAllButton.topAnchor.constraint(greaterThanOrEqualTo: header.topAnchor),
+            resetAllButton.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
         ])
 
         // Inline conflict / refusal / invalid-JSON banner (hidden when idle).
@@ -447,21 +426,11 @@ final class ShortcutsEditorView: NSView {
 
     // MARK: Public state updates
 
-    func select(scope next: Scope) {
-        if scope == next && scopeControl.selectedSegment == Scope.allCases.firstIndex(of: next) { return }
-        stopRecording()
-        clearBanner(keepInvalidJson: true)
-        scope = next
-        if let index = Scope.allCases.firstIndex(of: next) {
-            scopeControl.selectedSegment = index
-        }
-        rebuildRows()
-    }
-
     func update(catalog: [KeyBindingEntry], invalidJson: String?) {
         self.catalog = catalog
         self.invalidJson = invalidJson
-        resetAllButton.isEnabled = invalidJson == nil && catalog.contains { $0.custom || $0.inFile || $0.problem != nil }
+        let scoped = catalog.filter { $0.mode == scope }
+        resetAllButton.isEnabled = invalidJson == nil && scoped.contains { $0.custom || $0.inFile || $0.problem != nil }
 
         if let invalidJson {
             showNotice(invalidJson, isConflict: false)
@@ -469,7 +438,6 @@ final class ShortcutsEditorView: NSView {
             clearBanner(keepInvalidJson: false)
         }
 
-        let scoped = catalog.filter { $0.mode == scope.rawValue }
         let signature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
         if signature == renderedSignature && !rows.isEmpty {
             // Update in place so focus and scroll position stay undisturbed.
@@ -498,7 +466,7 @@ final class ShortcutsEditorView: NSView {
     }
 
     func row(for command: String, in mode: String? = nil) -> CommandRow? {
-        let targetMode = mode ?? scope.rawValue
+        let targetMode = mode ?? scope
         return rows.first { $0.entry.mode == targetMode && $0.entry.command == command }
     }
 
@@ -518,12 +486,6 @@ final class ShortcutsEditorView: NSView {
     }
 
     // MARK: Actions
-
-    @objc private func scopeChanged(_ sender: NSSegmentedControl) {
-        let index = sender.selectedSegment
-        guard Scope.allCases.indices.contains(index) else { return }
-        select(scope: Scope.allCases[index])
-    }
 
     @objc func resetAllClicked(_ sender: Any?) {
         stopRecording()
@@ -756,7 +718,7 @@ final class ShortcutsEditorView: NSView {
         }
         rows = []
 
-        let scoped = catalog.filter { $0.mode == scope.rawValue }
+        let scoped = catalog.filter { $0.mode == scope }
         renderedSignature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
 
         if scoped.isEmpty {

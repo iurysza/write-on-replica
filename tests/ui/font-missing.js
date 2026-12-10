@@ -13,7 +13,7 @@ t.equal((await t.call('settings.get', {})).font, 'Nosuchfontonthismac', 'what wa
 const shown = await t.call('test.settings', { section: 'appearance', picture: 'settings-font-missing' });
 t.equal(shown.font, 'Nosuchfontonthismac', 'Settings still shows the choice');
 t.assert(shown.fonts.includes('Nosuchfontonthismac (missing)'), `and says the font is not here: ${shown.fonts.join(', ')}`);
-t.equal(shown.fontNote, 'Nosuchfontonthismac is not on this Mac, so the text is in IBM Plex Mono. It comes back when the font does.', 'with a line about it');
+t.equal(shown.fontNote, 'Nosuchfontonthismac is not installed on this Mac. Using IBM Plex Mono until it returns.', 'with a line about it');
 t.equal(shown.clipped, [], 'none of it cut short');
 
 // The page works as it does with any font.

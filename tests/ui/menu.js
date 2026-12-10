@@ -33,7 +33,7 @@ const wanted = () => asked.splice(0).join(' ');
 const [wx, wy] = t.pointOfText('corner');
 await t.rightClick(wx, wy);
 t.assert(isOpen(), 'a right-click in the text opens the menu');
-t.equal(labels(), ['Alternatives for “corner”', 'AI alternatives for “corner”', 'Ghost it', 'Stash this in Overflow'], 'the four items name the word under the pointer');
+t.equal(labels(), ['Alternatives for “corner”', 'AI Alternatives for “corner”', 'Ghost', 'Stash in Overflow'], 'the four items name the word under the pointer');
 t.equal(keys(), KEYS, 'each with its shortcut');
 t.equal(current(), 0, 'the first item is lit as the menu opens, before the pointer is on any');
 {
@@ -92,7 +92,7 @@ t.equal(current(), 0, 'the first item is lit as the menu opens, before the point
 const from = docText(5).indexOf('top-left corner');
 editor.select({ block: 5, offset: from }, { block: 5, offset: from + 'top-left corner'.length });
 await t.rightClick(wx, wy);
-t.equal(labels().slice(0, 2), ['Alternatives for selection', 'AI alternatives for selection'], 'with a selection the items say so');
+t.equal(labels().slice(0, 2), ['Alternatives for selection', 'AI Alternatives for selection'], 'with a selection the items say so');
 t.equal(dimmed().slice(0, 2), [false, false], 'and are live');
 {
   const kept = editor.selection();
@@ -126,7 +126,7 @@ editor.select({ block: 5, offset: 10 }, { block: 7, offset: 12 });
 {
   const [x, y] = t.pointOfText('Right-click');
   await t.rightClick(x + 30, y);
-  t.equal(labels().slice(0, 2), ['Alternatives for selection', 'AI alternatives for selection'], 'a selection across paragraphs is still a selection');
+  t.equal(labels().slice(0, 2), ['Alternatives for selection', 'AI Alternatives for selection'], 'a selection across paragraphs is still a selection');
   t.equal(dimmed().slice(0, 2), [true, true], 'but its alternatives items are dimmed');
   const r = items()[0].getBoundingClientRect();
   await t.click(r.left + 60, r.top + 15);
@@ -140,7 +140,7 @@ editor.select({ block: 5, offset: 0 });
 {
   const blank = editor.blockElement(6).getBoundingClientRect();
   await t.rightClick(blank.left + 200, blank.top + 18);
-  t.equal(labels().slice(0, 2), ['Alternatives', 'AI alternatives'], 'on a blank line the items name nothing');
+  t.equal(labels().slice(0, 2), ['Alternatives', 'AI Alternatives'], 'on a blank line the items name nothing');
   t.equal(dimmed().slice(0, 2), [true, true], 'and are dimmed');
   await t.key('Escape');
 }
@@ -149,7 +149,7 @@ editor.select({ block: 5, offset: 0 });
 {
   const [x, y] = t.pointOfText('actually');
   await t.rightClick(x, y);
-  t.equal(labels()[2], 'Revive it', 'in ghosted text the item reads Revive it');
+  t.equal(labels()[2], 'Revive', 'in ghosted text the item reads Revive');
   await t.key('Escape');
 }
 
@@ -283,15 +283,15 @@ editor.focus();
   const rows = [...card.querySelectorAll('.shortcut')].map((row) => [row.querySelector('.keys').textContent, row.querySelector('.label').textContent]);
   t.equal(
     rows.map(([k]) => k),
-    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Ctrl+N', 'Ctrl+P', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return', 'Cmd+K', 'Cmd+P', 'Cmd+=', 'Cmd+-', 'Cmd+0'],
+    ['Ctrl+Shift+R', 'Ctrl+Shift+A', 'Ctrl+Shift+G', 'Ctrl+N', 'Ctrl+P', 'Ctrl+/', 'Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+X', 'Ctrl+Shift+D', 'Ctrl+Shift+C', 'Ctrl+U', 'Ctrl+S', 'Ctrl+O', 'Ctrl+Shift+P', 'Ctrl+Return', 'Cmd+K', 'Cmd+P', 'Cmd+=', 'Cmd+-', 'Cmd+0'],
     'it lists every shortcut',
   );
   t.equal(
     rows.slice(-3),
     [
-      ['Cmd+=', 'Larger text'],
-      ['Cmd+-', 'Smaller text'],
-      ['Cmd+0', 'Text at its usual size'],
+      ['Cmd+=', 'Larger Text'],
+      ['Cmd+-', 'Smaller Text'],
+      ['Cmd+0', 'Default Text Size'],
     ],
     'the three for the size of the text among them',
   );
@@ -303,6 +303,7 @@ editor.focus();
   t.assert(card.scrollHeight <= card.clientHeight, `with all of it showing: ${card.scrollHeight} in ${card.clientHeight}`);
   const inner = box.right - parseFloat(getComputedStyle(card).paddingRight);
   t.assert([...card.querySelectorAll('.shortcut .keys')].every((k) => k.getBoundingClientRect().right <= inner + 0.5), 'every row fits inside it');
+  await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, 'card entrance animation');
   await t.snap('shortcuts');
   await t.key('Escape');
   t.assert(!shown(), 'Esc closes it');

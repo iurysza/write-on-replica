@@ -83,7 +83,7 @@ await waitMenuOpen();
 await t.key('Enter');
 await waitMenuClosed();
 t.equal(cards.showing(), 'lab-guide', 'Return on the guide row opens the Lab guide card');
-t.assert(shown(sheet) && /Esc closes/.test(sheet.textContent), 'the guide card shows the Esc close hint');
+t.assert(shown(sheet) && sheet.querySelector('.card-close .kbd')?.textContent === 'Esc', 'the guide card shows the Esc close keycap');
 await t.key('Escape');
 t.equal([cards.showing(), document.activeElement === editor.root, editor.selection()?.start], [null, true, { block: 3, offset: 10 }], 'Escape closes the guide card and restores focus and caret');
 

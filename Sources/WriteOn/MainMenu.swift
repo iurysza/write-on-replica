@@ -151,7 +151,7 @@ struct MainMenu {
         menu.addItem(.separator())
         menu.addItem(command("Larger Text", "view.fontLarger", "=", [.command]))
         menu.addItem(command("Smaller Text", "view.fontSmaller", "-", [.command]))
-        menu.addItem(command("Usual Text Size", "view.fontReset", "0", [.command]))
+        menu.addItem(command("Default Text Size", "view.fontReset", "0", [.command]))
         menu.addItem(.separator())
         menu.addItem(item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
         return menu
@@ -181,7 +181,7 @@ struct MainMenu {
     private func helpMenu() -> NSMenu {
         let menu = NSMenu(title: "Help")
         menu.addItem(command("Keyboard Shortcuts", "shortcuts"))
-        menu.addItem(item("The Welcome Piece", #selector(AppDelegate.showWelcome(_:))))
+        menu.addItem(item("Welcome Document", #selector(AppDelegate.showWelcome(_:))))
         return menu
     }
 

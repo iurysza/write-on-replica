@@ -41,7 +41,7 @@ test('builds grouped catalog dynamically from DEFAULTS and keymap, including fut
   assert.equal(brandNew.group, 'Other');
 
   const vimToggle = catalog.find((e) => e.mode === GLOBAL && e.command === 'vim.toggle');
-  assert.equal(vimToggle.label, 'Toggle Vim mode');
+  assert.equal(vimToggle.label, 'Toggle Vim Mode');
 
   const vimLeft = catalog.find((e) => e.mode === 'normal' && e.command === 'vim.left');
   assert.deepEqual(vimLeft.keys, ['q']);

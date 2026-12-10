@@ -33,15 +33,17 @@ const writeDisk = async (text) => {
 
 let shown = await settings({ section: 'shortcuts', dark: false, picture: 'keys-editor-light' });
 t.equal(shown.section, 'shortcuts', 'Shortcuts section shows');
-t.equal(shown.keysScope, 'global', 'defaults to Global scope');
+t.equal(shown.keysScope, 'global', 'Settings exposes Global app shortcuts');
+t.equal(shown.keysHasModeTabs, false, 'Vim mode tabs are not exposed in Settings');
 t.equal(shown.clipped, [], 'no clipped text in light mode');
 
-// Every command in defaults.js appears at runtime (never a hardcoded copy).
+// Every command in defaults.js appears at runtime (never a hardcoded copy), while Vim motion keys do not.
 const listedCommands = new Set(shown.keysRows.map((r) => r.command));
 for (const entry of DEFAULTS) {
   t.assert(listedCommands.has(entry.command), `runtime catalog includes ${entry.command}`);
 }
 t.assert(listedCommands.has('vim.toggle'), 'runtime catalog includes vim.toggle');
+t.assert(!listedCommands.has('vim.left') && !listedCommands.has('vim.normal') && !listedCommands.has('vim.visualExit'), 'Vim mode bindings are not editable in Settings');
 const groups = [...new Set(shown.keysRows.map((r) => r.group))];
 t.assert(groups.length >= 5, `commands are grouped (${groups.join(', ')})`);
 t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'bold starts with its defaults');
@@ -86,8 +88,8 @@ t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab starts with its Cmd+K default
 t.assert(rowOf(shown, 'lab.apply') && rowOf(shown, 'lab.walk'), 'runtime catalog includes lab.apply and lab.walk');
 await settings({ keysStartRecord: 'lab' });
 shown = await settings({ keysPress: { key: 'r', ctrl: true, shift: true }, picture: 'keys-editor-conflict' });
-t.equal(shown.keysHasConflict, true, 'conflict detected with Read mode');
-t.assert(shown.keysNotice.includes('Read mode'), `conflict names the conflicting command: ${shown.keysNotice}`);
+t.equal(shown.keysHasConflict, true, 'conflict detected with Read Mode');
+t.assert(shown.keysNotice.includes('Read Mode'), `conflict names the conflicting command: ${shown.keysNotice}`);
 t.equal(shown.clipped, [], 'conflict banner does not clip');
 t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab unchanged before user chooses');
 
@@ -154,42 +156,18 @@ t.equal(rowOf(shown, 'bold')?.canReset, false, 'Reset button disabled when at de
 await t.until(() => keys.label('bold') === 'Ctrl+B', 1500, 'page to restore bold defaults');
 t.equal(await menuKey('Bold', 'Format'), '⌘B', 'menu bar restores ⌘B');
 
-// --- 6. Per-mode Vim bindings (normal, visual, insert) ---------------------------------------------
+// --- 6. Vim keybindings are not editable in Settings ("Vim is Vim"), while keybindings.json stays compatible ---
 
-shown = await settings({ keysScope: 'normal' });
-t.equal(shown.keysScope, 'normal', 'switched to Vim Normal scope');
-t.equal(shown.clipped, [], 'no clipping in Normal scope');
-t.equal(rowOf(shown, 'vim.left')?.keys, ['h'], 'vim.left defaults to h');
-t.equal(rowOf(shown, 'vim.top')?.keys, ['g g'], 'multi-key default g g is shown');
-
-// Plain letter IS allowed in Normal mode (typing: false).
-await settings({ keysStartRecord: 'vim.left' });
-shown = await settings({ keysPress: { key: 'a' } });
-// Note: 'a' conflicts with vim.append!
-t.equal(shown.keysHasConflict, true, 'a conflicts with vim.append in normal mode');
-shown = await settings({ keysConflictCancel: true });
-
-// Prefix conflict: binding 'g' conflicts with 'g g' (vim.top).
-await settings({ keysStartRecord: 'vim.left' });
-shown = await settings({ keysPress: { key: 'g' } });
-t.equal(shown.keysHasConflict, true, 'g conflicts with g g (vim.top)');
-shown = await settings({ keysConflictCancel: true });
-
-// Non-conflicting plain letter 'q' works cleanly in Normal mode.
-await settings({ keysStartRecord: 'vim.left' });
-shown = await settings({ keysPress: { key: 'q' } });
-t.equal(shown.keysHasConflict, false, 'q has no conflict in normal mode');
-t.equal(rowOf(shown, 'vim.left')?.keys, ['q'], 'vim.left updated to q');
-t.assert((await t.call('test.keys')).text.includes('"normal"'), 'modes.normal written to keybindings.json');
-
-// Visual and Insert scopes load cleanly with no clipping.
-shown = await settings({ keysScope: 'visual' });
-t.equal(shown.clipped, [], 'no clipping in Visual scope');
-t.equal(rowOf(shown, 'vim.visualExit')?.keys, ['Escape'], 'visual scope lists vim.visualExit');
-
-shown = await settings({ keysScope: 'insert' });
-t.equal(shown.clipped, [], 'no clipping in Insert scope');
-t.equal(rowOf(shown, 'vim.normal')?.keys, ['Escape'], 'insert scope lists vim.normal');
+for (const vimScope of ['normal', 'visual', 'insert']) {
+  let rejected = false;
+  try {
+    await settings({ keysScope: vimScope });
+  } catch {
+    rejected = true;
+  }
+  t.equal(rejected, true, `Settings does not expose ${vimScope} Vim mode tab`);
+}
+t.equal(shown.keysHasModeTabs, false, 'no Vim mode tabs exist in Shortcuts editor');
 
 // --- 7. Full keyboard usability (arrows, Return, Escape, Space, Backspace) -------------------------
 
@@ -262,12 +240,12 @@ await settings({ keysPress: { key: 'i', meta: true, shift: true } });
   t.assert(text.includes('"italic": ["Cmd+Shift+I"]'), 'new italic binding written');
 }
 
-// Reset All clears all known bindings while keeping comments and unknown entries.
+// Reset All clears all Global app bindings while keeping comments, unknown entries, and hand-edited Vim modes.
 shown = await settings({ keysResetAll: true });
 await t.until(() => keys.label('read') === 'Ctrl+Shift+R', 1500, 'page to restore defaults after Reset All');
 t.equal(rowOf(shown, 'read')?.keys, ['Ctrl+Shift+R'], 'read restored to default');
 t.equal(rowOf(shown, 'italic')?.keys, ['Ctrl+I', 'Cmd+I'], 'italic restored to default');
-t.equal(shown.keysCanResetAll, false, 'Reset All disabled once all known bindings are defaults');
+t.equal(shown.keysCanResetAll, false, 'Reset All disabled once all Global bindings are defaults');
 {
   const text = (await t.call('test.keys')).text;
   t.assert(text.includes('// Hand-crafted keybindings — do not lose me'), 'top comment survives Reset All');
@@ -277,7 +255,7 @@ t.equal(shown.keysCanResetAll, false, 'Reset All disabled once all known binding
   t.assert(text.includes('// inline read comment'), 'inline comment survives Reset All');
   t.assert(!text.includes('"read":'), 'known read override removed');
   t.assert(!text.includes('"italic":'), 'known italic override removed');
-  t.assert(!text.includes('"vim.left":'), 'known vim.left override removed');
+  t.assert(text.includes('"vim.left": ["q"]'), 'hand-edited Vim mode override stays untouched by Global Reset All');
 }
 
 // Broken JSON is reported and never overwritten.
@@ -378,11 +356,9 @@ await t.call('test.secondWindow', { action: 'close' });
 
 // --- 11. Leave persisted state for keys-editor-relaunch.js -----------------------------------------
 
-await writeDisk(`// Persisted across relaunch\n{\n  "keys": {\n    "future.keep": ["F9"]\n  }\n}\n`);
+await writeDisk(`// Persisted across relaunch\n{\n  "keys": {\n    "future.keep": ["F9"]\n  },\n  "modes": {\n    "normal": {\n      "vim.left": ["q"]\n    }\n  }\n}\n`);
 await settings({ section: 'shortcuts', keysScope: 'global', keysStartRecord: 'bold' });
 await settings({ keysPress: { key: 'b', meta: true, shift: true } });
 await settings({ keysClear: 'post' });
-await settings({ keysScope: 'normal', keysStartRecord: 'vim.left' });
-await settings({ keysPress: { key: 'q' } });
 await t.until(() => keys.label('bold') === 'Cmd+Shift+B' && keys.label('post') === '', 1500, 'final edits to apply');
 t.equal((await settings()).shown, false, 'all of it without a window on the screen');

@@ -25,31 +25,31 @@ const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
 
 const IDEAS = [
-  { kind: 'typos', label: 'Fix punctuation and typos', about: 'Finds misspellings, doubled words and slips of punctuation. Each fix is shown first, and you choose which to take.' },
-  { kind: 'weak', label: 'Mark the weakest sentences', about: 'Points at the sentences that say least or repeat what has been said. It only marks them; what happens to them is up to you.' },
-  { kind: 'long', label: 'Mark sentences that run long', about: 'Points at sentences with so many words or clauses that a reader may lose the thread. Nothing is changed.' },
-  { kind: 'convoluted', label: 'Mark convoluted sentences', about: 'Points at sentences whose shape makes a simple point hard to follow. Nothing is changed.' },
-  { kind: 'tone', label: 'Mark words that don’t fit the tone', about: 'Points at words that are fancier, stiffer or more casual than the writing around them. Nothing is changed.' },
-  { kind: 'filler', label: 'Mark hedges and filler', about: 'Points at words that soften or pad without adding meaning. Nothing is changed.' },
+  { kind: 'typos', group: 'Proofread', label: 'Fix punctuation and typos', about: 'Catches misspellings, repeated words, and punctuation slips. Review each fix before applying.' },
+  { kind: 'weak', group: 'Mark', label: 'Mark the weakest sentences', about: 'Flags low-value or repetitive sentences.' },
+  { kind: 'long', group: 'Mark', label: 'Mark sentences that run long', about: 'Flags dense sentences where readers may lose the thread.' },
+  { kind: 'convoluted', group: 'Mark', label: 'Mark convoluted sentences', about: 'Flags tangled phrasing that hides a simple point.' },
+  { kind: 'tone', group: 'Mark', label: 'Mark words that don’t fit the tone', about: 'Flags words stiffer or more casual than the surrounding text.' },
+  { kind: 'filler', group: 'Mark', label: 'Mark hedges and filler', about: 'Flags softeners and padding that add no meaning.' },
 ];
-const TRIMS_ABOUT = 'Fades what could go to make the piece about 10, 20, 30 or 50 percent shorter. Click a faded passage to revive it; Ghost all ghosts the rest, and Ghost brings any of it back.';
-const GUIDE_NOTE = 'The AI never rewrites. It points at your words or proposes some to ghost; fixing typos is the one pass that changes a letter, and it asks first.';
+const TRIMS_ABOUT = 'Fades passages to cut roughly 10%, 20%, 30%, or 50%. Click faded text to revive, or Ghost all to apply.';
+const GUIDE_NOTE = 'Never rewrites your prose. Marks and trims only; typo fixes ask first.';
 
 // The line under a card's title, by kind of pass.
 const HINTS = {
-  trim: 'Faded words would be ghosted. Click one to revive it.',
-  typos: 'Hover a mark to see the fix. Click one to keep the original.',
-  marks: 'Hover a mark to see why. Click one to dismiss it.',
+  trim: 'Faded words will be ghosted. Click a passage to revive it.',
+  typos: 'Hover a mark to see the fix. Click to keep the original.',
+  marks: 'Hover a mark to see why. Click to dismiss.',
 };
 // What a card says when a pass comes back with nothing.
 const NOTHING = {
-  trim: 'The AI found nothing to cut.',
-  rewritten: 'The AI found nothing it could cut without rewording.',
-  typos: 'The AI found no slips.',
-  marks: 'The AI marked nothing.',
-  empty: 'There is nothing here to read.',
-  unmatched: 'The AI quoted words that are not in the text. Try again.',
-  typosRewritten: 'The AI tried to rewrite the text instead of fixing typos. Try again.',
+  trim: 'Nothing to cut.',
+  rewritten: 'Nothing could be cut without rewording.',
+  typos: 'No typos or punctuation slips found.',
+  marks: 'Nothing to mark.',
+  empty: 'Add text before running The Lab.',
+  unmatched: 'Response did not match the text. Try again.',
+  typosRewritten: 'Response rewrote text instead of fixing typos. Try again.',
 };
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
@@ -159,7 +159,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   scopeRule.hidden = true;
 
   const guide = el('div', 'row guide');
-  guide.append(el('span', 'label', 'The Lab guide…'), el('span', 'note', 'what each idea does'));
+  guide.append(el('span', 'label', 'The Lab guide…'), el('span', 'note', 'Overview'));
   const ideas = IDEAS.map(({ kind, label }) => {
     const row = el('div', 'row idea');
     row.append(el('span', 'label', label));
@@ -352,14 +352,35 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     } else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
   }
 
-  cards.define('lab-guide', () => {
+  cards.define('lab-guide', ({ header }) => {
     const entry = (label, about) => {
-      const made = el('p', 'entry');
+      const made = el('div', 'entry');
       made.append(el('span', 'label', label), el('span', 'about', about));
       return made;
     };
+    const section = (title, items) => {
+      const wrap = el('section', 'card-section');
+      wrap.append(el('h3', 'card-section-title', title));
+      const group = el('div', 'card-group');
+      group.append(...items.map(({ label, about }) => entry(label, about)));
+      wrap.append(group);
+      return wrap;
+    };
+    const proofread = IDEAS.filter((idea) => idea.group === 'Proofread');
+    const marks = IDEAS.filter((idea) => idea.group === 'Mark');
     const trims = `${TRIM_LEVELS[0].label} to ${TRIM_LEVELS[TRIM_LEVELS.length - 1].label}`;
-    return [el('h2', 'title', 'The Lab'), ...IDEAS.map(({ label, about }) => entry(label, about)), entry(trims, TRIMS_ABOUT), el('p', 'note', GUIDE_NOTE), el('p', 'hint', 'Esc closes')];
+    const body = el('div', 'card-body');
+    body.append(
+      section('Proofread', proofread),
+      section('Mark', marks),
+      section('Trim', [{ label: trims, about: TRIMS_ABOUT }]),
+    );
+    const callout = el('div', 'card-callout');
+    callout.innerHTML =
+      '<svg class="card-callout-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L13.2 3.6V7.7C13.2 10.9 10.9 13.4 8 14.5C5.1 13.4 2.8 10.9 2.8 7.7V3.6L8 1.5Z" /><path d="M5.7 8.1L7.3 9.7L10.5 6.4" /></svg>';
+    callout.append(el('p', 'note', GUIDE_NOTE));
+    body.append(callout);
+    return [header('The Lab'), body];
   });
 
   button.addEventListener('mousedown', (event) => event.preventDefault()); // keep editor selection when opening from button

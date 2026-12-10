@@ -8,7 +8,7 @@ test('the usual width is the default and leaves the stylesheet property untouche
   const usual = WIDTHS.find((w) => w.id === USUAL);
   assert.ok(usual, 'WIDTHS includes usual');
   assert.equal(usual.px, 780);
-  assert.match(usual.label, /usual/i);
+  assert.match(usual.label, /default/i);
 });
 
 test('widths run from narrow up to wide and full', () => {

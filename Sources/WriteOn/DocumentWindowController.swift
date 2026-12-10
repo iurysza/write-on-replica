@@ -112,6 +112,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onTextSize: ((DocumentWindowController) -> Void)?
     /// The width of the writing column was changed in this window: the others are to follow.
     var onTextWidth: ((DocumentWindowController) -> Void)?
+    var onUISize: ((DocumentWindowController) -> Void)?
     /// Vim wrapped-line navigation was changed in this window: the others are to follow.
     var onVimVisualLines: ((DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
@@ -441,6 +442,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             self?.settings.updateInterface(params)
             if let self, params["textSize"] != nil { self.onTextSize?(self) }
             if let self, params["textWidth"] != nil { self.onTextWidth?(self) }
+            if let self, params["uiSize"] != nil { self.onUISize?(self) }
             if let self, params["vimVisualLines"] != nil { self.onVimVisualLines?(self) }
             return nil
         })

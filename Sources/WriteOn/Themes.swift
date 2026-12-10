@@ -165,7 +165,7 @@ enum ThemeMode: String, CaseIterable {
         switch self {
         case .light: return "Light"
         case .dark: return "Dark"
-        case .system: return "Match system"
+        case .system: return "System"
         }
     }
 }

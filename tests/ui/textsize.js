@@ -29,11 +29,11 @@ await t.settle();
 
 t.equal([textSize.size, look(), await saved()], [20, [20, 36], null], 'the text is 20px on lines 36px apart, and nothing is kept about it');
 t.equal(
-  [(await item('Larger Text', 'View'))?.key, (await item('Smaller Text', 'View'))?.key, (await item('Usual Text Size', 'View'))?.key],
+  [(await item('Larger Text', 'View'))?.key, (await item('Smaller Text', 'View'))?.key, (await item('Default Text Size', 'View'))?.key],
   ['⌘=', '⌘-', '⌘0'],
   'View has the three, under the keys they have',
 );
-t.equal([(await item('Larger Text', 'View')).enabled, (await item('Usual Text Size', 'View')).enabled], [true, false], 'at the usual size there is nothing to go back to');
+t.equal([(await item('Larger Text', 'View')).enabled, (await item('Default Text Size', 'View')).enabled], [true, false], 'at the default size there is nothing to go back to');
 t.assert(!commands.can('view.fontReset') && commands.can('view.fontLarger') && commands.can('view.fontSmaller'), 'the commands say the same');
 
 // Where the mark of a word is, measured from its text.
@@ -55,7 +55,7 @@ t.equal([textSize.size, look(), await saved()], [22, [22, 40], 22], 'Command+= m
 await t.key('+', { meta: true, shift: true, code: 'Equal' });
 await t.settle();
 t.equal([textSize.size, look()], [24, [24, 43]], 'so does Command+Plus');
-t.assert((await item('Usual Text Size', 'View')).enabled, 'now there is a usual size to go back to');
+t.assert((await item('Default Text Size', 'View')).enabled, 'now there is a default size to go back to');
 
 // The layout holds: the text keeps to its column, lines are whole pixels apart, and the
 // mark of a word is still under the word.
@@ -173,14 +173,14 @@ t.equal((await item('Smaller Text', 'View')).enabled, false, 'where the menu say
 
 // --- the menu, and Settings ------------------------------------------------------------------------
 
-t.equal(await pick('View', 'Usual Text Size'), true, 'View ▸ Usual Text Size can be chosen');
+t.equal(await pick('View', 'Default Text Size'), true, 'View ▸ Default Text Size can be chosen');
 await t.until(() => textSize.size === 20, 1500, 'the text to be its usual size');
 await pick('View', 'Larger Text');
 await t.until(() => textSize.size === 22, 1500, 'View ▸ Larger Text to make it larger');
 {
   const shown = await t.call('test.settings', {});
   t.equal(shown.textSize, 22, 'Settings shows the size');
-  t.assert(shown.textSizes.includes('20 (usual)') && shown.textSizes[0] === '12' && shown.textSizes.at(-1) === '40', `and offers every size: ${shown.textSizes.join(' ')}`);
+  t.assert(shown.textSizes.includes('20 (Default)') && shown.textSizes[0] === '12' && shown.textSizes.at(-1) === '40', `and offers every size: ${shown.textSizes.join(' ')}`);
   t.equal((await t.call('test.settings', { textSize: 28 })).textSize, 28, 'where another can be chosen');
   await t.until(() => textSize.size === 28, 1500, 'the window to follow Settings');
   t.equal([look(), await saved()], [[28, 50], 28], 'the text is 28px on 50px, and that is kept');
@@ -203,7 +203,7 @@ ui.set({ overflow: false });
   await t.until(() => heard, 2000, 'the page to read the keys');
   stop();
   await t.wait(50);
-  t.equal((await item('Usual Text Size', 'View')).key, '⌃0', 'the menu shows the key it was given');
+  t.equal((await item('Default Text Size', 'View')).key, '⌃0', 'the menu shows the key it was given');
   editor.focus();
   await t.key('0', { ctrl: true });
   await t.settle();

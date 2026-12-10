@@ -171,7 +171,8 @@ final class KeyBindings {
         return updated
     }
 
-    /// Resets all known commands back to defaults, preserving comments and unknown entries.
+    /// Resets all known Global app shortcuts back to defaults, preserving comments,
+    /// unknown entries, and any hand-edited mode entries in keybindings.json.
     func applyResetAll() throws -> String? {
         let currentDisk = onDisk
         if currentDisk != handed {
@@ -183,7 +184,7 @@ final class KeyBindings {
         }
         guard let currentDisk else { return nil }
         var knownByMode: [String: [String]] = [:]
-        for entry in catalog {
+        for entry in catalog where entry.mode == KeyBindingsRules.globalMode {
             knownByMode[entry.mode, default: []].append(entry.command)
         }
         guard let updated = try JSONCEditor.resetAllBindings(currentDisk, knownByMode: knownByMode) else { return nil }

@@ -35,14 +35,13 @@ await t.settle();
 await t.key('b', { meta: true, shift: true });
 t.equal(editor.getState().html, '<p>Relaunched <strong>word</strong> here.</p>', 'Cmd+Shift+B bolds after relaunch');
 
-// Settings ▸ Shortcuts shows the persisted custom keys in both Global and Normal scopes.
+// Settings ▸ Shortcuts shows the persisted custom Global keys (no Vim mode tabs), while
+// the keymap engine stays backwards-compatible with hand-edited modes in keybindings.json.
 let shown = await settings({ section: 'shortcuts', keysScope: 'global' });
+t.equal(shown.keysHasModeTabs, false, 'Settings has no Vim mode tabs after relaunch');
 t.equal(rowOf(shown, 'bold')?.keys, ['Cmd+Shift+B'], 'Settings shows bold = Cmd+Shift+B');
 t.equal(rowOf(shown, 'bold')?.custom, true, 'bold marked custom');
 t.equal(rowOf(shown, 'post')?.keys, [], 'Settings shows post cleared');
 t.equal(shown.keysCanResetAll, true, 'Reset All enabled');
-
-shown = await settings({ keysScope: 'normal' });
-t.equal(rowOf(shown, 'vim.left')?.keys, ['q'], 'Settings Normal scope shows vim.left = q');
-t.equal(rowOf(shown, 'vim.left')?.custom, true, 'vim.left marked custom');
+t.equal(keys.keymap.keysIn('normal', 'vim.left'), ['q'], 'keymap still loads legacy modes.normal override from keybindings.json');
 t.equal(shown.shown, false, 'all without a window on the screen');

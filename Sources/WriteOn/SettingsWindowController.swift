@@ -56,6 +56,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     var onTextSize: ((Int) -> Void)?
     /// The width of the writing column was chosen here: open windows are to follow.
     var onTextWidth: ((AppSettings.TextWidth) -> Void)?
+    /// The UI chrome font size was chosen here: open windows are to follow.
+    var onUISize: ((AppSettings.UISize) -> Void)?
     var onScanStrength: ((AppSettings.ScanStrength) -> Void)?
     var onScanSpeed: ((AppSettings.ScanSpeed) -> Void)?
     var onScanStyle: ((AppSettings.ScanStyle) -> Void)?
@@ -93,7 +95,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     // The controls. A scripted run works them without the window ever being shown.
     let keyField = NSSecureTextField()
     let keyNote = NSTextField(wrappingLabelWithString: "")
-    let forgetButton = NSButton(title: "Remove the saved key", target: nil, action: nil)
+    let forgetButton = NSButton(title: "Remove Key", target: nil, action: nil)
     let addressField = NSTextField()
     /// The way the service is spoken to. The first choice leaves it to the address (or the
     /// environment), and says which way that comes to.
@@ -111,6 +113,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let textSizePopup = NSPopUpButton()
     /// The width of the writing column.
     let textWidthPopup = NSPopUpButton()
+    /// Small, Default or Large UI chrome font size.
+    let uiSizeControl = NSSegmentedControl(labels: AppSettings.UISize.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     /// Light, Dark or Match system.
     let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let scanStrengthControl = NSSegmentedControl(labels: AppSettings.ScanStrength.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
@@ -160,7 +164,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         self.onSound = onSound
         self.onVim = onVim
         super.init()
-        keyField.placeholderString = "Paste a key"
+        keyField.placeholderString = "Paste API key"
         addressField.placeholderString = AIClient.defaultAddress
         modelField.placeholderString = AIClient.defaultModel
         modelField.usesDataSource = false
@@ -172,7 +176,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             formatPopup.lastItem?.representedObject = wire.rawValue
         }
         for size in AppSettings.textSizes {
-            textSizePopup.addItem(withTitle: size == AppSettings.usualTextSize ? "\(size) (usual)" : "\(size)")
+            textSizePopup.addItem(withTitle: size == AppSettings.usualTextSize ? "\(size) (Default)" : "\(size)")
             textSizePopup.lastItem?.tag = size
         }
         for width in AppSettings.TextWidth.allCases {
@@ -180,7 +184,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             textWidthPopup.lastItem?.representedObject = width.rawValue
         }
         for (control, action) in [
-            (textSizePopup as NSControl, #selector(saveTextSize(_:))), (textWidthPopup, #selector(saveTextWidth(_:))), (fontPopup, #selector(saveFont(_:))),
+            (textSizePopup as NSControl, #selector(saveTextSize(_:))), (textWidthPopup, #selector(saveTextWidth(_:))), (uiSizeControl, #selector(saveUISize(_:))), (fontPopup, #selector(saveFont(_:))),
             (keyField as NSControl, #selector(saveKey(_:))), (forgetButton, #selector(forgetKey(_:))),
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
             (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
@@ -303,6 +307,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showVimVisualLines()
         showTextSize()
         showTextWidth()
+        showUISize()
         showScanStrength()
         showScanSpeed()
         showScanStyle()
@@ -459,6 +464,20 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         textWidthPopup.selectItem(at: textWidthPopup.indexOfItem(withRepresentedObject: settings.textWidth.rawValue))
     }
 
+    @objc private func saveUISize(_ sender: NSSegmentedControl) {
+        let sizes = AppSettings.UISize.allCases
+        guard sizes.indices.contains(uiSizeControl.selectedSegment) else { return }
+        let size = sizes[uiSizeControl.selectedSegment]
+        guard size != settings.uiSize else { return }
+        settings.uiSize = size
+        onUISize?(size)
+    }
+
+    /// Shows the UI font size preset now in force.
+    func showUISize() {
+        uiSizeControl.selectedSegment = AppSettings.UISize.allCases.firstIndex(of: settings.uiSize) ?? 1
+    }
+
     @objc private func saveScanStrength(_ sender: NSSegmentedControl) {
         let levels = AppSettings.ScanStrength.allCases
         guard levels.indices.contains(scanStrengthControl.selectedSegment) else { return }
@@ -558,8 +577,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         fontPopup.addItem(withTitle: "Other…")
         fontPopup.selectItem(at: fontPopup.indexOfItem(withRepresentedObject: chosen))
         fontNote.stringValue = here
-            ? "Of the piece and its versions. Menus and buttons keep the system’s."
-            : "\(chosen) is not on this Mac, so the text is in \(AppSettings.usualFont). It comes back when the font does."
+            ? "Applies to the document, Overflow, and Source view."
+            : "\(chosen) is not installed on this Mac. Using \(AppSettings.usualFont) until it returns."
     }
 
     @objc func saveFont(_ sender: Any?) {
@@ -712,7 +731,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         updatesSwitch.isEnabled = why == nil
         updatesSwitch.state = why == nil && settings.checksForUpdates ? .on : .off
         updatesNote.stringValue = why.map { "This copy cannot update itself. \($0)" }
-            ?? "Once a day at most, when Write On opens. It asks GitHub, and installs nothing without asking you."
+            ?? "Checks GitHub once a day on launch. Never installs without asking."
     }
 
     @objc func test(_ sender: Any?) {
@@ -722,7 +741,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         saveFormat(nil)
         saveModel(nil)
         testButton.isEnabled = false
-        say("Asking…")
+        say("Testing…")
         pending += 1
         client.test { [weak self] report in
             guard let self else { return }
@@ -920,7 +939,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return [
             .general: page([
                 card("Sound", [
-                    row("Play sounds", note: Self.note("The ticks, the boom and the thump of an undo, in every window."), control: soundSwitch),
+                    row("Play sounds", note: Self.note("Sound effects for cycling alternatives, undo, and other actions."), control: soundSwitch),
                 ]),
                 card("Updates", [
                     row("Check for updates automatically", note: updatesNote, control: updatesSwitch),
@@ -928,43 +947,46 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             ]),
             .appearance: page([
                 card("Theme", [
-                    row("Theme", note: Self.note("Light, dark, or whichever the system is in."), control: themeModeControl),
+                    row("Theme", note: Self.note("Choose Light, Dark, or follow macOS."), control: themeModeControl),
                     colors,
                 ]),
                 card("Window", [
-                    row("Translucent background", note: Self.note("What is behind the window shows through it, blurred."), control: translucentSwitch),
-                    row("Strength", note: Self.note("How much shows through. The text stays readable at every strength."), control: strengthSlider),
+                    row("Translucent background", note: Self.note("Show blurred content behind the window."), control: translucentSwitch),
+                    row("Strength", note: Self.note("Controls transparency while keeping text readable."), control: strengthSlider),
+                ]),
+                card("Interface", [
+                    row("UI font size", note: Self.note("Scales cards, menus, sidebars, and tooltips. Leaves editor text unchanged."), control: uiSizeControl),
                 ]),
                 card("Text", [
                     row("Font", note: fontNote, control: fontPopup),
-                    row("Text size", note: Self.note("In px. View ▸ Larger Text and Smaller Text change it too."), control: textSizePopup),
-                    row("Text width", note: Self.note("How wide the writing column is. Narrower windows still fit the text inside."), control: textWidthPopup),
+                    row("Text size", note: Self.note("Document font size in pixels. Also in View ▸ Larger/Smaller Text."), control: textSizePopup),
+                    row("Text width", note: Self.note("Maximum writing column width. Adapts to narrower windows."), control: textWidthPopup),
                 ]),
                 card("The Lab", [
-                    row("Scan style", note: Self.note("The shader effect trailing the reading beam."), control: scanStyleControl),
-                    row("Scan glow", note: Self.note("How strongly the reading beam lights up words while the AI reads."), control: scanStrengthControl),
-                    row("Scan speed", note: Self.note("How fast the reading beam sweeps across the text."), control: scanSpeedControl),
+                    row("Scan style", note: Self.note("Visual effect for the Lab reading beam."), control: scanStyleControl),
+                    row("Scan glow", note: Self.note("Brightness of the reading beam highlight."), control: scanStrengthControl),
+                    row("Scan speed", note: Self.note("How fast the reading beam sweeps across text."), control: scanSpeedControl),
                 ]),
             ]),
             .ai: page([
                 card("Service", [
-                    row("API key", note: Self.note("Kept in your keychain, and never shown again."), control: keyField, below: [keyLine]),
-                    row("Address", note: Self.note("Where the service is. Left empty, the one in grey."), control: addressField),
-                    row("Format", note: Self.note("The way the service is spoken to."), control: formatPopup),
-                    row("Model", note: Self.note("Typed, or picked from what the service has."), control: modelField),
+                    row("API key", note: Self.note("Stored in your keychain and never displayed again."), control: keyField, below: [keyLine]),
+                    row("Address", note: Self.note("API base URL. Leave blank for the default."), control: addressField),
+                    row("Format", note: Self.note("API protocol for requests."), control: formatPopup),
+                    row("Model", note: Self.note("Type a model ID or pick one from the service."), control: modelField),
                 ]),
                 card("Connection", [
-                    row("Test connection", note: Self.note("Tries the key, the address, the format and the model together."), control: testButton, below: [testNote]),
+                    row("Test connection", note: Self.note("Verify the API key, address, format, and model."), control: testButton, below: [testNote]),
                 ]),
             ]),
             .shortcuts: page([
                 card("Vim", [
-                    row("Vim mode", note: Self.note("Normal, insert and visual modes, with a quiet label under the word count."), control: vimSwitch),
-                    row("Move by wrapped lines", note: Self.note("j and k step one visual line at a time inside wrapped paragraphs."), control: vimVisualLinesSwitch),
+                    row("Vim mode", note: Self.note("Modal editing with Normal, Insert, and Visual modes."), control: vimSwitch),
+                    row("Move by wrapped lines", note: Self.note("Move with j and k by visual line instead of paragraph."), control: vimVisualLinesSwitch),
                 ]),
                 shortcutsEditor,
-                card("Your own keys", [
-                    row("keybindings.json", note: Self.note("Changes above write straight to this file, and edits you make by hand show up here too."), control: revealButton, below: [keysPath]),
+                card("Configuration", [
+                    row("keybindings.json", note: Self.note("Edits above save here automatically. Manual edits reload live."), control: revealButton, below: [keysPath]),
                 ]),
             ]),
         ]
@@ -1348,7 +1370,7 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     let table = NSTableView()
     let chooseButton = NSButton(title: "Choose", target: nil, action: nil)
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
-    private let none = NSTextField(labelWithString: "No font by that name.")
+    private let none = NSTextField(labelWithString: "No matching fonts.")
     private var all: [String] = []
     /// The fonts the list is showing: those with what was typed in their names.
     private(set) var listed: [String] = []
@@ -1359,7 +1381,7 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
 
     override init() {
         super.init()
-        searchField.placeholderString = "Search the fonts on this Mac"
+        searchField.placeholderString = "Search installed fonts"
         searchField.sendsSearchStringImmediately = true
         searchField.target = self
         searchField.action = #selector(search(_:))
@@ -1497,7 +1519,7 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     }
 
     private func makeWindow() -> NSWindow {
-        let title = NSTextField(labelWithString: "Choose a font")
+        let title = NSTextField(labelWithString: "Choose Font")
         title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let scroll = NSScrollView()
         scroll.documentView = table

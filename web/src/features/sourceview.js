@@ -81,7 +81,8 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
   function fit() {
     const style = getComputedStyle(body);
     const set = parseFloat(style.lineHeight);
-    const pitch = parseFloat(style.getPropertyValue('--pitch'));
+    const scale = parseFloat(style.getPropertyValue('--ui-scale')) || 1;
+    const pitch = parseFloat(style.getPropertyValue('--pitch')) * scale;
     const rows = [...body.children];
     for (const row of rows) row.style.height = '';
     const heights = rows.map((row) => row.offsetHeight);

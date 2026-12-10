@@ -80,6 +80,7 @@ const cardAt = async (size) => {
   const at = `at ${size}px in a window ${innerWidth}px wide`;
   const card = document.getElementById('card');
   commands.run('shortcuts');
+  await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, `the card to finish opening, ${at}`);
   await t.settle();
   const box = card.getBoundingClientRect();
   const rows = [...card.querySelectorAll('.shortcut')];
@@ -98,6 +99,7 @@ const cardAt = async (size) => {
   t.assert(rows.at(-1).getBoundingClientRect().top >= box.top && last.bottom <= box.bottom, `and its end can be scrolled to, ${at}`);
   if (size === 40) await t.snap('shortcuts-narrow');
   commands.run('shortcuts');
+  await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, `the card to finish opening, ${at}`);
   await t.settle();
 };
 

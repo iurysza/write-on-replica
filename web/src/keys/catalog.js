@@ -48,7 +48,7 @@ const GLOBAL_GROUPS = {
 const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
 
 const VIM_META = {
-  'vim.toggle': { label: 'Toggle Vim mode', group: 'Window & App' },
+  'vim.toggle': { label: 'Toggle Vim Mode', group: 'Window & App' },
   'vim.normal': { label: 'Return to normal mode', group: 'Mode' },
   'vim.left': { label: 'Move left', group: 'Motions' },
   'vim.down': { label: 'Move down', group: 'Motions' },

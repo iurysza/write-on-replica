@@ -103,6 +103,13 @@
   --row-lit: rgba(var(--text-rgb), 0.09);
   /* Subtle pill ground for group labels in the command palette. */
   --palette-group-bg: rgba(var(--text-rgb), 0.06);
+  /* Modal card surfaces, hairlines, keycaps, and callout banners. */
+  --card-surface: rgba(var(--text-rgb), 0.035);
+  --card-divider: rgba(var(--text-rgb), 0.08);
+  --card-callout-bg: rgba(var(--accent-rgb), 0.08);
+  --card-callout-edge: rgba(var(--accent-rgb), 0.24);
+  --keycap-bg: rgba(var(--text-rgb), 0.06);
+  --keycap-edge: rgba(var(--text-rgb), 0.15);
   /* The size of a trim the keyboard is on in the Lab menu: its ground, its edge and the ring
      round it, and the ring of one that is also being asked for. */
   --level-lit: rgba(var(--text-rgb), 0.12);
@@ -121,11 +128,14 @@
   --mask-ink: #000;
 
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --hand: "Caveat", "Bradley Hand", cursive;
   /* The font of the writing: the piece, its versions in the panel, Overflow and the source
-     view. Settings can name another (features/font.js); the labels keep --mono. */
+     view. Settings can name another (features/font.js); the labels keep --mono / --ui. */
   --write: var(--mono);
-  /* The handwritten labels: panel tabs, "Overflow", card titles. */
+  /* UI chrome font size scale (Settings ▸ Appearance ▸ Interface); leaves editor prose alone. */
+  --ui-scale: 1;
+  /* The handwritten labels: panel tabs, "Overflow", Review title. */
   --label: 400 20.2px/28px var(--hand);
 
   --column: 780px;

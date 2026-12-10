@@ -9,12 +9,12 @@ export const EXCLUDED_COMMANDS = new Set(['palette', 'text.tab', 'text.tabBack']
 
 /** Human-readable labels for contextual Lab walk-through actions when enabled. */
 export const LAB_WALK_LABELS = {
-  'lab.ghost': 'The Lab: Ghost this cut',
-  'lab.revive': 'The Lab: Revive this cut',
-  'lab.next': 'The Lab: Next cut',
-  'lab.cancel': 'The Lab: Cancel walk-through',
-  'lab.fix': 'The Lab: Fix this typo',
-  'lab.keep': 'The Lab: Keep original',
+  'lab.ghost': 'The Lab: Ghost Cut',
+  'lab.revive': 'The Lab: Revive Cut',
+  'lab.next': 'The Lab: Next Cut',
+  'lab.cancel': 'The Lab: Cancel Walk-Through',
+  'lab.fix': 'The Lab: Fix Typo',
+  'lab.keep': 'The Lab: Keep Original',
 };
 
 const SEPARATOR = /[\s.\-:/+,()]/;

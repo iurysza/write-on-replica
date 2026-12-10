@@ -271,7 +271,7 @@ export function createReview({ editor, ui, decor, commands, native }) {
     generalSection.hidden = general.length === 0;
     anchoredSection.hidden = anchored.length === 0;
     emptyEl.hidden = flat.length > 0;
-    emptyEl.textContent = stats.total === 0 ? 'No review notes yet' : 'No open review notes';
+    emptyEl.textContent = stats.total === 0 ? 'No review notes' : 'No open review notes';
 
     generalList.replaceChildren(...general.map((item) => buildCard(item, paraMap)));
     anchoredList.replaceChildren(...anchored.map((item) => buildCard(item, paraMap)));

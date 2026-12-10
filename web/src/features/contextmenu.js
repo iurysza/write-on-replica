@@ -26,9 +26,9 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
     const ghost = ghostPlan(editor.blocks, selection);
     return [
       { command: 'alternatives', label: `Alternatives${what}`, keys: keys.label('alternatives'), enabled: Boolean(target) },
-      { command: 'ai-alternatives', label: `AI alternatives${what}`, keys: keys.label('ai-alternatives'), enabled: Boolean(target) },
-      { command: 'ghost', label: ghost?.revive ? 'Revive it' : 'Ghost it', keys: keys.label('ghost'), enabled: Boolean(ghost) },
-      { command: 'stash', label: 'Stash this in Overflow', keys: keys.label('stash'), enabled: commands.can('stash') },
+      { command: 'ai-alternatives', label: `AI Alternatives${what}`, keys: keys.label('ai-alternatives'), enabled: Boolean(target) },
+      { command: 'ghost', label: ghost?.revive ? 'Revive' : 'Ghost', keys: keys.label('ghost'), enabled: Boolean(ghost) },
+      { command: 'stash', label: 'Stash in Overflow', keys: keys.label('stash'), enabled: commands.can('stash') },
     ];
   }
 
