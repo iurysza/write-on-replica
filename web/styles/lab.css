@@ -310,13 +310,23 @@
   top: 0;
   width: 100%;
   height: 1.5px;
-  background: var(--lab);
-  box-shadow: 0 0 10px var(--lab-glow);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
 }
-/* Live-text optical lens trailing the beam: gently illuminates and sharpens words as it passes. */
+/* Feathered 1.5px core beam: tapers smoothly on both horizontal edges so there are no hard ends. */
+#scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--lab);
+  box-shadow: 0 0 10px var(--lab-glow);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, var(--mask-ink) 12%, var(--mask-ink) 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, var(--mask-ink) 12%, var(--mask-ink) 88%, transparent 100%);
+  pointer-events: none;
+}
+/* Live-text optical lens trailing the beam: gently illuminates and sharpens words as it passes,
+   feathered both vertically and on the horizontal edges. */
 #scan::before {
   content: "";
   position: absolute;
@@ -327,8 +337,14 @@
   pointer-events: none;
   -webkit-backdrop-filter: brightness(1.38) contrast(1.12) saturate(1.4);
   backdrop-filter: brightness(1.38) contrast(1.12) saturate(1.4);
-  -webkit-mask-image: linear-gradient(to top, var(--mask-ink) 0%, transparent 100%);
-  mask-image: linear-gradient(to top, var(--mask-ink) 0%, transparent 100%);
+  -webkit-mask-image:
+    linear-gradient(to top, var(--mask-ink) 0%, transparent 100%),
+    linear-gradient(90deg, transparent 0%, var(--mask-ink) 12%, var(--mask-ink) 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to top, var(--mask-ink) 0%, transparent 100%),
+    linear-gradient(90deg, transparent 0%, var(--mask-ink) 12%, var(--mask-ink) 88%, transparent 100%);
+  mask-composite: intersect;
 }
 html[style*="color-scheme: light"] #scan::before {
   -webkit-backdrop-filter: brightness(0.95) contrast(1.1) saturate(1.35);
@@ -347,7 +363,7 @@ html[style*="color-scheme: light"] #scan-shader {
   mix-blend-mode: multiply;
 }
 /* Scan glow strength presets (Settings ▸ Appearance ▸ The Lab ▸ Scan glow). */
-html[data-scan-strength="subtle"] #scan {
+html[data-scan-strength="subtle"] #scan::after {
   box-shadow: 0 0 6px var(--lab-glow);
 }
 html[data-scan-strength="subtle"] #scan::before {
@@ -362,7 +378,7 @@ html[data-scan-strength="subtle"][style*="color-scheme: light"] #scan::before {
 html[data-scan-strength="subtle"] #scan-shader {
   height: 32px;
 }
-html[data-scan-strength="vivid"] #scan {
+html[data-scan-strength="vivid"] #scan::after {
   box-shadow: 0 0 16px var(--lab-glow);
 }
 html[data-scan-strength="vivid"] #scan::before {

@@ -21,6 +21,14 @@ export function scanStrengthFrom(raw) {
   return typeof raw === 'string' && SCAN_STRENGTHS.includes(raw) ? raw : 'usual';
 }
 
+export const SCAN_STYLES = ['beam', 'aurora', 'prism'];
+const SCAN_STYLE_INDEX = { beam: 0, aurora: 1, prism: 2 };
+
+/** A scan shader style the app knows, from a saved value (AppSettings.ScanStyle agrees). */
+export function scanStyleFrom(raw) {
+  return typeof raw === 'string' && SCAN_STYLES.includes(raw) ? raw : 'beam';
+}
+
 /**
  * Builds height-proportional WAAPI keyframes and duration for sweeping `#scan` over `boxes`.
  * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
@@ -55,9 +63,11 @@ void main() {
 }
 `;
 
-// Soft liquid-light caustics + subtle leading-edge chromatic dispersion grounded in the
-// theme's --lab-rgb and --accent-rgb palette. v_uv.y = 0 is the leading edge (bottom of
-// canvas, right on the 1.5px beam); v_uv.y = 1 fades smoothly upward into the trail.
+// Three theme-aware scan beam shaders grounded in --lab-rgb and --accent-rgb, all fading
+// smoothly at both horizontal edges:
+//   0 = Beam   (liquid-light caustics + crisp glowing core)
+//   1 = Aurora (undulating multi-band silk ribbon with soft iridescence)
+//   2 = Prism  (high-precision optical diffraction bands + travelling specular glint)
 const FRAGMENT_SHADER = `
 precision mediump float;
 varying vec2 v_uv;
@@ -66,32 +76,65 @@ uniform vec3 u_lab;
 uniform vec3 u_accent;
 uniform float u_light;
 uniform float u_strength;
+uniform float u_style;
 
 void main() {
-  // Smooth horizontal taper so the beam never clips abruptly at column edges.
-  float edgeX = smoothstep(0.0, 0.12, v_uv.x) * smoothstep(1.0, 0.88, v_uv.x);
+  // Smooth horizontal fade at both edges so the beam never has hard square ends.
+  float edgeX = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x);
 
   // Leading edge at v_uv.y == 0 (bottom), trailing off smoothly toward v_uv.y == 1 (top).
   float dist = v_uv.y;
-  float trail = pow(max(0.0, 1.0 - dist), mix(3.4, 2.2, clamp((u_strength - 0.45) / 1.1, 0.0, 1.0)));
+  float decay = mix(3.4, 2.2, clamp((u_strength - 0.45) / 1.1, 0.0, 1.0));
+  float trail = pow(max(0.0, 1.0 - dist), decay);
   float core = exp(-dist * 14.0);
 
-  // Two-octave flowing light caustics along the beam.
-  float w1 = sin(v_uv.x * 13.0 + u_time * 2.1 + dist * 3.5);
-  float w2 = cos(v_uv.x * 21.0 - u_time * 1.45 - dist * 5.0);
-  float w3 = sin(v_uv.x * 7.5 - u_time * 0.95 + w1 * 0.6);
-  float caustic = 0.62 + 0.38 * (0.5 + 0.5 * (w1 * 0.5 + w2 * 0.3 + w3 * 0.2));
+  vec3 color = u_lab;
+  float intensity = 0.0;
 
-  // Subtle prism split between --lab and --accent right behind the leading edge.
-  float accentMix = smoothstep(0.02, 0.42, dist) * (0.35 + 0.25 * (0.5 + 0.5 * w2));
-  vec3 tint = mix(u_lab, u_accent, accentMix);
+  if (u_style < 0.5) {
+    // 0: Beam — flowing liquid-light caustics with subtle lab-to-accent split.
+    float w1 = sin(v_uv.x * 13.0 + u_time * 2.1 + dist * 3.5);
+    float w2 = cos(v_uv.x * 21.0 - u_time * 1.45 - dist * 5.0);
+    float w3 = sin(v_uv.x * 7.5 - u_time * 0.95 + w1 * 0.6);
+    float caustic = 0.62 + 0.38 * (0.5 + 0.5 * (w1 * 0.5 + w2 * 0.3 + w3 * 0.2));
+    float accentMix = smoothstep(0.02, 0.42, dist) * (0.35 + 0.25 * (0.5 + 0.5 * w2));
+    vec3 tint = mix(u_lab, u_accent, accentMix);
+    color = mix(tint, vec3(1.0), 0.32 * core * (1.0 - 0.55 * u_light) * min(1.3, u_strength));
+    intensity = (trail * 0.46 * caustic + core * 0.54) * edgeX * u_strength;
+  } else if (u_style < 1.5) {
+    // 1: Aurora — undulating silk ribbons drifting horizontally with soft iridescence.
+    float waveA = 0.14 * sin(v_uv.x * 5.5 + u_time * 1.35) + 0.07 * cos(v_uv.x * 11.0 - u_time * 0.9);
+    float waveB = 0.11 * cos(v_uv.x * 8.0 - u_time * 1.65) + 0.05 * sin(v_uv.x * 16.0 + u_time * 1.1);
+    float ribbonA = exp(-abs(dist - (0.20 + waveA)) * 8.5);
+    float ribbonB = exp(-abs(dist - (0.42 + waveB)) * 6.5);
+    float veil = pow(max(0.0, 1.0 - dist), 1.8) * (0.45 + 0.55 * ribbonA + 0.40 * ribbonB);
+    vec3 cool = mix(u_accent, vec3(0.55, 0.88, 0.96), 0.35);
+    vec3 warm = mix(u_lab, vec3(1.0, 0.78, 0.66), 0.22);
+    float blend = clamp(0.5 + 0.5 * sin(v_uv.x * 4.0 - u_time * 0.85 + dist * 4.0), 0.0, 1.0);
+    color = mix(warm, cool, blend * 0.75 + ribbonB * 0.25);
+    color = mix(color, vec3(1.0), 0.28 * core * (1.0 - 0.5 * u_light));
+    intensity = (veil * 0.62 + core * 0.42) * edgeX * u_strength;
+  } else {
+    // 2: Prism — optical diffraction bands + a crisp travelling specular glint across the text.
+    float glintPos = fract(u_time * 0.52);
+    float glint = exp(-pow((v_uv.x - glintPos) * 7.5, 2.0));
+    float glint2 = exp(-pow((v_uv.x - fract(glintPos + 0.5)) * 10.0, 2.0)) * 0.45;
+    float bands = 0.5 + 0.5 * sin(v_uv.x * 42.0 - u_time * 3.0 + dist * 10.0);
+    float chromatic = smoothstep(0.0, 0.55, dist);
+    vec3 spectrum = mix(u_lab, u_accent, chromatic);
+    vec3 fringe = vec3(
+      exp(-abs(dist - 0.06) * 20.0),
+      exp(-abs(dist - 0.14) * 16.0),
+      exp(-abs(dist - 0.24) * 13.0)
+    );
+    color = mix(spectrum, mix(spectrum, fringe * 0.85 + 0.15, 0.45), 0.55);
+    color = mix(color, vec3(1.0), clamp((glint + glint2) * 0.65 * (0.4 + 0.6 * core), 0.0, 0.85) * (1.0 - 0.45 * u_light));
+    float body = trail * (0.36 + 0.28 * bands + 0.55 * (glint + glint2)) + core * (0.50 + 0.45 * glint);
+    intensity = body * edgeX * u_strength;
+  }
 
-  // Subtle crisp specular highlight along the 1.5px leading edge.
-  vec3 hot = mix(tint, vec3(1.0), 0.32 * core * (1.0 - 0.55 * u_light) * min(1.3, u_strength));
-
-  float intensity = (trail * 0.46 * caustic + core * 0.54) * edgeX * u_strength;
-  float alpha = clamp(intensity * (u_light > 0.5 ? 0.55 : 0.72), 0.0, 0.92);
-  gl_FragColor = vec4(hot * alpha, alpha);
+  float alpha = clamp(intensity * (u_light > 0.5 ? 0.55 : 0.74), 0.0, 0.92);
+  gl_FragColor = vec4(color * alpha, alpha);
 }
 `;
 
@@ -121,7 +164,7 @@ function compile(gl, type, source) {
  * unavailable so the CSS optical lens and beam always work on their own.
  */
 export function createScanShader(canvas) {
-  if (!canvas) return { start() {}, stop() {}, setStrength() {} };
+  if (!canvas) return { start() {}, stop() {}, setStrength() {}, setStyle() {} };
 
   let gl = null;
   let program = null;
@@ -132,6 +175,7 @@ export function createScanShader(canvas) {
   let accentRgb = [129 / 255, 124 / 255, 212 / 255];
   let isLight = 0;
   let strength = SCAN_STRENGTH_SCALE.usual;
+  let styleIndex = 0;
 
   function init() {
     if (program) return true;
@@ -163,6 +207,7 @@ export function createScanShader(canvas) {
       accent: gl.getUniformLocation(program, 'u_accent'),
       light: gl.getUniformLocation(program, 'u_light'),
       strength: gl.getUniformLocation(program, 'u_strength'),
+      style: gl.getUniformLocation(program, 'u_style'),
     };
     return true;
   }
@@ -191,6 +236,7 @@ export function createScanShader(canvas) {
     gl.uniform3fv(uniforms.accent, accentRgb);
     gl.uniform1f(uniforms.light, isLight);
     gl.uniform1f(uniforms.strength, strength);
+    gl.uniform1f(uniforms.style, styleIndex);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     raf = requestAnimationFrame(draw);
   }
@@ -220,5 +266,9 @@ export function createScanShader(canvas) {
     strength = SCAN_STRENGTH_SCALE[scanStrengthFrom(level)];
   }
 
-  return { start, stop, setStrength };
+  function setStyle(style) {
+    styleIndex = SCAN_STYLE_INDEX[scanStyleFrom(style)];
+  }
+
+  return { start, stop, setStrength, setStyle };
 }

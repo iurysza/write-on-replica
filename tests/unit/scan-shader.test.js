@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPlan, scanStrengthFrom, scanSpeedFrom, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS } from '../../web/src/fx/scan-shader.js';
+import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
 
 test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
   const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);
@@ -66,4 +66,13 @@ test('scanSpeedFrom normalizes speed presets and scales sweep duration', () => {
   const fast = sweepPlan([{ top: 0, bottom: 520 }], 0, 'fast');
   assert.ok(slow.duration > usual.duration);
   assert.ok(usual.duration > fast.duration);
+});
+
+test('scanStyleFrom normalizes shader style presets and falls back to beam', () => {
+  assert.deepEqual(SCAN_STYLES, ['beam', 'aurora', 'prism']);
+  for (const style of SCAN_STYLES) {
+    assert.equal(scanStyleFrom(style), style);
+  }
+  assert.equal(scanStyleFrom(undefined), 'beam');
+  assert.equal(scanStyleFrom('laser'), 'beam');
 });

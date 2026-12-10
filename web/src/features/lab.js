@@ -19,7 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
-import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -88,7 +88,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength, savedScanSpeed }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength, savedScanSpeed, savedScanStyle }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
@@ -99,9 +99,16 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     document.documentElement.dataset.scanStrength = level;
     scanShader.setStrength(level);
   };
+  const applyScanStyle = (raw) => {
+    const style = scanStyleFrom(raw);
+    document.documentElement.dataset.scanStyle = style;
+    scanShader.setStyle(style);
+  };
   applyScanStrength(savedScanStrength);
+  applyScanStyle(savedScanStyle);
   native?.on('settings.changed', (changed) => {
     if (changed?.scanStrength !== undefined) applyScanStrength(changed.scanStrength);
+    if (changed?.scanStyle !== undefined) applyScanStyle(changed.scanStyle);
     if (changed?.scanSpeed !== undefined) {
       scanSpeed = scanSpeedFrom(changed.scanSpeed);
       if (pass?.mode === 'reading' && sweep) startSweep();

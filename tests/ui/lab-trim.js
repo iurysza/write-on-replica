@@ -247,8 +247,9 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
 {
   t.assert(shown(scan), 'a line sweeps the text while it reads');
   const style = getComputedStyle(scan);
+  const beam = getComputedStyle(scan, '::after');
   const column = editor.root.getBoundingClientRect();
-  t.equal([style.backgroundColor, style.height], ['rgb(200, 16, 66)', '1.5px'], 'crimson, a pixel and a half thick');
+  t.equal([beam.backgroundColor, style.height], ['rgb(200, 16, 66)', '1.5px'], 'crimson, a pixel and a half thick');
   t.equal([scan.getBoundingClientRect().left, scan.getBoundingClientRect().width], [column.left, column.width], 'as wide as the column');
   const sweep = scan.getAnimations()[0];
   if (t.assert(sweep, 'it is moving')) {
