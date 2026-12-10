@@ -125,13 +125,13 @@ export function createKeymap() {
             }
             if (reservedHit) break;
           }
+          for (const err of syntaxErrors) problems.push(err);
           if (reservedHit) {
             const msg = `${reservedHit.chord} is reserved for ${reservedHit.owner}. Ignored in keybindings.json; default kept.`;
             modeRowProblems.set(command, msg);
             guardProblems.push(`${where}, "${command}": ${msg}`);
             continue;
           }
-          for (const err of syntaxErrors) problems.push(err);
           const keys = [];
           for (const key of parsed) {
             if (taken.has(key)) problems.push(`${where}: ${key} is given to "${taken.get(key)}" and to "${command}". The first has it.`);
