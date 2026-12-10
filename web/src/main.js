@@ -22,12 +22,17 @@ import { initReach } from './features/reach.js';
 import { createFiles } from './features/files.js';
 import { initTextSize } from './features/textsize.js';
 import { initFont } from './features/font.js';
+import { initTab } from './features/tab.js';
 import { createAIClient } from './ai/client.js';
 import { createSound } from './fx/sound.js';
 import { createExplosions } from './fx/explosion.js';
 
-// What the shell keeps between launches.
-const REMEMBERED = ['read', 'alternates', 'sound', 'vim'];
+// What the shell keeps between launches. The alternates toggle is not among them: the marks
+// of alternatives are on in every window that opens, and the toggle hides them in that
+// window until it closes. Left off and remembered, text with alternatives looked like plain
+// text at the next launch, with nothing to say why. A value stored by an earlier version is
+// not read.
+const REMEMBERED = ['read', 'sound', 'vim'];
 
 const editor = createEditor(document.getElementById('editor'));
 // A browser checks spelling unless told not to. In the app that is the Edit menu's to say.
@@ -60,6 +65,7 @@ const menu = createContextMenu({ editor, ui, alternatives, commands, keys });
 const cards = createCards({ editor, keys });
 const ai = createAIClient(native);
 initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
+initTab({ editor, ui, keys, commands, alternatives });
 initGhost({ editor, commands });
 initEmphasis({ editor, commands });
 const overflow = createOverflow({ editor, ui, commands });
@@ -100,7 +106,7 @@ commands.register('shortcuts', () => cards.toggle('shortcuts'));
 document.getElementById('open-shortcuts').addEventListener('click', () => commands.run('shortcuts'));
 
 // Optional Vim mode: registered before keys.load so keybindings.json can rebind its commands.
-const vim = initVim({ editor, ui, keys, commands, cards });
+const vim = initVim({ editor, ui, keys, commands, cards, alternatives });
 
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.

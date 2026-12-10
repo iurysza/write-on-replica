@@ -22,15 +22,35 @@ release that brings it.
 - Settings is laid out anew: a sidebar of four sections (General, Appearance, AI, Shortcuts)
   and grouped cards, in the system's light or dark. Every setting there was is still there.
   Shortcuts says where `keybindings.json` is and reveals it in Finder.
-- Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
-  Tab shows its next version, Shift+Tab the one before. The caret has to have been put there
-  by a key: after a click, and anywhere else, Tab does what it did before. Both are commands
-  (`alternatives.next`, `alternatives.previous`) whose keys can be changed.
+- The marks of alternatives are always on when the app opens. The three-dots button at the
+  top hides the underlines and dots, and "off" used to be remembered from one launch to the
+  next: text with alternatives then looked like plain text, with only the caret's tint on
+  it. The button now holds for its window, until the window closes. An "off" stored by an
+  earlier version is ignored.
+- Alternatives by keys alone. With the caret on anything underlined, the text is tinted,
+  Ctrl+N shows its next version and Ctrl+P the one before, with Vim mode on or off. In plain
+  text the two keys go down and up a line, as before. Tab is not a key for versions, except
+  in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
+  the cursor end of the selection. Both are commands (`alternatives.next`,
+  `alternatives.previous`) whose keys can be changed, for one mode or for all.
+- Tab types a tab in the text. It used to move the keyboard out of the text to the next
+  control and type nothing. Now, with Vim mode off or in its insert mode, Tab writes a tab
+  character, four characters wide, in place of the selection if there is one; one undo
+  takes it away, and the keyboard stays in the text. Shift+Tab types nothing there and the
+  keyboard stays too. Outside the text (the panel, Overflow, the M↓ card, buttons) both keys
+  move between controls as before. In Vim's normal mode Tab does nothing. The tab is kept
+  in the saved file, when the file is opened again, in the M↓ card and in what is copied.
+  Both are commands (`text.tab`, `text.tabBack`) whose keys can be changed.
+- A tab or spaces typed at the start of a line are kept in the Markdown tab of the M↓ card,
+  in its Copy and in Post to X and LinkedIn. They used to be cut off there (the saved file
+  always had them). Only the gap that ghosted words leave at the start of a line is closed.
+- Vim mode's block caret is one character wide on the first letter of a line that a
+  paragraph wrapped to. It used to be as wide as the whole line and two lines high there.
 - Vim mode has a visual mode: `v` selects by character and `V` by line, the motions extend
   the selection, `d` (or `x`), `c` and `y` act on it, and Esc leaves it with nothing
   changed. The mode label reads `VISUAL` or `VISUAL LINE`. Alternatives (Ctrl+Shift+A) and
   AI alternatives (Ctrl+Shift+G) take exactly what is selected; when the panel closes, the
-  caret is on the new group in normal mode, ready for Tab. Its keys are in a `visual` table
+  caret is on the new group in normal mode, ready for Ctrl+N. Its keys are in a `visual` table
   in `keybindings.json`.
 - Optional Vim mode, off by default and toggled in Settings (⌘,). Adds normal and insert
   modes with a quiet mode indicator under the word count, motions (`h j k l`, `w b e`,

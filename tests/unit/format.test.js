@@ -553,3 +553,56 @@ test('bold that ends in a backslash, which Markdown cannot hold, is kept by the 
   assert.equal(back.note, null);
   assert.deepEqual(htmlToBlocks(back.state.html)[0].runs, [{ text: 'see ' }, { text: 'C:\\', bold: true }, { text: ' now' }]);
 });
+
+// --- tabs --------------------------------------------------------------------------------------
+
+// Tab in the text writes a tab character. It is text like any other: in the file, in the
+// file read again, in the piece as Markdown and as it is copied or shared.
+const TABBED = '<p>\tA line that begins with a tab.</p><p>A tab\tin the middle.</p><p>Ends with one.\t</p><p>\t</p><p>#\tNo heading.</p><p># Head\ted</p>';
+
+test('a tab is kept in the file, and read back from it', () => {
+  const state = { html: TABBED, groups: {}, overflow: 'Spare\tnote.' };
+  const file = serialize(state);
+  assert.ok(file.startsWith('\tA line that begins with a tab.\nA tab\tin the middle.\nEnds with one.\t\n\t\n#\tNo heading.\n# Head\ted\n'), file);
+  const back = parse(file);
+  assert.equal(back.note, null);
+  assert.equal(back.state.html, TABBED, 'tab for tab, at either end of a line and on a line of its own');
+  assert.equal(back.state.overflow, 'Spare\tnote.');
+  assert.equal(reopened(file), file, 'and saved again it is the same file');
+  assert.equal(parse(file.replace(/\n/g, '\r\n')).state.html, TABBED, 'with the line endings of another system too');
+});
+
+test('a tab is kept beside alternatives and marks', () => {
+  const state = {
+    html: '<p>\tA <span data-vid="abcd123">quick\tfox</span> and <strong>bold\t</strong>text.</p>',
+    groups: { abcd123: { scope: 'word', variants: ['quick\tfox', 'slow\tdog'], active: 0 } },
+    overflow: '',
+  };
+  const back = parse(serialize(state));
+  assert.equal(back.note, null);
+  assert.equal(back.state.html, state.html);
+  assert.deepEqual(back.state.groups.abcd123.variants, ['quick\tfox', 'slow\tdog'], 'in the versions too');
+});
+
+test('a tab is kept in the piece as text and as Markdown', () => {
+  const state = { html: TABBED, groups: {}, overflow: '' };
+  // The line that is only a tab has nothing left on it once the space at its end goes, and
+  // a line with nothing left is left out, as it was before.
+  const lines = '\tA line that begins with a tab.\nA tab\tin the middle.\nEnds with one.\n#\tNo heading.\n# Head\ted';
+  assert.equal(plainText(state), '\tA line that begins with a tab.\nA tab\tin the middle.\nEnds with one.\t\n\t\n#\tNo heading.\n# Head\ted');
+  assert.equal(plainText(state, { withoutGhost: true }), lines, 'the piece as it reads keeps a tab that begins a line; space at the end of one goes, as it did');
+  assert.equal(plainText(state, { withoutGhost: true, markdown: true }), lines, 'as Markdown');
+  assert.equal(plainText(state, { withoutGhost: true, headingMarker: false }), lines.replace('# Head', 'Head'), 'and as it is shared');
+  assert.equal(readable(state).split('\n')[0], '\tA line that begins with a tab.');
+  assert.deepEqual(sourceLines(state).slice(0, 2).map((line) => line.text), ['\tA line that begins with a tab.', 'A tab\tin the middle.']);
+});
+
+// The space that ghosted words leave at the start of a line is still closed; what the person
+// put there is not.
+test('ghosted words at the start of a line take their space with them, and a tab typed there stays', () => {
+  const read = (html) => plainText({ html, groups: {}, overflow: '' }, { withoutGhost: true });
+  assert.equal(read('<p><span data-ghost>So,</span> it stays.</p>'), 'It stays.');
+  assert.equal(read('<p><span data-ghost>So,</span>\tit stays.</p>'), 'It stays.', 'the gap after ghosted words is theirs, whatever it is made of');
+  assert.equal(read('<p>\tIt <span data-ghost>really </span>stays.</p>'), '\tIt stays.');
+  assert.equal(read('<p>  Two spaces in.</p>'), '  Two spaces in.', 'spaces typed at the start of a line stay as well');
+});
