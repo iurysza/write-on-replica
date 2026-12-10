@@ -10,14 +10,18 @@ This repository is Iury Souza's fork at [iurysza/write-on-replica](https://githu
 
 - auto-save as you type, with no save prompts on close or quit, untitled drafts stored in the app folder and open windows restored on relaunch
 - a searchable **Command Palette** (`Cmd+P`) covering global, editor, view, Lab and review commands
-- interactive keybinding customization in **Settings > Shortcuts** synced directly with `keybindings.json`, plus a modal keymap layer
-- optional Vim mode (normal, insert and visual modes, plus an optional visual wrapped-line toggle for `j`/`k`)
+- interactive global shortcut customization in **Settings > Shortcuts** synced directly with `keybindings.json` (with `Escape` closing Settings)
+- optional Vim mode (normal, insert and visual modes, plus an optional wrapped-line toggle for `j`/`k`; Vim stays standard Vim)
 - keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode for any single unambiguous intersected group) and `Tab` typing a tab in the text
-- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, card and walk-through keys, and scoped passes on selections of 10+ words)
+- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, card and walk-through keys, Vim Visual mode actions, scoped passes on selections of 10+ words, and customizable scan shaders in Settings)
 - a native **Review** sidebar (`Ctrl+Shift+C`) with in-text highlights, paragraph annotations, general notes, and undoable in-place suggestions driven by a read-and-review-only `writeon` CLI over a mode-`0600` local Unix socket
-- a four-section **Settings** window with selectable writing fonts, adjustable text size (`12px` to `40px`), and adjustable text column width (`Normal`, `Wide`, `Full`)
-- light and dark themes, one file each in `web/themes/`, that can follow the system, an optional translucent window background, and refined transitions with `prefers-reduced-motion` support
-- a zero-dependency static linter (`npm run lint`), repeat-run benchmark script (`scripts/bench-all.sh`) and evidence-capturing verification script (`scripts/verify.sh`)
+- a redesigned four-section **Settings** window with selectable writing fonts, editor text size (`12px` to `40px`), text column width (`Normal`, `Wide`, `Full`), **UI font size** (`Small`, `Default`, `Large`), 12 light/dark themes that can follow macOS, and an optional translucent window background
+- polished UI transitions, custom editorial selection highlights, redesigned modal cards, and `prefers-reduced-motion` support
+- a zero-dependency static linter (`npm run lint`), fast pre-commit hook (`npm run hooks`), Swift/JS settings parity tests, repeat-run benchmark script (`scripts/bench-all.sh`) and evidence-capturing verification script (`scripts/verify.sh`)
+
+## Demo
+
+https://github.com/user-attachments/assets/a4eab55a-d3a5-4208-a7ed-e060ec940926
 
 ![Write On editor showing the welcome piece with tools enabled and the pointer on a word with alternatives](docs/images/tools.png)
 
@@ -50,7 +54,7 @@ Write On layers five tools onto a plain text surface, keeping your writing in on
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** (`Cmd+K`) runs AI passes from the keyboard that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
-- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, themes, a translucent window background, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, and an interactive **Keys** editor synced with `keybindings.json` alongside optional Vim mode in **Settings > Shortcuts**.
+- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, 12 themes, a translucent window background, selectable writing fonts, editor text size (`12px` to `40px`), column width, **UI font size** (`Small`, `Default`, `Large`), and Lab scan shader presets in **Settings > Appearance**, alongside global shortcut customization and optional Vim mode in **Settings > Shortcuts**.
 - Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Documents auto-save as you type with no save prompts on close or quit: untitled pieces stay in `~/Library/Application Support/Write_On/Drafts` and reopen on relaunch, file-backed documents save back to their file automatically, and **Save** / **Save As** stay optional.
 
 ## Main shortcuts
