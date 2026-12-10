@@ -477,6 +477,9 @@ final class UITestHarness {
                         "keys": row.recorder.keys,
                         "display": row.recorder.displayedText,
                         "custom": row.recorder.isCustom,
+                        "inFile": row.entry.inFile,
+                        "problem": row.entry.problem ?? NSNull(),
+                        "problemVisible": !row.problemLabel.isHidden,
                         "canClear": row.clearButton.isEnabled,
                         "canReset": row.resetButton.isEnabled,
                         "canFocus": row.recorder.canBecomeKeyView,
@@ -662,12 +665,23 @@ final class UITestHarness {
         return true
     }
 
+    private static let menuKeyNames: [String: String] = {
+        var map: [String: String] = [
+            "\r": "↩", "\u{1b}": "⎋", "\t": "⇥", " ": "Space",
+            "\u{08}": "⌫", "\u{f728}": "⌦",
+            "\u{f700}": "↑", "\u{f701}": "↓", "\u{f702}": "←", "\u{f703}": "→",
+            "\u{f729}": "↖", "\u{f72b}": "↘", "\u{f72c}": "⇞", "\u{f72d}": "⇟",
+        ]
+        for n in 1...12 { map[String(UnicodeScalar(UInt32(0xf703 + n))!)] = "F\(n)" }
+        return map
+    }()
+
     private func describe(_ item: NSMenuItem) -> [String: Any] {
         var key = ""
         if !item.keyEquivalent.isEmpty {
             let held = item.keyEquivalentModifierMask
             for (flag, sign) in [(NSEvent.ModifierFlags.function, "fn"), (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")] where held.contains(flag) { key += sign }
-            key += item.keyEquivalent.uppercased()
+            key += Self.menuKeyNames[item.keyEquivalent] ?? item.keyEquivalent.uppercased()
         }
         let target = target(of: item)
         return [
@@ -722,13 +736,12 @@ final class UITestHarness {
             if params["text"] != nil, params["silent"] as? Bool != true { self.app.reloadKeysIfChanged() }
             return [
                 "path": keys.fileURL.path,
-                "text": (try? String(contentsOf: keys.fileURL, encoding: .utf8)) ?? NSNull(),
+                "text": KeyBindings.readTextPreservingBOM(at: keys.fileURL) ?? NSNull(),
                 "problems": keys.problems,
             ] as [String: Any]
         })
         // test.keysEdit { op, text?, mode?, command?, keys?, knownByMode?, chord?, yields? } -> result:
-        // exercises Swift's JSONCEditor and KeyBindingsRules directly so scenarios can verify
-        // byte-for-byte parity with web/src/keys/edit.js.
+        // exercises Swift's JSONCEditor and KeyBindingsRules directly for scenario assertions.
         bridge.on("test.keysEdit", sync: { params in
             guard let op = params["op"] as? String else { throw Bridge.Failure("test.keysEdit needs op") }
             switch op {

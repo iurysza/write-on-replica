@@ -10,12 +10,15 @@ struct KeyBindingEntry: Equatable {
     let defaults: [String]
     var keys: [String]
     var custom: Bool
+    var inFile: Bool
+    var problem: String?
     let native: Bool
     let yields: Bool
 
     init(
         mode: String, group: String, command: String, label: String,
-        defaults: [String], keys: [String], custom: Bool, native: Bool, yields: Bool
+        defaults: [String], keys: [String], custom: Bool, inFile: Bool = false, problem: String? = nil,
+        native: Bool, yields: Bool
     ) {
         self.mode = mode
         self.group = group
@@ -24,6 +27,8 @@ struct KeyBindingEntry: Equatable {
         self.defaults = defaults
         self.keys = keys
         self.custom = custom
+        self.inFile = inFile
+        self.problem = problem
         self.native = native
         self.yields = yields
     }
@@ -41,6 +46,8 @@ struct KeyBindingEntry: Equatable {
         self.defaults = dict["defaults"] as? [String] ?? []
         self.keys = dict["keys"] as? [String] ?? []
         self.custom = dict["custom"] as? Bool ?? false
+        self.inFile = dict["inFile"] as? Bool ?? self.custom
+        self.problem = dict["problem"] as? String
         self.native = dict["native"] as? Bool ?? false
         self.yields = dict["yields"] as? Bool ?? false
     }
@@ -62,18 +69,56 @@ enum KeyBindingsRules {
     /// Core app/window commands that can never end up without a shortcut.
     static let mustKeepKey: Set<String> = ["quit", "close", "settings", "minimize"]
 
+    static let mustKeepShortLabels: [String: String] = [
+        "quit": "Quit",
+        "close": "Close",
+        "settings": "Settings",
+        "minimize": "Minimize",
+    ]
+
     static func requiresKey(mode: String, command: String) -> Bool {
         mode == globalMode && mustKeepKey.contains(command)
     }
 
     /// Standard macOS app/window shortcuts owned by their own command only: refused on any
     /// other command or mode (no Replace offered).
-    private static let commandOwnedReserved: [String: (command: String, owner: String)] = [
-        "Cmd+Q": ("quit", "Write On ▸ Quit Write On"),
-        "Cmd+W": ("close", "File ▸ Close"),
-        "Cmd+,": ("settings", "Write On ▸ Settings…"),
-        "Cmd+M": ("minimize", "Window ▸ Minimize"),
+    private static let commandOwnedReserved: [String: (command: String, owner: String, shortLabel: String)] = [
+        "Cmd+Q": ("quit", "Write On ▸ Quit Write On", "Quit"),
+        "Cmd+W": ("close", "File ▸ Close", "Close"),
+        "Cmd+,": ("settings", "Write On ▸ Settings…", "Settings"),
+        "Cmd+M": ("minimize", "Window ▸ Minimize", "Minimize"),
     ]
+
+    /// Read-guard check mirroring `keymap.js`: returns a plain row message if any chord in
+    /// `keys` is one of Cmd+Q, Cmd+W, Cmd+, or Cmd+M assigned to a command other than its owner.
+    static func readGuardReservedReason(for keys: [String], mode: String, command: String) -> String? {
+        for key in keys {
+            for piece in key.split(separator: " ") {
+                let chord = String(piece)
+                if let owned = commandOwnedReserved[chord], !(mode == globalMode && command == owned.command) {
+                    return "\(chord) is reserved for \(owned.shortLabel). Ignored in keybindings.json; default kept."
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Read-guard message when a hand edit leaves Quit, Close, Settings or Minimize with no key.
+    static func readGuardMustKeepReason(mode: String, command: String) -> String? {
+        guard requiresKey(mode: mode, command: command) else { return nil }
+        let name = mustKeepShortLabels[command] ?? command
+        return "\(name) must keep a shortcut. Ignored in keybindings.json; default kept."
+    }
+
+    /// Whether macOS menus can display `key` (single press with Ctrl/Cmd/Alt, or a function key).
+    static func canShowInMenu(_ key: String) -> Bool {
+        guard !key.isEmpty, !key.contains(" ") else { return false }
+        if hasHeavyModifier(key) || isFunctionKey(key) { return true }
+        if key.hasPrefix("Shift+") {
+            return isFunctionKey(String(key.dropFirst(6)))
+        }
+        return false
+    }
 
     /// Keys owned by fixed menu items in MainMenu.swift or by macOS itself.
     private static let reserved: [String: String] = [
@@ -440,6 +485,10 @@ enum JSONCEditor {
 
         while i < n {
             let ch = chars[i]
+            if i == 0 && ch == "\u{feff}" {
+                i += 1
+                continue
+            }
             if ch == " " || ch == "\t" || ch == "\r" || ch == "\n" {
                 i += 1
                 continue
@@ -765,9 +814,11 @@ enum JSONCEditor {
         var current = text
         let parsed = try parse(current)
         guard let root = parsed else {
+            let hasBOM = current.hasPrefix("\u{feff}")
+            let body = hasBOM ? String(current.dropFirst()) : current
             let prefix: String
-            if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                prefix = ""
+            if body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                prefix = hasBOM ? "\u{feff}" : ""
             } else {
                 prefix = current.hasSuffix("\n") ? current : current + nl
             }

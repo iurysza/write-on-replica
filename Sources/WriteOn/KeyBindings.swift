@@ -36,7 +36,16 @@ final class KeyBindings {
         }
     }
 
-    private var onDisk: String? { try? String(contentsOf: fileURL, encoding: .utf8) }
+    private static let utf8BOM = Data([0xEF, 0xBB, 0xBF])
+
+    /// Reads `keybindings.json` from disk, preserving a leading UTF-8 BOM if present
+    /// (Foundation's `String(contentsOf:encoding: .utf8)` strips BOM bytes).
+    static func readTextPreservingBOM(at url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { return nil }
+        return data.starts(with: utf8BOM) ? "\u{feff}" + text : text
+    }
+
+    private var onDisk: String? { Self.readTextPreservingBOM(at: fileURL) }
 
     /// The file's text for the page; nil if there is no file.
     func read() -> String? {
@@ -51,19 +60,20 @@ final class KeyBindings {
     func resolved(_ params: [String: Any]) -> [String] {
         menu = (params["menu"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
         problems = params["problems"] as? [String] ?? []
+        let dialogProblems = params["dialogProblems"] as? [String] ?? problems
         template = params["template"] as? String ?? template
         if let rawCatalog = params["catalog"] as? [[String: Any]] {
             catalog = rawCatalog.compactMap(KeyBindingEntry.init(from:))
         }
         invalidJson = params["invalidJson"] as? String
-        guard problems != reported else { return [] }
-        reported = problems
-        return problems
+        guard dialogProblems != reported else { return [] }
+        reported = dialogProblems
+        return dialogProblems
     }
 
-    /// Whether any known command currently has an override in keybindings.json.
+    /// Whether any known command currently has an override or ignored entry in keybindings.json.
     var hasCustomBindings: Bool {
-        catalog.contains { $0.custom }
+        catalog.contains { $0.custom || $0.inFile || $0.problem != nil }
     }
 
     /// Re-reads `keybindings.json` from disk synchronously if it changed since last read,
@@ -200,20 +210,37 @@ final class KeyBindings {
             var resolvedByMode: [String: [String: [String]]] = [:]
             for mode in modes {
                 let rawMine = overrides[mode] ?? [:]
-                // Canonicalize user chords just like keymap.js configure() does; an entry with
-                // only invalid chords is ignored so the command keeps its defaults.
+                // Mirror keymap.js configure(): canonicalize user chords, enforce read guards
+                // for reserved keys and must-keep commands before claiming keys, and keep
+                // defaults for ignored entries while recording row problems.
                 var mine: [String: [String]] = [:]
+                var inFile = Set<String>()
+                var rowProblems: [String: String] = [:]
                 var claimed = Set<String>()
                 var byCommand: [String: [String]] = [:]
                 for entry in catalog where entry.mode == mode {
                     if let written = rawMine[entry.command] {
-                        var valid: [String] = []
+                        inFile.insert(entry.command)
+                        var parsed: [String] = []
                         for raw in written {
-                            guard let canonical = KeyBindingsRules.parseKeys(raw) else { continue }
+                            if let canonical = KeyBindingsRules.parseKeys(raw) {
+                                parsed.append(canonical)
+                            }
+                        }
+                        if let reservedMsg = KeyBindingsRules.readGuardReservedReason(for: parsed, mode: mode, command: entry.command) {
+                            rowProblems[entry.command] = reservedMsg
+                            continue
+                        }
+                        var valid: [String] = []
+                        for canonical in parsed {
                             if !claimed.contains(canonical) {
                                 claimed.insert(canonical)
                                 valid.append(canonical)
                             }
+                        }
+                        if valid.isEmpty, let mustKeepMsg = KeyBindingsRules.readGuardMustKeepReason(mode: mode, command: entry.command) {
+                            rowProblems[entry.command] = mustKeepMsg
+                            continue
                         }
                         if !valid.isEmpty || written.isEmpty {
                             mine[entry.command] = valid
@@ -234,12 +261,14 @@ final class KeyBindings {
                     let cmd = catalog[i].command
                     catalog[i].keys = byCommand[cmd] ?? []
                     catalog[i].custom = mine[cmd] != nil
+                    catalog[i].inFile = inFile.contains(cmd)
+                    catalog[i].problem = rowProblems[cmd]
                 }
             }
-            // Update menu equivalents for global commands (single press, Command preferred).
+            // Update menu equivalents for global commands (single press a menu can display, Command preferred).
             var nextMenu = menu
             for entry in catalog where entry.mode == KeyBindingsRules.globalMode {
-                let single = entry.keys.filter { !$0.contains(" ") }
+                let single = entry.keys.filter(KeyBindingsRules.canShowInMenu)
                 let preferred = single.first { $0.hasPrefix("Cmd+") || $0.contains("+Cmd+") } ?? single.first ?? ""
                 nextMenu[entry.command] = preferred
             }

@@ -1,8 +1,9 @@
 // The person's keys as a file: keybindings.json. It is JSON that may have comments in it
 // and a comma after the last entry, since it is written by hand.
 
-/** The text as plain JSON: comments blanked out, line for line, and trailing commas gone. */
+/** The text as plain JSON: leading BOM gone, comments blanked out line for line, and trailing commas gone. */
 export function plainJSON(text) {
+  const source = text.startsWith('\uFEFF') ? text.slice(1) : text;
   const copy = (from, write) => {
     let out = '';
     let i = 0;
@@ -21,7 +22,7 @@ export function plainJSON(text) {
     }
     return out;
   };
-  const uncommented = copy(text, (from, i) => {
+  const uncommented = copy(source, (from, i) => {
     if (from.startsWith('//', i)) {
       const end = from.indexOf('\n', i);
       return ['', end < 0 ? from.length : end];

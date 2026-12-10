@@ -110,6 +110,8 @@ export function buildCatalog({ defaults, keymap, yields = () => false }) {
       defaults: keymap.defaultsFor(entry.command, GLOBAL),
       keys: keymap.keysIn(GLOBAL, entry.command),
       custom: keymap.isOverridden(GLOBAL, entry.command),
+      inFile: keymap.hasFileEntry(GLOBAL, entry.command),
+      problem: keymap.rowProblem(GLOBAL, entry.command),
       native: Boolean(entry.native),
       yields: Boolean(yields(entry.command)),
     });
@@ -126,6 +128,8 @@ export function buildCatalog({ defaults, keymap, yields = () => false }) {
       defaults: keymap.defaultsFor(command, GLOBAL),
       keys: keymap.keysIn(GLOBAL, command),
       custom: keymap.isOverridden(GLOBAL, command),
+      inFile: keymap.hasFileEntry(GLOBAL, command),
+      problem: keymap.rowProblem(GLOBAL, command),
       native: false,
       yields: Boolean(yields(command)),
     });
@@ -155,6 +159,8 @@ export function buildCatalog({ defaults, keymap, yields = () => false }) {
         defaults: keymap.defaultsFor(command, mode),
         keys: keymap.keysIn(mode, command),
         custom: keymap.isOverridden(mode, command),
+        inFile: keymap.hasFileEntry(mode, command),
+        problem: keymap.rowProblem(mode, command),
         native: false,
         yields: Boolean(yields(command)),
       };

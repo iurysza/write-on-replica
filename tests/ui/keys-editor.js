@@ -246,7 +246,7 @@ await writeDisk(handEdited);
 shown = await settings({ section: 'shortcuts', keysScope: 'global' });
 t.equal(rowOf(shown, 'read')?.keys, ['F5'], 'hand-edited read=F5 shows up in Settings');
 t.equal(rowOf(shown, 'read')?.custom, true, 'hand-edited read marked custom');
-t.equal(await menuKey('Read Mode', 'View'), '\uf708', 'menu shows F5');
+t.equal(await menuKey('Read Mode', 'View'), 'F5', 'menu shows F5');
 
 // Make an edit via Settings and verify EVERY comment and unknown entry survived.
 await settings({ keysStartRecord: 'italic' });
