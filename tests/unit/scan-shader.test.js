@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
+import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
 
 test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
   const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);
@@ -75,4 +75,16 @@ test('scanStyleFrom normalizes shader style presets and falls back to beam', () 
   }
   assert.equal(scanStyleFrom(undefined), 'beam');
   assert.equal(scanStyleFrom('laser'), 'beam');
+});
+
+test('revealDuration and revealDelay synchronize per-word reveals with beam position', () => {
+  assert.equal(revealDuration(108), 380); // single paragraph floor
+  assert.equal(revealDuration(540), 600); // 900 px/s
+  assert.equal(revealDuration(2000), 680); // ceiling
+  assert.equal(revealDelay(100, 100, 500, 500), 0);
+  assert.equal(revealDelay(300, 100, 500, 500), 250);
+  assert.equal(revealDelay(500, 100, 500, 500), 500);
+  // Clamps outside [top, bottom]
+  assert.equal(revealDelay(50, 100, 500, 500), 0);
+  assert.equal(revealDelay(700, 100, 500, 500), 500);
 });

@@ -408,6 +408,9 @@ html[data-scan-strength="vivid"] #scan-shader {
   cursor: pointer;
   transition: opacity 180ms var(--ease-out);
 }
+#editor [data-trim].is-revealing {
+  opacity: 1;
+}
 #editor [data-trim].is-kept {
   opacity: 1;
 }
@@ -425,7 +428,12 @@ html[data-scan-strength="vivid"] #scan-shader {
 }
 #editor [data-mark] {
   cursor: pointer;
-  transition: background-color 160ms var(--ease-out);
+  transition:
+    background-color 160ms var(--ease-out),
+    text-decoration-color 180ms var(--ease-out);
+}
+#editor [data-mark].is-revealing {
+  text-decoration-color: transparent;
 }
 /* The mark a walk-through or Vim visual selection is asking about stands out from the others. */
 #editor [data-mark].is-current,

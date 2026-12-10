@@ -19,7 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
-import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -54,7 +54,6 @@ const NOTHING = {
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
-const MARK_STAGGER = [0, 35, 65, 90, 110, 125];
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // The card of a trim proposal is wider than its words need: 601.5px in the clip for a name
 // of eleven letters and 7px more for one of twelve. What sets that width is not in the clip.
@@ -644,6 +643,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   // --- the line that reads --------------------------------------------------------------------
 
   let sweep = null;
+  let revealAnim = null;
+  let revealTimers = [];
 
   /** Vertical bounds to sweep continuously over: first to last block (including empty paragraphs), or the scoped passage. */
   function sweepBoxes() {
@@ -687,7 +688,68 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     sweep = scan.animate(plan.frames, { duration: plan.duration, iterations: Infinity, direction: 'alternate' });
   }
 
+  function stopReveal() {
+    for (const id of revealTimers) clearTimeout(id);
+    revealTimers = [];
+    if (revealAnim) {
+      const active = revealAnim;
+      revealAnim = null;
+      active.onfinish = null;
+      active.cancel();
+    }
+    for (const span of editor.root.querySelectorAll('[data-mark].is-revealing, [data-trim].is-revealing')) {
+      span.classList.remove('is-revealing');
+    }
+  }
+
+  /**
+   * Sends a single brisk top-to-bottom reveal beam across the swept text, revealing each
+   * mark's underline (plus a brief wash) or fading each trim cut right as the beam crosses it.
+   */
+  function startReveal(kind, items) {
+    stopSweep();
+    if (reducedMotion() || !items?.length) return;
+    const [box] = sweepBoxes();
+    if (!box) return;
+    const duration = revealDuration(box.bottom - box.top);
+    const travelMs = Math.round(duration * 0.86);
+    const origin = page.getBoundingClientRect().top;
+    const isTrim = kind === 'trim';
+    for (const passage of items) {
+      for (const span of spansOf(passage.id)) {
+        span.classList.add('is-revealing');
+        const spanTop = (span.getClientRects()[0] ?? span.getBoundingClientRect()).top;
+        const delay = revealDelay(spanTop, box.top, box.bottom, travelMs);
+        const timer = setTimeout(() => {
+          span.classList.remove('is-revealing');
+          if (!isTrim && span.isConnected) {
+            span.animate(
+              [{ backgroundColor: 'var(--lab-wash)' }, { backgroundColor: 'transparent' }],
+              { duration: 220, easing: EASE_OUT },
+            );
+          }
+        }, delay);
+        revealTimers.push(timer);
+      }
+    }
+    scan.classList.add('is-on');
+    scanShader.start();
+    const anim = scan.animate(
+      [
+        { transform: `translateY(${box.top - origin}px)`, opacity: 1 },
+        { transform: `translateY(${box.bottom - origin}px)`, opacity: 1, offset: 0.86 },
+        { transform: `translateY(${box.bottom - origin}px)`, opacity: 0 },
+      ],
+      { duration, easing: 'linear', fill: 'forwards' },
+    );
+    revealAnim = anim;
+    anim.onfinish = () => {
+      if (revealAnim === anim) stopSweep();
+    };
+  }
+
   function stopSweep() {
+    stopReveal();
     sweep?.cancel();
     sweep = null;
     scanShader.stop();
@@ -1029,9 +1091,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
             return;
           }
           pass = { kind, name, mode: 'proposal', ...options, scope, paragraphs, ...outcome, blocks };
-          stopSweep();
           show(passages(), kind === 'trim' ? 'trim' : 'mark');
-          if (kind !== 'trim') pulseMarks(passages());
+          startReveal(kind, passages());
           syncVisual({ force: true });
         },
         (error) => {
@@ -1179,7 +1240,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       trims.text = text;
     }
     const mine = pass;
-    const settle = (said) => {
+    const settle = (said, { instant = false } = {}) => {
       if (pass !== mine) return; // put away, or another level chosen, meanwhile
       const outcome = levelOf(level, paragraphs, said, scopeWords);
       // For a thin answer, the card shows how much the AI read. But if the AI reworded each
@@ -1192,13 +1253,14 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       // `kept`: the passages revived. `ghosted`: those a walk chose to ghost. The others are
       // still undecided.
       pass = { kind: 'trim', name: level.label, mode: 'proposal', level, scope: activeScope, scopeWords, paragraphs, proposal: outcome.proposal, kept: new Set(), ghosted: new Set(), partial };
-      stopSweep();
       unwrap(); // what was faded as the answer came gives way to what the level comes to
       show(passages(), 'trim');
+      if (instant) stopSweep();
+      else startReveal('trim', passages());
       syncVisual({ force: true });
     };
     if (trims.reading && trims.reading.outcome !== undefined) {
-      settle(trims.reading.outcome); // read already: it is there at once
+      settle(trims.reading.outcome, { instant: true }); // read already: it is there at once
       return;
     }
     timeReading();
@@ -1258,6 +1320,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   /** Changes the document as the pass proposes, in one step, and puts the pass away. */
   function carryOut(label, change) {
     pass = null;
+    stopSweep();
     hideTip();
     unwrap();
     report();
@@ -1307,20 +1370,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   // --- walking through --------------------------------------------------------------------------
 
-  /** Briefly washes newly landed marks in reading order with a tight non-uniform stagger. */
-  function pulseMarks(items) {
-    if (reducedMotion()) return;
-    items.slice(0, MARK_STAGGER.length).forEach((passage, index) => {
-      const delay = MARK_STAGGER[index];
-      for (const span of spansOf(passage.id)) {
-        span.animate(
-          [{ backgroundColor: 'var(--lab-wash)' }, { backgroundColor: 'transparent' }],
-          { duration: 240, delay, easing: EASE_OUT },
-        );
-      }
-    });
-  }
-
   /** Brings the passage being asked about into view, above the card and clear of the top edge. */
   function reveal(passage) {
     const [first] = spansOf(passage.id);
@@ -1344,6 +1393,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   function walk() {
     if (pass?.mode !== 'proposal') return;
+    stopSweep();
     visualFocusId = null;
     hideTip();
     pass.mode = 'walking';

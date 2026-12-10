@@ -30,6 +30,23 @@ export function scanStyleFrom(raw) {
 }
 
 /**
+ * Duration (ms) for the brisk final reveal pass top-to-bottom across `totalHeight` px.
+ * Fast enough to feel decisive while letting the eye follow the beam painting each word.
+ */
+export function revealDuration(totalHeight) {
+  return Math.min(680, Math.max(380, Math.round((Math.max(1, totalHeight) / 900) * 1000)));
+}
+
+/**
+ * Delay (ms) at which the reveal beam crosses a span at `spanTop` within `[top, bottom]`.
+ */
+export function revealDelay(spanTop, top, bottom, duration) {
+  const span = Math.max(1, bottom - top);
+  const progress = Math.max(0, Math.min(1, (spanTop - top) / span));
+  return Math.round(progress * duration);
+}
+
+/**
  * Builds height-proportional WAAPI keyframes and duration for sweeping `#scan` over `boxes`.
  * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
  * a steady vertical speed up to `maxMs`.
