@@ -21,6 +21,7 @@ import { initSharing } from './features/share.js';
 import { initReach } from './features/reach.js';
 import { createFiles } from './features/files.js';
 import { initTextSize } from './features/textsize.js';
+import { initFont } from './features/font.js';
 import { initTab } from './features/tab.js';
 import { createAIClient } from './ai/client.js';
 import { createSound } from './fx/sound.js';
@@ -86,6 +87,17 @@ native.on('settings.changed', (changed) => {
 });
 // The size of the text, as it was left.
 const textSize = initTextSize({ commands, native, decor, saved: saved?.textSize });
+// And its font. The marks, the block caret and the source view are measured from the text:
+// they hear that it has been laid out afresh the way they hear of everything else that
+// does that, a font arriving and the window changing.
+const font = initFont({
+  native,
+  saved: saved?.font,
+  laidOut: () => {
+    document.fonts.dispatchEvent(new Event('loadingdone'));
+    window.dispatchEvent(new Event('resize'));
+  },
+});
 
 // Undo is the document's own: the browser's history knows nothing of groups.
 commands.register('undo', () => editor.undo());
@@ -103,7 +115,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
+window.writeOn = { editor, ui, native, commands, keys, textSize, font, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
 
 // Everything is listening: now the document.
 files.show(start);
