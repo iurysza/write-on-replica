@@ -1,0 +1,16 @@
+{
+  "name": "Rosé Pine",
+  "kind": "dark",
+  "source": "Rosé Pine: https://github.com/rose-pine/palette (palette.json, main)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#191724",
+    "text": "#e0def4",
+    "accent": "#c4a7e7",
+    "sentence-dot": "#ebbcba",
+    "paragraph-dot": "#f6c177",
+    "lab": "#eb6f92",
+    "panel": "#1f1d2e",
+    "popover": "#26233a"
+  }
+}

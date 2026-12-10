@@ -14,6 +14,7 @@ This repository is Iury Souza's fork at [iurysza/write-on-replica](https://githu
 - keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode) and `Tab` typing a tab in the text
 - full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, plus card and walk-through keys)
 - a four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`)
+- light and dark themes, one file each in `web/themes/`, that can follow the system, and an optional translucent window background
 - a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`)
 
 ![Write On editor showing the welcome piece with tools enabled and the pointer on a word with alternatives](docs/images/tools.png)
@@ -47,7 +48,7 @@ Write On layers five tools onto a plain text surface, keeping your writing in on
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** (`Cmd+K`) runs AI passes from the keyboard that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
-- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, and an interactive **Keys** editor synced with `keybindings.json` alongside optional Vim mode in **Settings > Shortcuts**.
+- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, themes, a translucent window background, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, and an interactive **Keys** editor synced with `keybindings.json` alongside optional Vim mode in **Settings > Shortcuts**.
 - Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Documents auto-save as you type with no save prompts on close or quit: untitled pieces stay in `~/Library/Application Support/Write_On/Drafts` and reopen on relaunch, file-backed documents save back to their file automatically, and **Save** / **Save As** stay optional.
 
 ## Main shortcuts
@@ -79,7 +80,7 @@ Open **Settings > Shortcuts** to record, clear or reset shortcuts directly in th
 
 Read the guides in `docs/` for full user instructions, architecture and contributor details:
 
-- [User guide](docs/using.md): auto-save, Lab keyboard flow, shortcut customization, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
+- [User guide](docs/using.md): auto-save, Lab keyboard flow, themes and how to add one, shortcut customization, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): the **Settings > Shortcuts** editor, `keybindings.json`, reserved keys, command names, modal keymaps, Lab keys and Vim bindings
 - [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, auto-save and session restore, AI networking and the keychain, and verification
 - [Development and testing](docs/development.md): scripts, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
@@ -91,6 +92,6 @@ Write_On is Jason Fried's idea, design, name and interface wording from [his pos
 
 Joey Simhon created this replica at [joeysim/write-on-replica](https://github.com/joeysim/write-on-replica) and holds the MIT copyright on the upstream codebase. Iury Souza maintains this fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica).
 
-Bundled fonts in `web/fonts/` are IBM Plex Mono (IBM Corp.) and Caveat (The Caveat Project Authors), each under the SIL Open Font License 1.1. The FNV-1a hash and mulberry32 generator in `web/src/editor/wobble.js` are public-domain algorithms. The X and LinkedIn icons in `web/index.html` are their owners' trademarks. No third-party Swift or JavaScript packages are used.
+Bundled fonts in `web/fonts/` are IBM Plex Mono (IBM Corp.) and Caveat (The Caveat Project Authors), each under the SIL Open Font License 1.1. The palettes of the bundled themes in `web/themes/` (Catppuccin, Gruvbox, Nord, Rosé Pine, Solarized and Tokyo Night) are their authors' work under the MIT license; each file names its source. The FNV-1a hash and mulberry32 generator in `web/src/editor/wobble.js` are public-domain algorithms. The X and LinkedIn icons in `web/index.html` are their owners' trademarks. No third-party Swift or JavaScript packages are used.
 
 The code and documentation in this repository are released under the [MIT license](LICENSE), copyright 2026 Joey Simhon. The license covers only what was written for this project, not Write_On's name or design.

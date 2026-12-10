@@ -6,6 +6,15 @@ release that brings it.
 
 ## Unreleased
 
+- Themes and a translucent window background in **Settings ▸ Appearance**. Pick Light, Dark
+  or Match system, with one colour theme for light (Write On Light, Catppuccin Latte,
+  Gruvbox Light, Solarized Light, Tokyo Night Light) and one for dark (Write On, Catppuccin
+  Mocha, Gruvbox Dark, Nord, Rosé Pine, Solarized Dark, Tokyo Night). The default dark look
+  stays unchanged when nothing is chosen. Each theme is a single JSON file in `web/themes/`
+  (adding one takes one file and no other code); missing or broken theme files fall back to
+  the usual palette and say so in Settings. A translucent, blurred window background (off
+  by default) with a strength slider lets the desktop show through while keeping text
+  readable at every strength. Changes apply across every open window and survive relaunch.
 - Keybindings can now be customized directly in **Settings ▸ Shortcuts**. Commands are
   grouped from the live keymap (including per-mode Vim bindings under Global, Normal, Visual
   and Insert tabs). Click a row (or use Tab, arrow keys, Return/Space, Escape, Backspace and

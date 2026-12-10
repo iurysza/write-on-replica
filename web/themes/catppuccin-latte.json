@@ -1,0 +1,19 @@
+{
+  "name": "Catppuccin Latte",
+  "kind": "light",
+  "source": "Catppuccin: https://github.com/catppuccin/palette (palette.json, Latte)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#eff1f5",
+    "text": "#4c4f69",
+    "accent": "#1e66f5",
+    "sentence-dot": "#8839ef",
+    "paragraph-dot": "#e64553",
+    "lab": "#d20f39",
+    "panel": "#e6e9ef",
+    "popover": "#dce0e8",
+    "popover-edge": "#bcc0cc",
+    "dim-text": "#5c5f77",
+    "lab-label": "#5c5f77"
+  }
+}
