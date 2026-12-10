@@ -1,7 +1,7 @@
 # Changes
 
 What each release of Write_On changed, newest first. What a version number promises is in
-the README's [Versions](README.md#versions). A change waits under "Unreleased" until the
+[Development and testing](docs/development.md#versions-and-releases). A change waits under "Unreleased" until the
 release that brings it.
 
 ## Unreleased
