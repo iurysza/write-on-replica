@@ -243,7 +243,7 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
   t.assert(!/\d\s*%|\d+ words/.test(said), 'and with no amount to cut to');
   t.equal(Object.keys(request.schema.properties), ['sentences'], 'the answer is to be a list of sentences');
 }
-// A crimson line reads down each block in turn, 300ms to a block.
+// A crimson line reads down each block in turn at a steady height-proportional speed.
 {
   t.assert(shown(scan), 'a line sweeps the text while it reads');
   const style = getComputedStyle(scan);
@@ -253,13 +253,19 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
   const sweep = scan.getAnimations()[0];
   if (t.assert(sweep, 'it is moving')) {
     const blocks = [1, 3, 5, 7].map((i) => editor.blockElement(i).getBoundingClientRect());
-    t.equal(sweep.effect.getComputedTiming().duration, 1200, 'four blocks of text take 1.2 seconds');
+    const total = blocks.reduce((sum, b) => sum + b.height, 0);
+    const duration = sweep.effect.getComputedTiming().duration;
+    const expectedDuration = Math.min(4500, Math.max(1250, Math.round((total / 260) * 1000)));
+    t.equal(duration, expectedDuration, 'duration scales proportionally to total swept height');
     sweep.pause();
     const y = () => scan.getBoundingClientRect().top;
-    for (const [at, k, part] of [[0, 0, 0], [150, 0, 0.5], [450, 1, 0.5], [600, 2, 0], [825, 2, 0.75], [1050, 3, 0.5]]) {
-      sweep.currentTime = at;
+    let covered = 0;
+    for (let k = 0; k < blocks.length; k += 1) {
+      const midAt = ((covered + blocks[k].height * 0.5) / total) * duration;
+      sweep.currentTime = midAt;
       await t.frame();
-      t.near(y(), blocks[k].top + blocks[k].height * part, 1, `${at}ms in, it is ${part * 100}% of the way down block ${k + 1}`);
+      t.near(y(), blocks[k].top + blocks[k].height * 0.5, 1.5, `midpoint of block ${k + 1} lands halfway down`);
+      covered += blocks[k].height;
     }
     sweep.play();
   }

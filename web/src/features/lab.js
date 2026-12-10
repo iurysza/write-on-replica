@@ -19,6 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
+import { createScanShader, sweepPlan } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -49,7 +50,6 @@ const NOTHING = {
   empty: 'There is nothing here to read.',
   unmatched: 'The AI quoted words that are not in the text. Try again.',
 };
-const SWEEP_MS = 300; // the line takes this long over each block
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
@@ -92,6 +92,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
+  const scanShader = createScanShader(document.getElementById('scan-shader'));
   const tip = document.getElementById('labtip');
   const button = document.getElementById('lab');
   const scroller = document.getElementById('scroll');
@@ -592,19 +593,17 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     stopSweep();
     if (reducedMotion()) return;
     const origin = page.getBoundingClientRect().top;
-    const boxes = sweepBoxes();
-    if (boxes.length === 0) return;
-    const frames = boxes.flatMap((box, k) => [
-      { offset: k / boxes.length, transform: `translateY(${box.top - origin}px)` },
-      { offset: (k + 1) / boxes.length, transform: `translateY(${box.bottom - origin}px)` },
-    ]);
+    const plan = sweepPlan(sweepBoxes(), origin);
+    if (!plan) return;
     scan.classList.add('is-on');
-    sweep = scan.animate(frames, { duration: SWEEP_MS * boxes.length, iterations: Infinity });
+    scanShader.start();
+    sweep = scan.animate(plan.frames, { duration: plan.duration, iterations: Infinity });
   }
 
   function stopSweep() {
     sweep?.cancel();
     sweep = null;
+    scanShader.stop();
     scan.classList.remove('is-on');
   }
 

@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sweepPlan } from '../../web/src/fx/scan-shader.js';
+
+test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
+  const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);
+  assert.equal(plan.duration, 1250);
+  assert.equal(plan.totalHeight, 108);
+  assert.deepEqual(plan.frames, [
+    { offset: 0, transform: 'translateY(0px)' },
+    { offset: 1, transform: 'translateY(108px)' },
+  ]);
+  // Vertical speed for a 3-line paragraph (~86 px/s) is much calmer than the 260 px/s full-doc rate.
+  assert.ok(plan.totalHeight / (plan.duration / 1000) < 120);
+});
+
+test('multi-block scopes weight keyframe offsets proportionally to block height', () => {
+  const plan = sweepPlan(
+    [
+      { top: 100, bottom: 136 }, // 36px (1 line)
+      { top: 172, bottom: 316 }, // 144px (4 lines)
+      { top: 352, bottom: 532 }, // 180px (5 lines)
+    ],
+    100,
+  );
+  // total = 360px -> ~1385ms at 260 px/s
+  assert.equal(plan.totalHeight, 360);
+  assert.equal(plan.duration, Math.round((360 / 260) * 1000));
+  assert.equal(plan.frames[0].offset, 0);
+  assert.equal(plan.frames[1].offset, 36 / 360);
+  assert.equal(plan.frames[2].offset, 36 / 360);
+  assert.equal(plan.frames[3].offset, 180 / 360);
+  assert.equal(plan.frames[4].offset, 180 / 360);
+  assert.equal(plan.frames[5].offset, 1);
+});
+
+test('very tall documents cap sweep duration at 4500ms', () => {
+  const plan = sweepPlan([{ top: 0, bottom: 2500 }], 0);
+  assert.equal(plan.duration, 4500);
+});
+
+test('empty box list returns null', () => {
+  assert.equal(sweepPlan([], 0), null);
+});
