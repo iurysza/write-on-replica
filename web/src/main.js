@@ -65,7 +65,7 @@ const menu = createContextMenu({ editor, ui, alternatives, commands, keys });
 const cards = createCards({ editor, keys });
 const ai = createAIClient(native);
 initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
-initTab({ editor, keys, commands, alternatives });
+initTab({ editor, ui, keys, commands, alternatives });
 initGhost({ editor, commands });
 initEmphasis({ editor, commands });
 const overflow = createOverflow({ editor, ui, commands });

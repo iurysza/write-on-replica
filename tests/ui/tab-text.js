@@ -191,6 +191,34 @@ t.assert(![...document.querySelectorAll('#card .shortcut .keys')].some((node) =>
 await t.key('Escape');
 await t.settle();
 
+// --- something open over the text: Tab writes nothing behind it ---------------------------------
+
+// The Lab's menu and the Markdown view open without taking the keyboard out of the text.
+// Only what happens to the text is checked here: what Tab does in the menu is the menu's.
+for (const [name, command, isOpen] of [
+  ['the Lab menu', 'lab', () => ui.get('lab')],
+  ['the Markdown view', 'source', () => ui.get('source')],
+]) {
+  await fresh(3);
+  commands.run(command);
+  await t.settle();
+  editor.focus();
+  await t.settle();
+  const was = editor.getState().html;
+  t.assert(isOpen() && inText(), `${name} is open, and the keyboard is still in the text`);
+  await t.key('Tab');
+  await t.settle();
+  t.equal([editor.getState().html, editor.canUndo], [was, false], `with ${name} open, Tab writes nothing in the text behind it`);
+  await t.key('Tab', { shift: true });
+  await t.settle();
+  t.equal([editor.getState().html, editor.canUndo], [was, false], 'and Shift+Tab nothing either');
+  if (isOpen()) commands.run(command);
+  await t.settle();
+  t.assert(!isOpen(), `${name} is closed again`);
+}
+editor.focus();
+await t.settle();
+
 // --- read mode: the text is still the text ------------------------------------------------------
 
 ui.set({ read: true });

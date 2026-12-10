@@ -2,7 +2,7 @@
 // paragraph wrapped to has two boxes: one of no width at the end of the line above, and its
 // own. The caret is the letter's own box: one character wide and one line high, at the start
 // of the line. It was the box around both, as wide as the whole line and two lines high.
-const { editor, ui, keys } = window.writeOn;
+const { editor, ui, keys, textSize } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
 
@@ -71,8 +71,10 @@ await t.hover(700, 700);
 await t.snap('first-letter-of-wrapped-line');
 
 // A larger text, where the lines break elsewhere.
-ui.set({ textSize: 26 });
+const usual = textSize.size;
+textSize.set(26);
 await t.settle();
+t.equal(parseFloat(getComputedStyle(editor.root).fontSize), 26, 'the text is 26 px');
 {
   const big = letter(0);
   let first = -1;
@@ -83,3 +85,7 @@ await t.settle();
   t.near(on.width, big.width, 0.5, 'at 26 px too: one character wide on the first letter of a wrapped line');
   t.near(on.height, big.height, 0.5, 'and one line high');
 }
+// The size is kept between launches: put it back.
+textSize.set(usual);
+await t.settle();
+t.equal(parseFloat(getComputedStyle(editor.root).fontSize), usual, 'and back to the usual size');

@@ -2,12 +2,16 @@
 // mode off, or its insert mode), Tab writes a tab character: in place of a selection if
 // there is one, and as a step of its own to undo. Shift+Tab writes nothing and the keyboard
 // stays in the text. Anywhere else (a row of the panel, Overflow, the Markdown view, a
-// button) both keys are left to the browser, which moves to the next control or the one
+// button), and while the Lab's menu, the Markdown view or a card is open, both keys are left to the browser, which moves to the next control or the one
 // before. In Vim's normal mode Tab does nothing, and in its visual mode it is a key for
 // versions (features/vim.js).
 
-export function initTab({ editor, keys, commands, alternatives }) {
-  const writing = () => document.activeElement === editor.root && keys.typing && !document.body.classList.contains('is-card');
+export function initTab({ editor, ui, keys, commands, alternatives }) {
+  // The Lab's menu, the Markdown view and the cards open over the text without taking the
+  // keyboard out of it. With one of them open the two commands are not enabled, so Tab
+  // writes nothing behind it and is left to whatever is open.
+  const covered = () => Boolean(ui.get('lab') || ui.get('source')) || document.body.classList.contains('is-card');
+  const writing = () => document.activeElement === editor.root && keys.typing && !covered();
 
   commands.register(
     'text.tab',
