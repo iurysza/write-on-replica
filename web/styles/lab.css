@@ -19,6 +19,7 @@
   border-radius: 12px;
   background: var(--popover);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  outline: none;
   visibility: hidden;
 }
 #labmenu.is-open,

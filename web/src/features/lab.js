@@ -86,7 +86,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards, keys }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
@@ -123,10 +123,13 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
   levelRow.append(...levelButtons);
   const rows = [guide, ...ideas];
   for (const row of rows) row.setAttribute('role', 'menuitem');
+  menu.tabIndex = -1;
   menu.append(guide, el('hr'), ...ideas, el('hr'), levelRow);
 
   let menuState = openLabMenu(0);
   let savedSelection = null;
+  let savedFocus = null;
+  let pendingOnEsc = null;
 
   const pendingIndex = () => {
     const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? pass.level.id : 'original';
@@ -143,12 +146,15 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
     for (const level of levelButtons) level.classList.toggle('is-pending', level.dataset.level === id);
   };
   const restoreCaret = () => {
-    if (ui.get('panel')) return;
+    if (ui.get('panel') && savedFocus && document.getElementById('panel')?.contains(savedFocus)) {
+      savedFocus.focus({ preventScroll: true });
+      return;
+    }
     editor.focus();
     if (!savedSelection) return;
     const now = editor.selection();
     const same = (a, b) => a.block === b.block && a.offset === b.offset;
-    if (now && same(now.start, savedSelection.start) && same(now.end, savedSelection.end)) return;
+    if (now && same(now.start, savedSelection.start) && same(now.end, savedSelection.end) && Boolean(now.backward) === Boolean(savedSelection.backward)) return;
     if (savedSelection.backward) editor.select(savedSelection.end, savedSelection.start);
     else editor.select(savedSelection.start, savedSelection.end);
   };
@@ -156,6 +162,8 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
   function openMenu() {
     if (ui.get('lab')) return;
     if (cards.showing()) cards.close();
+    if (ui.get('source')) source?.close();
+    savedFocus = document.activeElement;
     savedSelection = editor.selection();
     menuState = openLabMenu(pendingIndex());
     paintMenu();
@@ -163,6 +171,7 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
     menu.classList.remove('is-closing');
     menu.classList.add('is-open');
     ui.set({ lab: true, read: false });
+    menu.focus({ preventScroll: true });
   }
 
   function closeMenu({ restore = false } = {}) {
@@ -173,11 +182,12 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
     setTimeout(() => menu.classList.remove('is-closing'), CLOSE_MS);
     if (restore) restoreCaret();
     savedSelection = null;
+    savedFocus = null;
   }
 
   function runMenuChoice() {
     const { zone, index } = menuState;
-    closeMenu();
+    closeMenu({ restore: true });
     if (zone === 'level') {
       const level = levelButtons[index];
       if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
@@ -216,7 +226,7 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
     const level = event.target.closest('.level');
     const row = event.target.closest('.row');
     if (!level && !row) return;
-    closeMenu();
+    closeMenu({ restore: true });
     if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
     else if (row === guide) cards.open('lab-guide');
     else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind));
@@ -242,8 +252,11 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.isComposing) return;
       if (ui.get('lab')) {
+        if (event.isComposing) {
+          stop(event);
+          return;
+        }
         const chord = chordOf(event);
         const passKeys = [...NATIVE_PASS.flatMap((name) => keys.keymap.keysFor(name, GLOBAL)), 'Cmd+H', 'Cmd+Alt+H'];
         const action = classifyLabMenuKey(chord, { labKeys: keys.keymap.keysFor('lab', GLOBAL), passKeys });
@@ -261,6 +274,7 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
         }
         return;
       }
+      if (event.isComposing) return;
       if (pass?.mode === 'walking') {
         if (event.key === 'Escape') {
           summarize();
@@ -277,13 +291,27 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
         }
         return;
       }
-      if (pass && event.key === 'Escape' && !ui.get('panel') && !hasModal()) {
-        dismiss();
-        stop(event);
-      }
+      // Remember a pending keymap sequence (e.g. Vim's `g`) before keys.listen() clears it on
+      // Escape, so the bubble listener below does not also dismiss the pass card on the same press.
+      if (pass && event.key === 'Escape' && keys.keymap.pending) pendingOnEsc = event;
     },
     true,
   );
+
+  // Bubble phase for dismissing a non-walking pass card with Escape: runs after top overlays,
+  // after Vim (so Escape leaves insert/visual mode or cancels a pending key first), and after
+  // the alternatives panel (which registered its bubble listener earlier).
+  window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (pendingOnEsc === event) {
+      pendingOnEsc = null;
+      return;
+    }
+    pendingOnEsc = null;
+    if (!pass || pass.mode === 'walking' || ui.get('panel') || hasModal()) return;
+    event.preventDefault();
+    dismiss();
+  });
 
   // --- the card -------------------------------------------------------------------------------
 
@@ -1026,11 +1054,14 @@ export function createLab({ editor, ui, ai, commands, cards, keys }) {
     paint();
     report();
   }
-  // Read mode is just the text.
+  // Read mode is just the text; opening the source view puts the menu away too.
   ui.on((flags, patch) => {
-    if (patch.read !== true) return;
-    closeMenu();
-    dismiss();
+    if (patch.read === true) {
+      closeMenu();
+      dismiss();
+    } else if (patch.source === true) {
+      closeMenu();
+    }
   });
   window.addEventListener('resize', () => {
     if (pass?.mode === 'reading' && sweep) startSweep(); // the blocks have moved

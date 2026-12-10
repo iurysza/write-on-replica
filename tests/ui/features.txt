@@ -9,7 +9,7 @@ alternatives: marks cycle panel panel-escape pointed explode group-edits tab-cyc
 ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard
 ghost: ghost
 overflow: overflow
-lab: lab-marks lab-trim lab-keys
+lab: lab-marks lab-trim lab-keys-menu lab-keys-cards lab-keys-vim lab-keys-rebind
 files: files files-notes blank recover-1-crash recover-2-relaunch
 menus: menu menubar keys
 view: readmode remembered narrow source textsize textsize-kept textsize-narrow
