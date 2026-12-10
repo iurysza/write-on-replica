@@ -17,7 +17,7 @@ share: linkedin
 sound: sound
 updates: updates
 font: font font-kept font-missing
-settings: settings-look
+settings: settings-look settings-keys
 vim: vim-off vim-motions vim-operators vim-visual vim-visual-alts vim-visual-ai
 performance: bigfile
 live: ai-live

@@ -20,9 +20,9 @@ editor.setState({
   html: '<p data-h="1"><span data-vid="s1">A heading</span></p><p>One <span data-vid="w1">plain</span> word here, with an <span data-vid="w2">illimitable</span> one and a <span data-vid="w3">WWMMWW</span> one, and then a good many more of them so that the paragraph runs on to a second line and a third at any size there is.</p><p data-vid="p1">Another paragraph, with a version of its own, and long enough to run over a line or two at the smallest size as well as the largest.</p>',
   groups: {
     s1: { scope: 'sentence', active: 0, variants: ['A heading', 'A title'] },
-    w1: { scope: 'word', active: 0, variants: [{ text: 'plain' }, { text: 'simple' }] },
-    w2: { scope: 'word', active: 0, variants: [{ text: 'illimitable' }, { text: 'endless' }] },
-    w3: { scope: 'word', active: 0, variants: [{ text: 'WWMMWW' }, { text: 'wide' }] },
+    w1: { scope: 'word', active: 0, variants: ['plain', 'simple'] },
+    w2: { scope: 'word', active: 0, variants: ['illimitable', 'endless'] },
+    w3: { scope: 'word', active: 0, variants: ['WWMMWW', 'wide'] },
     p1: { scope: 'paragraph', active: 0, variants: ['Another paragraph, with a version of its own, and long enough to run over a line or two at the smallest size as well as the largest.', 'Another.'] },
   },
   overflow: 'Kept for later.',
@@ -92,7 +92,9 @@ t.log(`marks in IBM Plex Mono at 20px: ${JSON.stringify(usual)}`);
 {
   editor.select({ block: 1, offset: 5 });
   commands.run('alternatives');
-  await t.until(() => ui.get('panel') || document.querySelector('#panel .row'), 1500, 'the panel').catch(() => {});
+  // The panel slides in from the left: it is in the picture once it has come to rest.
+  const panelEl = document.getElementById('panel');
+  await t.until(() => document.body.classList.contains('is-panel') && panelEl.getBoundingClientRect().left >= 0, 1500, 'the panel to slide in');
   const row = document.querySelector('#panel .row .text') ?? document.querySelector('#panel .row');
   if (row) t.assert(first(getComputedStyle(row).fontFamily) === 'Charter', `the versions in the panel are set in it: ${getComputedStyle(row).fontFamily}`);
   else t.assert(false, 'the panel did not open');
@@ -182,13 +184,48 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   await settings({ section: 'appearance', picture: 'settings-font-georgia' });
 }
 
+// --- Other…, by the keyboard alone: type a name, and Return takes it -------------------------------
+
+{
+  // The field looks for what was typed a moment after the key, as it does for a person.
+  const listed = async (count) => {
+    let shown;
+    await t.until(async () => (shown = await settings({ section: 'appearance' })).chooserFonts === count, 1500, `the list to come down to ${count}`);
+    return shown;
+  };
+  await settings({ otherFont: true });
+  await settings({ fontKeys: 'palat' });
+  let shown = await listed(1);
+  t.equal([shown.chooserFirst, shown.chooserPicked, shown.chooserCanChoose], [['Palatino'], 'Palatino', true], 'typing in the field narrows the list and picks out the font left');
+  t.equal([shown.font, font.shown], ['Georgia', 'Georgia'], 'and nothing has changed yet');
+  shown = await settings({ fontReturn: true });
+  await t.until(() => font.shown === 'Palatino', 1500, 'Return in the field to choose the font');
+  t.equal([shown.font, await saved()], ['Palatino', 'Palatino'], 'Return in the field chooses it, and it is kept');
+  t.equal(family('#editor'), 'Palatino', 'the piece is set in it');
+
+  // Return with nothing to take leaves everything as it was.
+  await settings({ otherFont: true });
+  await settings({ fontKeys: 'no font is called this' });
+  shown = await listed(0);
+  t.equal(shown.chooserCanChoose, false, 'a name no font has leaves nothing');
+  shown = await settings({ fontReturn: true });
+  t.equal([shown.font, font.shown, await saved()], ['Palatino', 'Palatino', 'Palatino'], 'and Return then chooses nothing');
+  await settings({ fontCancel: true });
+
+  // Typed and Return at once, before the field has looked: it is what was typed that is taken.
+  await settings({ otherFont: true });
+  shown = await settings({ fontKeys: 'georg', fontReturn: true });
+  await t.until(() => font.shown === 'Georgia', 1500, 'Return straight after typing to choose');
+  t.equal([shown.font, await saved()], ['Georgia', 'Georgia'], 'Return straight after the last letter takes the font typed, not the one picked out before');
+}
+
 // --- back to the usual -------------------------------------------------------------------------------
 
 {
   const shown = await settings({ font: 'IBM Plex Mono' });
   await t.until(() => font.shown === 'IBM Plex Mono', 1500, 'the usual font');
   t.equal([shown.font, await saved(), document.documentElement.style.getPropertyValue('--write')], ['IBM Plex Mono', 'IBM Plex Mono', ''], 'IBM Plex Mono again, with nothing said to the stylesheets');
-  t.assert(!shown.fonts.includes('Georgia'), 'and the list is the short one again');
+  t.assert(!shown.fonts.includes('Georgia') && !shown.fonts.includes('Palatino'), 'and the list is the short one again');
   await t.settle();
   decor.draw();
   t.equal(JSON.stringify(marks()), JSON.stringify(usual), 'the marks are where they were to begin with');

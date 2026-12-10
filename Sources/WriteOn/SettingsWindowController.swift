@@ -2,10 +2,10 @@ import AppKit
 
 /// The Settings window (design spec 7.1): a list of sections on the left and, on the right,
 /// the settings of the one that is chosen, in cards. General has the sounds and whether the
-/// app checks for updates by itself (6.14); Writing has the font and the size of the text
-/// and Vim mode; AI has the key for the service, its address, the way it is spoken to, the
-/// model to ask and a button that tries them together; Shortcuts says where the person's
-/// own keys are kept. What is changed here is used at once.
+/// app checks for updates by itself (6.14); Appearance has the font and the size of the
+/// text; AI has the key for the service, its address, the way it is spoken to, the model to
+/// ask and a button that tries them together; Shortcuts has Vim mode and says where the
+/// person's own keys are kept. What is changed here is used at once.
 ///
 /// It is AppKit, not SwiftUI: a scripted run works these very controls without the window
 /// ever being shown, and takes its picture with `cacheDisplay`, which draws AppKit views
@@ -56,7 +56,11 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// The font of the text was chosen here: open windows are to follow.
     var onFont: ((String) -> Void)?
     /// Where the person's own keys are kept (keybindings.json), and what shows the file.
-    var keysFile: (() -> URL)?
+    /// Where the person's own keys are kept. It is given after the window is made, and the
+    /// path is shown as soon as it is.
+    var keysFile: (() -> URL)? {
+        didSet { showKeysFile() }
+    }
     var onRevealKeys: (() -> Void)?
     /// Why this copy cannot update itself, if it cannot (Updates).
     private let whyNoUpdates: () -> String?
@@ -878,6 +882,8 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     private var all: [String] = []
     /// The fonts the list is showing: those with what was typed in their names.
     private(set) var listed: [String] = []
+    /// What was in the field when the list was last made.
+    private var searchedFor = ""
 
     private(set) lazy var window: NSWindow = makeWindow()
 
@@ -921,6 +927,7 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     }
 
     private func show() {
+        searchedFor = searchField.stringValue
         let typed = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         listed = typed.isEmpty ? all : all.filter { $0.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         table.reloadData()
@@ -977,10 +984,18 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         chooseButton.isEnabled = table.selectedRow >= 0
     }
 
-    /// The arrows go through the list while the keyboard is still in the field.
+    /// The arrows go through the list while the keyboard is still in the field, and Return
+    /// takes the font that is picked out. (The field would keep Return for itself, as a
+    /// search, and the Choose button would never hear of it.)
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         let step: Int
         switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            // What was typed last may not have been looked for yet.
+            if searchedFor != searchField.stringValue { show() }
+            guard table.selectedRow >= 0 else { return false }
+            choose(nil)
+            return true
         case #selector(NSResponder.moveDown(_:)): step = 1
         case #selector(NSResponder.moveUp(_:)): step = -1
         default: return false

@@ -347,6 +347,18 @@ final class UITestHarness {
                 panel.fontChooser.searchField.stringValue = typed
                 send(panel.fontChooser.searchField)
             }
+            // The keyboard in the chooser's field, as a person's keys reach it: through the
+            // field's own editor. `fontKeys` is typed, `fontReturn` is the Return key.
+            if params["fontKeys"] != nil || params["fontReturn"] as? Bool == true {
+                let chooser = panel.fontChooser
+                chooser.window.makeFirstResponder(chooser.searchField)
+                guard let editor = chooser.searchField.currentEditor() as? NSTextView else { return reply(.failure(Bridge.Failure("the font chooser's field has no editor to type in"))) }
+                if let keys = params["fontKeys"] as? String {
+                    editor.selectAll(nil)
+                    editor.insertText(keys, replacementRange: editor.selectedRange())
+                }
+                if params["fontReturn"] as? Bool == true { editor.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+            }
             if let name = params["fontRow"] as? String {
                 guard let row = panel.fontChooser.listed.firstIndex(of: name) else { return reply(.failure(Bridge.Failure("the font chooser lists no font called \(name)"))) }
                 panel.fontChooser.table.selectRowIndexes([row], byExtendingSelection: false)

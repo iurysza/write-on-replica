@@ -17,7 +17,7 @@ t.equal(shown.fontNote, 'Nosuchfontonthismac is not on this Mac, so the text is 
 t.equal(shown.clipped, [], 'none of it cut short');
 
 // The page works as it does with any font.
-editor.setState({ html: '<p>One <span data-vid="w1">plain</span> word here.</p>', groups: { w1: { scope: 'word', active: 0, variants: [{ text: 'plain' }, { text: 'simple' }] } }, overflow: '' });
+editor.setState({ html: '<p>One <span data-vid="w1">plain</span> word here.</p>', groups: { w1: { scope: 'word', active: 0, variants: ['plain', 'simple'] } }, overflow: '' });
 editor.focus();
 editor.select({ block: 0, offset: 20 });
 await t.type(' More.');
