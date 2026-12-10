@@ -312,3 +312,47 @@ test('a superseded write outcome does not overwrite state or show a stale note',
   assert.equal(ctrl.problem, null);
   assert.deepEqual(notes, []);
 });
+
+test('holdFile keeps auto-save off the backing file until manual Save resumes it', async () => {
+  const clock = makeClock();
+  let text = 'orig\n';
+  const calls = [];
+  const notes = [];
+  const ctrl = createAutosaveController({
+    debounceMs: 200,
+    maxWaitMs: 1000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    readSnapshot: () => ({ text, name: 'damaged' }),
+    persist: async (payload) => {
+      calls.push(payload);
+      return payload.holdFile ? { status: 'held', note: 'Not auto-saving.' } : { status: 'saved' };
+    },
+    onState: ({ note }) => {
+      if (note) notes.push(note);
+    },
+  });
+  ctrl.reset({ kind: 'file', text: 'orig\n', holdFile: true });
+  assert.equal(ctrl.dirty, false);
+
+  text = 'edited\n';
+  ctrl.markChanged();
+  await clock.advance(200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].holdFile, true);
+  assert.equal(ctrl.dirty, true);
+  assert.deepEqual(notes, ['Not auto-saving.']);
+
+  const flush = ctrl.prepareFlush();
+  assert.equal(flush.holdFile, true);
+
+  // Manual Save clears holdFile; subsequent edits auto-save normally.
+  ctrl.applyManualSave(text, ctrl.revision);
+  assert.equal(ctrl.dirty, false);
+  text = 'resumed\n';
+  ctrl.markChanged();
+  await clock.advance(200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].holdFile, false);
+  assert.equal(ctrl.dirty, false);
+});

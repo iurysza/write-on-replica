@@ -90,12 +90,13 @@ export function createFiles({ editor, ui, commands, native, tooltips }) {
     editor.select({ block: 0, offset: 0 });
     clearTimeout(settling);
     const initialDirty = start.kind === 'recovered';
-    autosave.reset({ kind: start.kind, text: asIs(), dirty: initialDirty });
+    const holdFile = start.kind === 'file' && Boolean(from?.note);
+    autosave.reset({ kind: start.kind, text: asIs(), dirty: initialDirty, holdFile });
     dirty = initialDirty;
     light();
     tell();
     if (start.kind === 'recovered') tooltips.say(saveButton, RECOVERED, 8000);
-    else if (from?.note) tooltips.say(openButton, from.note, 8000);
+    else if (from?.note) tooltips.say(openButton, holdFile ? `${from.note} Auto-save is off until you save by hand.` : from.note, 8000);
   }
 
   async function save({ as = false } = {}) {

@@ -12,9 +12,10 @@ release that brings it.
   and reopen on the next launch; closing a non-empty untitled window on purpose keeps it
   reachable under File ▸ Open Recent ▸ Drafts, while closing an empty untitled window discards
   it. File-backed documents auto-save atomically back to their file; if the file changed
-  outside Write On, was deleted, or cannot be written, a fallback copy is kept in `Drafts`
-  with a non-blocking note by the Save icon. Cmd+S and Save As remain optional, and the
-  window edited dot and Save icon clear once edits are persisted.
+  outside Write On, was deleted, cannot be written, or opened with unreadable saved versions
+  (`write_on` record), the file on disk is left untouched and edits are kept in `Drafts` with
+  a non-blocking note until you save by hand (after which auto-save resumes). Cmd+S and Save
+  As remain optional, and the window edited dot and Save icon clear once edits are persisted.
 - The font of the text can be changed: Settings ▸ Appearance ▸ Font. A short list (IBM Plex
   Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro, Avenir Next), then Other… for
   any font on the Mac, with a search field. The piece, its versions in the panel, Overflow

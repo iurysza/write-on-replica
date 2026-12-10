@@ -25,7 +25,8 @@ export function createAutosaveController({
   let savedText = null;
   let initialText = null;
   let startKind = 'blank';
-  let problem = null; // { status, note } when writing to the backing file failed
+  let holdFile = false; // true when a file opened with an unreadable write_on record: keep disk untouched until manual Save
+  let problem = null; // { status, note } when writing to the backing file failed or is held
   let lastNotedStatus = null;
   let inFlight = false;
   let rerun = false;
@@ -102,7 +103,7 @@ export function createAutosaveController({
     inFlight = true;
     let outcome;
     try {
-      outcome = await persist({ text, name, empty, pristine, revision: rev });
+      outcome = await persist({ text, name, empty, pristine, holdFile, revision: rev });
     } catch {
       outcome = { status: 'failed' };
     } finally {
@@ -132,10 +133,11 @@ export function createAutosaveController({
     },
 
     /** Resets tracking when a document is opened or switched in this window. */
-    reset({ kind, text, dirty = false }) {
+    reset({ kind, text, dirty = false, holdFile: hold = false }) {
       clearTimers();
       epoch += 1;
       startKind = kind;
+      holdFile = Boolean(hold);
       initialText = text;
       savedText = dirty ? null : text;
       problem = null;
@@ -167,7 +169,7 @@ export function createAutosaveController({
       const pristine = isPristine(text);
       const changed = Boolean(problem) || savedText === null || text !== savedText || rev !== savedRevision;
       lastFlush = { rev, text };
-      return { text, name, empty, pristine, changed, revision: rev };
+      return { text, name, empty, pristine, holdFile, changed, revision: rev };
     },
 
     /** Applies the shell's acknowledgement after a flush completes (focus loss, sleep). */
@@ -184,6 +186,7 @@ export function createAutosaveController({
       rerun = false;
       savedText = text;
       startKind = 'file';
+      holdFile = false;
       problem = null;
       lastNotedStatus = null;
       if (rev === revision) savedRevision = rev;

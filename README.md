@@ -245,6 +245,9 @@ only its text (its permissions and Finder tags stay, and a link stays a link). I
 changed the file underneath, or the file was deleted, is read-only or its volume is gone,
 Write On never loses your text or overwrites external edits: it keeps a fallback copy in
 `Drafts`, leaves the edited indicator lit, and shows a non-blocking note above the Save icon.
+If a file opens with saved versions (`write_on` record) that could not be read, Write On
+leaves the file on disk byte-identical until you save by hand, keeping your edits in `Drafts`
+with a non-blocking notice; after a manual Save, auto-save resumes as normal.
 Explicit Save asks before replacing an externally changed file. Old crash-recovery drafts
 from earlier versions still open at launch unless already saved on disk.
 

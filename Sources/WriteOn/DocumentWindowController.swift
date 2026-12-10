@@ -382,8 +382,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             let name = params["name"] as? String ?? self.heading
             let empty = params["empty"] as? Bool ?? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let pristine = params["pristine"] as? Bool ?? false
+            let holdFile = params["holdFile"] as? Bool ?? false
             let rev = params["revision"] as? Int
-            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, closing: false, revision: rev) { outcome in
+            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, holdFile: holdFile, closing: false, revision: rev) { outcome in
                 reply(.success(outcome))
             }
         }
@@ -597,7 +598,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
     /// Auto-saves `text` asynchronously on the store's serial I/O queue, never prompting.
     private func performAutosave(
-        text: String, name: String, empty: Bool, pristine: Bool, closing: Bool, revision: Int? = nil,
+        text: String, name: String, empty: Bool, pristine: Bool, holdFile: Bool = false, closing: Bool, revision: Int? = nil,
         then done: @escaping ([String: Any]) -> Void
     ) {
         writeGeneration += 1
@@ -611,6 +612,28 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         if let url = fileURL {
             let targetURL = url.standardizedFileURL
             let fallback = Draft(id: currentID, text: text, name: currentName, path: targetURL.path, closed: effectiveClosing)
+            if holdFile {
+                // File opened with unreadable version data: keep disk bytes untouched until manual Save.
+                store.ioQueue.async { [weak self] in
+                    guard let self else { return DispatchQueue.main.async { done(["status": "failed"]) } }
+                    self.store.keep(fallback)
+                    DispatchQueue.main.async {
+                        guard gen == self.writeGeneration, self.fileURL == targetURL, (!self.isClosing || closing) else {
+                            done(["status": "superseded"])
+                            return
+                        }
+                        self.hasDraft = true
+                        self.autosaveProblem = "held"
+                        self.dirty = true
+                        self.reflect()
+                        done([
+                            "status": "held",
+                            "note": "Not auto-saving “\(targetURL.lastPathComponent)”: its saved versions could not be read. Keeping a copy here. Save by hand to update the file.",
+                        ])
+                    }
+                }
+                return
+            }
             store.ioQueue.async { [weak self] in
                 guard let self else { return DispatchQueue.main.async { done(["status": "failed"]) } }
                 // Read the latest expected text strictly on ioQueue, after every prior queued write.
@@ -755,6 +778,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             let name = payload["name"] as? String ?? self.heading
             let empty = payload["empty"] as? Bool ?? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let pristine = payload["pristine"] as? Bool ?? false
+            let holdFile = payload["holdFile"] as? Bool ?? false
             let changed = payload["changed"] as? Bool ?? true
             let rev = payload["revision"] as? Int
             if self.fileURL != nil && !changed && !self.dirty && self.autosaveProblem == nil {
@@ -766,7 +790,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
                 self.store.ioQueue.async { DispatchQueue.main.async(execute: finish) }
                 return
             }
-            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, closing: closing, revision: rev) { outcome in
+            self.performAutosave(text: text, name: name, empty: empty, pristine: pristine, holdFile: holdFile, closing: closing, revision: rev) { outcome in
                 if !closing, let rev {
                     var notePayload: [String: Any] = ["status": outcome["status"] ?? "saved", "revision": rev]
                     if let note = outcome["note"] { notePayload["note"] = note }
