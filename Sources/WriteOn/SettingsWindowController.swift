@@ -67,6 +67,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         didSet { refreshKeys() }
     }
     var onCheckKeys: (() -> Void)?
+    var onSyncKeysFromDisk: (() -> Void)?
     var onSetKey: ((_ mode: String, _ command: String, _ keys: [String], _ conflicts: [KeyBindingConflict]) -> String?)?
     var onClearKey: ((_ mode: String, _ command: String) -> String?)?
     var onResetKey: ((_ mode: String, _ command: String) -> String?)?
@@ -156,6 +157,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         fontChooser.onChoose = { [weak self] name in self?.choose(font: name) }
         fontChooser.onClose = { [weak self] in self?.endChoosing() }
         sidebar.onSelect = { [weak self] section in self?.show(section: section) }
+        shortcutsEditor.onSyncFromDisk = { [weak self] in
+            self?.onSyncKeysFromDisk?()
+        }
         shortcutsEditor.onApplySet = { [weak self] mode, command, keys, conflicts in
             self?.onSetKey?(mode, command, keys, conflicts)
         }
@@ -780,6 +784,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.delegate = self
+        window.onEscape = { [weak self] in self?.shortcutsEditor.handleEscape() ?? false }
         window.contentView = content
         window.contentMinSize = NSSize(width: 680, height: 400)
         window.setContentSize(NSSize(width: 780, height: 520))

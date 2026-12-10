@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.onRevealKeys = { [weak self] in self?.openKeybindings(nil) }
         panel.keysCatalog = { [weak self] in (self?.keys.catalog ?? [], self?.keys.invalidJson) }
         panel.onCheckKeys = { [weak self] in self?.reloadKeysIfChanged() }
+        panel.onSyncKeysFromDisk = { [weak self] in self?.syncKeysFromDisk() }
         panel.onSetKey = { [weak self] mode, command, newKeys, conflicts in
             self?.editKeys { try $0.applySet(mode: mode, command: command, keys: newKeys, replacing: conflicts) }
         }
@@ -270,15 +271,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func reloadKeysIfChanged() {
-        guard keys.hasChanged else { return }
-        let text = keys.read()
-        if controllers.isEmpty {
-            keys.reResolveLocally(from: text)
-            MainMenu.show(keys.menu, in: NSApp.mainMenu)
-            if settingsMade { settingsPanel.refreshKeys() }
-        } else {
-            controllers.forEach { $0.keysChanged(text) }
-        }
+        syncKeysFromDisk()
+    }
+
+    /// Synchronously re-reads `keybindings.json` from disk if it changed, updating Settings
+    /// and the menu bar immediately and pushing the new text to every open document window.
+    func syncKeysFromDisk() {
+        let (changed, text) = keys.syncFromDisk()
+        guard changed else { return }
+        MainMenu.show(keys.menu, in: NSApp.mainMenu)
+        if settingsMade { settingsPanel.refreshKeys() }
+        controllers.forEach { $0.keysChanged(text) }
     }
 
     /// Runs a keybindings.json edit from Settings, updates the menu bar and Settings at once,

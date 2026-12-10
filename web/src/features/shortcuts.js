@@ -10,7 +10,7 @@
 import { chordOf, hasModifier } from '../keys/chord.js';
 import { createKeymap, GLOBAL } from '../keys/keymap.js';
 import { readConfig, template } from '../keys/config.js';
-import { buildCatalog } from '../keys/edit.js';
+import { buildCatalog } from '../keys/catalog.js';
 import { DEFAULTS } from '../keys/defaults.js';
 import { deleteRange, insertText, lengthOf } from '../doc/blocks.js';
 

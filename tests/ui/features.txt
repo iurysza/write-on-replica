@@ -18,7 +18,7 @@ share: linkedin
 sound: sound
 updates: updates
 font: font font-kept font-missing
-settings: settings-look settings-keys keys-editor keys-editor-relaunch
+settings: settings-look settings-keys keys-editor keys-editor-relaunch keys-editor-guards
 vim: vim-off vim-motions vim-operators vim-visual vim-visual-alts vim-visual-ai vim-caret-wrap
 performance: bigfile
 live: ai-live

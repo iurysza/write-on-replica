@@ -412,10 +412,12 @@ final class UITestHarness {
                         } else {
                             win.sendEvent(down)
                         }
-                    } else if let responder = win.firstResponder {
-                        responder.keyDown(with: down)
-                    } else {
-                        return reply(.failure(Bridge.Failure("keysPress: Settings window has no firstResponder")))
+                    } else if !win.performKeyEquivalent(with: down) {
+                        if let responder = win.firstResponder {
+                            responder.keyDown(with: down)
+                        } else {
+                            return reply(.failure(Bridge.Failure("keysPress: Settings window has no firstResponder")))
+                        }
                     }
                 } catch {
                     return reply(.failure(error as? Bridge.Failure ?? Bridge.Failure(error.localizedDescription)))
@@ -459,6 +461,27 @@ final class UITestHarness {
                     try? png.write(to: self.options.output.appendingPathComponent(file))
                     self.snapshots.append(file)
                 }
+                let conflictDefault = keysEditor.conflictCancelButton.keyEquivalent == "\r"
+                    ? "cancel"
+                    : (keysEditor.conflictReplaceButton.keyEquivalent == "\r" ? "replace" : "")
+                let focusedButtonName: String? = panel.window?.firstResponder === keysEditor.conflictCancelButton
+                    ? "cancel"
+                    : (panel.window?.firstResponder === keysEditor.conflictReplaceButton ? "replace" : nil)
+                let focusedButton: Any = focusedButtonName ?? NSNull()
+                let focusedRecorder: Any = (panel.window?.firstResponder as? KeyRecorderControl)?.command ?? NSNull()
+                let keysRows: [[String: Any]] = keysEditor.rows.map { row in
+                    [
+                        "command": row.entry.command,
+                        "label": row.entry.label,
+                        "group": row.entry.group,
+                        "keys": row.recorder.keys,
+                        "display": row.recorder.displayedText,
+                        "custom": row.recorder.isCustom,
+                        "canClear": row.clearButton.isEnabled,
+                        "canReset": row.resetButton.isEnabled,
+                        "canFocus": row.recorder.canBecomeKeyView,
+                    ]
+                }
                 reply(.success([
                     "keyNote": panel.keyNote.stringValue,
                     "keyField": panel.keyField.stringValue,
@@ -486,21 +509,11 @@ final class UITestHarness {
                     "keysRecording": keysEditor.recordingCommand ?? NSNull(),
                     "keysNotice": keysEditor.noticeMessage,
                     "keysHasConflict": keysEditor.pendingConflict != nil,
+                    "keysConflictDefault": conflictDefault,
+                    "keysFocusedButton": focusedButton,
                     "keysCanResetAll": keysEditor.resetAllButton.isEnabled,
-                    "keysFocused": (panel.window?.firstResponder as? KeyRecorderControl)?.command ?? NSNull(),
-                    "keysRows": keysEditor.rows.map { row in
-                        [
-                            "command": row.entry.command,
-                            "label": row.entry.label,
-                            "group": row.entry.group,
-                            "keys": row.recorder.keys,
-                            "display": row.recorder.displayedText,
-                            "custom": row.recorder.isCustom,
-                            "canClear": row.clearButton.isEnabled,
-                            "canReset": row.resetButton.isEnabled,
-                            "canFocus": row.recorder.canBecomeKeyView,
-                        ] as [String: Any]
-                    },
+                    "keysFocused": focusedRecorder,
+                    "keysRows": keysRows,
                     "clipped": panel.clipped(),
                     "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
@@ -706,7 +719,7 @@ final class UITestHarness {
             } else if params["text"] is NSNull {
                 try? FileManager.default.removeItem(at: keys.fileURL)
             }
-            if params["text"] != nil { self.app.reloadKeysIfChanged() }
+            if params["text"] != nil, params["silent"] as? Bool != true { self.app.reloadKeysIfChanged() }
             return [
                 "path": keys.fileURL.path,
                 "text": (try? String(contentsOf: keys.fileURL, encoding: .utf8)) ?? NSNull(),
@@ -749,8 +762,9 @@ final class UITestHarness {
             case "reserved":
                 let chord = params["chord"] as? String ?? ""
                 let mode = params["mode"] as? String ?? KeyBindingsRules.globalMode
+                let command = params["command"] as? String
                 let yields = params["yields"] as? Bool ?? false
-                return ["reason": KeyBindingsRules.reservedReason(for: chord, mode: mode, yields: yields) ?? NSNull()] as [String: Any]
+                return ["reason": KeyBindingsRules.reservedReason(for: chord, mode: mode, command: command, yields: yields) ?? NSNull()] as [String: Any]
             case "parseKeys":
                 let text = params["text"] as? String ?? ""
                 return ["parsed": KeyBindingsRules.parseKeys(text) ?? NSNull()] as [String: Any]

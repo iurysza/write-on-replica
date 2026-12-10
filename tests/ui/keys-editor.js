@@ -5,7 +5,7 @@
 // Leaves customized keybindings.json in state for keys-editor-relaunch.js.
 const { editor, ui, keys } = window.writeOn;
 const { DEFAULTS } = await import('./src/keys/defaults.js');
-const { setBinding, removeBinding, resetAllBindings, reservedReason } = await import('./src/keys/edit.js');
+const { readConfig } = await import('./src/keys/config.js');
 ui.set({ read: false });
 await document.fonts.ready;
 
@@ -207,11 +207,13 @@ shown = await settings({ keysPress: { key: 'Escape' } });
 t.equal(shown.keysRecording, null, 'Escape cancels recording');
 t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'Escape leaves binding untouched');
 
-// Space starts recording; F6 records; Backspace clears.
+// Space starts recording; F6 records; Shift+Backspace resets; Backspace clears.
 shown = await settings({ keysPress: { key: ' ' } });
 t.equal(shown.keysRecording, 'bold', 'Space starts recording');
 shown = await settings({ keysPress: { key: 'F6' } });
 t.equal(rowOf(shown, 'bold')?.keys, ['F6'], 'F6 recorded by keyboard alone');
+shown = await settings({ keysPress: { key: 'Backspace', shift: true } });
+t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'Shift+Backspace resets the focused shortcut');
 shown = await settings({ keysPress: { key: 'Backspace' } });
 t.equal(rowOf(shown, 'bold')?.keys, [], 'Backspace clears the focused shortcut');
 
@@ -317,34 +319,47 @@ await t.until(
 );
 await t.call('test.secondWindow', { action: 'close' });
 
-// --- 10. JS <-> Swift parity for JSONC editing & reserved rules ------------------------------------
+// --- 10. Swift JSONCEditor & KeyBindingsRules checks (CRLF, comments, reserved, parseKeys) ---------
 
 {
   const base = '// header\n{\n  "keys": {\n    "bold": ["Cmd+B"] // note\n  }\n}\n';
-  const jsSet = setBinding(base, 'global', 'read', ['F5']);
   const swSet = (await t.call('test.keysEdit', { op: 'set', text: base, mode: 'global', command: 'read', keys: ['F5'] })).text;
-  t.same(swSet, jsSet, 'Swift and JS produce identical JSONC on setBinding');
+  t.assert(swSet.includes('// header') && swSet.includes('"bold": ["Cmd+B"], // note'), 'Swift setBinding keeps header and inline comment');
+  t.equal(readConfig(swSet), { config: { keys: { bold: ['Cmd+B'], read: ['F5'] } }, problems: [] }, 'Swift setBinding writes valid JSONC');
 
-  const jsRem = removeBinding(jsSet, 'global', 'bold');
   const swRem = (await t.call('test.keysEdit', { op: 'remove', text: swSet, mode: 'global', command: 'bold' })).text;
-  t.same(swRem, jsRem, 'Swift and JS produce identical JSONC on removeBinding');
+  t.assert(swRem.includes('// note'), 'Swift removeBinding keeps inline comment on removed entry');
+  t.equal(readConfig(swRem), { config: { keys: { read: ['F5'] } }, problems: [] }, 'Swift removeBinding removes only bold');
 
-  const jsReset = resetAllBindings(jsSet, { global: ['bold', 'read'] });
   const swReset = (await t.call('test.keysEdit', { op: 'resetAll', text: swSet, knownByMode: { global: ['bold', 'read'] } })).text;
-  t.same(swReset, jsReset, 'Swift and JS produce identical JSONC on resetAllBindings');
+  t.assert(swReset.includes('// header') && swReset.includes('// note'), 'Swift resetAll keeps all comments');
+  t.equal(readConfig(swReset), { config: { keys: {} }, problems: [] }, 'Swift resetAll clears known keys');
 
-  for (const [chord, mode, yields] of [
-    ['Cmd+C', 'global', false],
-    ['Cmd+Tab', 'global', false],
-    ['a', 'global', false],
-    ['a', 'normal', false],
-    ['Tab', 'global', false],
-    ['Tab', 'global', true],
-    ['F5', 'global', false],
+  // CRLF files keep CRLF line endings on inserted lines.
+  const crlf = '// crlf\r\n{\r\n  "keys": {\r\n    "bold": ["Cmd+B"]\r\n  }\r\n}\r\n';
+  const crlfSet = (await t.call('test.keysEdit', { op: 'set', text: crlf, mode: 'global', command: 'read', keys: ['F5'] })).text;
+  t.assert(!/(?<!\r)\n/.test(crlfSet), 'CRLF file gets no bare LF on inserted lines');
+  t.equal(readConfig(crlfSet), { config: { keys: { bold: ['Cmd+B'], read: ['F5'] } }, problems: [] }, 'CRLF edit parses cleanly');
+
+  for (const [chord, mode, command, yields, wantRefused] of [
+    ['Cmd+C', 'global', 'bold', false, true],
+    ['Cmd+Tab', 'global', 'bold', false, true],
+    ['Cmd+Q', 'global', 'bold', false, true],
+    ['Cmd+Q', 'global', 'quit', false, false],
+    ['Cmd+W', 'global', 'bold', false, true],
+    ['Cmd+W', 'global', 'close', false, false],
+    ['Cmd+,', 'global', 'bold', false, true],
+    ['Cmd+,', 'global', 'settings', false, false],
+    ['Cmd+M', 'global', 'bold', false, true],
+    ['Cmd+M', 'global', 'minimize', false, false],
+    ['a', 'global', 'bold', false, true],
+    ['a', 'normal', 'vim.left', false, false],
+    ['Tab', 'global', 'bold', false, true],
+    ['Tab', 'global', 'text.tab', true, false],
+    ['F5', 'global', 'read', false, false],
   ]) {
-    const jsRes = reservedReason(chord, mode, { yields });
-    const swRes = (await t.call('test.keysEdit', { op: 'reserved', chord, mode, yields })).reason;
-    t.equal(swRes, jsRes, `reservedReason parity for ${chord} (${mode}, yields=${yields})`);
+    const reason = (await t.call('test.keysEdit', { op: 'reserved', chord, mode, command, yields })).reason;
+    t.equal(Boolean(reason), wantRefused, `reservedReason(${chord}, ${mode}, ${command}, yields=${yields}) -> ${reason}`);
   }
 
   for (const [raw, expected] of [

@@ -135,12 +135,14 @@ Markdown view stay as they are.
 
 Every key above can be changed, cleared or reset in **Settings (⌘,) ▸ Shortcuts**. Click a
 command's shortcut (or focus it with Tab / arrow keys and press Return or Space), then press
-the new key. Press Escape to cancel, Backspace to clear, or use the Clear and Reset buttons
-on each row (and **Reset All** at the top). The **Global**, **Normal**, **Visual** and
-**Insert** tabs switch between main shortcuts and per-mode Vim bindings. Keys already taken
-by another command ask before replacing, and keys owned by macOS or fixed menu items (Cut,
-Copy, Paste, Select All, Hide, Full Screen) are refused with a reason. Every change applies
-at once in all open windows and in the menu bar.
+the new key. Press Escape to cancel, Backspace to clear, Shift+Backspace to reset, or use
+the Clear and Reset buttons on each row (and **Reset All** at the top). The **Global**,
+**Normal**, **Visual** and **Insert** tabs switch between main shortcuts and per-mode Vim
+bindings. Keys already taken by another command ask before replacing (Cancel is the default),
+and keys owned by macOS or the menus (Cut, Copy, Paste, Select All, Hide, Full Screen, Quit,
+Close, Settings, Minimize) are refused on other commands with a reason; Quit, Close, Settings
+and Minimize always keep a key. Every change applies at once in all open windows and in the
+menu bar.
 
 Settings writes directly to the same file you can also edit by hand, keeping your comments
 and any extra entries intact:

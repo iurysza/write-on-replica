@@ -53,13 +53,29 @@ struct KeyBindingConflict: Equatable {
     let key: String
 }
 
-/// Rules shared with `web/src/keys/edit.js`: reserved macOS / fixed menu keys, conflict
-/// detection, `NSEvent` -> canonical chord conversion, and macOS keycap display formatting.
+/// Rules for Settings ▸ Shortcuts: reserved macOS / menu keys, commands that must keep a key,
+/// conflict detection, canonical chord parsing, `NSEvent` -> chord conversion, and macOS
+/// keycap display formatting.
 enum KeyBindingsRules {
     static let globalMode = "global"
 
+    /// Core app/window commands that can never end up without a shortcut.
+    static let mustKeepKey: Set<String> = ["quit", "close", "settings", "minimize"]
+
+    static func requiresKey(mode: String, command: String) -> Bool {
+        mode == globalMode && mustKeepKey.contains(command)
+    }
+
+    /// Standard macOS app/window shortcuts owned by their own command only: refused on any
+    /// other command or mode (no Replace offered).
+    private static let commandOwnedReserved: [String: (command: String, owner: String)] = [
+        "Cmd+Q": ("quit", "Write On ▸ Quit Write On"),
+        "Cmd+W": ("close", "File ▸ Close"),
+        "Cmd+,": ("settings", "Write On ▸ Settings…"),
+        "Cmd+M": ("minimize", "Window ▸ Minimize"),
+    ]
+
     /// Keys owned by fixed menu items in MainMenu.swift or by macOS itself.
-    /// Must match `RESERVED` in `web/src/keys/edit.js`.
     private static let reserved: [String: String] = [
         "Cmd+X": "Edit ▸ Cut",
         "Cmd+C": "Edit ▸ Copy",
@@ -214,10 +230,15 @@ enum KeyBindingsRules {
         return chord == "F\(num)"
     }
 
-    /// Why `chord` cannot be bound in `mode`, or nil if it is allowed.
-    static func reservedReason(for chord: String, mode: String = globalMode, yields: Bool = false) -> String? {
+    /// Why `chord` cannot be bound to `command` in `mode`, or nil if it is allowed.
+    static func reservedReason(for chord: String, mode: String = globalMode, command: String? = nil, yields: Bool = false) -> String? {
         if let owner = reserved[chord] {
             return "\(chord) is reserved by \(owner)."
+        }
+        if let owned = commandOwnedReserved[chord] {
+            if !(mode == globalMode && command == owned.command) {
+                return "\(chord) is reserved by \(owned.owner)."
+            }
         }
         let typingMode = mode == globalMode || mode == "insert"
         if typingMode && !hasHeavyModifier(chord) && !isFunctionKey(chord) {
@@ -341,7 +362,8 @@ enum KeyBindingsRules {
 // MARK: - Surgical JSONC editor
 
 /// Edits `keybindings.json` in place without losing comments, trailing commas, unknown
-/// commands, unknown modes or extra top-level properties. Mirrors `web/src/keys/edit.js`.
+/// commands, unknown modes or extra top-level properties. This is the sole writer of
+/// `keybindings.json`.
 enum JSONCEditor {
     struct Failure: LocalizedError {
         let message: String
@@ -636,7 +658,12 @@ enum JSONCEditor {
         return (start, end, entries)
     }
 
+    private static func lineEnding(of text: String) -> String {
+        text.contains("\r\n") ? "\r\n" : "\n"
+    }
+
     private static func insertEntry(into text: String, obj: (start: Int, end: Int, entries: [Entry]), key: String, valueText: String) -> String {
+        let nl = lineEnding(of: text)
         let chars = Array(text.unicodeScalars)
         let propText = "\(jsonString(key)): \(valueText)"
         let closeBrace = obj.end - 1
@@ -648,7 +675,7 @@ enum JSONCEditor {
                 if inner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let parentIndent = lineIndent(in: chars, at: obj.start)
                     let childIndent = parentIndent + "  "
-                    return slice(chars, 0, obj.start + 1) + "\n\(childIndent)\(propText)\n\(parentIndent)" + slice(chars, closeBrace, chars.count)
+                    return slice(chars, 0, obj.start + 1) + "\(nl)\(childIndent)\(propText)\(nl)\(parentIndent)" + slice(chars, closeBrace, chars.count)
                 }
                 let sep = inner.hasSuffix(" ") ? "" : " "
                 return slice(chars, 0, closeBrace) + "\(sep)\(propText) " + slice(chars, closeBrace, chars.count)
@@ -656,10 +683,10 @@ enum JSONCEditor {
             let closeLineStart = lastNewline(in: chars, before: closeBrace) + 1
             let closeIndent = lineIndent(in: chars, at: closeBrace)
             let childIndent = closeIndent + "  "
-            if slice(chars, closeLineStart, closeBrace).trimmingCharacters(in: .whitespaces).isEmpty {
-                return slice(chars, 0, closeLineStart) + "\(childIndent)\(propText)\n" + slice(chars, closeLineStart, chars.count)
+            if slice(chars, closeLineStart, closeBrace).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return slice(chars, 0, closeLineStart) + "\(childIndent)\(propText)\(nl)" + slice(chars, closeLineStart, chars.count)
             }
-            return slice(chars, 0, closeBrace) + "\n\(childIndent)\(propText)\n\(closeIndent)" + slice(chars, closeBrace, chars.count)
+            return slice(chars, 0, closeBrace) + "\(nl)\(childIndent)\(propText)\(nl)\(closeIndent)" + slice(chars, closeBrace, chars.count)
         }
 
         let last = obj.entries[obj.entries.count - 1]
@@ -683,13 +710,13 @@ enum JSONCEditor {
             ? slice(chars, 0, last.value.end) + "," + slice(chars, last.value.end, chars.count)
             : text
         let updatedChars = Array(updatedText.unicodeScalars)
-        if closeLineStart > last.value.end && slice(chars, closeLineStart, closeBrace).trimmingCharacters(in: .whitespaces).isEmpty {
+        if closeLineStart > last.value.end && slice(chars, closeLineStart, closeBrace).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let insertAt = closeLineStart + commaShift
-            return slice(updatedChars, 0, insertAt) + "\(childIndent)\(propText)\n" + slice(updatedChars, insertAt, updatedChars.count)
+            return slice(updatedChars, 0, insertAt) + "\(childIndent)\(propText)\(nl)" + slice(updatedChars, insertAt, updatedChars.count)
         }
         let insertAt = closeBrace + commaShift
         let closeIndent = lineIndent(in: chars, at: obj.start)
-        return slice(updatedChars, 0, insertAt) + "\n\(childIndent)\(propText)\n\(closeIndent)" + slice(updatedChars, insertAt, updatedChars.count)
+        return slice(updatedChars, 0, insertAt) + "\(nl)\(childIndent)\(propText)\(nl)\(closeIndent)" + slice(updatedChars, insertAt, updatedChars.count)
     }
 
     private static func removeEntry(from text: String, obj: (start: Int, end: Int, entries: [Entry]), index: Int) -> String {
@@ -706,7 +733,7 @@ enum JSONCEditor {
         let afterOnLine = slice(chars, delEnd, lineEnd)
 
         let beforeBlank = beforeOnLine.allSatisfy { $0 == " " || $0 == "\t" }
-        let afterBlank = afterOnLine.allSatisfy { $0 == " " || $0 == "\t" }
+        let afterBlank = afterOnLine.allSatisfy { $0 == " " || $0 == "\t" || $0 == "\r" }
         let afterTrimmed = afterOnLine.drop { $0 == " " || $0 == "\t" }
         let afterComment = afterTrimmed.hasPrefix("//") || afterTrimmed.hasPrefix("/*")
 
@@ -734,6 +761,7 @@ enum JSONCEditor {
     }
 
     private static func ensureObjectPath(in text: String, path: [String]) throws -> String {
+        let nl = lineEnding(of: text)
         var current = text
         let parsed = try parse(current)
         guard let root = parsed else {
@@ -741,15 +769,15 @@ enum JSONCEditor {
             if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 prefix = ""
             } else {
-                prefix = current.hasSuffix("\n") ? current : current + "\n"
+                prefix = current.hasSuffix("\n") ? current : current + nl
             }
-            var inner = "{\n" + String(repeating: "  ", count: path.count) + "}"
+            var inner = "{\(nl)" + String(repeating: "  ", count: path.count) + "}"
             for idx in stride(from: path.count - 1, through: 0, by: -1) {
                 let indent = String(repeating: "  ", count: idx + 1)
                 let closeIndent = String(repeating: "  ", count: idx)
-                inner = "{\n\(indent)\(jsonString(path[idx])): \(inner)\n\(closeIndent)}"
+                inner = "{\(nl)\(indent)\(jsonString(path[idx])): \(inner)\(nl)\(closeIndent)}"
             }
-            return prefix + inner + "\n"
+            return prefix + inner + nl
         }
         guard case .object = root else { throw Failure(message: "keybindings.json must be a JSON object") }
 
@@ -765,7 +793,7 @@ enum JSONCEditor {
                 }
             } else {
                 let indent = String(repeating: "  ", count: i + 1)
-                current = insertEntry(into: current, obj: parent, key: key, valueText: "{\n\(indent)}")
+                current = insertEntry(into: current, obj: parent, key: key, valueText: "{\(nl)\(indent)}")
             }
         }
         return current
@@ -852,11 +880,15 @@ enum JSONCEditor {
     /// when no document window is open, or throws if `text` is invalid JSONC.
     static func readOverrides(_ text: String?) throws -> [String: [String: [String]]] {
         guard let text, let root = try parse(text) else { return [:] }
-        guard case .object(_, _, let rootEntries) = root else { return [:] }
+        guard case .object(_, _, let rootEntries) = root else {
+            throw Failure(message: "keybindings.json must be a JSON object")
+        }
         var result: [String: [String: [String]]] = [:]
 
-        func readTable(_ node: Node) -> [String: [String]] {
-            guard case .object(_, _, let entries) = node else { return [:] }
+        func readTable(_ node: Node, name: String) throws -> [String: [String]] {
+            guard case .object(_, _, let entries) = node else {
+                throw Failure(message: "\"\(name)\" must be an object")
+            }
             var table: [String: [String]] = [:]
             for entry in entries {
                 switch entry.value {
@@ -878,12 +910,14 @@ enum JSONCEditor {
         }
 
         if let keysEntry = rootEntries.last(where: { $0.key == "keys" }) {
-            result[KeyBindingsRules.globalMode] = readTable(keysEntry.value)
+            result[KeyBindingsRules.globalMode] = try readTable(keysEntry.value, name: "keys")
         }
-        if let modesEntry = rootEntries.last(where: { $0.key == "modes" }),
-           case .object(_, _, let modeEntries) = modesEntry.value {
+        if let modesEntry = rootEntries.last(where: { $0.key == "modes" }) {
+            guard case .object(_, _, let modeEntries) = modesEntry.value else {
+                throw Failure(message: "\"modes\" must be an object")
+            }
             for modeEntry in modeEntries {
-                result[modeEntry.key] = readTable(modeEntry.value)
+                result[modeEntry.key] = try readTable(modeEntry.value, name: "modes.\(modeEntry.key)")
             }
         }
         return result
