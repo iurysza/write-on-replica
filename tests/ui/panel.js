@@ -53,18 +53,17 @@ const undoBefore = editor.canUndo;
 editor.select({ block: P1, offset: 14 });
 t.equal(panel.open(), true, 'the panel opens on the word at the caret');
 t.assert(ui.get('panel'), 'the interface knows the panel is open');
-// It slides as in the clip: 200ms on the browser's own curve. The clip's frames have its
-// edge 177.5px short of its place 47.5ms in, and 39.5px short at 114.2ms.
+// It slides in over 220ms on the drawer curve (--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)).
 {
   const slide = el.getAnimations({ subtree: false })[0];
   if (t.assert(slide, 'it slides in')) {
     slide.pause();
     slide.currentTime = 47.5;
     await t.frame();
-    t.near(280 - el.getBoundingClientRect().right, 177.5, 5, 'early in the slide it is where the clip has it');
+    t.near(280 - el.getBoundingClientRect().right, 83, 5, 'early in the slide it moves briskly along the drawer curve');
     slide.currentTime = 114.2;
     await t.frame();
-    t.near(280 - el.getBoundingClientRect().right, 39.5, 4, 'and later too');
+    t.near(280 - el.getBoundingClientRect().right, 11.3, 4, 'and settles smoothly near the end');
     slide.play();
   }
 }

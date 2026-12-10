@@ -44,7 +44,7 @@ const typeAt = async (block, offset, text) => {
   t.equal([unsaved(), (await shell()).dirty], [false, true], 'a change does not light the Save icon at once, though the shell knows already');
   await t.until(() => unsaved(), 1500, 'the change to light the Save icon');
   t.near(performance.now() - from, 420, 90, 'about 0.42 s after the change');
-  t.equal(getComputedStyle($('#save')).transitionDuration, '0.13s', 'with a fade of 0.13 s');
+  t.equal(getComputedStyle($('#save')).transitionDuration.split(',')[0].trim(), '0.13s', 'with a fade of 0.13 s');
   await t.type('o. ');
 }
 await told((s) => s.dirty && s.edited, 'the shell to hear of the change');

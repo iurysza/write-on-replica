@@ -13,7 +13,12 @@
   color: var(--dim-icon);
   font: inherit;
   cursor: pointer;
-  transition: color 150ms ease;
+  transition:
+    color 150ms ease,
+    transform 140ms var(--ease-out);
+}
+.control:not(#linkedin):active {
+  transform: scale(0.97);
 }
 /* A kinder target than the drawing itself. */
 .control::after {
@@ -132,7 +137,9 @@ body.is-read #vim-mode {
   left: 21px;
   bottom: 22px;
   /* Lit while there is something to save; it changes over 0.13 s, as in the clips. */
-  transition: color 130ms linear;
+  transition:
+    color 130ms ease,
+    transform 140ms var(--ease-out);
 }
 #open {
   left: 55px;
@@ -208,10 +215,23 @@ body.is-overflow #toggle-overflow {
   white-space: pre;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transform: translateY(3px) scale(0.97);
+  transform-origin: bottom center;
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+#tooltip[data-side="bottom"] {
+  transform: translateY(-3px) scale(0.97);
+  transform-origin: top center;
 }
 #tooltip.is-showing {
   opacity: 1;
+  transform: none;
+}
+/* Skip animation when moving directly from one toolbar control to another. */
+#tooltip[data-instant] {
+  transition-duration: 0ms;
 }
 /* A note from a control is there to be noticed, as a label is not. */
 #tooltip.is-note {
@@ -220,4 +240,15 @@ body.is-overflow #toggle-overflow {
 /* In read mode there is nothing to label, but a note is still for reading. */
 body.is-read #tooltip:not(.is-note) {
   opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control:not(#linkedin):active {
+    transform: none;
+  }
+  #tooltip,
+  #tooltip[data-side="bottom"] {
+    transform: none;
+    transition: opacity 140ms ease;
+  }
 }

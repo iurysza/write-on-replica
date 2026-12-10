@@ -50,7 +50,7 @@ t.assert(!open(), 'the source view starts closed');
 ui.set({ read: true });
 await t.key('u', { ctrl: true });
 t.equal([ui.get('source'), ui.get('read')], [true, false], 'Ctrl+U opens it, turning the tools on');
-await t.until(open, 1000, 'the source view to show');
+await t.until(() => open() && card.getAnimations({ subtree: false }).length === 0, 1000, 'the source view to show');
 {
   const box = card.getBoundingClientRect();
   t.equal([box.left, box.top, box.width, box.height], [(innerWidth - 900) / 2, 70, 900, innerHeight - 140], 'a 900px card in the middle of the window, 70px clear of its top and bottom');

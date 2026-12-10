@@ -6,6 +6,13 @@ release that brings it.
 
 ## Unreleased
 
+- Refined UI motion and reduced-motion accessibility across panels, popovers, tooltips, and
+  alternatives: shared strong ease-out and drawer curves (`--ease-out`, `--ease-in-out`,
+  `--ease-drawer`), faster asymmetric drawer exits, interruptible origin-aware Lab popover and
+  context menu transitions (replacing the uninterruptible `ease-in` keyframe close), instant
+  subsequent toolbar tooltips, subtle `:active` button press feedback, crisper 130ms
+  alternative swaps, and `prefers-reduced-motion: reduce` support across CSS and JS while
+  keeping high-frequency keyboard actions instant.
 - Vim mode's fixed block caret now stays visible in Normal and Visual mode even when Read mode
   is on, with a crisp visual-mode frame above selections across all themes. In Vim visual
   mode, `Tab`, `Shift+Tab`, `Ctrl+N` and `Ctrl+P` now cycle any single alternative group

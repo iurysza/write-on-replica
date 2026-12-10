@@ -7,27 +7,37 @@
 
 const ABOVE = 25.5; // from the middle of the control to the middle of the label
 const EDGE = { left: 12, right: 21.8 }; // how near the sides of the window a label may come
+const INSTANT_WINDOW_MS = 200; // skip entrance animation when sweeping between adjacent controls
 
 export function initTooltips() {
   const tip = document.getElementById('tooltip');
   let current = null; // the control under the pointer
   let note = null; // { control, text, ms, timer }: said by a control, and shown whatever the pointer is over
+  let lastHiddenAt = 0;
 
   function show(control, text) {
     tip.classList.toggle('is-note', Boolean(note));
     if (!control || !text) {
+      if (tip.classList.contains('is-showing')) lastHiddenAt = performance.now();
       tip.classList.remove('is-showing');
+      delete tip.dataset.instant;
       return;
     }
+    const alreadyOpen = tip.classList.contains('is-showing') || performance.now() - lastHiddenAt < INSTANT_WINDOW_MS;
+    if (alreadyOpen) tip.dataset.instant = '';
+    else delete tip.dataset.instant;
     tip.textContent = text;
     const at = control.getBoundingClientRect();
-    const size = tip.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
     const middle = at.top + at.height / 2;
-    const left = at.left + at.width / 2 - size.width / 2;
+    const left = at.left + at.width / 2 - width / 2;
     // Above the control, or below when it sits too near the top of the window.
-    const top = middle - ABOVE - size.height / 2 >= 0 ? middle - ABOVE : middle + ABOVE;
-    tip.style.left = `${Math.max(EDGE.left, Math.min(left, innerWidth - EDGE.right - size.width))}px`;
-    tip.style.top = `${top - size.height / 2}px`;
+    const above = middle - ABOVE - height / 2 >= 0;
+    const top = above ? middle - ABOVE : middle + ABOVE;
+    tip.dataset.side = above ? 'top' : 'bottom';
+    tip.style.left = `${Math.max(EDGE.left, Math.min(left, innerWidth - EDGE.right - width))}px`;
+    tip.style.top = `${top - height / 2}px`;
     tip.classList.add('is-showing');
   }
   const refresh = () => (note ? show(note.control, note.text) : show(current, current?.dataset.tip));

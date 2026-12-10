@@ -267,7 +267,10 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     list.replaceChildren();
     sync();
     // The rows of the next target come up out of the dark, as in the clip.
-    if (moved) list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'linear' });
+    if (moved) {
+      for (const anim of list.getAnimations()) anim.cancel();
+      list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    }
     focusRow(draft ? model.variants.length : model.active);
   }
 

@@ -55,9 +55,13 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
       }),
     );
     // Its corner at the pointer; on the other side of it where the window ends.
-    const { width, height } = menu.getBoundingClientRect();
-    const left = x + width > innerWidth - MARGIN ? x - width : x;
-    const top = y + height > innerHeight - MARGIN ? y - height : y;
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const flipX = x + width > innerWidth - MARGIN;
+    const flipY = y + height > innerHeight - MARGIN;
+    const left = flipX ? x - width : x;
+    const top = flipY ? y - height : y;
+    menu.style.transformOrigin = `${flipX ? 'right' : 'left'} ${flipY ? 'bottom' : 'top'}`;
     menu.style.left = `${Math.max(MARGIN, Math.min(left, innerWidth - MARGIN - width))}px`;
     menu.style.top = `${Math.max(MARGIN, Math.min(top, innerHeight - MARGIN - height))}px`;
     menu.classList.add('is-open');

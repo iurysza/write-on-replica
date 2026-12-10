@@ -59,7 +59,7 @@ t.equal(heard(), 'high', 'a change ticks high');
   t.equal(document.activeElement, editor.root, 'and the text has the focus');
   const running = editor.elementFor('wb3nch1').getAnimations();
   t.equal(running.length, 1, 'the new text blurs in');
-  t.near(running[0].effect.getComputedTiming().duration, 150, 1, 'over 150ms');
+  t.near(running[0].effect.getComputedTiming().duration, 130, 1, 'over 130ms');
   await t.wait(220);
   t.equal(editor.elementFor('wb3nch1').getAnimations().length, 0, 'and then is simply there');
 }

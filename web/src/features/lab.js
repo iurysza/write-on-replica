@@ -51,8 +51,8 @@ const NOTHING = {
 };
 const SWEEP_MS = 300; // the line takes this long over each block
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
-const CLOSE_MS = 150;
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // The card of a trim proposal is wider than its words need: 601.5px in the clip for a name
 // of eleven letters and 7px more for one of twelve. What sets that width is not in the clip.
 const cardWidth = (name) => 601.5 + 7 * (name.length - 11);
@@ -209,7 +209,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     menuState = openLabMenu(pendingIndex());
     paintMenu();
     markPending();
-    menu.classList.remove('is-closing');
     menu.classList.add('is-open');
     ui.set({ lab: true, read: false });
     menu.focus({ preventScroll: true });
@@ -219,8 +218,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     if (!ui.get('lab')) return;
     ui.set({ lab: false });
     menu.classList.remove('is-open');
-    menu.classList.add('is-closing');
-    setTimeout(() => menu.classList.remove('is-closing'), CLOSE_MS);
     if (restore) restoreCaret();
     savedFocus = null;
   }
@@ -476,6 +473,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   /** Sends the line down each block of text in turn, top to bottom, and round again. */
   function startSweep() {
     stopSweep();
+    if (reducedMotion()) return;
     const origin = page.getBoundingClientRect().top;
     const boxes = editor.blocks
       .map((block, index) => (block.runs.length ? editor.blockElement(index).getBoundingClientRect() : null))
@@ -613,11 +611,14 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     tip.textContent = text;
     tip.classList.add('is-showing');
     const at = span.getClientRects()[0] ?? span.getBoundingClientRect();
-    const size = tip.getBoundingClientRect();
-    const left = at.left + at.width / 2 - size.width / 2;
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    const left = at.left + at.width / 2 - width / 2;
     // Just above the words, or below them where there is no room above.
-    const top = at.top - 4 - size.height >= 8 ? at.top - 4 - size.height : at.bottom + 4;
-    tip.style.left = `${Math.max(8, Math.min(left, innerWidth - 8 - size.width))}px`;
+    const above = at.top - 4 - height >= 8;
+    const top = above ? at.top - 4 - height : at.bottom + 4;
+    tip.dataset.side = above ? 'top' : 'bottom';
+    tip.style.left = `${Math.max(8, Math.min(left, innerWidth - 8 - width))}px`;
     tip.style.top = `${top}px`;
   }
   const hideTip = () => tip.classList.remove('is-showing');

@@ -9,16 +9,19 @@ import { showVariant, clearGroup, wrapInline, setBlockGroup, locateGroup, length
 import { resolveTarget, groupAtCaret, groupForSelection } from '../doc/target.js';
 
 const HOVER_IDLE_MS = 1750; // a pause this long ends a run of arrow presses
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // New text arrives soft and dim. The softness clears in the first third of the time (WebKit
 // keeps a visible blur for any radius above zero), the dimness over all of it.
 const SWAP_IN = [
   [{ opacity: 0.45, filter: 'blur(1.5px)' }, { filter: 'blur(0)', offset: 0.6 }, { opacity: 1, filter: 'blur(0)' }],
-  { duration: 150, easing: 'ease-out' },
+  { duration: 130, easing: EASE_OUT },
 ];
+const SWAP_IN_REDUCED = [[{ opacity: 0.55 }, { opacity: 1 }], { duration: 120, easing: 'ease' }];
 // After a blast the next variant comes up more slowly, under the fire.
 const RISE_IN = [
   [{ opacity: 0 }, { opacity: 0, filter: 'blur(1.5px)', offset: 0.2 }, { opacity: 0.6, filter: 'blur(0)', offset: 0.6 }, { opacity: 1, filter: 'blur(0)' }],
-  { duration: 420, easing: 'ease-out' },
+  { duration: 420, easing: EASE_OUT },
 ];
 // Undoing a blast: the word stays out of sight while the burst runs backward (280 ms),
 // then arrives as any swap does.
@@ -47,7 +50,10 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
   const agrees = (group) => group.scope === 'word';
 
   function blurIn(vid, how = SWAP_IN) {
-    editor.elementFor(vid)?.animate(...how);
+    const node = editor.elementFor(vid);
+    if (!node) return;
+    for (const anim of node.getAnimations()) anim.cancel();
+    node.animate(...(reducedMotion() ? SWAP_IN_REDUCED : how));
   }
 
   /**

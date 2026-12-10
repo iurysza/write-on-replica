@@ -47,18 +47,17 @@ const ink = getComputedStyle(editor.blockElement(2)).color;
 
 await t.click(...t.center(toggle));
 t.assert(ui.get('overflow'), 'the XYZ button opens it');
-// It slides as in the clip: 200ms on the browser's own curve. The clip's frames have the
-// edge 176.5px short of its place 47.5ms in, and 39px short at 114.2ms.
+// It slides in over 220ms on the drawer curve (--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)).
 {
   const slide = el.getAnimations({ subtree: false })[0];
   if (t.assert(slide, 'it slides in')) {
     slide.pause();
     slide.currentTime = 47.5;
     await t.frame();
-    t.near(el.getBoundingClientRect().left - (innerWidth - 280), 176.5, 5, 'early in the slide it is where the clip has it');
+    t.near(el.getBoundingClientRect().left - (innerWidth - 280), 83, 5, 'early in the slide it moves briskly along the drawer curve');
     slide.currentTime = 114.2;
     await t.frame();
-    t.near(el.getBoundingClientRect().left - (innerWidth - 280), 39, 4, 'and later too');
+    t.near(el.getBoundingClientRect().left - (innerWidth - 280), 11.3, 4, 'and settles smoothly near the end');
     slide.play();
   }
 }

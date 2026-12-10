@@ -85,6 +85,7 @@ await pick('Mark hedges and filler');
 t.assert(!ui.get('lab'), 'choosing an idea closes the popover');
 t.equal(title(), 'Mark hedges and filler Reading…', 'a card names the pass and says it is reading');
 t.equal([hint(), actions().join(' | ')], [WHY, 'Done'], 'with what the marks will mean, and Done');
+await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, 'the card to finish opening');
 t.equal(card.getBoundingClientRect().width, 500, 'the same 500px card as a trim’s');
 t.assert(getComputedStyle(scan).visibility === 'visible' && scan.getAnimations().length === 1, 'the line reads down the page as for a trim');
 {

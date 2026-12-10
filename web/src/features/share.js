@@ -54,6 +54,7 @@ export function initSharing({ editor, ui, commands, native, tooltips, sound, exp
     hop?.cancel();
     button.style.setProperty('--x', `${to.x}px`);
     button.style.setProperty('--up', `${innerHeight - to.y}px`);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     // It is already where it is going: this draws it getting there from where it was.
     hop = button.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: 'translate(0px, 0px)' }], HOP);
   }

@@ -13,10 +13,19 @@
   border-radius: 12px;
   background: var(--popover);
   box-shadow: 0 14px 40px var(--shadow-deep);
+  opacity: 0;
+  transform: scale(0.96);
   visibility: hidden;
+  pointer-events: none;
 }
 #menu.is-open {
+  opacity: 1;
+  transform: none;
   visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 140ms var(--ease-out),
+    opacity 120ms var(--ease-out);
 }
 #menu .item {
   display: flex;
@@ -68,11 +77,18 @@ body.is-card #scrim {
   border-radius: 7px;
   background: var(--popover);
   box-shadow: 0 10px 20px var(--shadow);
+  opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 body.is-card #card,
 body.is-source #source {
+  opacity: 1;
   visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 150ms var(--ease-out);
 }
 
 #card {
@@ -84,7 +100,10 @@ body.is-source #source {
   color: var(--text);
   font: 400 13px/22px var(--mono);
   overflow-y: auto;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(0.96);
+}
+body.is-card #card {
+  transform: translate(-50%, -50%) scale(1);
 }
 #card .title {
   margin: 0 0 10px;
@@ -139,6 +158,10 @@ body.is-source #source {
   padding: 0 0 16px;
   display: flex;
   flex-direction: column;
+  transform: scale(0.97);
+}
+body.is-source #source {
+  transform: none;
 }
 #source header {
   flex: none;
@@ -161,6 +184,14 @@ body.is-source #source {
   color: var(--dim-text);
   font: var(--label);
   cursor: pointer;
+}
+#source .copy {
+  transition:
+    color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+#source .copy:active {
+  transform: scale(0.97);
 }
 #source .tab:hover,
 #source .tab.active,
@@ -217,4 +248,26 @@ body.is-source #source {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #menu {
+    transform: none;
+  }
+  #menu.is-open {
+    transition: opacity 120ms ease;
+  }
+  body.is-card #card,
+  body.is-source #source {
+    transition: opacity 140ms ease;
+  }
+  #card {
+    transform: translate(-50%, -50%);
+  }
+  #source {
+    transform: none;
+  }
+  #source .copy:active {
+    transform: none;
+  }
 }

@@ -13,16 +13,17 @@
   background: var(--panel);
   transform: translateX(-100%);
   visibility: hidden;
-  /* 200ms on the default curve: the clip's frames fit it to within 2px, in and out. */
+  pointer-events: none;
   transition:
-    transform 200ms ease,
-    visibility 0s linear 200ms;
+    transform 160ms var(--ease-drawer),
+    visibility 0s linear 160ms;
 }
 body.is-panel #panel {
   transform: none;
   visibility: visible;
+  pointer-events: auto;
   transition:
-    transform 200ms ease,
+    transform 220ms var(--ease-drawer),
     visibility 0s linear 0s;
 }
 
@@ -41,6 +42,7 @@ body.is-panel #panel {
   color: var(--dim-text);
   font: var(--label);
   cursor: pointer;
+  transition: color 140ms ease;
 }
 #panel .tab:hover,
 #panel .tab.active {
@@ -191,7 +193,7 @@ body.is-panel #panel {
 }
 /* A suggestion arriving. */
 #panel .row.arriving {
-  animation: row-arrive 160ms ease-out;
+  animation: row-arrive 160ms var(--ease-out);
 }
 @keyframes row-arrive {
   from {
@@ -201,7 +203,7 @@ body.is-panel #panel {
 }
 /* A request that failed: the row shakes once. */
 #panel .row.shake .text {
-  animation: row-shake 320ms ease-in-out;
+  animation: row-shake 280ms var(--ease-in-out);
 }
 @keyframes row-shake {
   15%,
@@ -237,15 +239,17 @@ body.is-panel #panel {
   background: var(--panel);
   transform: translateX(100%);
   visibility: hidden;
+  pointer-events: none;
   transition:
-    transform 200ms ease,
-    visibility 0s linear 200ms;
+    transform 160ms var(--ease-drawer),
+    visibility 0s linear 160ms;
 }
 body.is-overflow:not(.is-read) #overflow {
   transform: none;
   visibility: visible;
+  pointer-events: auto;
   transition:
-    transform 200ms ease,
+    transform 220ms var(--ease-drawer),
     visibility 0s linear 0s;
 }
 
@@ -306,4 +310,46 @@ body.is-overflow:not(.is-read) #overflow {
   background: currentColor;
   -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 14"><path d="M6.3 1.8V8.2H1.1M3.1 6.35L1.1 8.2L3.1 10.05" fill="none" stroke="black" stroke-width="0.65"/></svg>') 0 0 / 8px 14px no-repeat;
   mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 14"><path d="M6.3 1.8V8.2H1.1M3.1 6.35L1.1 8.2L3.1 10.05" fill="none" stroke="black" stroke-width="0.65"/></svg>') 0 0 / 8px 14px no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel,
+  #overflow {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 150ms;
+  }
+  body.is-panel #panel,
+  body.is-overflow:not(.is-read) #overflow {
+    opacity: 1;
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 0s;
+  }
+  #panel .row .q,
+  #panel .row .q + .q {
+    animation: q-pulse 1.2s ease-in-out infinite;
+  }
+  #panel .row.arriving {
+    animation: row-fade 140ms ease;
+  }
+  #panel .row.shake .text {
+    animation: none;
+  }
+}
+@keyframes q-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes row-fade {
+  from {
+    opacity: 0;
+  }
 }

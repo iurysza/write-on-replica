@@ -127,25 +127,25 @@ const before = html();
 t.assert(!shown(menu) && !shown(card) && !shown(scan), 'nothing of the Lab shows to begin with');
 await t.click(...t.center('#lab'));
 t.assert(ui.get('lab'), 'the LAB button opens the popover');
-// It opens outwards from the button: at first only the part nearest the button shows.
+// It opens outwards from the button with an interruptible transform + opacity transition.
 {
-  const reveal = menu.getAnimations({ subtree: false })[0];
-  if (t.assert(reveal, 'it opens with a reveal')) {
-    // How much is still hidden, in pixels: at the top, and at either side.
-    const inset = () => {
-      const [, top, side] = /inset\(([\d.]+)% ([\d.]+)%/.exec(getComputedStyle(menu).clipPath) ?? [];
-      return [(top / 100) * menu.offsetHeight, (side / 100) * menu.offsetWidth];
+  const transitions = menu.getAnimations({ subtree: false });
+  const transformAnim = transitions.find((anim) => anim.transitionProperty === 'transform') ?? transitions[0];
+  if (t.assert(transformAnim, 'it opens with a transition')) {
+    const scaleOf = () => {
+      const match = /matrix\(([\d.]+),/.exec(getComputedStyle(menu).transform);
+      return match ? Number(match[1]) : 1;
     };
-    reveal.pause();
-    reveal.currentTime = 57;
+    transformAnim.pause();
+    transformAnim.currentTime = 57;
     await t.frame();
-    // The clip's frames: 64px still hidden at either side 57ms in, 12px at 124ms.
-    t.near(inset()[1], 64, 16, 'part-way through, as much is hidden at each side as in the clip');
-    t.near(inset()[0], 68, 17, 'and at the top');
-    reveal.currentTime = 124;
+    const early = scaleOf();
+    t.assert(early > 0.96 && early < 0.998, `part-way through, it is scaling up from its trigger: ${early}`);
+    transformAnim.currentTime = 124;
     await t.frame();
-    t.near(inset()[1], 12, 7, 'and later, almost none');
-    reveal.play();
+    const late = scaleOf();
+    t.assert(late > early && late <= 1, `and settles smoothly near full size: ${late}`);
+    transformAnim.play();
   }
 }
 await t.until(() => menu.getAnimations({ subtree: false }).length === 0, 1500, 'the popover to finish opening');
@@ -221,6 +221,7 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
   t.equal(title(), 'Slight trim Reading…', 'the card names the trim and says it is reading');
   t.equal(card.querySelector('.hint').textContent, 'Faded words would be ghosted. Click one to revive it.', 'with what the fading will mean');
   t.equal(actions(), ['Ghost all', 'Cancel'], 'and two buttons');
+  await t.until(() => card.getAnimations({ subtree: false }).length === 0, 1000, 'the card to finish opening');
   const box = card.getBoundingClientRect();
   t.equal([box.width, box.height], [500, 88], 'a 500 by 88 card');
   t.near(box.left + box.width / 2, innerWidth / 2, 0.3, 'in the middle');

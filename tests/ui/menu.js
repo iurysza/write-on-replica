@@ -51,6 +51,7 @@ t.equal(current(), 0, 'the first item is lit as the menu opens, before the point
   const word = docText(5).indexOf('corner');
   t.assert(caret.collapsed && caret.start.block === 5, 'the caret is where the click was, nothing selected');
   t.assert(caret.start.offset >= word && caret.start.offset <= word + 6, 'in that word');
+  await t.until(() => menu.getAnimations({ subtree: false }).length === 0, 1000, 'the menu to finish opening');
   const box = menu.getBoundingClientRect();
   t.equal([box.width, box.height], [376, 136], 'menu size');
   t.near(box.left, wx, 1, 'its corner is at the pointer');
