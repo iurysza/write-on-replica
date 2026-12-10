@@ -118,6 +118,7 @@ body:not(.is-alternates) #decor {
   outline: none;
   font: 400 var(--size, 20px) / var(--line) var(--write);
   white-space: pre-wrap;
+  tab-size: 4; /* a tab is four characters wide, to the next stop */
   overflow-wrap: break-word;
   caret-color: var(--text);
   cursor: text;

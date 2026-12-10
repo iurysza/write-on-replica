@@ -1,7 +1,8 @@
 // launch: --setting vim=true --setting read=false
 // The alternatives flow by keys alone, Vim mode on: a visual selection (v, V and motions),
 // the panel opened on exactly that range, variants typed and added with Return, Escape back
-// to the text with the caret on the new group in normal mode, and Tab to go through them.
+// to the text with the caret on the new group in normal mode, and Ctrl+N and Ctrl+P to go
+// through them. Tab and Shift+Tab do that in visual mode only.
 const { editor, keys, ui, panel, vim, alternatives } = window.writeOn;
 await document.fonts.ready;
 
@@ -135,25 +136,76 @@ t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'which shows th
 t.equal(tints(), 1, 'and the group is tinted, as under the pointer');
 await t.snap('caret-on-group');
 
-// --- Tab and Shift+Tab --------------------------------------------------------------------------
+// --- Ctrl+N and Ctrl+P in normal mode -----------------------------------------------------------
 
-await t.key('Tab');
-t.equal([showing(vid), editor.selection().start, tints()], ['quick brown', { block: 0, offset: 4 }, 1], 'Tab shows the next, the caret still on the group');
-await t.key('Tab');
-await t.key('Tab');
+await t.key('n', { ctrl: true });
+t.equal([showing(vid), editor.selection().start, tints()], ['quick brown', { block: 0, offset: 4 }, 1], 'Ctrl+N shows the next, the caret still on the group');
+await t.key('n', { ctrl: true });
+await t.key('n', { ctrl: true });
 t.equal([showing(vid), alternatives.careted()], ['nimble', vid], 'and goes on');
-await t.key('Tab', { shift: true });
-t.equal([showing(vid), text(0)], ['fast red', 'The fast red fox jumps over the lazy dog.'], 'Shift+Tab shows the one before');
-await t.key('Tab', { shift: true });
-await t.key('Tab', { shift: true });
+await t.key('p', { ctrl: true });
+t.equal([showing(vid), text(0)], ['fast red', 'The fast red fox jumps over the lazy dog.'], 'Ctrl+P shows the one before');
+await t.key('p', { ctrl: true });
+await t.key('p', { ctrl: true });
 t.equal(showing(vid), 'swift tawny', 'round the other way');
 t.equal(editor.canUndo, true, 'the variants are steps to undo');
+{
+  const was = editor.getState().html;
+  await t.key('Tab');
+  await t.key('Tab', { shift: true });
+  t.equal([editor.getState().html, showing(vid), keys.mode, document.activeElement === editor.root], [was, 'swift tawny', 'normal', true], 'in normal mode Tab and Shift+Tab on the group do nothing: no version, no tab, no leaving the text');
+}
+
+// --- visual mode: Tab, Shift+Tab, Ctrl+N and Ctrl+P ---------------------------------------------
+
+await t.key('v');
+t.equal([keys.mode, selected(), tints()], ['visual', 's', 1], 'v on the group: the group under the cursor end is tinted');
+await t.key('Tab');
+t.equal([showing(vid), keys.mode, indicator(), selected()], ['quick brown', 'visual', 'VISUAL', 'quick brown'], 'Tab shows the next, and the selection is the group as it now reads, still in visual mode');
+t.equal([vim.visual().anchor, vim.visual().cursor, vim.visual().linewise], [{ block: 0, offset: 4 }, { block: 0, offset: 14 }, false], 'its anchor on the first character and its cursor on the last');
+await t.snap('visual-on-group');
+await t.key('Tab');
+t.equal([showing(vid), selected()], ['fast red', 'fast red'], 'Tab again: the next');
+await t.key('Tab', { shift: true });
+t.equal([showing(vid), selected()], ['quick brown', 'quick brown'], 'Shift+Tab: the one before');
+await t.key('n', { ctrl: true });
+await t.key('n', { ctrl: true });
+t.equal([showing(vid), selected(), keys.mode], ['nimble', 'nimble', 'visual'], 'Ctrl+N does the same in visual mode');
+await t.key('p', { ctrl: true });
+t.equal([showing(vid), selected()], ['fast red', 'fast red'], 'and Ctrl+P');
+await t.key('y');
+t.equal([keys.mode, vim.register().text], ['normal', 'fast red'], 'an operator acts on the version that shows');
+// A selection that begins outside the group: the cursor end says which group.
+await t.key('0');
+await t.key('v');
+await t.key('w');
+t.equal([selected(), tints()], ['The f', 1], 'a selection from plain text whose cursor has come onto the group');
+await t.key('Tab');
+t.equal([showing(vid), selected(), keys.mode], ['nimble', 'nimble', 'visual'], 'Tab acts on the group under the cursor, and the selection becomes that group');
+await t.key('w');
+t.equal([selected(), tints()], ['nimble f', 0], 'a motion takes the cursor off it: no tint');
+{
+  const was = editor.getState().html;
+  await t.key('Tab');
+  await t.key('Tab', { shift: true });
+  t.equal([editor.getState().html, keys.mode, selected()], [was, 'visual', 'nimble f'], 'and there Tab and Shift+Tab change nothing: the selection stays as it is');
+}
+await t.key('Escape');
+await t.key('b');
+// By line, on a line that is a group.
+{
+  const line = groupOf('swift tawny');
+  t.equal(line, vid, 'the same group');
+}
+while (showing(vid) !== 'swift tawny') await t.key('n', { ctrl: true });
+t.equal(alternatives.careted(), vid, 'back in normal mode on the group, showing the last');
 await t.key('w');
 await t.key('w');
 t.equal([alternatives.careted(), tints()], [null, 0], 'moving the caret off the group drops the tint');
 const off = editor.getState().html;
 await t.key('Tab');
 t.equal([editor.getState().html, keys.mode], [off, 'normal'], 'and Tab there does nothing in normal mode: no tab is written');
+t.equal(window.writeOn.commands.can('alternatives.next'), false, 'off a group the command cannot run, so Ctrl+N is left to the text as before');
 await t.key('b');
 t.equal([alternatives.careted(), tints()], [vid, 1], 'back on it, it is tinted again');
 
@@ -166,8 +218,8 @@ await t.type('hound');
 await typed('hound');
 await t.key('Escape');
 t.equal([alternatives.careted(), groupOf('hound') !== undefined, keys.mode], [groupOf('hound'), true, 'normal'], 'and Esc leaves the caret on that group');
-await t.key('Tab');
-t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'Tab turns it back');
+await t.key('n', { ctrl: true });
+t.equal(text(0), 'The swift tawny fox jumps over the lazy dog.', 'Ctrl+N turns it back');
 
 // V and the panel: a whole line.
 await t.key('j');
@@ -178,15 +230,23 @@ await t.type('Another line.');
 await typed('Another line.');
 await t.key('Escape');
 t.equal([text(1), alternatives.careted() !== null, tints()], ['Another line.', true, 1], 'and the caret is on it afterward');
+await t.key('n', { ctrl: true });
+t.equal(text(1), 'A second line here.', 'Ctrl+N turns it back too');
+await t.key('V');
+t.equal([indicator(), tints()], ['VISUAL LINE', 1], 'V on a line that is a group: it is tinted');
 await t.key('Tab');
-t.equal(text(1), 'A second line here.', 'Tab turns it back too');
+t.equal([text(1), keys.mode, indicator(), selected()], ['Another line.', 'visual', 'VISUAL', 'Another line.'], 'Tab shows its next version; the selection is then the group, by character');
+await t.key('Tab', { shift: true });
+t.equal([text(1), selected()], ['A second line here.', 'A second line here.'], 'and Shift+Tab the one before');
+await t.key('Escape');
+t.equal(keys.mode, 'normal', 'Esc: normal mode');
 
-// Read mode: nothing is tinted, and Tab does not cycle.
+// Read mode: nothing is tinted, and the keys do not cycle.
 ui.set({ read: true });
 await t.settle();
 t.equal([tints(), alternatives.careted()], [0, null], 'read mode tints nothing');
-await t.key('Tab');
-t.equal(text(1), 'A second line here.', 'and Tab does not swap');
+await t.key('n', { ctrl: true });
+t.equal(text(1), 'A second line here.', 'and Ctrl+N does not swap');
 ui.set({ read: false });
 await t.settle();
 
@@ -216,6 +276,26 @@ await t.settle();
     t.equal([keys.mode, editor.selection().collapsed], ['normal', true], 'Esc leaves it');
   }
   await t.hover(700, 700);
+
+  // --- off any group, the keys for versions leave a selection as it is ----------------------------
+
+  // Ctrl+N and Ctrl+P are the Mac's "down a line" and "up a line". Left to the text in visual
+  // mode they put a caret in place of the selection, while the mode still held the old one.
+  for (const start of ['v', 'V']) {
+    for (const [key, options, name] of [['n', { ctrl: true }, 'Ctrl+N'], ['p', { ctrl: true }, 'Ctrl+P'], ['Tab', {}, 'Tab'], ['Tab', { shift: true }, 'Shift+Tab']]) {
+      await plainDoc();
+      await t.key('j');
+      await t.key(start);
+      if (start === 'v') await t.key('e');
+      const before = [editor.selection(), vim.visual(), editor.getState().html];
+      t.equal([keys.mode, before[0].collapsed, before[0].start.block], ['visual', false, 1], `${start}: a selection on the middle line, on no group`);
+      await t.key(key, options);
+      await t.settle();
+      t.equal([keys.mode, editor.selection(), vim.visual(), editor.getState().html], ['visual', ...before], `${name} changes nothing: the selection and the mode are as they were`);
+      await t.key('Escape');
+      t.equal([keys.mode, editor.selection().start.block], ['normal', 1], 'and Esc leaves it on its line');
+    }
+  }
 
   // --- Tab away from the text is not the mode's ---------------------------------------------------
 
@@ -284,6 +364,38 @@ await t.settle();
   await t.key('Escape');
   await t.settle();
   t.equal([document.activeElement === editor.root, alternatives.careted(), document.querySelectorAll('#underlay .tint').length], [true, vid, 1], 'Esc: back in the text with the caret on the group, tinted');
+  await t.key('n', { ctrl: true });
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Done', 'and Ctrl+N goes through it, in insert mode');
+  t.equal(keys.mode, 'insert', 'still insert mode');
+  await t.key('p', { ctrl: true });
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Over', 'Ctrl+P back');
+  // Tab in insert mode writes a tab, on a group as anywhere: it is no key for versions.
   await t.key('Tab');
-  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Done', 'and Tab goes through it');
+  t.equal([editor.groups[vid].active, /\t/.test(editor.blocks[2].runs.map((r) => r.text).join('')), document.activeElement === editor.root, keys.mode], [1, true, true, 'insert'], 'Tab in insert mode with the caret on a group writes a tab and shows no other version');
+  await t.key('z', { meta: true });
+  t.equal(editor.groups[vid].variants[editor.groups[vid].active], 'Over', 'and one undo takes it away');
+
+  // --- Tab given back to normal mode, in the person's own file ------------------------------------
+
+  let heard = false;
+  const stop = keys.on(() => (heard = true));
+  await t.call('test.keys', { text: '{ "modes": { "normal": { "alternatives.next": ["Tab"], "alternatives.previous": ["Shift+Tab"] } } }' });
+  await t.until(() => heard, 2000, 'the page to read the keys again');
+  stop();
+  t.equal([keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual'), keys.keymap.keysFor('alternatives.next')], [['Tab', 'Ctrl+N'], ['Tab', 'Ctrl+N'], ['Ctrl+N']], 'a "normal" table gives Tab to the command in normal mode, as visual mode has it, beside the global Ctrl+N');
+  editor.focus();
+  editor.select({ block: 2, offset: 8 });
+  await t.settle();
+  await t.key('Escape');
+  await t.settle();
+  t.equal([keys.mode, alternatives.careted(), showing(vid)], ['normal', vid, 'Over'], 'normal mode, on the group');
+  await t.key('Tab');
+  t.equal([showing(vid), keys.mode, document.activeElement === editor.root], ['Done', 'normal', true], 'Tab shows the next version in normal mode');
+  await t.key('Tab', { shift: true });
+  t.equal([showing(vid), alternatives.careted()], ['Over', vid], 'Shift+Tab the one before, the caret still on the group');
+  await t.key('n', { ctrl: true });
+  t.equal(showing(vid), 'Done', 'and Ctrl+N beside them');
+  await t.key('i');
+  await t.key('Tab');
+  t.equal([editor.groups[vid].active, /\t/.test(editor.blocks[2].runs.map((r) => r.text).join('')), keys.mode], [0, true, 'insert'], 'in insert mode Tab is still no key for versions: it writes a tab');
 }
