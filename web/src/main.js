@@ -28,6 +28,7 @@ import { initUISize } from './features/uisize.js';
 import { initFont } from './features/font.js';
 import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
+import { createOverlays } from './doc/overlays.js';
 import { createAIClient } from './ai/client.js';
 import { createSound } from './fx/sound.js';
 import { createExplosions } from './fx/explosion.js';
@@ -62,7 +63,11 @@ const theme = initTheme({ native, saved });
 ui.set(Object.fromEntries(REMEMBERED.filter((name) => typeof saved?.[name] === 'boolean').map((name) => [name, saved[name]])));
 ui.paint();
 document.body.classList.remove('is-booting');
+// A setting that came from another window (or Settings) is applied here and not sent back,
+// so two windows never echo one change between them (C5).
+let remoteSetting = false;
 ui.on((flags, patch) => {
+  if (remoteSetting) return;
   const changed = Object.fromEntries(REMEMBERED.filter((name) => name in patch).map((name) => [name, flags[name]]));
   if (Object.keys(changed).length) native.call('settings.set', changed).catch(() => {});
 });
@@ -76,8 +81,10 @@ const sound = createSound({ enabled: () => ui.get('sound') });
 const explosions = createExplosions({ canvas: document.getElementById('fx') });
 const alternatives = createAlternatives({ editor, ui, decor, sound, explosions, keys, commands });
 const panel = createPanel({ editor, ui, alternatives, commands, decor });
-const menu = createContextMenu({ editor, ui, alternatives, commands, keys });
-const cards = createCards({ editor, keys });
+// One modal overlay at a time (doc/overlays.js): the palette, a card, the source view or the Lab's menu.
+const overlays = createOverlays();
+const menu = createContextMenu({ editor, ui, alternatives, commands, keys, overlays });
+const cards = createCards({ editor, keys, ui, overlays });
 const ai = createAIClient(native);
 const aiAlternatives = initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
 initTab({ editor, ui, keys, commands, alternatives });
@@ -87,8 +94,8 @@ const overflow = createOverflow({ editor, ui, commands });
 const review = createReview({ editor, ui, decor, commands, native });
 // While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
-const source = createSourceView({ editor, ui, commands, native, trimmed });
-const lab = createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength: saved?.scanStrength, savedScanSpeed: saved?.scanSpeed, savedScanStyle: saved?.scanStyle });
+const source = createSourceView({ editor, ui, commands, native, trimmed, overlays });
+const lab = createLab({ editor, ui, ai, commands, cards, source, keys, native, overlays, savedScanStrength: saved?.scanStrength, savedScanSpeed: saved?.scanSpeed, savedScanStyle: saved?.scanStyle });
 initReadMode({ editor, ui, commands });
 const tooltips = initTooltips();
 initReach({ editor });
@@ -111,7 +118,13 @@ native.on('menu.command', ({ name }) => keys.perform(name));
 // Settings changed in the Settings window apply to every open window at once.
 native.on('settings.changed', (changed) => {
   const patch = Object.fromEntries(REMEMBERED.filter((name) => typeof changed?.[name] === 'boolean').map((name) => [name, changed[name]]));
-  if (Object.keys(patch).length) ui.set(patch);
+  if (!Object.keys(patch).length) return;
+  remoteSetting = true;
+  try {
+    ui.set(patch);
+  } finally {
+    remoteSetting = false;
+  }
 });
 // The size and width of the text, as they were left.
 const textSize = initTextSize({ commands, native, decor, saved: saved?.textSize });
@@ -153,7 +166,7 @@ const vim = initVim({ editor, ui, keys, commands, cards, alternatives, lab });
 
 // Command palette: registered before keys.listen() so its capture-phase listener runs ahead of
 // global shortcuts and Vim while open.
-const palette = createPalette({ editor, ui, commands, keys, native, cards, menu, source, lab });
+const palette = createPalette({ editor, ui, commands, keys, native, overlays });
 
 // Every command is registered: now the person's own keys for them (keybindings.json), and
 // again whenever the shell finds the file changed.
@@ -162,7 +175,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
+window.writeOn = { editor, ui, native, overlays, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
 
 // Everything is listening: now the document.
 files.show(start);

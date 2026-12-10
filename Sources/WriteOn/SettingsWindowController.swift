@@ -441,6 +441,16 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onVimVisualLines?(on)
     }
 
+    /// Shows whether Vim mode is on. It can be changed from a document window too.
+    func showVim() {
+        vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
+    }
+
+    /// Shows whether sounds play. It can be changed from a document window too.
+    func showSound() {
+        soundSwitch.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
+    }
+
     /// Shows whether Vim moves by wrapped visual lines.
     func showVimVisualLines() {
         vimVisualLinesSwitch.state = settings.vimVisualLines ? .on : .off

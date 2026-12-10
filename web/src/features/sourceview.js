@@ -7,6 +7,7 @@
 // document. (The clip's card has the last two tabs. The first is this replica's own.)
 
 import { serialize, readable, sourceLines, plainText } from '../doc/format.js';
+import { createOverlays } from '../doc/overlays.js';
 
 const ABOVE = 7.7; // how far below the top of the view the jump to the recorded state leaves it
 const COPIED_MS = 1500;
@@ -16,16 +17,18 @@ const TRIMMED = ' · with the trim’s cuts made';
  * @param trimmed gives the document with the cuts of the trim that is out, or null when no
  *   trim is out
  */
-export function createSourceView({ editor, ui, commands, native, trimmed = () => null }) {
+export function createSourceView({ editor, ui, commands, native, trimmed = () => null, overlays = createOverlays() }) {
   const card = document.getElementById('source');
   const body = card.querySelector('.body');
   const tabs = [...card.querySelectorAll('.tab')];
   const bytes = card.querySelector('.bytes');
   const copy = card.querySelector('.copy');
   let view = 'markdown';
-  // The card comes back as it was left: on the same tab, at the same place in the file.
-  let left = null; // { view, top, pad } from the last closing; null for a document not yet looked at
-  let caret = null; // the page's selection, to give back on closing
+  // { kind: 'closed', left } | { kind: 'open', view, caret, left }. The card comes back as it
+  // was left: on the same tab, at the same place in the file (`left` is { view, top, pad } from
+  // the last closing, null for a document not yet looked at). `caret` is the page's selection,
+  // given back on closing.
+  let state = { kind: 'closed', left: null };
   let relabel = 0;
 
   /** The piece as it reads now, as Markdown. Not a file: no line break is added at its end. */
@@ -92,8 +95,11 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
   }
 
   function open() {
-    if (ui.get('source')) return;
-    caret = editor.selection();
+    if (state.kind === 'open') return;
+    // Whatever else is over the page (the palette, a card, the Lab's menu) goes first (C2).
+    overlays.opening({ kind: 'source' });
+    const { left } = state;
+    state = { kind: 'open', view, caret: editor.selection(), left };
     ui.set({ source: true, read: false });
     if (left) show(left.view, left);
     else show('markdown');
@@ -101,12 +107,15 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
   }
 
   function close() {
-    if (!ui.get('source')) return;
-    left = { view, top: body.scrollTop, pad: body.style.paddingTop };
+    if (state.kind !== 'open') return;
+    const { caret } = state;
+    state = { kind: 'closed', left: { view, top: body.scrollTop, pad: body.style.paddingTop } };
     ui.set({ source: false });
+    overlays.closed('source');
     editor.focus();
     if (caret) editor.select(caret.start, caret.end);
   }
+  overlays.register('source', () => close());
 
   for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.view));
 
@@ -132,19 +141,19 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
   document.addEventListener(
     'mousedown',
     (event) => {
-      if (!ui.get('source') || card.contains(event.target) || event.target.closest?.('#open-source')) return;
+      if (state.kind !== 'open' || card.contains(event.target) || event.target.closest?.('#open-source')) return;
       close();
     },
     true,
   );
   // Another document is another file: it is looked at from the top.
   editor.on('change', ({ label }) => {
-    if (label === 'load') left = null;
+    if (label === 'load') state = { ...state, left: null };
   });
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!ui.get('source') || event.isComposing || event.key !== 'Escape') return;
+      if (state.kind !== 'open' || event.isComposing || event.key !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       close();
@@ -156,11 +165,11 @@ export function createSourceView({ editor, ui, commands, native, trimmed = () =>
     if (patch.read === true) close();
   });
   window.addEventListener('resize', () => {
-    if (ui.get('source')) fit(); // the lines wrap differently now
+    if (state.kind === 'open') fit(); // the lines wrap differently now
   });
 
-  commands.register('source', () => (ui.get('source') ? close() : open()));
+  commands.register('source', () => (state.kind === 'open' ? close() : open()));
   document.getElementById('open-source').addEventListener('click', () => commands.run('source'));
 
-  return { open, close, isOpen: () => ui.get('source') };
+  return { open, close, isOpen: () => state.kind === 'open' };
 }

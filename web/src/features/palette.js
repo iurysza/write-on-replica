@@ -41,7 +41,7 @@ function renderLabel(label, indices) {
   return nodes;
 }
 
-export function createPalette({ editor, ui, commands, keys, native, cards, menu, source, lab }) {
+export function createPalette({ editor, ui, commands, keys, native, overlays }) {
   const root = document.getElementById('palette');
   const input = root.querySelector('.query');
   const list = root.querySelector('.list');
@@ -218,10 +218,8 @@ export function createPalette({ editor, ui, commands, keys, native, cards, menu,
 
   function open() {
     if (isOpen()) return;
-    if (cards?.showing()) cards.close();
-    if (menu?.isOpen()) menu.close();
-    if (ui.get('lab')) lab?.close({ restore: true });
-    if (ui.get('source')) source?.close();
+    // Cards, the context menu, the Lab's menu and the source view close first.
+    overlays.opening({ kind: 'palette' });
 
     // Snapshot focus, selection, and command availability BEFORE moving focus or setting ui.palette.
     savedFocus = captureFocus();
@@ -239,8 +237,14 @@ export function createPalette({ editor, ui, commands, keys, native, cards, menu,
     const target = savedFocus;
     savedFocus = null;
     ui.set({ palette: false });
+    overlays.closed('palette');
     if (restore) restoreFocus(target);
+    // Put away for another overlay: the keyboard leaves the hidden search field (C2).
+    else if (root.contains(document.activeElement)) document.activeElement.blur();
   }
+  // Another overlay opening (a card, the source view, the Lab's menu, from the menu bar)
+  // closes the palette without handing the keyboard back to the text behind it (C2).
+  overlays.register('palette', () => close({ restore: false }));
 
   function toggle() {
     if (isOpen()) close({ restore: true });

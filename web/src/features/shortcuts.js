@@ -13,6 +13,7 @@ import { readConfig, template } from '../keys/config.js';
 import { buildCatalog } from '../keys/catalog.js';
 import { DEFAULTS } from '../keys/defaults.js';
 import { deleteRange, insertText, lengthOf } from '../doc/blocks.js';
+import { IDLE, transitionHeldKeys } from '../keys/held-keys.js';
 
 /** The mode the keyboard starts in, and is in wherever writing is not the editor's. */
 export const INSERT = 'insert';
@@ -35,18 +36,44 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   let mode = INSERT;
   let inMenu = {}; // command -> the key its menu item shows
   let problems = [];
-  let held = null; // { text, timer } for printable keys held during a pending sequence in a typing mode
+  // Printable keys held during a pending sequence in a typing mode (keys/held-keys.js).
+  let held = IDLE;
+  let heldTimer = 0;
 
   const take = (event) => {
     event.preventDefault();
     event.stopPropagation();
   };
 
-  function clearHeld() {
-    if (!held) return;
-    clearTimeout(held.timer);
-    held = null;
+  /** Moves the held-keys machine on and does what it says. */
+  function stepHeld(event) {
+    const { state, effects } = transitionHeldKeys(held, event);
+    held = state;
+    for (const effect of effects) {
+      if (effect.type === 'cancelTimer') {
+        clearTimeout(heldTimer);
+        heldTimer = 0;
+      } else if (effect.type === 'startTimer') {
+        clearTimeout(heldTimer);
+        heldTimer = setTimeout(() => {
+          heldTimer = 0;
+          stepHeld({ type: 'timeout' });
+        }, PENDING_TIMEOUT_MS);
+      } else if (effect.type === 'resetPending') {
+        if (keymap.pending) {
+          keymap.reset();
+          for (const listener of listeners) listener();
+        }
+      } else if (effect.type === 'write') {
+        writeHeld(effect);
+      }
+    }
   }
+
+  /** Forgets held printable keys without writing them. */
+  const clearHeld = ({ resetPending = false } = {}) => stepHeld({ type: 'clear', resetPending });
+  /** Writes held printable keys back into the editor when a sequence does not complete or times out. */
+  const flushHeld = ({ resetPending = false } = {}) => stepHeld({ type: 'flush', resetPending });
 
   function clampRange(blocks, range) {
     const pos = (p) => {
@@ -56,15 +83,7 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     return { start: pos(range.start), end: pos(range.end) };
   }
 
-  /** Writes held printable keys back into the editor when a sequence does not complete or times out. */
-  function flushHeld({ resetPending = false } = {}) {
-    const pending = held;
-    clearHeld();
-    if (resetPending && keymap.pending) {
-      keymap.reset();
-      for (const listener of listeners) listener();
-    }
-    if (!pending) return;
+  function writeHeld(pending) {
     if (document.activeElement === editor.root) {
       const selection = editor.selection() ?? pending.selection;
       if (selection) editor.replace(clampRange(editor.blocks, selection), pending.text, 'type');
@@ -133,15 +152,9 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
       const extended = Boolean(waiting) && hit.pending === `${waiting} ${chord}`;
       if (!extended) flushHeld();
       const ch = typing && document.activeElement === editor.root ? printableOf(chord) : null;
-      if (ch !== null) {
-        const text = (extended && held ? held.text : '') + ch;
-        const selection = (extended && held ? held.selection : null) ?? editor.selection();
-        clearHeld();
-        const timer = setTimeout(() => flushHeld({ resetPending: true }), PENDING_TIMEOUT_MS);
-        held = { text, selection, timer };
-      } else {
-        clearHeld();
-      }
+      if (ch === null) clearHeld();
+      else if (extended && held.kind === 'holding') stepHeld({ type: 'extend', ch });
+      else stepHeld({ type: 'hold', ch, selection: editor.selection() });
       return take(event);
     }
     const name = hit.command;
@@ -176,6 +189,10 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     perform(name);
   };
   let listening = false;
+  // Keys held in one document never land in the next one (S3).
+  editor.on('change', ({ label }) => {
+    if (label === 'load') clearHeld({ resetPending: true });
+  });
 
   /** Runs a command as its key would. The menu bar comes this way too. */
   function perform(command, ...args) {
@@ -213,7 +230,8 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
    * Called once every feature has registered its commands, and again when the file changes.
    */
   function load(text) {
-    clearHeld();
+    // Keys held toward a longer key are written, not lost, when the keys are reloaded (C4).
+    flushHeld({ resetPending: true });
     const read = readConfig(text);
     const configProblems = keymap.configure(read.config, commands.has);
     problems = [...read.problems, ...configProblems];

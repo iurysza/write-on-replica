@@ -6,10 +6,12 @@ import { ghostPlan } from '../doc/ghost.js';
 
 const MARGIN = 8; // how near the edge of the window the menu may come
 
-export function createContextMenu({ editor, ui, alternatives, commands, keys }) {
+export function createContextMenu({ editor, ui, alternatives, commands, keys, overlays = null }) {
   const menu = document.getElementById('menu');
-  let open = false;
-  let pressed = null; // the selection as it was when the right button went down
+  // { kind: 'closed', pressed } | { kind: 'open' }. `pressed` is the selection as it was when
+  // the right button went down, or null.
+  let state = { kind: 'closed', pressed: null };
+  const isOpen = () => state.kind === 'open';
 
   const rows = () => [...menu.querySelectorAll('.item')];
   const live = (row) => row.getAttribute('aria-disabled') !== 'true';
@@ -65,16 +67,18 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
     menu.style.left = `${Math.max(MARGIN, Math.min(left, innerWidth - MARGIN - width))}px`;
     menu.style.top = `${Math.max(MARGIN, Math.min(top, innerHeight - MARGIN - height))}px`;
     menu.classList.add('is-open');
-    open = true;
+    state = { kind: 'open' };
     // The first item is lit as the menu opens, before the pointer is on any.
     light(rows().find(live) ?? null);
   }
 
   function close() {
-    if (!open) return;
-    open = false;
+    if (!isOpen()) return;
+    state = { kind: 'closed', pressed: null };
     menu.classList.remove('is-open');
   }
+  // Any modal overlay opening puts the menu away first.
+  overlays?.registerMenu(close);
 
   function choose(row) {
     if (!row || !live(row)) return;
@@ -88,7 +92,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
   editor.root.addEventListener(
     'mousedown',
     (event) => {
-      if (event.button === 2) pressed = editor.selection();
+      if (event.button === 2 && !isOpen()) state = { kind: 'closed', pressed: editor.selection() };
     },
     true,
   );
@@ -98,8 +102,8 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
     // A press inside the selection is about the selection; anywhere else, about the word there.
     // (WebKit selects the word under a right-click by itself; that is not the writer's selection.)
     const at = editor.positionFromPoint(event.clientX, event.clientY);
-    const before = pressed;
-    pressed = null;
+    const before = state.kind === 'closed' ? state.pressed : null;
+    state = { kind: 'closed', pressed: null };
     if (before && !before.collapsed && at && inside(before, at)) editor.select(before.start, before.end);
     else if (at) editor.select(at);
     editor.focus();
@@ -120,7 +124,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
   document.addEventListener(
     'mousedown',
     (event) => {
-      if (open && !menu.contains(event.target) && event.button !== 2) close();
+      if (isOpen() && !menu.contains(event.target) && event.button !== 2) close();
     },
     true,
   );
@@ -131,7 +135,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!open || event.isComposing) return;
+      if (!isOpen() || event.isComposing) return;
       const all = rows().filter(live);
       const at = all.findIndex((row) => row.classList.contains('is-current'));
       if (event.key === 'Escape') {
@@ -151,5 +155,5 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys }) 
     true,
   );
 
-  return { close, isOpen: () => open };
+  return { close, isOpen };
 }

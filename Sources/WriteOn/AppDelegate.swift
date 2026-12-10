@@ -383,6 +383,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.onVimVisualLines = { [weak self] from in
             self?.showVimVisualLines(except: from)
         }
+        controller.onSettingChanged = { [weak self] changed, from in
+            self?.showSharedSettings(changed, except: from)
+        }
         controller.onAppCommand = { [weak self] name, from in
             switch name {
             case "new": self?.newDocument(nil)
@@ -658,6 +661,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             controller.bridge.emit("settings.changed", ["vimVisualLines": on])
         }
         if settingsMade { settingsPanel.showVimVisualLines() }
+    }
+
+    /// Vim, sound or read mode was toggled in a window: every other window follows, and Settings if it is there.
+    private func showSharedSettings(_ changed: [String: Bool], except source: DocumentWindowController? = nil) {
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", changed)
+        }
+        guard settingsMade else { return }
+        if changed["vim"] != nil { settingsPanel.showVim() }
+        if changed["sound"] != nil { settingsPanel.showSound() }
     }
 
     /// Write On ▸ Open Keybindings File…: makes the file if there is none, with every default

@@ -118,6 +118,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onUISize: ((DocumentWindowController) -> Void)?
     /// Vim wrapped-line navigation was changed in this window: the others are to follow.
     var onVimVisualLines: ((DocumentWindowController) -> Void)?
+    /// Vim, sound or read mode was changed in this window: the others are to follow.
+    var onSettingChanged: ((_ changed: [String: Bool], DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
     /// The window's identity in the session changed (opened a file, saved to a file, or gained/lost a draft).
@@ -453,6 +455,12 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             if let self, params["textWidth"] != nil { self.onTextWidth?(self) }
             if let self, params["uiSize"] != nil { self.onUISize?(self) }
             if let self, params["vimVisualLines"] != nil { self.onVimVisualLines?(self) }
+            if let self {
+                let shared = (["vim", "sound", "read"] as [String]).reduce(into: [String: Bool]()) { found, name in
+                    if let on = params[name] as? Bool { found[name] = on }
+                }
+                if !shared.isEmpty { self.onSettingChanged?(shared, self) }
+            }
             return nil
         })
         bridge.on("clipboard.write", sync: { [weak self] params in

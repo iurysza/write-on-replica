@@ -37,7 +37,9 @@ export function createKeymap() {
   let rowProblems = new Map(); // mode -> Map(command -> plain problem string)
   let lastDialogProblems = [];
   let tables = new Map(); // mode -> { byKeys, byCommand, starts }
-  let pending = '';
+  // The start of a longer key, in the mode it was pressed in: { kind: 'idle' } or
+  // { kind: 'prefix', chord, mode }. A press in another mode never continues it.
+  let prefix = { kind: 'idle' };
 
   function build() {
     tables = new Map();
@@ -62,7 +64,7 @@ export function createKeymap() {
       }
       tables.set(mode, { byKeys, byCommand, starts });
     }
-    pending = '';
+    prefix = { kind: 'idle' };
   }
 
   const places = (mode) => (mode === GLOBAL ? [GLOBAL] : [mode, GLOBAL]).map((name) => tables.get(name)).filter(Boolean);
@@ -173,13 +175,13 @@ export function createKeymap() {
      * `{ pending }` when it is the start of a longer one, and null when it is nothing.
      */
     feed(mode, chord) {
-      const tries = pending ? [`${pending} ${chord}`, chord] : [chord];
-      pending = '';
+      const tries = prefix.kind === 'prefix' && prefix.mode === mode ? [`${prefix.chord} ${chord}`, chord] : [chord];
+      prefix = { kind: 'idle' };
       for (const keys of tries) {
         for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return { command: byKeys.get(keys) };
         if (places(mode).some(({ starts }) => starts.has(keys))) {
-          pending = keys;
-          return { pending };
+          prefix = { kind: 'prefix', chord: keys, mode };
+          return { pending: keys };
         }
       }
       return null;
@@ -187,12 +189,12 @@ export function createKeymap() {
 
     /** Forgets the start of a longer key. */
     reset() {
-      pending = '';
+      prefix = { kind: 'idle' };
     },
 
     /** The keys pressed so far toward a longer one, or ''. */
     get pending() {
-      return pending;
+      return prefix.kind === 'prefix' ? prefix.chord : '';
     },
 
     /** The command bound to the exact `keys` sequence in `mode` (or global), or null. */

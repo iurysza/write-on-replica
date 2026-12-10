@@ -95,7 +95,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function createLab({ editor, ui, ai, commands, cards, source, keys, native, savedScanStrength, savedScanSpeed, savedScanStyle }) {
+export function createLab({ editor, ui, ai, commands, cards, source, keys, native, overlays = null, savedScanStrength, savedScanSpeed, savedScanStyle }) {
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
@@ -307,8 +307,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   function openMenu() {
     if (ui.get('lab')) return;
-    if (cards.showing()) cards.close();
-    if (ui.get('source')) source?.close();
+    // The palette, a card or the source view closes first (C2).
+    overlays?.opening({ kind: 'labMenu' });
+    if (!overlays && cards.showing()) cards.close();
+    if (!overlays && ui.get('source')) source?.close();
     savedFocus = captureFocus();
     menuScope = computeMenuScope(savedFocus);
     menuState = openLabMenu(pendingIndex());
@@ -324,12 +326,14 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   function closeMenu({ restore = false, keepCapture = false } = {}) {
     if (!ui.get('lab')) return;
     ui.set({ lab: false });
+    overlays?.closed('labMenu');
     menu.classList.remove('is-open');
     if (!keepCapture) clearPrecapture({ clearNative: true });
     if (restore) restoreCaret();
     savedFocus = null;
     menuScope = null;
   }
+  overlays?.register('labMenu', () => closeMenu({ restore: true }));
 
   function runMenuChoice() {
     const { zone, index } = menuState;
