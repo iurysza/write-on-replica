@@ -49,6 +49,7 @@ const NOTHING = {
   marks: 'The AI marked nothing.',
   empty: 'There is nothing here to read.',
   unmatched: 'The AI quoted words that are not in the text. Try again.',
+  typosRewritten: 'The AI tried to rewrite the text instead of fixing typos. Try again.',
 };
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
@@ -60,6 +61,13 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 const cardWidth = (name) => 601.5 + 7 * (name.length - 11);
 /** 'trim', 'typos' or 'marks': the three ways a pass behaves. */
 const family = (kind) => (kind === 'trim' || kind === 'typos' ? kind : 'marks');
+/** What a card says when every item in a pass answer was rejected. */
+function rejectedOutcome(kind, { rejectedBy }) {
+  if (!rejectedBy) return NOTHING.unmatched;
+  if (rejectedBy.rewrite > 0 && rejectedBy.rewrite >= rejectedBy.unmatched) return NOTHING.typosRewritten;
+  if (rejectedBy.unmatched > 0) return NOTHING.unmatched;
+  return NOTHING[family(kind)];
+}
 /** Tells if a trim answer speaks of fewer than half of the sentences in the request. */
 const thin = (said) => said.items.length * 2 < said.sentences;
 /** The line that the card shows for a thin answer. */
@@ -1010,7 +1018,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
           let outcome;
           try {
             said = parseLabResponse(kind, answer, paragraphs);
-            outcome = said.items.length === 0 && said.rejected > 0 ? NOTHING.unmatched : found(paragraphs, said);
+            outcome = said.items.length === 0 && said.rejected > 0 ? rejectedOutcome(kind, said) : found(paragraphs, said);
           } catch (error) {
             outcome = error.message;
           }

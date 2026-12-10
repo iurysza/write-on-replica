@@ -6,6 +6,11 @@ release that brings it.
 
 ## Unreleased
 
+- Fixed **The Lab ▸ Fix punctuation and typos** rejecting valid multi-word typo fixes (such as
+  `"take a back"` → `"taken aback"` and context-quoted variants) and pure punctuation/capitalization
+  fixes under the old word-diff cap, tightened the typo prompt to prefer minimal spans, and
+  separated rejection reasons (`unmatched`, `rewrite`, `noChange`) so the Lab card no longer blames
+  unmatched quotes when fixes were rejected as rewrites or no-ops.
 - Vim visual mode support for **The Lab**, plus a typo-fix punctuation bug fix:
   - Fixed a bug in **The Lab**'s typo walk-through where fixes that only add or change boundary punctuation (such as `increased` → `increased.`) kept their mark alive and looped on repeated `f` presses. Fixed marks are now retired explicitly by ID, and boundary punctuation edits on typo marks also clear stale marks when edited by hand.
   - While a Lab proposal (marks, typos or trims) is active in Vim visual mode (`v` / `V`), selecting or landing a single character on a highlighted passage automatically focuses it, opens its tooltip above the passage, shows its reason or fix in the Lab card, and adds contextual bottom-bar actions with key badges: `Return` runs **Dismiss** (marks), **Fix** (typos) or **Revive** / **Cut again** (trims), and `Shift+Return` runs **Keep** (typos). Pressing `Escape` continues to leave visual mode first without closing the Lab pass.

@@ -264,13 +264,18 @@ function place(byNumber, n, given, replacement) {
   return null;
 }
 
-// A typo fix changes a word or two. More than this, and it is a rewrite.
-const MOST_CHANGED = 4;
+const wordTokens = (text) => plainQuotes(text).toLowerCase().match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
 
-/** How many words a fix takes out and puts in, with what the two share left alone. */
-function wordsChanged(before, after) {
-  const a = before.split(/\s+/).filter(Boolean);
-  const b = after.split(/\s+/).filter(Boolean);
+// A typo fix changes at most three words on one side and five in total (so multi-word slips
+// like "take a back" -> "taken aback" pass, while clause rewrites do not). Pure punctuation
+// and capitalization fixes change zero word tokens.
+const MOST_SIDE_CHANGED = 3;
+const MOST_TOTAL_CHANGED = 5;
+
+/** Whether a typo replacement stays within typo/punctuation scale rather than rewriting. */
+function isSmallFix(before, after) {
+  const a = wordTokens(before);
+  const b = wordTokens(after);
   // The most words that the two have in common, in the same order.
   let row = new Array(b.length + 1).fill(0);
   for (const word of a) {
@@ -279,7 +284,9 @@ function wordsChanged(before, after) {
     row = next;
   }
   const shared = row[b.length];
-  return a.length - shared + (b.length - shared);
+  const removed = a.length - shared;
+  const added = b.length - shared;
+  return Math.max(removed, added) <= MOST_SIDE_CHANGED && removed + added <= MOST_TOTAL_CHANGED;
 }
 
 /** How much the piece needs a sentence: 1 to 5, and 5 where the model does not say. */
@@ -296,7 +303,8 @@ const needOf = (value) => (Number.isInteger(value) ? Math.min(5, Math.max(1, val
  * - 'typos': items are { n, start, end, replace, reason }
  * - marks:   items are { n, start, end, reason }
  *
- * Anything that does not check out is left out and counted in `rejected`.
+ * Anything that does not check out is left out and counted in `rejected` (and for 'typos'
+ * and marks, broken down in `rejectedBy` as `{ unmatched, rewrite, noChange }`).
  * @throws if the answer is not JSON of the expected shape at all
  */
 export function parseLabResponse(kind, rawText, paragraphs) {
@@ -335,12 +343,12 @@ export function parseLabResponse(kind, rawText, paragraphs) {
 
   const typos = kind === 'typos';
   const taken = new Map(); // paragraph number -> [start, end] ranges already used
+  const rejectedBy = { unmatched: 0, rewrite: 0, noChange: 0 };
   for (const entry of list(data, typos ? 'fixes' : 'marks')) {
     const quoted = typos ? entry.find : entry.text;
     const found = typeof quoted === 'string' ? place(byNumber, entry.n, quoted, entry.replace) : null;
-    const usable = found !== null && (!typos || (typeof found.replace === 'string' && found.replace !== found.quote && !/[\r\n]/.test(found.replace) && wordsChanged(found.quote, found.replace) <= MOST_CHANGED));
-    if (!usable) {
-      rejected += 1;
+    if (found === null) {
+      rejectedBy.unmatched += 1;
       continue;
     }
     const { n, quote, replace } = found;
@@ -350,15 +358,27 @@ export function parseLabResponse(kind, rawText, paragraphs) {
     let start = locate(text, quote, 0);
     while (start >= 0 && ranges.some(([s, e]) => start === s && start + quote.length === e)) start = locate(text, quote, start + 1);
     if (start < 0) {
-      rejected += 1;
+      rejectedBy.unmatched += 1;
       continue;
     }
     const end = start + quote.length;
+    if (typos) {
+      const actual = text.slice(start, end);
+      if (typeof replace !== 'string' || /[\r\n]/.test(replace) || !isSmallFix(quote, replace)) {
+        rejectedBy.rewrite += 1;
+        continue;
+      }
+      if (replace === quote || replace === actual) {
+        rejectedBy.noChange += 1;
+        continue;
+      }
+    }
     if (ranges.some(([s, e]) => start < e && end > s)) continue; // overlaps an earlier one
     ranges.push([start, end]);
     taken.set(n, ranges);
     const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
     items.push(typos ? { n, start, end, replace, reason } : { n, start, end, reason });
   }
-  return { items, rejected };
+  rejected = rejectedBy.unmatched + rejectedBy.rewrite + rejectedBy.noChange;
+  return { items, rejected, rejectedBy };
 }

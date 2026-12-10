@@ -476,9 +476,91 @@ test('a typo fix that changes more than a few words is not a fix', () => {
       { n: 1, find: 'was not useless', replace: 'was\nnot useless', reason: 'a line break: a paragraph has none' },
     ],
   });
-  const { items, rejected } = parseLabResponse('typos', raw, paragraphs);
+  const { items, rejected, rejectedBy } = parseLabResponse('typos', raw, paragraphs);
   assert.deepEqual(items.map((item) => item.replace), ['the meeting', 'really']);
   assert.equal(rejected, 2);
+  assert.deepEqual(rejectedBy, { unmatched: 0, rewrite: 2, noChange: 0 });
+});
+
+// Found with gemini-4-hydrogen: genuine multi-word typo fixes like "take a back" -> "taken aback"
+// (3 words removed, 2 added) and context-quoted forms ("to be take a back" -> "to be taken aback")
+// were rejected when MOST_CHANGED counted removed + added <= 4.
+test('multi-word typo, punctuation, and capitalization fixes are accepted while clause rewrites are rejected', () => {
+  const repro =
+    "It's cold and grey here in Berlin which forces me to realize that the year is almost gone. Crazy to think it's been only ten months ago when I wrote about my agentic coding workflow. When I look back at that short piece I can't avoid to be take a back at how crazy fast things have changed in such a short time.";
+  const paragraphs = [{ n: 1, text: repro }];
+
+  for (const [find, replace] of [
+    ['take a back', 'taken aback'],
+    ['be take a back', 'be taken aback'],
+    ['to be take a back', 'to be taken aback'],
+  ]) {
+    const raw = JSON.stringify({
+      fixes: [
+        { n: 1, find: 'Berlin which', replace: 'Berlin, which', reason: 'Missing comma.' },
+        { n: 1, find, replace, reason: 'Misspelled idiom.' },
+      ],
+    });
+    const parsed = parseLabResponse('typos', raw, paragraphs);
+    assert.equal(parsed.rejected, 0, `${find} -> ${replace}`);
+    assert.deepEqual(parsed.rejectedBy, { unmatched: 0, rewrite: 0, noChange: 0 });
+    assert.equal(parsed.items.length, 2);
+    assert.equal(parsed.items[1].replace, replace);
+    assert.equal(repro.slice(parsed.items[1].start, parsed.items[1].end), find);
+  }
+
+  // Pure punctuation and capitalization fixes across multiple words change zero word tokens.
+  const punct = [{ n: 1, text: 'wait , what ? ( hello world ) in the new york times.' }];
+  const punctParsed = parseLabResponse(
+    'typos',
+    JSON.stringify({
+      fixes: [
+        { n: 1, find: 'wait , what ?', replace: 'wait, what?', reason: 'Spacing.' },
+        { n: 1, find: '( hello world )', replace: '(hello world)', reason: 'Spaces inside parens.' },
+        { n: 1, find: 'the new york times', replace: 'The New York Times', reason: 'Proper noun.' },
+      ],
+    }),
+    punct,
+  );
+  assert.equal(punctParsed.rejected, 0);
+  assert.equal(punctParsed.items.length, 3);
+
+  // Genuine clause/style rewrites are still rejected as rewrites.
+  const rewrites = [{ n: 1, text: "I can't avoid to be take a back in order to make sure. This works well." }];
+  const rewriteParsed = parseLabResponse(
+    'typos',
+    JSON.stringify({
+      fixes: [
+        { n: 1, find: "can't avoid to be take a back", replace: "can't help being taken aback", reason: 'rephrase' },
+        { n: 1, find: 'in order to make sure', replace: 'to ensure', reason: 'style' },
+        { n: 1, find: 'This works well', replace: 'It runs fast', reason: 'rewrite' },
+      ],
+    }),
+    rewrites,
+  );
+  assert.equal(rewriteParsed.items.length, 0);
+  assert.equal(rewriteParsed.rejected, 3);
+  assert.deepEqual(rewriteParsed.rejectedBy, { unmatched: 0, rewrite: 3, noChange: 0 });
+});
+
+test('parseLabResponse separates unmatched quotes, rewrites, and no-op fixes in rejectedBy', () => {
+  const paragraphs = [{ n: 1, text: 'It’s cold in Berlin. I can’t avoid to be take a back.' }];
+  const raw = JSON.stringify({
+    fixes: [
+      { n: 1, find: 'missing words', replace: 'other words', reason: 'not in text' },
+      { n: 1, find: "It's", replace: 'It’s', reason: 'no actual change to document' },
+      { n: 1, find: 'cold', replace: 'cold', reason: 'identical' },
+      { n: 1, find: 'can’t avoid to be take a back', replace: 'can’t help being taken aback', reason: 'clause rewrite' },
+    ],
+  });
+  const parsed = parseLabResponse('typos', raw, paragraphs);
+  assert.equal(parsed.items.length, 0);
+  assert.equal(parsed.rejected, 4);
+  assert.deepEqual(parsed.rejectedBy, { unmatched: 1, rewrite: 1, noChange: 2 });
+
+  // Prompts ask for minimal typo spans rather than whole clauses or sentences.
+  const prompt = labRequest('typos', paragraphs).messages.at(-1).content;
+  assert.match(prompt, /not the whole clause or sentence/i);
 });
 
 // --- room to think ---------------------------------------------------------------------------------

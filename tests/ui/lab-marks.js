@@ -373,6 +373,62 @@ for (const [what, first, also = {}] of [
   await act('Done');
 }
 
+// Multi-word typo fix and distinct rejection-reason messages on the typo pass.
+{
+  const REPRO =
+    "It's cold and grey here in Berlin which forces me to realize that the year is almost gone. When I look back at that short piece I can't avoid to be take a back at how fast things have changed.";
+  editor.setState({ html: `<p>${REPRO}</p>`, groups: {}, overflow: '' });
+  editor.focus();
+  await t.settle();
+
+  await answer({
+    fixes: [
+      { n: 1, find: 'Berlin which', replace: 'Berlin, which', reason: 'Missing comma.' },
+      { n: 1, find: 'to be take a back', replace: 'to be taken aback', reason: 'Misspelled idiom.' },
+    ],
+  });
+  await pick('Fix punctuation and typos');
+  await t.until(() => marked().length === 2, 4000, 'the multi-word typo fix to arrive');
+  t.equal(marked(), ['Berlin which', 'to be take a back'], 'a multi-word typo fix is accepted and marked');
+  await act('Fix all');
+  t.equal(
+    textOf(0),
+    REPRO.replace('Berlin which', 'Berlin, which').replace('to be take a back', 'to be taken aback'),
+    'Fix all applies the multi-word typo fix cleanly',
+  );
+
+  // Restore REPRO and verify each rejection reason reports an accurate message instead of blaming unmatched quotes.
+  editor.setState({ html: `<p>${REPRO}</p>`, groups: {}, overflow: '' });
+  editor.focus();
+  await t.settle();
+  for (const [label, payload, expectedHint] of [
+    [
+      'rewrite rejection',
+      { fixes: [{ n: 1, find: "can't avoid to be take a back", replace: "can't help being taken aback", reason: 'Rephrase.' }] },
+      'The AI tried to rewrite the text instead of fixing typos. Try again.',
+    ],
+    [
+      'no-op rejection',
+      { fixes: [{ n: 1, find: 'Berlin', replace: 'Berlin', reason: 'No change.' }] },
+      'The AI found no slips.',
+    ],
+    [
+      'unmatched quote rejection',
+      { fixes: [{ n: 1, find: 'words not in the paragraph', replace: 'words', reason: 'Not there.' }] },
+      'The AI quoted words that are not in the text. Try again.',
+    ],
+  ]) {
+    const asks = await count();
+    await answer(payload);
+    await pick('Fix punctuation and typos');
+    await t.until(() => lab.pass() === 'failed', 4000, `the card to finish for ${label}`);
+    t.equal([title(), hint(), actions().join(' | ')], ['Fix punctuation and typos', expectedHint, 'Done'], `${label} reports its specific reason`);
+    t.equal(await count(), asks + 2, `${label} asked twice before giving up`);
+    await act('Done');
+  }
+  await load();
+}
+
 // --- the guide ------------------------------------------------------------------------------------
 
 {

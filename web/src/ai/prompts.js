@@ -212,7 +212,7 @@ export function labRequest(kind, paragraphs) {
             '',
             'Do not flag style, word choice, or anything that is only a preference. If there are no mistakes, return an empty list.',
             '',
-            'For each mistake give its paragraph number, the smallest passage that contains it copied exactly as written, the corrected passage, and a reason of at most ten words.',
+            'For each mistake give its paragraph number, the smallest passage that contains it copied exactly as written (just the mistaken word or phrase, not the whole clause or sentence), the corrected passage with only the mistake fixed, and a reason of at most ten words.',
             '',
             draft,
           ].join('\n'),
