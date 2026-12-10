@@ -127,7 +127,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   menu.append(guide, el('hr'), ...ideas, el('hr'), levelRow);
 
   let menuState = openLabMenu(0);
-  let savedSelection = null;
   let savedFocus = null;
   let pendingOnEsc = null;
 
@@ -145,26 +144,68 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? pass.level.id : 'original';
     for (const level of levelButtons) level.classList.toggle('is-pending', level.dataset.level === id);
   };
+  /** Remembers whichever field has the keyboard, and its exact caret or selection. */
+  const captureFocus = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      return {
+        kind: 'input',
+        element: active,
+        start: active.selectionStart,
+        end: active.selectionEnd,
+        direction: active.selectionDirection,
+      };
+    }
+    if (active && active !== editor.root && active.isContentEditable) {
+      const sel = getSelection();
+      const inside = sel && sel.rangeCount > 0 && active.contains(sel.anchorNode) && active.contains(sel.focusNode);
+      return {
+        kind: 'editable',
+        element: active,
+        anchorNode: inside ? sel.anchorNode : null,
+        anchorOffset: inside ? sel.anchorOffset : 0,
+        focusNode: inside ? sel.focusNode : null,
+        focusOffset: inside ? sel.focusOffset : 0,
+      };
+    }
+    return { kind: 'editor', selection: editor.selection() };
+  };
+  /** Puts focus and caret/selection back in the field that had them before the menu opened. */
   const restoreCaret = () => {
-    if (ui.get('panel') && savedFocus && document.getElementById('panel')?.contains(savedFocus)) {
-      savedFocus.focus({ preventScroll: true });
-      return;
+    if (savedFocus?.kind === 'input') {
+      const { element, start, end, direction } = savedFocus;
+      if (element.isConnected && getComputedStyle(element).visibility !== 'hidden') {
+        element.focus({ preventScroll: true });
+        if (start !== null && end !== null && typeof element.setSelectionRange === 'function') {
+          element.setSelectionRange(start, end, direction ?? 'none');
+        }
+        return;
+      }
+    } else if (savedFocus?.kind === 'editable') {
+      const { element, anchorNode, anchorOffset, focusNode, focusOffset } = savedFocus;
+      if (element.isConnected && getComputedStyle(element).visibility !== 'hidden') {
+        element.focus({ preventScroll: true });
+        if (anchorNode?.isConnected && focusNode?.isConnected && element.contains(anchorNode) && element.contains(focusNode)) {
+          getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+        }
+        return;
+      }
     }
     editor.focus();
-    if (!savedSelection) return;
+    const selection = savedFocus?.kind === 'editor' ? savedFocus.selection : null;
+    if (!selection) return;
     const now = editor.selection();
     const same = (a, b) => a.block === b.block && a.offset === b.offset;
-    if (now && same(now.start, savedSelection.start) && same(now.end, savedSelection.end) && Boolean(now.backward) === Boolean(savedSelection.backward)) return;
-    if (savedSelection.backward) editor.select(savedSelection.end, savedSelection.start);
-    else editor.select(savedSelection.start, savedSelection.end);
+    if (now && same(now.start, selection.start) && same(now.end, selection.end) && Boolean(now.backward) === Boolean(selection.backward)) return;
+    if (selection.backward) editor.select(selection.end, selection.start);
+    else editor.select(selection.start, selection.end);
   };
 
   function openMenu() {
     if (ui.get('lab')) return;
     if (cards.showing()) cards.close();
     if (ui.get('source')) source?.close();
-    savedFocus = document.activeElement;
-    savedSelection = editor.selection();
+    savedFocus = captureFocus();
     menuState = openLabMenu(pendingIndex());
     paintMenu();
     markPending();
@@ -181,7 +222,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     menu.classList.add('is-closing');
     setTimeout(() => menu.classList.remove('is-closing'), CLOSE_MS);
     if (restore) restoreCaret();
-    savedSelection = null;
     savedFocus = null;
   }
 

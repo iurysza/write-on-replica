@@ -49,6 +49,23 @@ t.equal(document.activeElement, menu, 'the open menu holds focus so IME cannot t
 await t.chord('Cmd+K');
 await waitMenuClosed();
 t.equal([document.activeElement === editor.root, editor.selection()?.start], [true, { block: 3, offset: 10 }], 'Cmd+K closes the menu and puts the caret back');
+await t.type('X');
+t.equal(editor.blocks[3].runs.map((r) => r.text).join('').slice(8, 15), 't Xpara', 'typing after closing lands at the body caret');
+await t.key('z', { meta: true });
+
+// Caret in the title (heading): Escape puts it back at the exact offset in the title.
+editor.focus();
+editor.select({ block: 1, offset: 4 });
+await t.settle();
+await t.chord('Cmd+K');
+await waitMenuOpen();
+await t.key('Escape');
+await waitMenuClosed();
+await t.type('X');
+t.equal(editor.blocks[1].runs.map((r) => r.text).join(''), 'Lab Xmenu test', 'typing after Escape lands at the exact caret in the title');
+await t.key('z', { meta: true });
+editor.select({ block: 3, offset: 10 });
+await t.settle();
 
 // Backward range selection is restored exactly on Escape.
 editor.select({ block: 3, offset: 20 }, { block: 3, offset: 4 });
@@ -74,16 +91,21 @@ await t.key('Escape');
 await waitMenuClosed();
 t.equal([document.activeElement === editor.root, editor.selection()?.start], [true, { block: 3, offset: 14 }], 'Escape closes and restores the caret after read mode');
 
-// Open from Overflow textarea.
+// Open from Overflow textarea: Escape returns focus and caret to Overflow, not the title.
 ui.set({ overflow: true });
 await t.settle();
-$('#overflow textarea').focus();
+const overflowField = $('#overflow textarea');
+overflowField.focus();
+overflowField.setSelectionRange(8, 8); // right after "Overflow"
 await t.settle();
 await t.chord('Cmd+K');
 await waitMenuOpen();
 await t.key('Escape');
 await waitMenuClosed();
-t.equal(document.activeElement, editor.root, 'Escape from Overflow-opened menu puts focus back in the text');
+t.equal([document.activeElement === overflowField, overflowField.selectionStart, overflowField.selectionEnd], [true, 8, 8], 'Escape returns focus and caret to Overflow');
+await t.type('ab');
+t.equal(overflowField.value, 'Overflowab note.', 'typing after Escape lands at the caret in Overflow');
+t.same(html(), before, 'and does not land in the title or body');
 ui.set({ overflow: false });
 await t.settle();
 
@@ -110,19 +132,25 @@ t.equal([ui.get('lab'), cards.showing()], [true, null], 'Cmd+K closes an open ca
 await t.key('Escape');
 await waitMenuClosed();
 
-// Open with the alternatives panel open: both stay open; Escape closes menu first, then panel.
+// Open with the alternatives panel open: both stay open; Escape closes menu first and restores
+// the exact caret in the active panel row, then a second Escape closes the panel.
 editor.focus();
 editor.select({ block: 3, offset: 4 }, { block: 3, offset: 9 });
 await t.settle();
 await t.chord('Ctrl+Shift+A');
 await t.until(() => ui.get('panel'), 1500, 'alternatives panel to open');
+await t.type('uno');
+const panelRow = document.activeElement;
+t.assert($('#panel').contains(panelRow), 'typing stays in the active panel row');
 await t.chord('Cmd+K');
 await waitMenuOpen();
 t.equal([ui.get('lab'), ui.get('panel')], [true, true], 'with the alternatives panel open, Cmd+K opens the Lab menu beside it');
 await t.chord('Ctrl+J');
 await t.key('Escape');
 await waitMenuClosed();
-t.equal([ui.get('lab'), ui.get('panel'), $('#panel').contains(document.activeElement)], [false, true, true], 'first Escape closes the menu and returns focus to the panel');
+t.equal([ui.get('lab'), ui.get('panel'), document.activeElement === panelRow], [false, true, true], 'first Escape closes the menu and returns focus to the same panel row');
+await t.type('X');
+t.equal(panelRow.textContent, 'unoX', 'typing after Escape continues at the caret at the end of the panel row');
 await t.key('Escape');
 await t.until(() => !ui.get('panel'), 1500, 'second Escape to close the panel');
 
@@ -172,6 +200,8 @@ await t.key('Tab', { shift: true });
 t.equal(litLevels(), ['Cut in half'], 'Shift+Tab wraps from Original back to Cut in half');
 await t.key('ArrowUp');
 t.equal([litRows(), litLevels()], [['Mark hedges and filler'], []], 'ArrowUp returns from levels to the bottom idea row');
+await t.key('Tab');
+t.equal(litLevels(), ['Slight trim'], 'Tab re-enters levels from pending Original');
 
 // Editing keys, WebKit Ctrl+K, dead keys, and composing events must not reach the editor.
 await t.type('xyz');
