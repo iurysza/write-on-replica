@@ -3,7 +3,7 @@
 const info = await t.call('app.info');
 t.assert(info && info.inApp === true, 'the bridge answers app.info');
 // The version is the bundle's, written as Semantic Versioning writes one: major, minor and
-// patch, none with a leading zero, and nothing after them (README, "Versions").
+// patch, none with a leading zero, and nothing after them (docs/development.md#versions-and-releases).
 t.assert(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(info.version), `the app gives its version as three numbers: it says ${info.version}`);
 // About says which build this is. Built at a release's tag, it gives the version and, in
 // place of the build number, the commit it was built from; built from anything else, it
