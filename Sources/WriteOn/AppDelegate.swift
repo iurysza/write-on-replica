@@ -1,7 +1,7 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
-    private var controllers: [DocumentWindowController] = []
+    private(set) var controllers: [DocumentWindowController] = []
     private var harness: UITestHarness?
     private var webRoot: URL?
     private(set) var settings = AppSettings.standard
@@ -53,8 +53,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var launched = false
     /// Files handed over before the app was ready for them.
     private var waiting: [URL] = []
-    /// A UI test run: one window, never in front, and nothing shown that waits for a person.
+    /// A UI test run: never in front, and nothing shown that waits for a person.
     private var scripted = false
+    /// Whether opening another window creates a real controller (always true in the real app,
+    /// opt-in via `--multi-window` or `test.multiWindow` in scripted runs so single-window
+    /// tests keep `windowsAskedFor`).
+    var allowsMultiWindow = true
+    /// True while the app is quitting so window teardown does not drop windows from session.json.
+    private var isTerminating = false
     /// The Open panel is up. One at a time.
     private var choosing = false
     /// The windows a scripted run was asked for beyond its one. It opens none of them.
@@ -90,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         webRoot = root
         NSApp.mainMenu = MainMenu.build(for: self)
         launched = true
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(willSleep(_:)), name: NSWorkspace.willSleepNotification, object: nil
+        )
 
         if let test = UITestOptions.parse(CommandLine.arguments) {
             // A scripted run starts from the settings it names and saves nothing. It is
@@ -97,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // answers its own questions, and types as the app does when new, whatever
             // has been turned on in the Edit menu since.
             scripted = true
+            allowsMultiWindow = test.multiWindow
             var initial = test.settings
             if initial["sound"] == nil { initial["sound"] = false }
             settings = AppSettings(defaults: nil, initial: initial)
@@ -121,20 +131,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             credentials = Credentials(saved: MemorySecret(), environment: environment, readShell: test.aiLive ? LoginShell.read : nil)
             client = AIClient(credentials: credentials, settings: settings, idle: test.aiIdle ?? 60, localOnly: !test.aiLive)
 
-            let start = store.drafts().first.map { DocumentStart.recovered($0) } ?? untitledStart()
+            let restored = restoreStarts()
+            let start = restored.first ?? untitledStart()
             guard let controller = openWindow(start, pageSize: test.pageSize) else { exit(70) }
+            for extra in restored.dropFirst() { openWindow(extra, pageSize: test.pageSize) }
+            if !restored.isEmpty { saveSession(clean: false) }
             // Never activated: the keyboard and pointer stay with whoever is at the Mac.
             harness = UITestHarness(options: test, controller: controller, app: self, answers: answers)
             harness?.start()
             return
         }
 
-        // Unsaved work from before a crash comes back first, as unsaved documents.
-        for draft in store.drafts() { openWindow(.recovered(draft)) }
+        // Restore open documents from the previous session, plus any unclosed crash/old drafts.
+        let restored = restoreStarts()
+        for start in restored { openWindow(start) }
         let files = waiting
         waiting = []
         files.forEach { open($0) }
         if controllers.isEmpty { openWindow(untitledStart()) }
+        if !restored.isEmpty || controllers.contains(where: { $0.fileURL != nil || $0.hasDraft }) {
+            saveSession(clean: false)
+        }
         // Not brought to the front by force: the system does that for an app opened from
         // Finder or the Dock, and leaves one alone that was asked to open in the background.
         // A check by itself waits until the app is open, and says nothing unless it has an update.
@@ -144,6 +161,112 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// Coming back to the app, from the editor the keys were changed in, say: they are read again.
     func applicationDidBecomeActive(_ notification: Notification) {
         reloadKeysIfChanged()
+    }
+
+    /// Leaving the app: flush any pending edits so nothing waits in memory.
+    func applicationDidResignActive(_ notification: Notification) {
+        flushAll(then: {})
+    }
+
+    /// Before the Mac sleeps: flush any pending edits to disk.
+    @objc func willSleep(_ notification: Notification) {
+        flushAll(then: {})
+    }
+
+    /// Works out which windows to open at launch from the saved session and Drafts folder,
+    /// discarding drafts already saved to disk and never duplicating an already-open document.
+    func restoreStarts() -> [DocumentStart] {
+        let session = store.loadSession()
+        let allDrafts = store.drafts()
+        let draftsById = Dictionary(uniqueKeysWithValues: allDrafts.map { ($0.id, $0) })
+        var openedDraftIDs = Set<String>()
+        var openedFileURLs = Set<URL>()
+        var starts: [DocumentStart] = []
+
+        // 1. Windows that were open at the previous run.
+        for entry in session?.entries ?? [] {
+            switch entry.kind {
+            case .file:
+                guard let path = entry.path else { continue }
+                let url = URL(fileURLWithPath: path).standardizedFileURL
+                if openedFileURLs.contains(url) { continue }
+                let matchingDraft = draftsById[entry.id] ?? allDrafts.first(where: {
+                    !$0.closed && !openedDraftIDs.contains($0.id)
+                        && $0.path.map { URL(fileURLWithPath: $0).standardizedFileURL } == url
+                })
+                if let draft = matchingDraft {
+                    openedDraftIDs.insert(draft.id)
+                    if let onDisk = try? store.read(url), onDisk == draft.text {
+                        store.discardDraft(draft.id)
+                        openedFileURLs.insert(url)
+                        starts.append(.file(url, text: onDisk))
+                    } else {
+                        openedFileURLs.insert(url)
+                        starts.append(.recovered(draft))
+                    }
+                } else if let onDisk = try? store.read(url) {
+                    openedFileURLs.insert(url)
+                    starts.append(.file(url, text: onDisk))
+                }
+            case .draft:
+                guard let draft = draftsById[entry.id], !openedDraftIDs.contains(draft.id), !draft.closed else { continue }
+                openedDraftIDs.insert(draft.id)
+                if let path = draft.path {
+                    let url = URL(fileURLWithPath: path).standardizedFileURL
+                    if let onDisk = try? store.read(url), onDisk == draft.text {
+                        store.discardDraft(draft.id)
+                        if !openedFileURLs.contains(url) {
+                            openedFileURLs.insert(url)
+                            starts.append(.file(url, text: onDisk))
+                        }
+                    } else {
+                        openedFileURLs.insert(url)
+                        starts.append(.recovered(draft))
+                    }
+                } else if !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    starts.append(.draft(draft))
+                } else {
+                    store.discardDraft(draft.id)
+                }
+            }
+        }
+
+        // 2. Remaining unclosed drafts (old-format drafts or crash drafts not recorded in session.json).
+        for draft in allDrafts where !draft.closed && !openedDraftIDs.contains(draft.id) {
+            if let path = draft.path {
+                let url = URL(fileURLWithPath: path).standardizedFileURL
+                if let onDisk = try? store.read(url), onDisk == draft.text {
+                    store.discardDraft(draft.id)
+                    continue
+                }
+                if openedFileURLs.contains(url) { continue }
+                openedDraftIDs.insert(draft.id)
+                openedFileURLs.insert(url)
+                starts.append(.recovered(draft))
+            } else {
+                if draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    store.discardDraft(draft.id)
+                    continue
+                }
+                openedDraftIDs.insert(draft.id)
+                starts.append(.recovered(draft))
+            }
+        }
+
+        return starts
+    }
+
+    func saveSession(clean: Bool) {
+        let entries: [SessionEntry] = controllers.filter { !$0.isClosing }.compactMap { c in
+            if let url = c.fileURL {
+                return SessionEntry(kind: .file, id: c.id, path: url.path)
+            }
+            if c.hasDraft {
+                return SessionEntry(kind: .draft, id: c.id, path: nil)
+            }
+            return nil
+        }
+        store.saveSession(Session(entries: entries, clean: clean))
     }
 
     func reloadKeysIfChanged() {
@@ -212,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @discardableResult
     func openWindow(_ start: DocumentStart, pageSize: NSSize? = nil, force: Bool = false) -> DocumentWindowController? {
         guard let webRoot else { fatalError("openWindow before launch finished") }
-        if scripted, !force, !controllers.isEmpty {
+        if scripted, !force, !allowsMultiWindow, !controllers.isEmpty {
             windowsAskedFor.append(start)
             return nil
         }
@@ -221,7 +344,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             start: start, pageSize: pageSize, scripted: scripted
         )
         controller.onClosed = { [weak self] closed in
-            self?.controllers.removeAll { $0 === closed }
+            guard let self else { return }
+            self.controllers.removeAll { $0 === closed }
+            if !self.isTerminating { self.saveSession(clean: false) }
+        }
+        controller.onSessionChanged = { [weak self] in
+            self?.saveSession(clean: false)
         }
         controller.onOpenRequest = { [weak self] from in
             self?.chooseAndOpen(from: from)
@@ -254,6 +382,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controllers.append(controller)
         controller.show()
+        if controller.fileURL != nil || controller.hasDraft {
+            saveSession(clean: false)
+        }
         return controller
     }
 
@@ -377,9 +508,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             }
             self.waitingUpdate = staged
             guard self.scripted else { return NSApp.terminate(nil) }
-            // A scripted run does not quit. It goes as far as quitting would, and the update
+            // A scripted run does not quit. It flushes as quitting would, and the update
             // notes what it would have opened again.
-            self.reviewUnsaved { may in _ = self.leaving(may) }
+            self.flushForQuit { _ = self.leaving(true) }
         }
     }
 
@@ -393,6 +524,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc func openRecent(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { open(url, preferring: front) }
+    }
+
+    @objc func openDraft(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { openDraft(id: id, preferring: front) }
+    }
+
+    func openDraft(id: String, preferring current: DocumentWindowController? = nil) {
+        if let showing = controllers.first(where: { $0.id == id }) {
+            showing.show()
+            return
+        }
+        guard let draft = store.draft(id) else { return }
+        let unwritten = current.flatMap { $0.isPristine ? $0 : nil } ?? controllers.first { $0.isPristine }
+        if let unwritten {
+            unwritten.loadDraft(draft)
+            unwritten.show()
+        } else {
+            openWindow(draft.path != nil ? .recovered(draft) : .draft(draft))
+        }
     }
 
     @objc func clearRecents(_ sender: Any?) {
@@ -467,7 +617,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Open Recent is made anew each time it is opened.
+    /// Open Recent is made anew each time it is opened. Closed untitled drafts appear under
+    /// a Drafts section so closed work stays reachable without cluttering the File menu.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == MainMenu.openRecentTitle else { return }
         menu.removeAllItems()
@@ -479,7 +630,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             item.toolTip = url.path
             menu.addItem(item)
         }
-        if !recents.isEmpty { menu.addItem(.separator()) }
+        let openIDs = Set(controllers.map(\.id))
+        let closedDrafts = store.closedDrafts().filter { !openIDs.contains($0.id) }
+        if !closedDrafts.isEmpty {
+            if !recents.isEmpty { menu.addItem(.separator()) }
+            let header = NSMenuItem(title: "Drafts", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for draft in closedDrafts {
+                let item = NSMenuItem(title: draft.menuTitle, action: #selector(openDraft(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = draft.id
+                menu.addItem(item)
+            }
+        }
+        if !recents.isEmpty || !closedDrafts.isEmpty { menu.addItem(.separator()) }
         let clear = NSMenuItem(title: "Clear Menu", action: recents.isEmpty ? nil : #selector(clearRecents(_:)), keyEquivalent: "")
         clear.target = self
         menu.addItem(clear)
@@ -488,8 +653,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     // MARK: Quitting
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard controllers.contains(where: { $0.dirty }) else { return leaving(true) ? .terminateNow : .terminateCancel }
-        reviewUnsaved { [weak self] may in sender.reply(toApplicationShouldTerminate: self?.leaving(may) ?? may) }
+        isTerminating = true
+        flushForQuit { [weak self] in
+            let may = self?.leaving(true) ?? true
+            if !may { self?.isTerminating = false }
+            sender.reply(toApplicationShouldTerminate: may)
+        }
         return .terminateLater
     }
 
@@ -513,18 +682,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return true
     }
 
-    /// Asks about each document with unsaved changes in turn, and says whether the app may
-    /// go: not if any of them is to be kept open.
-    func reviewUnsaved(then done: @escaping (Bool) -> Void) {
-        var unsaved = controllers.filter { $0.dirty }
-        func next() {
-            guard !unsaved.isEmpty else { return done(true) }
-            let controller = unsaved.removeFirst()
-            controller.show()
-            controller.confirmClose { may in
-                if may { next() } else { done(false) }
+    /// Flushes every open window to disk (files and untitled drafts), then runs `done`.
+    /// A window already closing finishes its own close-flush (keeping `closed = true`)
+    /// rather than being flushed again as an open window.
+    func flushAll(then done: @escaping () -> Void) {
+        let open = controllers
+        guard !open.isEmpty else {
+            store.ioQueue.async { DispatchQueue.main.async(execute: done) }
+            return
+        }
+        let group = DispatchGroup()
+        for controller in open {
+            group.enter()
+            if controller.isClosing {
+                controller.whenCloseFlushed { group.leave() }
+            } else {
+                controller.flush(closing: false) { group.leave() }
             }
         }
-        next()
+        group.notify(queue: .main) {
+            self.store.ioQueue.async { DispatchQueue.main.async(execute: done) }
+        }
+    }
+
+    /// Flushes every open window and writes a clean session snapshot before quitting.
+    func flushForQuit(then done: @escaping () -> Void) {
+        flushAll { [weak self] in
+            self?.saveSession(clean: true)
+            done()
+        }
     }
 }
