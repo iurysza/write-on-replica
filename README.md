@@ -74,7 +74,7 @@ in Finder too. Its file is still `Write_On.app`, which is the name the command a
 the command above is not needed again. The app asks GitHub for the latest release only
 when you choose the item, or by itself if you turn that on in Settings (below). If that
 release is later than your copy, the app downloads it and checks that it is signed with
-the same certificate as your copy. Then it offers to install it. Install and Relaunch quits the app as Quit does: it asks about unsaved changes first.
+the same certificate as your copy. Then it offers to install it. Install and Relaunch flushes open documents and quits the app as Quit does, without asking to save.
 Then it puts the new version in place of your copy and opens it again, with your
 documents. macOS opens the new version at once, because the app downloaded it, not the
 browser, so it has no quarantine mark. A copy that you built yourself does not update
@@ -243,12 +243,25 @@ The format follows what the third clip shows of the original's, down to the `wri
 comment. That is 52 seconds of one file: whether his tool would open a file saved here,
 or this one a file of his, has never been tried.
 
-Saving replaces the file's text and nothing else (its permissions and Finder tags stay,
-and a link stays a link). If something else has changed the file since the window read or
-wrote it, saving asks before writing over it.
+Every document auto-saves as you type (debounced so typing stays fast, and flushed when you
+close a window, quit, switch apps or put the Mac to sleep). Quitting and closing never prompt
+"Save?". An untitled document is kept in `~/Library/Application Support/Write_On/Drafts` and
+comes back on the next launch; if you close a non-empty untitled window on purpose, it does
+not reopen at launch, and stays reachable under **File ▸ Open Recent ▸ Drafts**. Closing an
+empty untitled window discards it. Save (⌘S / Ctrl+S) and Save As (⇧⌘S) stay optional: saving
+an untitled document asks for a location once, writes it there and removes its copy from
+`Drafts`.
 
-Unsaved work is copied to `~/Library/Application Support/Write_On/Drafts` every few seconds
-and comes back as an unsaved document if the app is ever killed.
+A document opened from or saved to a file auto-saves back to that file atomically, replacing
+only its text (its permissions and Finder tags stay, and a link stays a link). If another app
+changed the file underneath, or the file was deleted, is read-only or its volume is gone,
+Write On never loses your text or overwrites external edits: it keeps a fallback copy in
+`Drafts`, leaves the edited indicator lit, and shows a non-blocking note above the Save icon.
+If a file opens with saved versions (`write_on` record) that could not be read, Write On
+leaves the file on disk byte-identical until you save by hand, keeping your edits in `Drafts`
+with a non-blocking notice; after a manual Save, auto-save resumes as normal.
+Explicit Save asks before replacing an externally changed file. Old crash-recovery drafts
+from earlier versions still open at launch unless already saved on disk.
 
 ### The AI
 
@@ -421,13 +434,15 @@ These need someone at the Mac:
    on the seventh approach.
 7. **How it sounds.** The two ticks, the boom, and the sound of undoing a delete. Settings ▸
    General ▸ Play sounds turns them off in every window.
-8. **Panels.** ⌘S on a new document drops a save panel from the window, offering the
-   heading as the name. ⌘O, Open Recent. Close with unsaved changes: Save, Cancel, Don't Save.
-   Quit with two unsaved windows: asked about each in turn. Change an open file in another
-   editor and then save it here: asked before it is written over.
+8. **Panels and Auto Save.** ⌘S on an untitled document drops a save panel from the window,
+   offering the heading as the name, and moves the document out of `Drafts`. ⌘O, Open Recent
+   (including closed untitled drafts under `Drafts`). Close (⌘W) and Quit (⌘Q) flush without
+   asking "Save?", and the next launch restores open windows (files and untitled drafts).
+   Change an open file in another editor: auto-save keeps a fallback copy and shows a note;
+   explicit ⌘S asks before replacing it.
 9. **From Finder.** Right-click a `.md` file ▸ Open With ▸ Write On.
-10. **After a crash.** Type something, wait five seconds, `killall -9 WriteOn`, open the app
-    again: the work is back, unsaved, with a note by the Save icon.
+10. **After a crash.** Type something, wait a few seconds, `killall -9 WriteOn`, open the app
+    again: the work is back.
 11. **Settings.** Four sections in a sidebar: General, Appearance, AI and Shortcuts. Under AI,
     paste a key: the line under the field says "Using the key saved here." Test connection
     answers in about a second. Under Shortcuts, Reveal in Finder shows `keybindings.json`. (After each rebuild or update, macOS asks
@@ -490,10 +505,11 @@ pass shows each fix on hover and has Fix all; walking through it makes each fix 
 The Lab guide and the keyboard icon open cards.
 
 **Files and the Mac.** Everything about being a Mac app: the blended title bar, the menu
-bar, Save As, Open Recent, the unsaved-changes question, drafts against a crash, several
-windows, the file's name coming from its first heading, the Settings window. The Save icon
-being lit means unsaved changes, and saving is always explicit. A file opens in the window
-that already has it, else in one nobody has written in, else in its own.
+bar, Auto Save, Save As, Open Recent (with closed untitled drafts under a Drafts section),
+session restore, crash recovery, several windows, the file's name coming from its first
+heading, the Settings window. The Save icon and window edited dot stay lit only while edits
+are pending or when a backing file could not be written, and clear once auto-saved. A file
+opens in the window that already has it, else in one nobody has written in, else in its own.
 
 **Sharing.** Post to X opens X's compose window with the piece as it reads (no heading
 mark, nothing ghosted, nothing from Overflow) and does not use X's API; a piece too long
