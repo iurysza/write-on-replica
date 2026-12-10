@@ -51,6 +51,11 @@
 #underlay .tint {
   position: absolute;
   background: linear-gradient(to right, transparent 0, var(--hover) var(--lead, 0px), var(--hover) calc(100% - var(--trail, 0px)), transparent 100%);
+  opacity: 1;
+  transition: opacity 120ms ease;
+  @starting-style {
+    opacity: 0;
+  }
 }
 #underlay .tint.paragraph {
   background: var(--hover);
@@ -139,6 +144,10 @@ body:not(.is-alternates) #decor {
    along with it. */
 #editor [data-ghost] {
   opacity: 0.11;
+  transition: opacity 160ms var(--ease-out);
+  @starting-style {
+    opacity: 1;
+  }
 }
 
 /* Vim normal and visual mode: fixed block cursor painted outside #editor so the document DOM stays clean. */

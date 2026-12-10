@@ -208,9 +208,15 @@
   color: var(--text);
   font: 400 12px/20px var(--mono);
   cursor: pointer;
+  opacity: 1;
   transition:
     background-color 140ms ease,
+    opacity 160ms var(--ease-out),
     transform 140ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.95);
+  }
 }
 #labcard .actions button:active {
   transform: scale(0.97);
@@ -234,17 +240,24 @@
   width: 100%;
   height: 1.5px;
   background: var(--lab);
+  box-shadow: 0 0 10px var(--lab-glow);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, var(--mask-ink) 10%, var(--mask-ink) 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, var(--mask-ink) 10%, var(--mask-ink) 90%, transparent 100%);
   pointer-events: none;
+  opacity: 0;
   visibility: hidden;
 }
 #scan.is-on {
+  opacity: 1;
   visibility: visible;
+  transition: opacity 160ms var(--ease-out);
 }
 
 /* What a trim would cut: there, but stepping back. Twice the strength of ghosted text. */
 #editor [data-trim] {
   opacity: 0.22;
   cursor: pointer;
+  transition: opacity 180ms var(--ease-out);
 }
 #editor [data-trim].is-kept {
   opacity: 1;
@@ -262,6 +275,7 @@
 }
 #editor [data-mark] {
   cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
 }
 /* The fix a walk-through is asking about stands out from the others. */
 #editor [data-mark].is-current {
@@ -327,5 +341,11 @@
   #labmenu .level:active,
   #labcard .actions button:active {
     transform: none;
+  }
+  #labcard .actions button {
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
   }
 }

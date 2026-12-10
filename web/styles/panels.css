@@ -73,6 +73,7 @@ body.is-panel #panel {
   font: 400 15px/22px var(--write);
   /* An arrow over the marker and beside the words; the text cursor over the words alone. */
   cursor: default;
+  transition: color 120ms ease;
 }
 #panel .row.active {
   color: var(--text);
@@ -195,10 +196,19 @@ body.is-panel #panel {
 #panel .row.arriving {
   animation: row-arrive 160ms var(--ease-out);
 }
+#panel .row.arriving .marker {
+  animation: marker-pop 180ms var(--ease-out);
+}
 @keyframes row-arrive {
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+@keyframes marker-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
   }
 }
 /* A request that failed: the row shakes once. */
@@ -334,6 +344,9 @@ body.is-overflow:not(.is-read) #overflow {
   }
   #panel .row.arriving {
     animation: row-fade 140ms ease;
+  }
+  #panel .row.arriving .marker {
+    animation: none;
   }
   #panel .row.shake .text {
     animation: none;

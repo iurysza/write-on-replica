@@ -344,7 +344,19 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         window.backgroundColor = through ? .clear : ground.color()
         blur.isHidden = !through
         tint.isHidden = !through
-        tint.layer?.backgroundColor = ground.color(alpha: next.ground).cgColor
+        let tintColor = ground.color(alpha: next.ground).cgColor
+        if window.isVisible && !scripted {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.2)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+            tint.layer?.backgroundColor = tintColor
+            CATransaction.commit()
+        } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            tint.layer?.backgroundColor = tintColor
+            CATransaction.commit()
+        }
         // A window that is not opaque has its shadow worked out from what it draws.
         if through { window.invalidateShadow() }
     }

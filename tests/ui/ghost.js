@@ -76,6 +76,7 @@ await choose('Ghost it');
 t.same(html(), before.replace(PASSAGE, `<span data-ghost>${PASSAGE}</span>`), 'the selected words are ghosted, and only those');
 t.equal(ghosts(), [PASSAGE], 'as one run');
 t.equal(textOf(A), `Some lines earn their place at once. ${PASSAGE} Dim the doubtful ones and read on without them.`, 'the words themselves are as they were');
+await t.until(() => editor.root.querySelector('[data-ghost]').getAnimations({ subtree: false }).length === 0, 1000, 'ghost fade to settle');
 t.equal(getComputedStyle(editor.root.querySelector('[data-ghost]')).opacity, '0.11', 'ghosted text is drawn at 11%');
 // In the clip the words stay selected, and the selection is dimmed along with them: for
 // as long as it lasts it is what shows where the ghosting was done.
@@ -216,6 +217,7 @@ t.same(html(), before, 'and redo revives');
   selectIn(HEADING, 'not sure of');
   await t.key('/', { ctrl: true });
   t.equal(ghosts(), ['not sure of'], 'a heading can be ghosted like any other line');
+  await t.until(() => editor.root.querySelector('[data-ghost]').getAnimations({ subtree: false }).length === 0, 1000, 'heading ghost fade to settle');
   const strength = () => getComputedStyle(editor.root.querySelector('[data-ghost]')).opacity;
   ui.set({ read: true });
   await t.settle();

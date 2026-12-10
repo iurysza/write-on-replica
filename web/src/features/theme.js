@@ -32,6 +32,8 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
   let shown = USUAL; // what the page is in: the same, unless that theme's file cannot be read
   let kind = 'dark';
   let asked = 0;
+  let booted = false;
+  let switchTimer = 0;
   let resolveReady;
   const ready = new Promise((resolve) => {
     resolveReady = resolve;
@@ -45,6 +47,12 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
     // Another theme was asked for while this one was being read.
     if (mine !== asked) return;
     const properties = theme ? propertiesOf(theme) : {};
+    const nextShown = theme ? chosen : USUAL;
+    if (booted && nextShown !== shown) {
+      root.classList.add('is-theme-switching');
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => root.classList.remove('is-theme-switching'), 220);
+    }
     for (const name of PROPERTIES) {
       if (name in properties) root.style.setProperty(name, properties[name]);
       else root.style.removeProperty(name);
@@ -52,8 +60,9 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
     // The browser's own parts (a scroll bar, the spelling panel's marks) follow.
     root.style.colorScheme = theme ? theme.kind : '';
     const before = shown;
-    shown = theme ? chosen : USUAL;
+    shown = nextShown;
     kind = theme ? theme.kind : 'dark';
+    booted = true;
     resolveReady();
     if (shown !== before) for (const listener of listeners) listener(shown);
   }

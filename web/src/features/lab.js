@@ -52,6 +52,8 @@ const NOTHING = {
 const SWEEP_MS = 300; // the line takes this long over each block
 const WAIT_NOTE_MS = 5000; // while the model says nothing for this long, the card says what it waits for
 const EDGE = 110; // how far inside the window a passage must be to be clear of the fading edge
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+const MARK_STAGGER = [0, 35, 65, 90, 110, 125];
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // The card of a trim proposal is wider than its words need: 601.5px in the clip for a name
 // of eleven letters and 7px more for one of twelve. What sets that width is not in the clip.
@@ -708,6 +710,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
           pass = { kind, name, mode: 'proposal', ...options, ...outcome, blocks };
           stopSweep();
           show(passages(), kind === 'trim' ? 'trim' : 'mark');
+          if (kind !== 'trim') pulseMarks(passages());
           report();
         },
         (error) => {
@@ -896,9 +899,18 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
         return;
       }
       if (items.length === 0) return;
+      const seen = new Set(pass.faded?.map((cut) => `${cut.block}:${cut.ranges[0]?.start}`) ?? []);
       unwrap();
       pass.faded = makeProposal(paragraphs, items).cuts;
       show(pass.faded, 'trim');
+      if (!reducedMotion()) {
+        for (const cut of pass.faded) {
+          if (seen.has(`${cut.block}:${cut.ranges[0]?.start}`)) continue;
+          for (const span of spansOf(cut.id)) {
+            span.animate([{ opacity: 1 }, { opacity: 0.22 }], { duration: 200, easing: EASE_OUT });
+          }
+        }
+      }
       if (!pass.arriving) {
         pass.arriving = true;
         report();
@@ -955,13 +967,32 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
 
   // --- walking through --------------------------------------------------------------------------
 
+  /** Briefly washes newly landed marks in reading order with a tight non-uniform stagger. */
+  function pulseMarks(items) {
+    if (reducedMotion()) return;
+    items.slice(0, MARK_STAGGER.length).forEach((passage, index) => {
+      const delay = MARK_STAGGER[index];
+      for (const span of spansOf(passage.id)) {
+        span.animate(
+          [{ backgroundColor: 'var(--lab-wash)' }, { backgroundColor: 'transparent' }],
+          { duration: 240, delay, easing: EASE_OUT },
+        );
+      }
+    });
+  }
+
   /** Brings the passage being asked about into view, above the card and clear of the top edge. */
   function reveal(passage) {
     const [first] = spansOf(passage.id);
     if (!first) return;
     const box = first.getBoundingClientRect();
     const floor = card.getBoundingClientRect().top - 40;
-    if (box.top < EDGE || box.bottom > floor) scroller.scrollTop += box.top - Math.max(EDGE, innerHeight / 3);
+    if (box.top < EDGE || box.bottom > floor) {
+      scroller.scrollTo({
+        top: scroller.scrollTop + (box.top - Math.max(EDGE, innerHeight / 3)),
+        behavior: reducedMotion() ? 'auto' : 'smooth',
+      });
+    }
   }
 
   function step(to) {

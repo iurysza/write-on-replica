@@ -720,6 +720,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             if let focused = window?.firstResponder as? NSView, focused.isHiddenOrHasHiddenAncestor {
                 window?.makeFirstResponder(sidebar)
             }
+            if window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let page = pages[next] {
+                page.alphaValue = 0
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.12
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+                    page.animator().alphaValue = 1
+                }
+            }
         }
         // Tab goes through the controls that are showing, and no others.
         window?.recalculateKeyViewLoop()

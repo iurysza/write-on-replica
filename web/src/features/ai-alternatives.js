@@ -71,7 +71,13 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
         else if (shown.length === 0) panel.ai.fail(NOTHING_NEW);
         else {
           panel.ai.finish(() => alternatives.addMany(vid, shown, { ai: true }));
-          if (mine.returning && panel.target() === vid) panel.close();
+          if (mine.returning && panel.target() === vid) {
+            panel.close();
+            if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+              const mark = document.querySelector(`#decor .mark[data-vid="${CSS.escape(vid)}"]`);
+              mark?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+            }
+          }
         }
       }
     };

@@ -72,6 +72,7 @@
   --lab: rgb(var(--lab-rgb));
   /* Behind the fix a walk-through is asking about. */
   --lab-wash: rgba(var(--lab-rgb), 0.22);
+  --lab-glow: rgba(var(--lab-rgb), 0.55);
   /* The row of a menu the pointer or the keyboard is on. */
   --row-lit: rgba(var(--text-rgb), 0.09);
   /* Subtle pill ground for group labels in the command palette. */
@@ -128,6 +129,21 @@ body {
 html.is-translucent,
 html.is-translucent body {
   background: transparent;
+}
+/* Soften light/dark theme switches without affecting typing or steady-state rendering. */
+html.is-theme-switching,
+html.is-theme-switching body,
+html.is-theme-switching #panel,
+html.is-theme-switching #overflow,
+html.is-theme-switching #card,
+html.is-theme-switching #source,
+html.is-theme-switching #labmenu,
+html.is-theme-switching #labcard,
+html.is-theme-switching #menu {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease;
 }
 
 body {
