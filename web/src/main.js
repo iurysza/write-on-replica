@@ -41,12 +41,18 @@ if (!native.inApp) document.documentElement.spellcheck = false;
 
 // Start as the app was left, with the document the shell has for this window. The controls
 // stay out of sight until this is known, so that none of them flashes by on the way into
-// read mode.
-const [saved, own, start] = await Promise.all([
+// read mode. Catch any settings pushed while startup waits so none are dropped.
+const startupSettings = {};
+const stopStartupSettings = native.on('settings.changed', (changed) => {
+  if (changed && typeof changed === 'object') Object.assign(startupSettings, changed);
+});
+const [fetchedSaved, own, start] = await Promise.all([
   native.call('settings.get').catch(() => ({})),
   native.call('keys.get').catch(() => ({})),
   native.call('doc.start').catch(() => ({ kind: 'welcome' })),
 ]);
+stopStartupSettings();
+const saved = { ...(fetchedSaved ?? {}), ...startupSettings };
 // The colors first: nothing is shown in any others on the way.
 const theme = initTheme({ native, saved });
 ui.set(Object.fromEntries(REMEMBERED.filter((name) => typeof saved?.[name] === 'boolean').map((name) => [name, saved[name]])));

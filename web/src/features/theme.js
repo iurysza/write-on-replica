@@ -32,6 +32,10 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
   let shown = USUAL; // what the page is in: the same, unless that theme's file cannot be read
   let kind = 'dark';
   let asked = 0;
+  let resolveReady;
+  const ready = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
 
   async function show(next) {
     chosen = idFrom(next, USUAL);
@@ -50,6 +54,7 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
     const before = shown;
     shown = theme ? chosen : USUAL;
     kind = theme ? theme.kind : 'dark';
+    resolveReady();
     if (shown !== before) for (const listener of listeners) listener(shown);
   }
 
@@ -60,7 +65,7 @@ export function initTheme({ native, saved = {}, read = readTheme }) {
     if (changed?.theme !== undefined) show(changed.theme);
   });
   through(saved?.translucent);
-  const ready = show(saved?.theme);
+  show(saved?.theme);
 
   return {
     /** Done when the theme the window opened in has been put on. */

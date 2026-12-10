@@ -305,9 +305,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             view.topAnchor.constraint(equalTo: content.topAnchor), view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             view.leadingAnchor.constraint(equalTo: content.leadingAnchor), view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ] })
+        window.setContentSize(exactSize ? size : Self.fit(size, to: NSScreen.main))
         apply(look: look)
         window.delegate = self
-        window.setContentSize(exactSize ? size : Self.fit(size, to: NSScreen.main))
         window.center()
         if scripted {
             // Headless: parked far outside every display, as WebKit's own test runner does.
