@@ -1,6 +1,6 @@
 # Commands, keys and modes
 
-This document covers two topics: how to customize shortcuts in `keybindings.json`, and how the keymap, command table, menu bar and Vim modes work inside the app.
+This document covers two topics: how to customize shortcuts in `keybindings.json`, and how the keymap, command table, menu bar, Lab keys and Vim modes work inside the app.
 
 ## Customizing keys
 
@@ -29,13 +29,13 @@ Choose **Write On > Open Keybindings File** (or open **Settings > Shortcuts** an
 
 Rules for `keybindings.json`:
 
-- `keys` edits the `global` table and `modes` edits mode-specific tables (`insert`, `normal`, `visual`)
+- `keys` edits the `global` table and `modes` edits mode-specific tables (`insert`, `normal`, `visual`, `lab-walk`)
 - comments (`//` and `/* ... */`) and trailing commas are allowed
 - a single binding may be written as a string (`"read": "F5"`) or an array (`["F5"]`); an empty array (`[]`) unbinds the command
 - a command you name gets exactly the keys you write in place of its defaults; commands you omit keep their defaults
 - assigning a key to one command removes that key from any default binding that previously held it
 - Write On reads the file at launch and again whenever you return to the app; invalid entries (unknown commands, bad chords, duplicate keys or invalid JSON) are reported in an alert while valid entries remain active
-- the menu bar, hover tooltips and the shortcuts card update to display your active bindings
+- the menu bar, hover tooltips, Lab button badges and the shortcuts card update to display your active bindings
 
 Standard macOS menu items such as **Cut**, **Copy**, **Paste**, **Hide** and **Enter Full Screen** stay under system bindings.
 
@@ -56,7 +56,7 @@ A chord is one key press written with modifiers joined by `+`, such as `Ctrl+Shi
 Default global commands defined in `web/src/keys/defaults.js`:
 
 - editing and formatting: `alternatives`, `ai-alternatives`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `ghost`, `bold`, `italic`, `stash`, `use`, `undo`, `redo`
-- views and panels: `read`, `alternates`, `overflow`, `source`, `lab`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
+- views, Lab and panels: `read`, `alternates`, `overflow`, `source`, `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
 - files and sharing: `save`, `save-as`, `open`, `post`
 - shell-owned window commands: `new`, `close`, `settings`, `minimize`, `quit`
 - Vim toggle: `vim.toggle` (registered in `web/src/features/vim.js`, unbound by default)
@@ -79,6 +79,7 @@ flowchart LR
 | Chords | `web/src/keys/chord.js` | Pure chord parsing, formatting and `keydown` conversion. |
 | Keymap | `web/src/keys/keymap.js` | Pure per-mode and `global` binding tables plus multi-key sequence state. |
 | Defaults | `web/src/keys/defaults.js` | Built-in global command defaults and shortcuts-card labels. |
+| The Lab | `web/src/keys/lab.js` | Pure menu navigation transitions, key classification and button badge formatting. |
 | Config | `web/src/keys/config.js` | Pure JSONC parser (`plainJSON`, `readConfig`) and commented file template generator. |
 | Keyboard listener | `web/src/features/shortcuts.js` | Single `keydown` listener that resolves chords, manages held typing prefixes and updates labels. |
 | Native shell | `Sources/WriteOn/KeyBindings.swift` | Reads and creates `keybindings.json` and converts chords into macOS menu key equivalents. |
@@ -95,13 +96,13 @@ commands.has(name);
 commands.names();
 ```
 
-Original commands keep single-word names (`bold`, `save`, `ghost`) for compatibility with user config files. Newer commands use a dotted namespace (`view.fontLarger`, `alternatives.next`, `text.tab`, `vim.wordForward`).
+Original commands keep single-word names (`bold`, `save`, `ghost`) for compatibility with user config files. Newer commands use a dotted namespace (`view.fontLarger`, `alternatives.next`, `text.tab`, `lab.apply`, `vim.wordForward`).
 
-Setting `yields: true` lets a key pass through to default browser or editor handling whenever `enabled()` returns `false` (used by Overflow's `use`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `vim.normal` and `vim.cancel`). Any command without `yields: true` consumes its key even when disabled.
+Setting `yields: true` lets a key pass through to default browser or editor handling whenever `enabled()` returns `false` (used by Overflow's `use`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `lab.apply`, `lab.walk`, the `lab-walk` commands, `vim.normal` and `vim.cancel`). Any command without `yields: true` consumes its key even when disabled.
 
 ### Modes and event priority
 
-The keymap holds one table per mode plus `global`. Lookups check the current mode first and fall back to `global`. The default mode is `insert`; enabling Vim mode adds `normal` and `visual` modes (`typing: false`).
+The keymap holds one table per mode plus `global`. Lookups check the current mode first and fall back to `global`. The default mode is `insert`; enabling Vim mode adds `normal` and `visual` modes (`typing: false`), and **The Lab** registers the `lab-walk` mode table for walk-through buttons.
 
 ```js
 const { keys, commands } = window.writeOn;
@@ -122,7 +123,7 @@ keys.on(() => paint(keys.mode, keys.keymap.pending));
 
 Key constraints for features that add modes or shortcuts:
 
-- overlays take keys before the keymap: context menu, cards, Source view and the Lab popover register capture listeners before `main.js` calls `keys.listen()`, so they consume `Escape` and arrow navigation first
+- overlays take keys before the keymap: context menu, cards, Source view and the Lab popover register capture listeners before `main.js` calls `keys.listen()`, so they consume `Escape` and navigation keys first
 - register every command in `main.js` before `keys.load(...)` runs so user entries in `keybindings.json` match known commands
 - mode bindings take precedence over `global`: give mode-level `Escape` commands `yields: true` and an `enabled` guard so overlays still close first
 - modes apply only inside `#editor`: inputs outside `#editor` (alternatives panel rows and **Overflow**) and non-editor controls (buttons and Source view) resolve `global` shortcuts only
@@ -138,6 +139,28 @@ Key constraints for features that add modes or shortcuts:
 For page commands, WebKit delivers key presses to the page before AppKit runs menu shortcuts, so the menu item displays the binding and provides mouse access. For shell-owned commands (`new`, `close`, `settings`, `minimize`, `quit`), a `Cmd` binding runs natively through the menu bar (working even with no window open), while a non-Command binding is intercepted by the page and forwarded via `app.command`.
 
 To add a command to the menu bar, declare it in `Sources/WriteOn/MainMenu.swift` with `command("Title", "name")` and define its default keys in `web/src/keys/defaults.js` or `addDefaults`.
+
+## The Lab
+
+The Lab menu, proposal cards and walk-throughs work completely from the keyboard with Vim mode on or off (`web/src/features/lab.js`, pure logic in `web/src/keys/lab.js`).
+
+- `lab` (`Cmd+K`, global, rebindable) opens and closes the Lab menu from anywhere in the window and leaves read mode. Opening the menu closes any open card or Source view so the menu never sits behind a modal sheet; if the alternatives panel is open, it stays open beside the menu and `Escape` closes the menu first (restoring focus to the panel) before a second `Escape` closes the panel.
+- Inside `#labmenu`, the navigation keys are fixed (not rebindable; only `lab` is rebindable for opening and closing the menu). While open, `#labmenu` holds focus (`tabindex="-1"`) and handles keys in the capture phase before the keymap, Vim mode or WebKit: `Ctrl+J` or `Down` and `Ctrl+K` or `Up` move the single lit row across the guide and 6 ideas (shared with pointer hover), `Tab` and `Shift+Tab` step through the 5 trim levels (wrapping at the ends, starting one step from the pending level), `Return` runs the lit row or marked level, and `Escape` or the `lab` key closes the menu and restores focus and selection. Other editing keys and input-method composition are blocked while the menu is open; native app/window shortcuts pass through.
+- On `#labcard`, `lab.apply` (`Cmd+Return`, `yields: true`) runs **Ghost all** or **Fix all** and `lab.walk` (`Cmd+Shift+Return`, `yields: true`) starts **Walk through**. Dismissing a non-walking pass card with `Escape` runs in the bubble phase after top overlays, after Vim (leaving `insert` or `visual` mode or cancelling a pending key first, then dismissing from plain `normal` mode or with Vim off) and after the alternatives panel.
+- During a walk-through, single-key actions live in the `lab-walk` mode table (capture phase before Vim or the editor, all rebindable): `lab.ghost` (`g`), `lab.revive` (`r`), `lab.next` (`n`), `lab.cancel` (`c`) for trims; `lab.fix` (`f`), `lab.keep` (`k`) for typos; `Escape` returns to the proposal summary. Every button badge reflects your current bindings in `keybindings.json`.
+
+```jsonc
+{
+  "keys": {
+    "lab": ["Ctrl+L"],
+    "lab.apply": ["Ctrl+G"],
+    "lab.walk": ["Ctrl+W"]
+  },
+  "modes": {
+    "lab-walk": { "lab.ghost": ["x"], "lab.revive": ["k"] }
+  }
+}
+```
 
 ## Vim mode
 

@@ -46,7 +46,13 @@ Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to 
 
 ### The Lab
 
-Click **LAB** at the bottom center of the window to run AI passes that mark or trim your draft without rewriting your sentences.
+Press `Cmd+K` (or click **LAB** at the bottom center of the window) to open or close **The Lab** from anywhere in the window. Opening it leaves read mode automatically. **The Lab** runs AI passes that mark or trim your draft without rewriting your sentences.
+
+**The Lab** works completely by keyboard with Vim mode on or off:
+
+- in the Lab menu, press `Ctrl+J` or `Down` and `Ctrl+K` or `Up` to move through the guide and 6 ideas, `Tab` or `Shift+Tab` to move along the 5 trim levels (wrapping at the ends, starting one step from the active level), `Return` to run the lit choice and `Escape` (or `Cmd+K`) to close and restore focus and caret
+- on a pass card, buttons show their active shortcuts: `Cmd+Return` runs **Ghost all** or **Fix all**, `Shift+Cmd+Return` starts **Walk through** and `Escape` dismisses the pass
+- during a walk-through, press `g`, `r`, `n` or `c` on a trim (**Ghost**, **Revive**, **Next**, **Cancel**), `f` or `k` on typos (**Fix**, **Keep**) and `Escape` to return to the proposal summary
 
 Marking passes underline weak sentences, long sentences, convoluted phrasing, tone issues or filler in crimson and show a reason on hover. Click a mark to dismiss it; editing removes only the marks on changed words. The typo pass shows each proposed fix on hover, offers **Fix all** and lets you walk through fixes one at a time.
 

@@ -17,9 +17,10 @@ const html = () => editor.getState().html;
 const textOf = (i) => editor.blocks[i].runs.map((r) => r.text).join('');
 const row = (label) => [...menu.querySelectorAll('.row')].find((node) => node.querySelector('.label').textContent === label);
 const pending = () => [...menu.querySelectorAll('.level')].find((b) => b.classList.contains('is-pending'))?.querySelector('.name').textContent;
-const actions = () => [...card.querySelectorAll('.actions button')].map((button) => button.textContent);
+const labelOf = (button) => button.querySelector('.label')?.textContent ?? button.textContent;
+const actions = () => [...card.querySelectorAll('.actions button')].map(labelOf);
 const act = async (label) => {
-  const button = [...card.querySelectorAll('.actions button')].find((b) => b.textContent === label);
+  const button = [...card.querySelectorAll('.actions button')].find((b) => labelOf(b) === label);
   if (!t.assert(button, `the card has a ${label} button`)) return;
   await t.click(...t.center(button));
 };

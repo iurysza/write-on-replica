@@ -6,7 +6,7 @@ A narrow message bridge (`Bridge.swift` and `web/src/native.js`) is the only cha
 
 ## System overview
 
-The repository contains 15 Swift source files in `Sources/WriteOn/`, 57 ES modules in `web/src/`, 6 stylesheets in `web/styles/`, 22 unit test suites in `tests/unit/`, 73 UI scenarios in `tests/ui/` and 18 scripts in `scripts/`. Neither side uses third-party packages or a JavaScript bundler.
+The repository contains 15 Swift source files in `Sources/WriteOn/`, 58 ES modules in `web/src/`, 6 stylesheets in `web/styles/`, 23 unit test suites in `tests/unit/`, 77 UI scenarios in `tests/ui/` and 18 scripts in `scripts/`. Neither side uses third-party packages or a JavaScript bundler.
 
 ```mermaid
 flowchart LR
@@ -128,7 +128,7 @@ If the WebKit content process terminates mid-session, `webViewWebContentProcessD
 
 ## The web editor
 
-The web layer in `web/` consists of `web/index.html`, 6 stylesheets in `web/styles/` and 57 ES modules under `web/src/`. `web/styles/base.css` defines the measured palette (`#050a1c` background, `rgb(245, 209, 192)` text, `rgb(129, 124, 212)` accent), bundled fonts (`IBM Plex Mono` and `Caveat`), the `--write` font custom property and layout variables (`--column: 780px`, `--gutter: 44px`, `--line: 36px`).
+The web layer in `web/` consists of `web/index.html`, 6 stylesheets in `web/styles/` and 58 ES modules under `web/src/`. `web/styles/base.css` defines the measured palette (`#050a1c` background, `rgb(245, 209, 192)` text, `rgb(129, 124, 212)` accent), bundled fonts (`IBM Plex Mono` and `Caveat`), the `--write` font custom property and layout variables (`--column: 780px`, `--gutter: 44px`, `--line: 36px`).
 
 ```mermaid
 flowchart TD
@@ -139,7 +139,7 @@ flowchart TD
     Editor["editor/ (editor.js, dom.js, selection.js, decor.js, wobble.js)"]
     Doc["doc/ (15 pure modules: blocks, format, model, history, autosave, vim, trim...)"]
     AI["ai/ (prompts.js, parse.js, client.js)"]
-    Keys["keys/ (chord.js, keymap.js, defaults.js, config.js)"]
+    Keys["keys/ (chord.js, keymap.js, defaults.js, lab.js, config.js)"]
     Native["native.js (bridge client and browser shim)"]
 
     Main --> Features
@@ -163,7 +163,7 @@ flowchart TD
 - `web/src/doc/` (15 pure modules, no DOM): `model.js` defines alternative groups (`{ scope, variants, active, ai? }`); `blocks.js` implements block splits, merges, deletions, emphasis, group updates and `normalizeBlocks`; `format.js` converts between HTML, blocks, plain text and the Markdown file format; `history.js` maintains undo and redo snapshots with typing coalescing; `autosave.js` implements the pure auto-save scheduler and revision state machine (`AUTOSAVE_DEBOUNCE_MS`, `AUTOSAVE_MAX_MS`, `holdFile`, `prepareFlush`); `emphasis.js` handles `**bold**` and `*italic*` syntax; `vim.js` implements grapheme-aware Vim motions, operators and visual ranges; `trim.js` and `proposal.js` compute Lab trims and track Lab marks across edits; `target.js`, `ghost.js`, `overflow.js`, `text.js`, `ids.js` and `tone.js` handle targeting, counting, safe IDs and tick tones.
 - `web/src/editor/` (5 modules): `editor.js` owns the live `{ blocks, groups, overflow }` state and `contenteditable` root; `dom.js` maps blocks to `<p>` elements and back; `selection.js` converts DOM ranges to `{ block, offset }` positions; `decor.js` paints SVG underlines, dots, margin bars and hover/caret tints in separate overlay and underlay layers; `wobble.js` generates deterministic hand-drawn SVG stroke paths using FNV-1a and mulberry32.
 - `web/src/ai/` (3 modules): `prompts.js` builds prompts, token budgets and strict JSON schemas for alternatives and the 7 Lab kinds; `parse.js` streams line-based suggestions, parses partial JSON lists and validates Lab quotes against the document; `client.js` tracks active `ai.start` requests over `native`.
-- `web/src/keys/` (4 modules): `chord.js` parses and formats key chords; `keymap.js` stores per-mode and `global` bindings and tracks multi-key sequences; `defaults.js` defines the 31 built-in commands and default shortcuts; `config.js` strips JSONC comments and trailing commas and renders the commented `keybindings.json` template.
+- `web/src/keys/` (5 modules): `chord.js` parses and formats key chords; `keymap.js` stores per-mode and `global` bindings and tracks multi-key sequences; `defaults.js` defines the 33 built-in commands and default shortcuts; `lab.js` holds pure Lab menu navigation transitions, key classification and badge formatting; `config.js` strips JSONC comments and trailing commas and renders the commented `keybindings.json` template.
 - `web/src/features/` (20 modules): `alternatives.js`, `panel.js`, `ai-alternatives.js`, `lab.js`, `overflow.js`, `ghost.js`, `emphasis.js`, `files.js`, `sourceview.js`, `share.js`, `readmode.js`, `textsize.js`, `font.js`, `tab.js`, `shortcuts.js`, `vim.js`, `contextmenu.js`, `cards.js`, `tooltips.js` and `reach.js`. `font.js` sets `--write` on `<html>`, verifies font availability via two-fallback width probing (`resolves`) and dispatches `loadingdone` and `resize` so SVG marks, block caret and Source view re-measure. `tab.js` registers `text.tab` and `text.tabBack` so `Tab` writes a tab character inside `#editor` when typing is active and no overlay covers the page.
 - `web/src/fx/` (3 modules): `sound.js` synthesizes Web Audio ticks, booms and thumps; `explosion.js` renders reversible particle bursts on `#fx`; `flee.js` moves the LinkedIn button away from the pointer.
 
@@ -323,7 +323,7 @@ On the page side, `web/src/ai/prompts.js` and `web/src/ai/parse.js` treat every 
 Keyboard input and menu bar actions converge on one command table (`web/src/commands.js`). Every feature registers named commands before `keys.load()` runs (`web/src/main.js:51-97`).
 
 - `web/src/features/shortcuts.js` installs one `keydown` listener after overlays (context menu, cards, source view, Lab popover) so open overlays always take `Escape` and navigation keys first (`main.js:95`).
-- `web/src/keys/keymap.js` checks the active mode (`insert`, `normal`, or `visual`) before `global`, supports multi-press sequences (such as `g g` or `j k`) and uses a 400 ms `PENDING_TIMEOUT_MS` write-back timer so aborted printable sequences in `insert` mode still type their letters (`shortcuts.js:26, 59-89`).
+- `web/src/keys/keymap.js` checks the active mode (`insert`, `normal`, `visual` or `lab-walk`) before `global`, supports multi-press sequences (such as `g g` or `j k`) and uses a 400 ms `PENDING_TIMEOUT_MS` write-back timer so aborted printable sequences in `insert` mode still type their letters (`shortcuts.js:26, 59-89`).
 - `web/src/features/vim.js` defines `normal` and `visual` modes (`typing: false`) on top of the keymap and delegates all text edits to `editor.change()` and `web/src/doc/vim.js`.
 - `KeyBindings.swift` reads `~/Library/Application Support/Write_On/keybindings.json` at launch and on `applicationDidBecomeActive`, sends raw text to the page and receives resolved menu equivalents back over `keys.resolved` so `MainMenu.show` updates every menu item (`KeyBindings.swift:47-54`, `MainMenu.swift:27-35`).
 
@@ -333,9 +333,9 @@ See [Commands, keys and modes](keybindings.md) for the complete command list, `k
 
 Verification has two tiers plus a single orchestrator script:
 
-1. Unit tests (`node --test`): 22 files in `tests/unit/*.test.js` import the pure modules in `web/src/doc/`, `web/src/ai/`, `web/src/keys/`, `web/src/editor/wobble.js`, `web/src/fx/flee.js`, `web/src/fx/sound.js`, `web/src/textsize.js` and `web/src/font.js` directly in Node without a browser or Swift build.
-2. Headless UI scenarios (`scripts/ui-test.sh` and `UITestHarness.swift`): 73 scenarios in `tests/ui/*.js` run inside the real compiled macOS app launched with `--ui-test`. The app sets `.accessory` activation policy (`main.swift:10`), places its window at `(-30000, -30000)` with `alphaValue = 0` and `ignoresMouseEvents = true` (`DocumentWindowController.swift:254-272`), disables WebKit window occlusion detection (`DocumentWindowController.swift:228-229`) and dispatches native AppKit and WebKit mouse and key events.
-3. Feature verification (`scripts/verify.sh`): maps features to scenarios via `tests/ui/features.txt`, runs `node --test`, builds the app (or runs `WRITEON_BUILD`), executes requested or all 72 offline scenarios (excluding `ai-live`) and saves `SUMMARY.md`, `summary.json`, logs and PNG snapshots in one evidence directory.
+1. Unit tests (`node --test`): 23 files in `tests/unit/*.test.js` import the pure modules in `web/src/doc/`, `web/src/ai/`, `web/src/keys/`, `web/src/editor/wobble.js`, `web/src/fx/flee.js`, `web/src/fx/sound.js`, `web/src/textsize.js` and `web/src/font.js` directly in Node without a browser or Swift build.
+2. Headless UI scenarios (`scripts/ui-test.sh` and `UITestHarness.swift`): 77 scenarios in `tests/ui/*.js` run inside the real compiled macOS app launched with `--ui-test`. The app sets `.accessory` activation policy (`main.swift:10`), places its window at `(-30000, -30000)` with `alphaValue = 0` and `ignoresMouseEvents = true` (`DocumentWindowController.swift:254-272`), disables WebKit window occlusion detection (`DocumentWindowController.swift:228-229`) and dispatches native AppKit and WebKit mouse and key events.
+3. Feature verification (`scripts/verify.sh`): maps features to scenarios via `tests/ui/features.txt`, runs `node --test`, builds the app (or runs `WRITEON_BUILD`), executes requested or all 76 offline scenarios (excluding `ai-live`) and saves `SUMMARY.md`, `summary.json`, logs and PNG snapshots in one evidence directory.
 
 Isolation guards in `AppDelegate.swift:74-109`, `UITestHarness.swift:70-118` and `scripts/ui-test.sh:25-94` ensure scripted runs never disturb the developer's machine: settings live in memory (and any change to persistent `UserDefaults` fails the run), drafts and `keybindings.json` live under `build/results/ui/<scenario>/`, `CFFIXED_USER_HOME` isolates `~/Library`, the keychain is replaced by `MemorySecret`, `AIClient` refuses non-localhost addresses unless `--ai live` is explicit, and any unexpected app activation fails the run.
 
@@ -362,4 +362,4 @@ Historical upstream design specifications live in `docs/superpowers/specs/`:
 - [2026-11-30-apple-silicon-only-design.md](superpowers/specs/2026-11-30-apple-silicon-only-design.md): upstream move to Apple silicon builds from v1.3.0
 - [2026-11-30-bold-italic-design.md](superpowers/specs/2026-11-30-bold-italic-design.md): inline bold and italic behavior and Markdown round-tripping
 
-Many source comments in `Sources/WriteOn/` and `web/src/` cite section numbers from the 11 October 2026 spec. Where the fork adds behavior not in those upstream specs (auto-save and session restore, keybindings, Vim mode, font and text-size settings, keyboard alternative cycling, `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.
+Many source comments in `Sources/WriteOn/` and `web/src/` cite section numbers from the 11 October 2026 spec. Where the fork adds behavior not in those upstream specs (auto-save and session restore, keybindings, keyboard-driven Lab, Vim mode, font and text-size settings, keyboard alternative cycling, `verify.sh`), this document and [Commands, keys and modes](keybindings.md) are the current source of truth.

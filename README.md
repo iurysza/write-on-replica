@@ -12,6 +12,7 @@ This repository is Iury Souza's fork at [iurysza/write-on-replica](https://githu
 - user-editable `keybindings.json` and a modal keymap layer
 - optional Vim mode (normal, insert and visual modes)
 - keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode) and `Tab` typing a tab in the text
+- full keyboard control of **The Lab** (`Cmd+K` to open and close, `Ctrl+J`/`Ctrl+K` or arrow keys for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, plus card and walk-through keys)
 - a four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`)
 - a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`)
 
@@ -45,13 +46,13 @@ Write On layers five tools onto a plain text surface, keeping your writing in on
 - Alternatives stay under the text as hand-drawn underlines for words and sentences, or a margin bar for paragraphs. Rest the pointer on underlined text and press the arrow keys to cycle versions, or place the caret on underlined text and press `Ctrl+N` or `Ctrl+P` (`Tab` and `Shift+Tab` also cycle versions in Vim visual mode). Open the left panel (`Ctrl+Shift+A`) to add versions or type `??` for AI suggestions.
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
-- **The Lab** runs AI passes that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
+- **The Lab** (`Cmd+K`) runs AI passes from the keyboard that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
 - Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, custom `keybindings.json` and optional Vim mode in **Settings > Shortcuts**.
 - Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Documents auto-save as you type with no save prompts on close or quit: untitled pieces stay in `~/Library/Application Support/Write_On/Drafts` and reopen on relaunch, file-backed documents save back to their file automatically, and **Save** / **Save As** stay optional.
 
 ## Main shortcuts
 
-As in the original clips, the app's own shortcuts use Control on macOS, alongside standard Command keys for files, editing and text size. Every action is also in the menu bar, and right-clicking text opens **Alternatives**, **AI Alternatives**, **Ghost** and **Stash**.
+As in the original clips, the app's own shortcuts use Control on macOS, alongside standard Command keys for files, editing, the Lab and text size. Every action is also in the menu bar, and right-clicking text opens **Alternatives**, **AI Alternatives**, **Ghost** and **Stash**.
 
 | Shortcut | Action |
 | --- | --- |
@@ -66,6 +67,7 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Ctrl+Shift+D` | Toggle the Overflow panel |
 | `Ctrl+Return` | Move selected Overflow text into the page |
 | `Ctrl+U` or `M↓` icon | Open the Markdown and saved-file view |
+| `Cmd+K` | Open or close the Lab menu (`Ctrl+J`/`Ctrl+K` or arrows for ideas, `Tab`/`Shift+Tab` for trim levels, `Return` to run, `Escape` to close) |
 | `Ctrl+S` / `Cmd+S`, `Ctrl+O` / `Cmd+O` | Save to a file (optional) or open a file |
 | `Ctrl+Shift+P` | Open X's compose page with the piece |
 | `Cmd+=`, `Cmd+-`, `Cmd+0` | Increase, decrease or reset text size |
@@ -77,8 +79,8 @@ Choose **Write On > Open Keybindings File** (or open **Settings > Shortcuts**) t
 
 Read the guides in `docs/` for full user instructions, architecture and contributor details:
 
-- [User guide](docs/using.md): auto-save, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
-- [Commands, keys and modes](docs/keybindings.md): editing `keybindings.json`, command names, modal keymaps and Vim bindings
+- [User guide](docs/using.md): auto-save, Lab keyboard flow, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
+- [Commands, keys and modes](docs/keybindings.md): editing `keybindings.json`, command names, modal keymaps, Lab keys and Vim bindings
 - [Architecture](docs/architecture.md): the Swift shell, the `WKWebView` editor, the message bridge, auto-save and session restore, AI networking and the keychain, and verification
 - [Development and testing](docs/development.md): scripts, unit tests, `scripts/verify.sh`, headless UI scenarios, benchmarks, signing, versioning and manual checks
 - [Changelog](CHANGELOG.md): release history and unreleased fork changes
