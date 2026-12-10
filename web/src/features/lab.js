@@ -11,7 +11,7 @@
 
 import { TRIM_LEVELS, labRequest } from '../ai/prompts.js';
 import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.js';
-import { offered, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, wordsIn } from '../doc/proposal.js';
+import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, wordsIn } from '../doc/proposal.js';
 import { percentChange, chooseCuts } from '../doc/trim.js';
 import { normalizeBlocks } from '../doc/blocks.js';
 import { cloneGroups } from '../doc/model.js';
@@ -105,6 +105,23 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
 
   // --- the popover ----------------------------------------------------------------------------
 
+  const scopeBar = el('div', 'scope');
+  scopeBar.setAttribute('role', 'group');
+  scopeBar.setAttribute('aria-label', 'Lab scope');
+  scopeBar.hidden = true;
+  const scopeTabs = el('div', 'scope-tabs');
+  const selectionBtn = el('button', 'scope-btn');
+  selectionBtn.type = 'button';
+  selectionBtn.dataset.scope = 'selection';
+  const documentBtn = el('button', 'scope-btn', 'Whole piece');
+  documentBtn.type = 'button';
+  documentBtn.dataset.scope = 'document';
+  scopeTabs.append(selectionBtn, documentBtn);
+  const scopeNote = el('span', 'scope-note');
+  scopeBar.append(scopeTabs, scopeNote);
+  const scopeRule = el('hr', 'scope-rule');
+  scopeRule.hidden = true;
+
   const guide = el('div', 'row guide');
   guide.append(el('span', 'label', 'The Lab guide…'), el('span', 'note', 'what each idea does'));
   const ideas = IDEAS.map(({ kind, label }) => {
@@ -126,11 +143,60 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   const rows = [guide, ...ideas];
   for (const row of rows) row.setAttribute('role', 'menuitem');
   menu.tabIndex = -1;
-  menu.append(guide, el('hr'), ...ideas, el('hr'), levelRow);
+  menu.append(scopeBar, scopeRule, guide, el('hr'), ...ideas, el('hr'), levelRow);
 
   let menuState = openLabMenu(0);
+  let menuScope = null; // null | { range, words, eligible, selected: 'selection' | 'document' }
   let savedFocus = null;
   let pendingOnEsc = null;
+
+  const computeMenuScope = (focus) => {
+    if (focus?.kind !== 'editor') return null;
+    const selection = focus.selection;
+    if (selection && !selection.collapsed) {
+      const stats = scopeStats(editor.blocks, selection);
+      if (stats.range) {
+        return {
+          range: stats.range,
+          words: stats.words,
+          eligible: stats.eligible,
+          selected: stats.eligible ? 'selection' : 'document',
+        };
+      }
+    }
+    if (pass?.scope && pass.mode !== 'failed') {
+      const stats = scopeStats(editor.blocks, pass.scope);
+      if (stats.range && stats.eligible) {
+        return { range: stats.range, words: stats.words, eligible: true, selected: 'selection' };
+      }
+    }
+    return null;
+  };
+
+  const paintScope = () => {
+    const visible = Boolean(menuScope);
+    scopeBar.hidden = !visible;
+    scopeRule.hidden = !visible;
+    if (!menuScope) return;
+    const { words, eligible, selected } = menuScope;
+    selectionBtn.disabled = !eligible;
+    selectionBtn.setAttribute('aria-disabled', eligible ? 'false' : 'true');
+    selectionBtn.textContent = eligible ? `Selection · ${words} words` : `Selection · ${words}/${SCOPED_LAB_MIN_WORDS} words`;
+    selectionBtn.classList.toggle('is-active', eligible && selected === 'selection');
+    selectionBtn.setAttribute('aria-pressed', eligible && selected === 'selection' ? 'true' : 'false');
+    documentBtn.classList.toggle('is-active', !eligible || selected === 'document');
+    documentBtn.setAttribute('aria-pressed', !eligible || selected === 'document' ? 'true' : 'false');
+    scopeNote.textContent = eligible ? '← → switch' : `Selection needs ${SCOPED_LAB_MIN_WORDS}+ words`;
+  };
+
+  const setMenuScope = (target) => {
+    if (!menuScope?.eligible) return;
+    if (target !== 'selection' && target !== 'document') return;
+    menuScope.selected = target;
+    paintScope();
+  };
+
+  const chosenScope = () => (menuScope?.eligible && menuScope.selected === 'selection' ? menuScope.range : null);
 
   const pendingIndex = () => {
     const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? pass.level.id : 'original';
@@ -208,7 +274,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     if (cards.showing()) cards.close();
     if (ui.get('source')) source?.close();
     savedFocus = captureFocus();
+    menuScope = computeMenuScope(savedFocus);
     menuState = openLabMenu(pendingIndex());
+    paintScope();
     paintMenu();
     markPending();
     menu.classList.add('is-open');
@@ -222,20 +290,22 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     menu.classList.remove('is-open');
     if (restore) restoreCaret();
     savedFocus = null;
+    menuScope = null;
   }
 
   function runMenuChoice() {
     const { zone, index } = menuState;
+    const scope = chosenScope();
     closeMenu({ restore: true });
     if (zone === 'level') {
       const level = levelButtons[index];
-      if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
+      if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level), scope);
       return;
     }
     const row = rows[index];
     if (!row) return;
     if (row === guide) cards.open('lab-guide');
-    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind));
+    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
   }
 
   cards.define('lab-guide', () => {
@@ -248,6 +318,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     return [el('h2', 'title', 'The Lab'), ...IDEAS.map(({ label, about }) => entry(label, about)), entry(trims, TRIMS_ABOUT), el('p', 'note', GUIDE_NOTE), el('p', 'hint', 'Esc closes')];
   });
 
+  button.addEventListener('mousedown', (event) => event.preventDefault()); // keep editor selection when opening from button
   button.addEventListener('click', () => (ui.get('lab') ? closeMenu({ restore: true }) : openMenu()));
   menu.addEventListener('mousedown', (event) => event.preventDefault()); // the caret stays where it is
   menu.addEventListener('mouseover', (event) => {
@@ -262,13 +333,19 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     for (const level of levelButtons) level.classList.remove('is-hovered');
   });
   menu.addEventListener('click', (event) => {
+    const scopeButton = event.target.closest('.scope-btn');
+    if (scopeButton) {
+      if (!scopeButton.disabled) setMenuScope(scopeButton.dataset.scope);
+      return;
+    }
     const level = event.target.closest('.level');
     const row = event.target.closest('.row');
     if (!level && !row) return;
+    const scope = chosenScope();
     closeMenu({ restore: true });
-    if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level));
+    if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level), scope);
     else if (row === guide) cards.open('lab-guide');
-    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind));
+    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
   });
   document.addEventListener(
     'mousedown',
@@ -298,7 +375,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
         }
         const chord = chordOf(event);
         const passKeys = [...NATIVE_PASS.flatMap((name) => keys.keymap.keysFor(name, GLOBAL)), ...keys.keymap.keysFor('palette', GLOBAL), 'Cmd+H', 'Cmd+Alt+H'];
-        const action = classifyLabMenuKey(chord, { labKeys: keys.keymap.keysFor('lab', GLOBAL), passKeys });
+        const action = classifyLabMenuKey(chord, {
+          labKeys: keys.keymap.keysFor('lab', GLOBAL),
+          passKeys,
+          canToggleScope: Boolean(menuScope?.eligible),
+        });
         if (action.action === 'pass') return;
         stop(event);
         if (action.action === 'close') closeMenu({ restore: true });
@@ -308,6 +389,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
         } else if (action.action === 'level') {
           menuState = moveLabLevel(menuState, action.delta, levelButtons.length);
           paintMenu();
+        } else if (action.action === 'scope') {
+          setMenuScope(action.scope);
         } else if (action.action === 'run') {
           runMenuChoice();
         }
@@ -355,6 +438,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   // --- the card -------------------------------------------------------------------------------
 
   const name = card.querySelector('.name');
+  const scopeWrap = card.querySelector('.scope-wrap');
+  const scopeBadge = card.querySelector('.scope');
   const state = card.querySelector('.state');
   const hint = card.querySelector('.hint');
   const actions = card.querySelector('.actions');
@@ -371,6 +456,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     const sort = family(kind);
     const walking = mode === 'walking';
     name.textContent = pass.name;
+    const scoped = Boolean(pass.scope);
+    scopeWrap.hidden = !scoped;
+    scopeBadge.textContent = scoped ? 'Selection' : '';
     card.style.width = sort === 'trim' && (mode === 'proposal' || walking) ? `${cardWidth(pass.name)}px` : '';
     hint.textContent = HINTS[sort];
     state.textContent = '';
@@ -392,7 +480,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
       hint.textContent = pass.reason;
     } else if (sort === 'trim') {
       if (pass.partial) hint.textContent = pass.partial;
-      const { before, after } = counts(editor.blocks, pass.proposal, pass.kept);
+      const { before, after } = counts(editor.blocks, pass.proposal, pass.kept, { scopeWords: pass.scopeWords ?? null });
       state.textContent = walking ? `${pass.step + 1} of ${pass.proposal.cuts.length}` : `${before} → ${after} words · ${String(percentChange(before, after)).replace('-', '−')}%`;
       buttons = walking
         ? [
@@ -472,14 +560,39 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
 
   let sweep = null;
 
+  /** Vertical bounds to sweep over: every non-empty block, or only the scoped passage. */
+  function sweepBoxes() {
+    if (!pass?.scope) {
+      return editor.blocks
+        .map((block, index) => (block.runs.length ? editor.blockElement(index).getBoundingClientRect() : null))
+        .filter(Boolean);
+    }
+    const boxes = [];
+    for (const paragraph of pass.paragraphs ?? []) {
+      if (!paragraph.map.length) continue;
+      const start = paragraph.map[0];
+      const end = paragraph.map[paragraph.map.length - 1] + 1;
+      const range = editor.rangeFor(paragraph.block, start, end);
+      const rects = [...range.getClientRects()].filter((rect) => rect.height > 0 && rect.width > 0);
+      if (rects.length > 0) {
+        boxes.push({
+          top: Math.min(...rects.map((rect) => rect.top)),
+          bottom: Math.max(...rects.map((rect) => rect.bottom)),
+        });
+      } else {
+        const rect = range.getBoundingClientRect();
+        if (rect.height > 0) boxes.push({ top: rect.top, bottom: rect.bottom });
+      }
+    }
+    return boxes;
+  }
+
   /** Sends the line down each block of text in turn, top to bottom, and round again. */
   function startSweep() {
     stopSweep();
     if (reducedMotion()) return;
     const origin = page.getBoundingClientRect().top;
-    const boxes = editor.blocks
-      .map((block, index) => (block.runs.length ? editor.blockElement(index).getBoundingClientRect() : null))
-      .filter(Boolean);
+    const boxes = sweepBoxes();
     if (boxes.length === 0) return;
     const frames = boxes.flatMap((box, k) => [
       { offset: k / boxes.length, transform: `translateY(${box.top - origin}px)` },
@@ -653,7 +766,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   }
 
   function fail(reason) {
-    pass = { kind: pass.kind, name: pass.name, level: pass.level, mode: 'failed', reason };
+    pass = { kind: pass.kind, name: pass.name, level: pass.level, scope: pass.scope ?? null, mode: 'failed', reason };
     stopSweep();
     report();
   }
@@ -671,8 +784,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     dismiss();
     if (!kind) return; // Original: nothing proposed
     const { blocks } = editor; // what the answer will be about
-    const paragraphs = offered(blocks, { headings: kind === 'typos' });
-    pass = { kind, name, mode: 'reading', ...options };
+    const scope = options.scope ?? null;
+    const paragraphs = offered(blocks, { headings: kind === 'typos', range: scope });
+    pass = { kind, name, mode: 'reading', ...options, scope, paragraphs };
     const mine = pass;
     timeReading();
     report();
@@ -707,7 +821,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
             else fail(outcome);
             return;
           }
-          pass = { kind, name, mode: 'proposal', ...options, ...outcome, blocks };
+          pass = { kind, name, mode: 'proposal', ...options, scope, paragraphs, ...outcome, blocks };
           stopSweep();
           show(passages(), kind === 'trim' ? 'trim' : 'mark');
           if (kind !== 'trim') pulseMarks(passages());
@@ -731,7 +845,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   // more", chosen some seconds after "Slight trim" was read, is there at once. The answer is
   // kept until the piece changes.
   const trims = { text: null, reading: null }; // reading: { request, settled, outcome, answer, heard }
-  const textOf = (paragraphs) => paragraphs.map(({ n, text }) => `${n}\u0000${text}`).join('\u0001');
+  const scopeKey = (scope) => (scope ? `${scope.start.block}:${scope.start.offset}-${scope.end.block}:${scope.end.offset}` : 'all');
+  const textOf = (paragraphs, scope = null) =>
+    `${scopeKey(scope)}\u0002${paragraphs.map(({ n, block, map, text }) => `${n}\u0000${block}\u0000${map[0] ?? ''}:${map[map.length - 1] ?? ''}\u0000${text}`).join('\u0001')}`;
 
   /** Forgets the answer kept, and calls it off if it is still on its way. */
   function forgetTrims() {
@@ -824,29 +940,33 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
    * What a level comes to, from what the model said: a proposal, or a line to show. Its
    * share is of the words the card counts, and it holds all that the lighter levels take.
    */
-  function levelOf(level, paragraphs, said) {
+  function levelOf(level, paragraphs, said, scopeWords = null) {
     if (typeof said === 'string') return said;
     const lighter = TRIM_LEVELS.filter((other) => other.percent < level.percent).map((other) => other.percent);
-    const items = chooseCuts(paragraphs, said.items, { percent: level.percent, after: lighter, of: wordsIn(editor.blocks) });
+    const total = scopeWords ?? wordsIn(editor.blocks);
+    const items = chooseCuts(paragraphs, said.items, { percent: level.percent, after: lighter, of: total });
     if (items.length === 0) return said.rejected ? NOTHING.rewritten : NOTHING.trim;
     return { proposal: makeProposal(paragraphs, items) };
   }
 
   /** A trim: what could go, to the amount the level asks, is faded where it stands. */
-  function trim(level) {
+  function trim(level, scope = null) {
     if (!level) {
       dismiss(); // Original: nothing proposed
       return;
     }
     putAway(); // one level gives way to another, and an answer on its way is still wanted
-    const paragraphs = offered(editor.blocks);
-    pass = { kind: 'trim', name: level.label, mode: 'reading', level };
+    const stats = scope ? scopeStats(editor.blocks, scope) : null;
+    const activeScope = stats?.range ?? null;
+    const paragraphs = activeScope ? stats.paragraphs : offered(editor.blocks);
+    const scopeWords = activeScope ? stats.words : null;
+    pass = { kind: 'trim', name: level.label, mode: 'reading', level, scope: activeScope, scopeWords, paragraphs };
     if (paragraphs.length === 0) {
       report();
       fail(NOTHING.empty);
       return;
     }
-    const text = textOf(paragraphs);
+    const text = textOf(paragraphs, activeScope);
     if (trims.text !== text) {
       forgetTrims();
       trims.text = text;
@@ -854,7 +974,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     const mine = pass;
     const settle = (said) => {
       if (pass !== mine) return; // put away, or another level chosen, meanwhile
-      const outcome = levelOf(level, paragraphs, said);
+      const outcome = levelOf(level, paragraphs, said, scopeWords);
       // For a thin answer, the card shows how much the AI read. But if the AI reworded each
       // sentence that it gave, the card says that instead.
       const partial = typeof said !== 'string' && thin(said) && (said.items.length > 0 || !said.rejected) ? thinLine(said) : null;
@@ -864,7 +984,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
       }
       // `kept`: the passages revived. `ghosted`: those a walk chose to ghost. The others are
       // still undecided.
-      pass = { kind: 'trim', name: level.label, mode: 'proposal', level, proposal: outcome.proposal, kept: new Set(), ghosted: new Set(), partial };
+      pass = { kind: 'trim', name: level.label, mode: 'proposal', level, scope: activeScope, scopeWords, paragraphs, proposal: outcome.proposal, kept: new Set(), ghosted: new Set(), partial };
       stopSweep();
       unwrap(); // what was faded as the answer came gives way to what the level comes to
       show(passages(), 'trim');
@@ -924,8 +1044,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
   }
 
   /** A marking pass, or the typo pass: what the model points at is underlined. */
-  function mark({ kind, label }) {
-    ask(kind, label, {}, (paragraphs, { items }) => (items.length === 0 ? NOTHING[family(kind)] : { marks: makeMarks(paragraphs, items) }));
+  function mark({ kind, label }, scope = null) {
+    ask(kind, label, { scope }, (paragraphs, { items }) => (items.length === 0 ? NOTHING[family(kind)] : { marks: makeMarks(paragraphs, items) }));
   }
 
   /** Changes the document as the pass proposes, in one step, and puts the pass away. */
@@ -1192,6 +1312,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys }) {
     close: closeMenu,
     dismiss,
     pass: () => pass?.mode ?? null,
+    scope: () => (pass?.scope ? { start: { ...pass.scope.start }, end: { ...pass.scope.end } } : null),
     /** Forgets what the model has said about trimming this piece: the next trim asks afresh. */
     forget: forgetTrims,
     /** Whether what the model said about trimming this piece is kept. */

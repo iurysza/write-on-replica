@@ -94,9 +94,15 @@ Open **Settings > Appearance > Text width** to narrow or widen the writing colum
 
 Press `Cmd+K` (or click **LAB** at the bottom center of the window) to open or close **The Lab** from anywhere in the window. Opening it leaves read mode automatically. **The Lab** runs AI passes that mark or trim your draft without rewriting your sentences.
 
+You can also scope **The Lab** to a selected passage instead of the whole draft (mouse selection, `Shift`+arrow selection, or Vim `v`/`V` visual selection):
+
+- selecting **10 or more non-ghosted words** shows a scope toggle at the top of the Lab menu defaulting to **Selection** (`Selection · N words` vs **Whole piece**; press `Left`/`Right` or click to switch). The pass scans, queries the AI, counts trim percentages, and applies marks, cuts or typo fixes only inside the selection, and the Lab card displays a **Selection** badge. Switching trim levels while a scoped trim is active keeps that scope even after you clear the selection.
+- selecting **fewer than 10 non-ghosted words** shows **Selection** disabled with a `10+ words` note and defaults to **Whole piece**.
+- with no selection (a collapsed caret), no scope bar appears and **The Lab** runs on the whole piece as usual.
+
 **The Lab** works completely by keyboard with Vim mode on or off:
 
-- in the Lab menu, press `Ctrl+J` or `Down` and `Ctrl+K` or `Up` to move through the guide and 6 ideas, `Tab` or `Shift+Tab` to move along the 5 trim levels (wrapping at the ends, starting one step from the active level), `Return` to run the lit choice and `Escape` (or `Cmd+K`) to close and restore focus and caret
+- in the Lab menu, press `Ctrl+J` or `Down` and `Ctrl+K` or `Up` to move through the guide and 6 ideas, `Tab` or `Shift+Tab` to move along the 5 trim levels (wrapping at the ends, starting one step from the active level), `Left` or `Right` to toggle between **Selection** and **Whole piece** when an eligible selection is active, `Return` to run the lit choice and `Escape` (or `Cmd+K`) to close and restore focus and caret
 - on a pass card, buttons show their active shortcuts: `Cmd+Return` runs **Ghost all** or **Fix all**, `Shift+Cmd+Return` starts **Walk through** and `Escape` dismisses the pass
 - during a walk-through, press `g`, `r`, `n` or `c` on a trim (**Ghost**, **Revive**, **Next**, **Cancel**), `f` or `k` on typos (**Fix**, **Keep**) and `Escape` to return to the proposal summary
 

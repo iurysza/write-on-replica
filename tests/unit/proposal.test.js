@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offered, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix } from '../../web/src/doc/proposal.js';
-import { alignDeletion } from '../../web/src/doc/trim.js';
+import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix } from '../../web/src/doc/proposal.js';
+import { alignDeletion, chooseCuts, trimUnits, sentenceCuts } from '../../web/src/doc/trim.js';
 import { htmlToBlocks, blocksToHtml, plainText } from '../../web/src/doc/format.js';
 import { textOf, normalizeBlocks, insertText, deleteRange, splitBlock, mergeBackward } from '../../web/src/doc/blocks.js';
 
@@ -376,4 +376,176 @@ test('a position keeps to the words beside it when a fix is made', () => {
   assert.deepEqual(moved(2, 15), at(2, 15), 'just before it: where it was');
   assert.deepEqual(moved(2, 20), at(2, 18), 'inside what is fixed: at the end of the new words');
   assert.deepEqual(moved(4, 3), at(4, 3), 'in another paragraph: where it was');
+});
+
+// --- scoped Lab offering, word counting and isolation ----------------------------------------------
+
+test('SCOPED_LAB_MIN_WORDS is 10 and null or collapsed ranges keep full-document offered behavior', () => {
+  assert.equal(SCOPED_LAB_MIN_WORDS, 10);
+  const blocks = B(DOC);
+  const full = offered(blocks);
+  assert.deepEqual(offered(blocks, { range: null }), full);
+  assert.deepEqual(offered(blocks, { range: { start: at(2, 5), end: at(2, 5) } }), full);
+  assert.deepEqual(scopeStats(blocks, { start: at(2, 5), end: at(2, 5) }), { range: null, words: 0, eligible: false, paragraphs: [] });
+});
+
+test('single-paragraph partial slice trims outer whitespace and maps every character back to its exact block offset', () => {
+  const line = 'Before the selected passage.  Much of the trouble, in my view, comes from wanting it all.  After the selection.';
+  const blocks = B(`<p>${line}</p>`);
+  const start = line.indexOf('  Much');
+  const end = line.indexOf('  After') + 2; // includes leading and trailing double spaces
+  const paragraphs = offered(blocks, { range: { start: at(0, start), end: at(0, end) } });
+  assert.equal(paragraphs.length, 1);
+  assert.equal(paragraphs[0].n, 1);
+  assert.equal(paragraphs[0].block, 0);
+  assert.equal(paragraphs[0].text, 'Much of the trouble, in my view, comes from wanting it all.');
+  assert.equal(paragraphs[0].map.length, paragraphs[0].text.length);
+  for (let i = 0; i < paragraphs[0].text.length; i++) {
+    assert.equal(line[paragraphs[0].map[i]], paragraphs[0].text[i], `offset ${i} matches exact char`);
+  }
+  assert.equal(paragraphs[0].map[0], line.indexOf('Much'));
+  assert.equal(paragraphs[0].map.at(-1), line.indexOf('all.') + 3);
+});
+
+test('multi-paragraph selection slices partial start, full middle, and partial end blocks cleanly', () => {
+  const p0 = 'Untouched intro paragraph above the selection.';
+  const p1 = 'Prefix outside. First selected sentence carries real weight here.';
+  const p2 = 'Middle paragraph is completely inside the selection with extra filler words.';
+  const p3 = 'Final selected part stops right here. Suffix outside stays untouched.';
+  const p4 = 'Untouched closing paragraph below.';
+  const blocks = B(`<p># Heading</p><p>${p0}</p><p>${p1}</p><p><br></p><p>${p2}</p><p>${p3}</p><p>${p4}</p>`);
+  const range = {
+    start: at(2, p1.indexOf('First')),
+    end: at(5, p3.indexOf('here.') + 5),
+  };
+  const paragraphs = offered(blocks, { range });
+  assert.deepEqual(
+    paragraphs.map(({ n, block, text }) => ({ n, block, text })),
+    [
+      { n: 1, block: 2, text: 'First selected sentence carries real weight here.' },
+      { n: 2, block: 4, text: p2 },
+      { n: 3, block: 5, text: 'Final selected part stops right here.' },
+    ],
+  );
+  for (const p of paragraphs) {
+    const whole = textOf(blocks[p.block]);
+    for (let i = 0; i < p.text.length; i++) assert.equal(whole[p.map[i]], p.text[i]);
+  }
+});
+
+test('reversed selection endpoints normalize identically to forward selections', () => {
+  const blocks = B(DOC);
+  const forward = { start: at(2, 8), end: at(4, 24) };
+  const reversed = { start: at(4, 24), end: at(2, 8) };
+  assert.deepEqual(offered(blocks, { range: reversed }), offered(blocks, { range: forward }));
+  assert.deepEqual(scopeStats(blocks, reversed), scopeStats(blocks, forward));
+});
+
+test('ghosted runs are excluded from scoped word count and offered text with gaps closed', () => {
+  const html = '<p>Lead <span data-ghost>ghosted words do not count at all here </span>one two three <span data-ghost>ignored</span>, four five six seven eight nine ten tail.</p>';
+  const blocks = B(html);
+  const whole = textOf(blocks[0]);
+  const start = whole.indexOf('ghosted');
+  const end = whole.indexOf(' tail.');
+  const stats = scopeStats(blocks, { start: at(0, start), end: at(0, end) });
+  assert.equal(stats.paragraphs.length, 1);
+  assert.equal(stats.paragraphs[0].text, 'one two three, four five six seven eight nine ten');
+  assert.equal(stats.words, 10);
+  assert.equal(stats.eligible, true);
+  for (let i = 0; i < stats.paragraphs[0].text.length; i++) {
+    assert.equal(whole[stats.paragraphs[0].map[i]], stats.paragraphs[0].text[i]);
+  }
+
+  // Selecting only ghosted text yields 0 words and is ineligible.
+  const ghostOnly = scopeStats(blocks, { start: at(0, whole.indexOf('ghosted')), end: at(0, whole.indexOf('one')) });
+  assert.equal(ghostOnly.words, 0);
+  assert.equal(ghostOnly.eligible, false);
+  assert.deepEqual(ghostOnly.paragraphs, []);
+});
+
+test('9-word selection is ineligible and 10-word selection is eligible', () => {
+  const nine = 'one two three four five six seven eight nine';
+  const ten = `${nine} ten`;
+  const blocksNine = B(`<p>${nine}</p>`);
+  const blocksTen = B(`<p>${ten}</p>`);
+  const s9 = scopeStats(blocksNine, { start: at(0, 0), end: at(0, nine.length) });
+  const s10 = scopeStats(blocksTen, { start: at(0, 0), end: at(0, ten.length) });
+  assert.deepEqual([s9.words, s9.eligible], [9, false]);
+  assert.deepEqual([s10.words, s10.eligible], [10, true]);
+});
+
+test('headings inside a selection are skipped for trims/marks and included for typos', () => {
+  const blocks = B('<p># Teh heading title</p><p>One two three four five six seven eight nine ten words here.</p>');
+  const range = { start: at(0, 0), end: at(1, textOf(blocks[1]).length) };
+  assert.deepEqual(offered(blocks, { range }).map((p) => [p.block, p.text]), [
+    [1, 'One two three four five six seven eight nine ten words here.'],
+  ]);
+  assert.deepEqual(offered(blocks, { headings: true, range }).map((p) => [p.block, p.text]), [
+    [0, 'Teh heading title'],
+    [1, 'One two three four five six seven eight nine ten words here.'],
+  ]);
+});
+
+test('scoped trim counts and cuts against selection word total and leaves text outside selection untouched', () => {
+  const filler = Array.from({ length: 200 }, (_, i) => `word${i}`).join(' ');
+  const target =
+    'In my view, this first sentence has really quite obvious padding here. ' +
+    'This second sentence says something very important and should stay completely intact. ' +
+    'This third sentence is extra fluff that can easily go right now.';
+  const html = `<p>${filler}.</p><p>Keep prefix untouched. ${target} Keep suffix untouched.</p><p>${filler}.</p>`;
+  const blocks = B(html);
+  const p1 = textOf(blocks[1]);
+  const range = { start: at(1, p1.indexOf(target)), end: at(1, p1.indexOf(target) + target.length) };
+  const stats = scopeStats(blocks, range);
+  assert.equal(stats.eligible, true);
+  assert.equal(stats.words, 36);
+
+  // Build sentence cuts for the 3 sentences inside the selection.
+  const units = trimUnits(stats.paragraphs);
+  assert.equal(units.length, 3);
+  const found = [
+    { ...units[0], need: 5, ...sentenceCuts(units[0], 'This first sentence has obvious padding here.') }, // loses 5 words
+    { ...units[1], need: 5, runs: [], caseFixes: [] },
+    { ...units[2], need: 2, runs: [], caseFixes: [] }, // 12 words, can go whole if needed
+  ];
+
+  // With of: stats.words (36), a 10% trim targets ~4 words (takes the 5-word padding cut only, NOT the 12-word sentence!).
+  // If it mistakenly used the 440-word full doc, 10% would be 44 words and would cut the 12-word sentence too!
+  const items = chooseCuts(stats.paragraphs, found, { percent: 10, after: [], of: stats.words });
+  const proposal = makeProposal(stats.paragraphs, items);
+  assert.deepEqual(counts(blocks, proposal, new Set(), { scopeWords: stats.words }), { before: 36, after: 31 });
+
+  const made = ghostProposal(blocks, proposal);
+  // Surrounding blocks are byte-for-byte identical references.
+  assert.equal(made[0], blocks[0]);
+  assert.equal(made[2], blocks[2]);
+  // Prefix and suffix in the partially selected paragraph are untouched and unghosted.
+  const madeHtml = H([made[1]]);
+  assert.ok(madeHtml.startsWith('<p>Keep prefix untouched. <span data-ghost>In my view, </span>'), madeHtml);
+  assert.ok(madeHtml.endsWith(' Keep suffix untouched.</p>'), madeHtml);
+  assert.equal(textOf(made[1]), p1, 'no characters deleted, only ghosted inside selection');
+});
+
+test('scoped typo fixes land at exact offsets and leave outside text byte-for-byte untouched', () => {
+  const p0 = 'Teh typo outside the selection must stay untouched.';
+  const p1 = 'Prefix teh outside. Here teh selected passage has has ten words in this exact slice. Suffix teh outside.';
+  const blocks = B(`<p>${p0}</p><p>${p1}</p>`);
+  const slice = 'Here teh selected passage has has ten words in this exact slice.';
+  const start = p1.indexOf(slice);
+  const range = { start: at(1, start), end: at(1, start + slice.length) };
+  const paragraphs = offered(blocks, { headings: true, range });
+  assert.equal(paragraphs.length, 1);
+  const tehAt = paragraphs[0].text.indexOf('teh');
+  const hasAt = paragraphs[0].text.indexOf('has has');
+  const marks = makeMarks(paragraphs, [
+    { n: 1, start: tehAt, end: tehAt + 3, reason: 'Misspelled.', replace: 'the' },
+    { n: 1, start: hasAt, end: hasAt + 7, reason: 'Doubled.', replace: 'has' },
+  ]);
+  const fixed = applyFixes(blocks, marks);
+  assert.equal(fixed[0], blocks[0], 'paragraph above selection is untouched');
+  assert.equal(
+    textOf(fixed[1]),
+    'Prefix teh outside. Here the selected passage has ten words in this exact slice. Suffix teh outside.',
+    'only the slips inside the selected range were replaced',
+  );
 });

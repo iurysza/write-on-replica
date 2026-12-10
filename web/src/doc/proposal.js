@@ -10,46 +10,98 @@ import { countWords } from './text.js';
 import { rewriteBlock, setGhost } from './blocks.js';
 import { applyCuts } from './trim.js';
 
+export const SCOPED_LAB_MIN_WORDS = 10;
+
+const blockLength = (block) => block.runs.reduce((n, piece) => n + piece.text.length, 0);
+
+/**
+ * Normalizes a selection range `{ start: { block, offset }, end: { block, offset } }`
+ * against `blocks`: clamps bounds, orders reversed endpoints, and returns null when empty
+ * or collapsed.
+ */
+function normalizeRange(blocks, range) {
+  if (!range?.start || !range?.end || blocks.length === 0) return null;
+  const clamp = (pos) => {
+    const block = Math.max(0, Math.min(blocks.length - 1, pos.block));
+    const offset = Math.max(0, Math.min(blockLength(blocks[block]), pos.offset));
+    return { block, offset };
+  };
+  let start = clamp(range.start);
+  let end = clamp(range.end);
+  if (start.block > end.block || (start.block === end.block && start.offset > end.offset)) {
+    [start, end] = [end, start];
+  }
+  if (start.block === end.block && start.offset === end.offset) return null;
+  return { start, end };
+}
+
 /**
  * The paragraphs that the model gets, numbered from 1. The list has no blank lines and no
  * ghosted text. It has headings only when `headings` is true: the typo pass reads them.
+ * When `range` is a non-collapsed `{ start, end }`, only text intersecting `[start, end]`
+ * is offered, trimmed of leading/trailing whitespace while keeping `map` exact.
  * Where this function removes ghosted text, it also closes the gap. Thus the model does not
  * see two spaces, or a space before a comma, that the page does not have.
  * @returns {Array<{n: number, block: number, text: string, map: number[]}>} `map[i]` is
  *   where character `i` of `text` stands in the block's own text
  */
-export function offered(blocks, { headings = false } = {}) {
+export function offered(blocks, { headings = false, range = null } = {}) {
+  const scope = normalizeRange(blocks, range);
   const paragraphs = [];
   blocks.forEach((block, index) => {
     if (block.kind !== 'p' && !(headings && block.kind === 'h')) return;
+    if (scope && (index < scope.start.block || index > scope.end.block)) return;
+    const total = blockLength(block);
+    const sliceStart = scope && index === scope.start.block ? scope.start.offset : 0;
+    const sliceEnd = scope && index === scope.end.block ? scope.end.offset : total;
+    if (sliceStart >= sliceEnd) return;
     let text = '';
     let map = [];
     let at = 0;
     let dropped = true; // so that space at the very start goes the same way
     for (const piece of block.runs) {
+      const runStart = at;
+      const runEnd = at + piece.text.length;
+      at = runEnd;
+      const lo = Math.max(runStart, sliceStart);
+      const hi = Math.min(runEnd, sliceEnd);
+      if (lo >= hi) continue;
       if (piece.ghost) {
         dropped = true;
       } else {
+        const sub = lo === runStart && hi === runEnd ? piece.text : piece.text.slice(lo - runStart, hi - runStart);
         let from = 0;
         if (dropped) {
-          const space = /^\s*/.exec(piece.text)[0].length;
+          const space = /^\s*/.exec(sub)[0].length;
           if (space && (text === '' || /\s$/.test(text))) from = space;
-          if (/[,.;:!?]/.test(piece.text[from] ?? '')) {
+          if (/[,.;:!?]/.test(sub[from] ?? '')) {
             const kept = text.trimEnd().length;
             text = text.slice(0, kept);
             map = map.slice(0, kept);
           }
-          dropped = from === piece.text.length; // nothing of it left: the gap is still open
+          dropped = from === sub.length; // nothing of it left: the gap is still open
         }
-        text += piece.text.slice(from);
-        for (let i = from; i < piece.text.length; i++) map.push(at + i);
+        text += sub.slice(from);
+        for (let i = from; i < sub.length; i++) map.push(lo + i);
       }
-      at += piece.text.length;
     }
     const kept = text.trimEnd().length;
     if (kept) paragraphs.push({ n: paragraphs.length + 1, block: index, text: text.slice(0, kept), map: map.slice(0, kept) });
   });
   return paragraphs;
+}
+
+/**
+ * Summarizes a selection range for scoped Lab passes: normalized range, non-ghosted word
+ * count inside the offered slice, whether it meets the minimum word count, and the offered
+ * paragraphs themselves.
+ */
+export function scopeStats(blocks, range, { headings = false } = {}) {
+  const normalized = normalizeRange(blocks, range);
+  if (!normalized) return { range: null, words: 0, eligible: false, paragraphs: [] };
+  const paragraphs = offered(blocks, { headings, range: normalized });
+  const words = paragraphs.reduce((sum, paragraph) => sum + countWords(paragraph.text), 0);
+  return { range: normalized, words, eligible: words >= SCOPED_LAB_MIN_WORDS, paragraphs };
 }
 
 /** The stretches of its block that `start`..`end` of a paragraph's offered text cover. */
@@ -110,11 +162,12 @@ export function wordsIn(blocks) {
 
 /**
  * The numbers on the card: words now and words once the cuts are made. Every word that is
- * not ghosted counts, headings included.
+ * not ghosted counts, headings included. For a scoped trim, `scopeWords` supplies the
+ * word count of the selected passage so the change is measured against the selection.
  * @param kept ids of the cuts the writer has chosen to keep
  */
-export function counts(blocks, proposal, kept = new Set()) {
-  const before = wordsIn(blocks);
+export function counts(blocks, proposal, kept = new Set(), { scopeWords = null } = {}) {
+  const before = scopeWords ?? wordsIn(blocks);
   let after = before;
   for (const paragraph of proposal.paragraphs) {
     after += countWords(trimmed(proposal, paragraph, kept)) - countWords(paragraph.text);

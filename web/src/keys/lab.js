@@ -72,13 +72,15 @@ export function hoverLabRow(state, rowIndex) {
  * Every key other than native window/app shortcuts (`passKeys`) is either handled or blocked
  * so nothing reaches the editor, Vim mode, or WebKit editing bindings (such as Ctrl+K).
  */
-export function classifyLabMenuKey(chord, { labKeys = [], passKeys = [] } = {}) {
+export function classifyLabMenuKey(chord, { labKeys = [], passKeys = [], canToggleScope = false } = {}) {
   if (!chord) return { action: 'pass' };
   if (chord === 'Escape') return { action: 'close' };
   if (chord === 'Down' || chord === 'Ctrl+J') return { action: 'row', delta: 1 };
   if (chord === 'Up' || chord === 'Ctrl+K') return { action: 'row', delta: -1 };
   if (chord === 'Tab') return { action: 'level', delta: 1 };
   if (chord === 'Shift+Tab') return { action: 'level', delta: -1 };
+  if (canToggleScope && chord === 'Left') return { action: 'scope', scope: 'selection' };
+  if (canToggleScope && chord === 'Right') return { action: 'scope', scope: 'document' };
   if (chord === 'Return') return { action: 'run' };
   if (labKeys.includes(chord)) return { action: 'close' };
   if (passKeys.includes(chord)) return { action: 'pass' };

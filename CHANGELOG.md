@@ -6,6 +6,15 @@ release that brings it.
 
 ## Unreleased
 
+- Scoped passes in **The Lab**: select 10 or more non-ghosted words (by mouse, `Shift`+arrows, or
+  Vim `v`/`V` visual mode) before opening **The Lab** (`Cmd+K`, **LAB** button, or Command Palette)
+  to scan, query the AI, trim, mark, and fix typos strictly inside the selected passage. The Lab
+  popover shows a compact **Selection** / **Whole piece** toggle (`Left`/`Right` or click) when text
+  is selected, defaulting to **Selection** at 10+ words and disabling **Selection** with a word-count
+  hint below 10 words, while staying hidden on a collapsed caret. Scoped passes sweep the scan line
+  only over the selected text bounds, display a **Selection** badge on the Lab card, count trim
+  percentages against the selected word total, isolate trim cache keys by block/offset range,
+  preserve active pass scope when switching trim levels, and leave all surrounding text untouched.
 - Added a `Cmd+P` Command Palette (**View ▸ Command Palette**) for triggering any command from
   anywhere in the window (Read mode, Normal/Insert/Visual Vim modes, Overflow, or over open
   cards and popovers). Commands pull dynamically from the live keymap catalog with live active

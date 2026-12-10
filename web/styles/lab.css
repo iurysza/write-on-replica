@@ -41,6 +41,67 @@
     visibility 0s linear 0s;
 }
 
+#labmenu .scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 12px;
+  padding: 0 4px 2px;
+  font: 400 12px/20px var(--mono);
+}
+#labmenu .scope[hidden],
+#labmenu .scope-rule[hidden],
+#labcard .scope-wrap[hidden] {
+  display: none;
+}
+#labmenu .scope-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#labmenu .scope-btn {
+  height: 24px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--popover-edge);
+  border-radius: 5px;
+  background: none;
+  color: var(--dim-text);
+  font: 400 12px/22px var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+#labmenu .scope-btn:hover:not(:disabled) {
+  background: var(--row-lit);
+  color: var(--text);
+}
+#labmenu .scope-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+#labmenu .scope-btn.is-active {
+  background: var(--level-lit);
+  border-color: var(--accent);
+  color: var(--text);
+}
+#labmenu .scope-btn:disabled {
+  color: var(--off-text);
+  border-color: var(--popover-edge);
+  background: none;
+  cursor: default;
+}
+#labmenu .scope-note {
+  color: var(--dim-text);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 #labmenu .row {
   display: flex;
   justify-content: space-between;
@@ -178,6 +239,16 @@
 }
 #labcard .name {
   font-weight: 700;
+}
+#labcard .scope {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--popover-edge);
+  border-radius: 999px;
+  background: var(--palette-group-bg);
+  color: var(--dim-text);
+  font: 400 10.5px/16px var(--mono);
+  vertical-align: 1px;
 }
 /* With the space before it, 12px after the name. */
 #labcard .state {
@@ -339,6 +410,7 @@
     transition: opacity 140ms ease;
   }
   #labmenu .level:active,
+  #labmenu .scope-btn:active:not(:disabled),
   #labcard .actions button:active {
     transform: none;
   }
