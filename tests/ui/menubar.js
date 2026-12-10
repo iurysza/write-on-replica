@@ -199,17 +199,29 @@ t.equal((await asked()).length, 7, 'and is not asked for twice');
 await pick('File', 'Post to X');
 await t.until(async () => (await t.call('test.opened')).urls.length === 1, 1500, 'File ▸ Post to X to open the compose window');
 
-// Close asks before unsaved changes are lost.
-editor.focus();
-editor.select({ block: 0, offset: 0 });
-await t.settle();
-await t.type('Unsaved. ');
-await t.until(async () => (await shell()).dirty, 1500, 'the shell to hear of the change');
-await answer({ unsaved: 'cancel' });
-await pick('File', 'Close');
-await t.until(async () => (await asked()).length === 8, 1500, 'File ▸ Close to ask about the changes');
-t.equal((await asked())[7], ['unsaved', 'menu-2'], 'by the document’s name');
-t.equal((await shell()).dirty, true, 'Cancel leaves the window open and the changes unsaved');
+// File ▸ Close runs real performClose -> windowShouldClose -> flush -> window.close with no prompt.
+await t.call('test.multiWindow', { enabled: true });
+await pick('File', 'New');
+await t.until(async () => {
+  const s = await shell();
+  return s.openWindows.length === 2 && s.openWindows[1].ready;
+}, 4000, 'a real second window to open for File ▸ Close');
+await t.call('test.window', {
+  index: 1,
+  action: 'eval',
+  js: `window.writeOn.editor.focus(); document.execCommand('insertText', false, '# Menu Close\\nFlushed from File > Close.');`,
+});
+{
+  const before = (await asked()).length;
+  t.equal(await pick('File', 'Close'), true, 'File ▸ Close can be chosen from the menu');
+  await t.until(async () => (await shell()).openWindows.length === 1, 3000, 'File ▸ Close to flush and close the window');
+  t.equal((await asked()).length, before, 'no unsaved-changes dialog was shown');
+  const s = await shell();
+  t.assert(s.drafts.some((d) => d.name === 'Menu Close' && d.closed && d.text.includes('Flushed from File > Close.')), 'closed untitled window flushed to Drafts');
+  const recent = titles(await menu('File', 'Open Recent'));
+  t.assert(recent.includes('Menu Close'), 'and is listed under Open Recent ▸ Drafts');
+}
+await t.call('test.multiWindow', { enabled: false });
 
 // --- typing is left as typed -----------------------------------------------------------------------
 

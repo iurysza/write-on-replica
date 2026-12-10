@@ -54,20 +54,21 @@ await answer({ save: null });
 await t.key('s', { ctrl: true });
 await told(async () => (await asked()).length === 1, 'Ctrl+S to ask where to save');
 t.equal(await asked(), [['save', 'Write it more than one way.md', null]], 'offering the name of the first heading');
-t.equal([unsaved(), (await shell()).file], [true, null], 'calling the panel off saves nothing');
+t.equal((await shell()).file, null, 'calling the panel off saves to no external file');
 t.equal(ui.get('read'), false, 'and the tools stay as they were');
 
-// Unsaved work is copied aside every few seconds, against a crash.
+// Untitled work is auto-saved into the app's own Drafts folder and clears the edited dot.
 {
-  const s = await told((state) => state.drafts.length === 1 && state, 'a copy of the unsaved work to be kept', KEPT_MS);
+  const s = await told((state) => state.drafts.length === 1 && !state.dirty && !state.edited && state, 'the untitled work to be auto-saved', KEPT_MS);
   t.same(s?.drafts[0].text ?? '', asIs(), 'the copy is the file as it would be saved');
   t.equal([s?.drafts[0].name, s?.drafts[0].file], ['Write it more than one way', null], 'under the name the document goes by');
+  t.equal(unsaved(), false, 'Save icon dims once auto-saved');
 }
 
-// Taking the change back leaves nothing unsaved, and nothing to keep a copy of.
+// Taking the change back to the untouched welcome piece drops the draft.
 await t.key('z', { meta: true });
-await t.until(() => !unsaved(), 2500, 'undoing the change to dim the Save icon again');
-await told((s) => !s.dirty && !s.edited && s.drafts.length === 0, 'the shell to drop the copy');
+await told((s) => !s.dirty && !s.edited && s.drafts.length === 0, 'the shell to drop the welcome draft');
+t.equal(unsaved(), false, 'Save icon stays dim');
 
 // --- opening --------------------------------------------------------------------------------------
 
@@ -122,13 +123,12 @@ commands.run('save-as');
   t.assert((await onDisk('other.md')).startsWith('# A file from elsewhere\n\nNow, Its second'), 'and the old one is as it was last saved');
 }
 
-// A panel called off, or a file that cannot be written, leaves the work unsaved and says so.
+// A Save As panel called off, or a destination that cannot be written, keeps the current file and reports failure.
 await typeAt(2, 0, 'Then ');
 await answer({ save: null });
 commands.run('save-as');
 await told(async () => (await asked()).length === 4, 'the panel to be asked');
-await t.until(() => unsaved(), 1500, 'the Save icon to light for the change');
-t.equal([unsaved(), (await shell()).file], [true, 'copy.md'], 'called off: still unsaved, still the same file');
+t.equal((await shell()).file, 'copy.md', 'called off: still the same file');
 await answer({ save: 'no-such-folder/lost.md' });
 commands.run('save-as');
 await told(async () => (await asked()).length === 6, 'the failure to be reported');
@@ -136,8 +136,11 @@ await told(async () => (await asked()).length === 6, 'the failure to be reported
   const [panel, alert] = (await asked()).slice(4);
   t.equal([panel[0], alert[0], alert[1]], ['save', 'tell', 'The document “copy” could not be saved as “lost.md”.'], 'a file that cannot be written is reported');
   t.assert(alert[2].length > 10, `with the system's reason: ${alert[2]}`);
-  t.equal([unsaved(), (await shell()).file], [true, 'copy.md'], 'and the document stays open, unsaved, under its own name');
+  t.equal((await shell()).file, 'copy.md', 'and the document stays open under its own name');
 }
+// Meanwhile the edit auto-saves back to copy.md.
+await told((s) => !s.dirty && !s.edited, 'auto-save to persist the edit to copy.md');
+t.same(await onDisk('copy.md'), asIs(), 'copy.md has the auto-saved edit');
 
 // With something in the window already, a file opens in a window of its own.
 await t.writeFile('third.md', base64('# Third\n\nPlain.\n'));
@@ -168,75 +171,69 @@ await told(async () => (await asked()).length === 10, 'the failure to be reporte
 await t.call('test.openFiles', { names: ['third.md'] });
 await told((s) => s.windows.length === 2, 'a file from Finder to ask for its window');
 
-// --- before changes are lost ----------------------------------------------------------------------
+// --- closing and quitting never prompt -----------------------------------------------------------
 
-// Closing asks first, and Cancel keeps the window.
-await answer({ unsaved: 'cancel' });
-t.equal((await t.call('test.close')).closes, false, 'Cancel keeps the window open');
-t.equal((await asked())[10], ['unsaved', 'copy', null], 'the question names the document');
-// Save saves, and then the window may go.
-await answer({ unsaved: 'save' });
-t.equal((await t.call('test.close')).closes, true, 'Save lets it close');
-t.same(await onDisk('copy.md'), asIs(), 'with the changes on disk');
-await t.until(() => !unsaved(), 2500, 'the document to be saved');
-// With nothing unsaved there is nothing to ask.
-t.equal((await t.call('test.close')).closes, true, 'a saved document closes without a question');
-t.equal((await asked()).length, 12, 'none was asked');
-
-// Quitting asks about each unsaved document in the same way.
-await typeAt(2, 0, 'Last, ');
-await told((s) => s.dirty, 'the shell to hear of the change');
-await answer({ unsaved: 'cancel' });
-t.equal((await t.call('test.quit')).quits, false, 'Cancel calls the quit off');
-await told((s) => s.drafts.length === 1, 'the unsaved work to be copied aside meanwhile', KEPT_MS);
-await answer({ unsaved: 'discard' });
-t.equal((await t.call('test.quit')).quits, true, "Don't Save lets it go");
-t.assert((await onDisk('copy.md')).startsWith('# A file from elsewhere\n\nThen And Now,'), 'the file keeps what was last saved');
-t.equal((await shell()).drafts.length, 0, 'and the copy is thrown away with the changes');
-
-// If the page has to start over, it gets back what was being written, not what was first opened.
-await typeAt(2, 0, 'Again, ');
-await told((s) => s.drafts.length === 1, 'the unsaved work to be copied aside', KEPT_MS);
+// Closing right after a keystroke flushes to the file and never asks "Save?".
+await typeAt(2, 0, 'Closed, ');
 {
-  const again = await t.call('test.restart');
-  t.equal([again.kind, again.name], ['recovered', 'copy.md'], 'unsaved work comes back as unsaved work, still belonging to its file');
-  t.same(again.text, asIs(), 'as it was last copied aside');
+  const before = (await asked()).length;
+  t.equal((await t.call('test.close')).closes, true, 'closing succeeds without prompting');
+  t.equal((await asked()).length, before, 'no dialog was shown on close');
+  t.same(await onDisk('copy.md'), asIs(), 'with the latest keystrokes flushed to disk');
 }
-await t.key('s', { ctrl: true });
-await told((s) => !s.dirty && s.drafts.length === 0, 'the document to be saved');
+
+// Quitting right after a keystroke flushes to the file and never asks "Save?".
+await typeAt(2, 0, 'Last, ');
+{
+  const before = (await asked()).length;
+  t.equal((await t.call('test.quit')).quits, true, 'quitting succeeds without prompting');
+  t.equal((await asked()).length, before, 'no dialog was shown on quit');
+  t.same(await onDisk('copy.md'), asIs(), 'with the latest keystrokes flushed to disk');
+  t.equal((await shell()).drafts.length, 0, 'no stray draft needed once written to the file');
+}
+
+// If the page has to start over after auto-save, it gets back the latest text from its file.
+await typeAt(2, 0, 'Again, ');
+await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-save to write the edit to copy.md', KEPT_MS);
 {
   const again = await t.call('test.restart');
-  t.equal([again.kind, again.name], ['file', 'copy.md'], 'saved work comes back from its file');
+  t.equal([again.kind, again.name], ['file', 'copy.md'], 'auto-saved work comes back from its file');
   t.same(again.text, asIs(), 'as it is on disk');
 }
 
 // --- a file that something else has changed -------------------------------------------------------
 
-// Another editor, a sync or a script may change the file while it is open here. Saving then
-// asks first, and does not write over their work unasked. (Found in review.)
+// Another editor, a sync or a script may change the file while it is open here. Auto-save
+// never overwrites their work: it keeps a fallback copy in Drafts and marks the document edited.
+// Explicit Save still asks before replacing, and closing/quitting never blocks on a dialog.
 {
   const ELSEWHERE = '# A file from elsewhere\n\nRewritten by another editor while it was open here.\n';
   await t.writeFile('copy.md', base64(ELSEWHERE));
   await typeAt(2, 0, 'Meanwhile, ');
-  const before = (await asked()).length;
+  await told((s) => s.problem === 'conflict' && s.drafts.length === 1, 'auto-save to keep a fallback copy on external change');
+  t.same(await onDisk('copy.md'), ELSEWHERE, 'auto-save leaves what the other editor wrote');
+  t.equal([unsaved(), (await shell()).dirty, (await shell()).edited], [true, true, true], 'Save icon and edited dot stay lit on conflict');
 
+  const before = (await asked()).length;
   await answer({ changed: 'cancel' });
   await t.key('s', { ctrl: true });
-  await told(async () => (await asked()).length === before + 1, 'saving to ask about the changed file');
+  await told(async () => (await asked()).length === before + 1, 'explicit Save to ask about the changed file');
   t.equal((await asked()).at(-1), ['changed', 'copy.md', null], 'the question names the file');
   t.same(await onDisk('copy.md'), ELSEWHERE, 'Cancel leaves what the other editor wrote');
-  await t.until(() => unsaved(), 1500, 'the Save icon to light for the change');
-  t.equal([unsaved(), (await shell()).dirty, (await shell()).file], [true, true, 'copy.md'], 'and leaves this window as it was: unsaved, on the same file');
+  t.equal([unsaved(), (await shell()).dirty, (await shell()).file], [true, true, 'copy.md'], 'and leaves this window edited on the same file');
 
-  // The same on the way out of the window: Save there does not get past the question either.
-  await answer({ unsaved: 'save' }, { changed: 'cancel' });
-  t.equal((await t.call('test.close')).closes, false, 'closing with Save, and then Cancel, keeps the window');
-  t.same(await onDisk('copy.md'), ELSEWHERE, 'and the file');
+  // Closing while in conflict still asks nothing and keeps both the external file and fallback draft.
+  const beforeClose = (await asked()).length;
+  t.equal((await t.call('test.close')).closes, true, 'closing in conflict does not block');
+  t.equal((await asked()).length, beforeClose, 'no dialog shown on close');
+  t.same(await onDisk('copy.md'), ELSEWHERE, 'external file stays intact');
+  t.equal((await shell()).drafts.length, 1, 'fallback draft is preserved');
 
   await answer({ changed: 'save' });
   await t.key('s', { ctrl: true });
   await t.until(() => !unsaved(), 2500, 'Save Anyway to save');
   t.same(await onDisk('copy.md'), asIs(), 'Save Anyway writes this window’s text');
+  t.equal((await shell()).drafts.length, 0, 'and removes the fallback draft');
 
   // Once written, the file is as this window knows it, and there is nothing more to ask.
   const sofar = (await asked()).length;
