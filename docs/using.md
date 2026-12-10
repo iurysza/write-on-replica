@@ -155,7 +155,7 @@ On an upstream release copy (v1.2.0 or later), **Write On > Check for Updates** 
 
 ## Design decisions and differences from the original clips
 
-Jason Fried's three clips do not specify every interaction. Section 9 of [the original design spec](superpowers/specs/2026-10-11-write-on-replica-design.md) records the 54+ decisions made for the replica:
+Jason Fried's three clips do not specify every interaction. Section 9 of [the original design spec](superpowers/specs/2026-10-11-write-on-replica-design.md) records the decisions made for the replica:
 
 - cycling which version is shown is not an undo step, while adding, editing or deleting versions is
 - AI alternatives request 5 suggestions for a word and 3 for a sentence or paragraph

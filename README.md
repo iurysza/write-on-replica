@@ -6,7 +6,13 @@ Write On is a native macOS writing app where alternatives for a word, a sentence
 
 Write_On is Jason Fried's idea, design and name from [his post on X](https://x.com/jasonfried/status/2105403067793584590). This is an unofficial replica, not connected with him or endorsed by him. Joey Simhon wrote the original macOS replica at [joeysim/write-on-replica](https://github.com/joeysim/write-on-replica).
 
-This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds user-editable `keybindings.json` and a modal keymap layer, optional Vim mode (normal, insert and visual modes), keyboard cycling of alternatives under the caret (`Tab` and `Shift+Tab`), a redesigned four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`), a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`).
+This repository is Iury Souza's fork at [iurysza/write-on-replica](https://github.com/iurysza/write-on-replica). Over upstream v1.3.0, this fork adds:
+
+- user-editable `keybindings.json` and a modal keymap layer
+- optional Vim mode (normal, insert and visual modes)
+- keyboard cycling of alternatives under the caret (`Tab` and `Shift+Tab`)
+- a four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`)
+- a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`)
 
 ![Write On editor showing the welcome piece with tools enabled and the pointer on a word with alternatives](docs/images/tools.png)
 
@@ -27,7 +33,7 @@ scripts/build-app.sh
 open build/Write_On.app
 ```
 
-Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
+Drag `build/Write_On.app` into Applications to keep it. To update a local build, run `git pull` and run `scripts/build-app.sh` again. If `scripts/build-app.sh` hits a SwiftPM manifest link error on Command Line Tools with Swift 6.3.2, see the `swiftc` workaround in [Development and testing](docs/development.md#prerequisites-and-build-layout). Upstream v1.3.0 builds without this fork's additions are on [joeysim/write-on-replica/releases](https://github.com/joeysim/write-on-replica/releases).
 
 The first window opens on a short welcome piece in read mode. Click the word count at the top left, or press `Ctrl+Shift+R`, to turn the tools on. Every later window starts blank, and **Help > The Welcome Piece** brings the sample back.
 

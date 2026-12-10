@@ -25,11 +25,13 @@ Set `WRITEON_APP=build/dev/Write_On.app` ahead of `scripts/build-app.sh`, `scrip
 
 Two developer hooks stay enabled in every build: Safari's Web Inspector can attach to the `WKWebView` from Safari's **Develop** menu, and setting `WRITEON_WEB_ROOT` loads `web/` directly from disk rather than from inside the app bundle. Because `scripts/ui-test.sh` sets `WRITEON_WEB_ROOT` to your working copy, edits under `web/` require no Swift rebuild.
 
+On Command Line Tools with Swift 6.3.2, `scripts/build-app.sh` can fail during SwiftPM manifest linking (`PackageDescription.SwiftVersion`, `ld: symbol(s) not found`). To bypass SwiftPM, compile `Sources/WriteOn/*.swift` directly with `swiftc -O -swift-version 5 -target arm64-apple-macosx13.0 -module-name WriteOn`, then copy the binary, `packaging/Info.plist`, `packaging/en.lproj`, `web/` and `packaging/AppIcon.icns` into `build/Write_On.app`, strip debug symbols and sign the bundle with `scripts/sign-app.sh` (or `codesign --force --sign -`). Pass your wrapper via `WRITEON_BUILD` when running `scripts/verify.sh`.
+
 ## Scripts reference
 
 | Script | Purpose |
 | --- | --- |
-| `npm test` or `node --test` | Run all 21 unit test suites (429 tests) for pure JavaScript modules. |
+| `npm test` or `node --test` | Run all unit test suites in `tests/unit/` for pure JavaScript modules. |
 | `scripts/build-app.sh [release\|debug]` | Build `build/Write_On.app` for `arm64` via SwiftPM, strip debug symbols in release builds, stamp `WriteOnSource` and `WriteOnCommit` and sign. |
 | `scripts/verify.sh [feature\|scenario]` | Run unit tests, build, run mapped scenarios from `tests/ui/features.txt` and write an evidence bundle (`SUMMARY.md`, `summary.json`, logs and PNG snapshots). |
 | `scripts/check.sh [scenario ...]` | Run `npm test`, `scripts/check-secrets.sh`, `scripts/build-app.sh` and all UI scenarios with `--ai mock`. |
@@ -39,6 +41,7 @@ Two developer hooks stay enabled in every build: Safari's Web Inspector can atta
 | `scripts/bench-all.sh` | Run `launch`, `typing` and `scroll` repeatedly (5 runs by default) and write medians and ranges. |
 | `scripts/dev-server.sh` | Serve `web/` at `http://127.0.0.1:4173` for browser development using the shim in `web/src/native.js`. |
 | `scripts/screenshots.sh` | Regenerate `docs/images/tools.png` and `docs/images/panel.png` headlessly. |
+| `scripts/fetch-fonts.sh` | Re-download bundled IBM Plex Mono and Caveat fonts and verify their SHA-256 checksums. |
 | `scripts/check-secrets.sh` | Scan git history, commit messages, working copy and shell secret values for leaked credentials. |
 | `scripts/make-signing-identity.sh` | Create a local code-signing identity in `~/.writeon-signing` outside the repo. |
 | `scripts/sign-app.sh <app>` | Sign an app bundle with `~/.writeon-signing` if present, otherwise ad hoc. |
