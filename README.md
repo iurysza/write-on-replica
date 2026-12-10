@@ -113,7 +113,7 @@ and Stash.
 
 ### The font of the text
 
-The text of the piece comes in IBM Plex Mono. **Settings ▸ Writing ▸ Font** offers a short
+The text of the piece comes in IBM Plex Mono. **Settings ▸ Appearance ▸ Font** offers a short
 list (IBM Plex Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro, Avenir Next), and
 **Other…** lists every font on your Mac, with a field to search it. The piece, its versions
 in the panel, Overflow and the Markdown view follow; menus, buttons and the labels of the
@@ -125,7 +125,7 @@ back, and Settings says so.
 
 The text of the piece comes at 20px. **View ▸ Larger Text** (⌘=) and **Smaller Text** (⌘-)
 change it two px at a time, from 12px to 40px, and **Usual Text Size** (⌘0) puts it back.
-**Settings ▸ Writing ▸ Text size** offers the same sizes. The lines keep their proportion and the
+**Settings ▸ Appearance ▸ Text size** offers the same sizes. The lines keep their proportion and the
 marks of alternatives stay under their words. The size holds for every window and from one
 launch to the next. Only the text of the piece changes: the panels, Overflow and the
 Markdown view stay as they are.
@@ -193,7 +193,7 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   asterisks go. Undo once to get the asterisks back. An asterisk between spaces stays, as
   in `5 * 3`. Text that you type at the edge of bold or italic text is plain. A copy and
   paste in Write On keeps bold and italic, and a paste from another app gives plain text.
-- **Vim mode.** Off by default. Turn it on in Settings (⌘,) under **Writing ▸ Vim mode**. With it on
+- **Vim mode.** Off by default. Turn it on in Settings (⌘,) under **Shortcuts ▸ Vim mode**. With it on
   and the tools showing, a quiet mode label (`NORMAL` / `INSERT` / `VISUAL`) sits under the word count
   (hidden in read mode, which stays just the text). Escape in the editor enters normal mode
   (after closing any open panel, menu, card, source view or Lab popover first). Supported
@@ -416,7 +416,7 @@ These need someone at the Mac:
 9. **From Finder.** Right-click a `.md` file ▸ Open With ▸ Write On.
 10. **After a crash.** Type something, wait five seconds, `killall -9 WriteOn`, open the app
     again: the work is back, unsaved, with a note by the Save icon.
-11. **Settings.** Four sections in a sidebar: General, Writing, AI and Shortcuts. Under AI,
+11. **Settings.** Four sections in a sidebar: General, Appearance, AI and Shortcuts. Under AI,
     paste a key: the line under the field says "Using the key saved here." Test connection
     answers in about a second. Under Shortcuts, Reveal in Finder shows `keybindings.json`. (After each rebuild or update, macOS asks
     once for your password before the app reads the saved key: see Signing, in

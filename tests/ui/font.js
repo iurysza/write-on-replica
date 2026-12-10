@@ -48,7 +48,7 @@ const marks = () => Object.fromEntries(['w1', 'w2', 'w3'].map((vid) => [vid, und
 // --- as the app comes --------------------------------------------------------------------------
 
 {
-  const shown = await settings({ section: 'writing' });
+  const shown = await settings({ section: 'appearance' });
   t.equal([font.chosen, font.shown, await saved()], ['IBM Plex Mono', 'IBM Plex Mono', null], 'the text is in IBM Plex Mono, and nothing is kept about it');
   t.equal(shown.font, 'IBM Plex Mono', 'Settings shows it');
   t.equal(shown.fonts, [...FONTS.map((f) => f.name), 'Other…'], `and offers the short list, then Other…: ${shown.fonts.join(', ')}`);
@@ -179,7 +179,7 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   decor.draw();
   t.assert(marks().w1.dotsInside, 'and the marks are under their words');
   await t.snap('font-georgia');
-  await settings({ section: 'writing', picture: 'settings-font-georgia' });
+  await settings({ section: 'appearance', picture: 'settings-font-georgia' });
 }
 
 // --- back to the usual -------------------------------------------------------------------------------

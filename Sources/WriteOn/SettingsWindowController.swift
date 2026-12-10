@@ -13,12 +13,12 @@ import AppKit
 final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
     /// The sections, in the order the list has them.
     enum Section: String, CaseIterable {
-        case general, writing, ai, shortcuts
+        case general, appearance, ai, shortcuts
 
         var title: String {
             switch self {
             case .general: return "General"
-            case .writing: return "Writing"
+            case .appearance: return "Appearance"
             case .ai: return "AI"
             case .shortcuts: return "Shortcuts"
             }
@@ -28,7 +28,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         var symbol: String {
             switch self {
             case .general: return "gearshape.fill"
-            case .writing: return "textformat"
+            case .appearance: return "paintbrush.fill"
             case .ai: return "sparkles"
             case .shortcuts: return "keyboard.fill"
             }
@@ -37,7 +37,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         var tint: NSColor {
             switch self {
             case .general: return .systemGray
-            case .writing: return .systemBlue
+            case .appearance: return .systemBlue
             case .ai: return .systemPurple
             case .shortcuts: return .systemOrange
             }
@@ -629,13 +629,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                     row("Check for updates automatically", note: updatesNote, control: updatesSwitch),
                 ]),
             ]),
-            .writing: page([
+            .appearance: page([
                 card("Text", [
                     row("Font", note: fontNote, control: fontPopup),
                     row("Text size", note: Self.note("In px. View ▸ Larger Text and Smaller Text change it too."), control: textSizePopup),
-                ]),
-                card("Keys", [
-                    row("Vim mode", note: Self.note("Normal, insert and visual modes, with a quiet label under the word count."), control: vimSwitch),
                 ]),
             ]),
             .ai: page([
@@ -650,6 +647,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 ]),
             ]),
             .shortcuts: page([
+                card("Vim", [
+                    row("Vim mode", note: Self.note("Normal, insert and visual modes, with a quiet label under the word count."), control: vimSwitch),
+                ]),
                 card("Your own keys", [
                     row("keybindings.json", note: Self.note("Every key can be changed in this file, which you edit by hand. Write On reads it again when you come back to the app."), control: revealButton, below: [keysPath]),
                 ]),

@@ -4,12 +4,12 @@
 const settings = (params = {}) => t.call('test.settings', params);
 
 const first = await settings();
-t.equal(first.sections, ['General', 'Writing', 'AI', 'Shortcuts'], 'the list has the four sections');
+t.equal(first.sections, ['General', 'Appearance', 'AI', 'Shortcuts'], 'the list has the four sections');
 t.equal([first.section, first.shown], ['general', false], 'it opens on General, and is never put on the screen');
 
 await settings({ key: 'fake-key-saved-in-settings', address: 'http://127.0.0.1:9/v1', model: 'a-model-with-quite-a-long-name-to-it' });
 
-for (const section of ['general', 'writing', 'ai', 'shortcuts']) {
+for (const section of ['general', 'appearance', 'ai', 'shortcuts']) {
   for (const dark of [false, true]) {
     const shown = await settings({ section, dark, picture: `settings-${section}-${dark ? 'dark' : 'light'}` });
     t.equal(shown.section, section, `${section} shows`);
@@ -22,6 +22,6 @@ for (const section of ['general', 'writing', 'ai', 'shortcuts']) {
 }
 
 // The chooser behind "Other…".
-await settings({ section: 'writing', otherFont: true });
+await settings({ section: 'appearance', otherFont: true });
 for (const dark of [false, true]) await settings({ chooserPicture: `font-chooser-${dark ? 'dark' : 'light'}`, dark });
 await settings({ fontCancel: true });

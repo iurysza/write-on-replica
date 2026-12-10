@@ -10,7 +10,7 @@ t.equal(style.fontFamily.split(',')[0].replace(/"/g, ''), 'IBM Plex Mono', 'the 
 t.equal(document.documentElement.style.getPropertyValue('--write'), '', 'and the stylesheets are told of no other');
 t.equal((await t.call('settings.get', {})).font, 'Nosuchfontonthismac', 'what was kept is left as it was');
 
-const shown = await t.call('test.settings', { section: 'writing', picture: 'settings-font-missing' });
+const shown = await t.call('test.settings', { section: 'appearance', picture: 'settings-font-missing' });
 t.equal(shown.font, 'Nosuchfontonthismac', 'Settings still shows the choice');
 t.assert(shown.fonts.includes('Nosuchfontonthismac (missing)'), `and says the font is not here: ${shown.fonts.join(', ')}`);
 t.equal(shown.fontNote, 'Nosuchfontonthismac is not on this Mac, so the text is in IBM Plex Mono. It comes back when the font does.', 'with a line about it');

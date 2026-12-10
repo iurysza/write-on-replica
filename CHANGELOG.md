@@ -6,12 +6,12 @@ release that brings it.
 
 ## Unreleased
 
-- The font of the text can be changed: Settings ▸ Writing ▸ Font. A short list (IBM Plex
+- The font of the text can be changed: Settings ▸ Appearance ▸ Font. A short list (IBM Plex
   Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro, Avenir Next), then Other… for
   any font on the Mac, with a search field. The piece, its versions in the panel, Overflow
   and the Markdown view follow; menus and buttons do not. It is kept between launches, every
   window follows, and a font that is no longer on the Mac falls back to IBM Plex Mono.
-- Settings is laid out anew: a sidebar of four sections (General, Writing, AI, Shortcuts)
+- Settings is laid out anew: a sidebar of four sections (General, Appearance, AI, Shortcuts)
   and grouped cards, in the system's light or dark. Every setting there was is still there.
   Shortcuts says where `keybindings.json` is and reveals it in Finder.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted and
