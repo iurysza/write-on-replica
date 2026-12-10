@@ -356,3 +356,38 @@ test('holdFile keeps auto-save off the backing file until manual Save resumes it
   assert.equal(calls[1].holdFile, false);
   assert.equal(ctrl.dirty, false);
 });
+
+test('relaunching a held document starts dirty with holdFile, avoids duplicate notes, and clears on manual Save', async () => {
+  const clock = makeClock();
+  let text = 'restored\n';
+  const notes = [];
+  const calls = [];
+  const ctrl = createAutosaveController({
+    debounceMs: 200,
+    maxWaitMs: 1000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    readSnapshot: () => ({ text, name: 'damaged' }),
+    persist: async (payload) => {
+      calls.push(payload);
+      return payload.holdFile ? { status: 'held', note: 'Not auto-saving.' } : { status: 'saved' };
+    },
+    onState: ({ note }) => {
+      if (note) notes.push(note);
+    },
+  });
+  ctrl.reset({ kind: 'file', text: 'restored\n', dirty: true, holdFile: true, problem: { status: 'held', note: 'Not auto-saving.' } });
+  assert.equal(ctrl.dirty, true);
+  assert.equal(ctrl.isDirtyText('restored\n'), true);
+
+  text = 'restored + more\n';
+  ctrl.markChanged();
+  await clock.advance(200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].holdFile, true);
+  assert.deepEqual(notes, []); // already shown on relaunch
+
+  ctrl.applyManualSave(text, ctrl.revision);
+  assert.equal(ctrl.dirty, false);
+  assert.equal(ctrl.problem, null);
+});
