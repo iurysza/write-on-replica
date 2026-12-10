@@ -88,6 +88,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     let window: EditorWindow
     let webView: EditorWebView
     let bridge = Bridge()
+    private let assets: AssetSchemeHandler
 
     private(set) var pageIsReady = false
     /// When the page said it was ready, for measuring how long opening takes.
@@ -242,7 +243,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         pasteboard = scripted ? NSPasteboard.withUniqueName() : NSPasteboard.general
         let exactSize = scripted
         let configuration = WKWebViewConfiguration()
-        configuration.setURLSchemeHandler(AssetSchemeHandler(root: webRoot), forURLScheme: AssetSchemeHandler.scheme)
+        assets = AssetSchemeHandler(root: webRoot)
+        configuration.setURLSchemeHandler(assets, forURLScheme: AssetSchemeHandler.scheme)
         // The page keeps nothing in the browser's own stores (its settings go through the
         // shell), so WebKit is given none to keep on disk.
         configuration.websiteDataStore = .nonPersistent()
@@ -517,6 +519,14 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             if let self, let name = params["name"] as? String { self.onAppCommand?(name, self) }
             return nil
         })
+        bridge.on("scan.capture") { [weak self] params, reply in
+            guard let self else { return reply(.success(nil)) }
+            self.captureScanSnapshot(params, reply: reply)
+        }
+        bridge.on("scan.clear", sync: { [weak self] _ in
+            self?.assets.clearSnapshot()
+            return nil
+        })
         bridge.on("log", sync: { [weak self] params in
             let level = params["level"] as? String ?? "log"
             let message = params["message"] as? String ?? ""
@@ -524,6 +534,64 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             self?.onPageLog?(level, message)
             return nil
         })
+    }
+
+    /// Captures a cropped sRGB RGBA snapshot of the visible editor column for the Lab scan
+    /// shader to sample directly on the GPU without PNG or base64 overhead.
+    private func captureScanSnapshot(_ params: [String: Any], reply: @escaping Bridge.Reply) {
+        guard !look.translucent else { return reply(.success(nil)) }
+        let bounds = webView.bounds
+        let raw = CGRect(
+            x: (params["x"] as? NSNumber)?.doubleValue ?? 0,
+            y: (params["y"] as? NSNumber)?.doubleValue ?? 0,
+            width: (params["w"] as? NSNumber)?.doubleValue ?? bounds.width,
+            height: (params["h"] as? NSNumber)?.doubleValue ?? bounds.height
+        )
+        let clamped = raw.intersection(bounds).integral
+        guard clamped.width >= 2, clamped.height >= 2 else { return reply(.success(nil)) }
+
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = clamped
+        configuration.afterScreenUpdates = (params["afterUpdates"] as? Bool) ?? false
+
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            guard let self,
+                  let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  cgImage.width > 0, cgImage.height > 0
+            else {
+                return reply(.success(nil))
+            }
+            let width = cgImage.width
+            let height = cgImage.height
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            var data = Data(count: width * height * 4)
+            let ok = data.withUnsafeMutableBytes { buffer -> Bool in
+                guard let base = buffer.baseAddress,
+                      let context = CGContext(
+                          data: base,
+                          width: width,
+                          height: height,
+                          bitsPerComponent: 8,
+                          bytesPerRow: width * 4,
+                          space: colorSpace,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                      )
+                else { return false }
+                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard ok else { return reply(.success(nil)) }
+            let url = self.assets.storeSnapshot(data)
+            reply(.success([
+                "url": url,
+                "width": width,
+                "height": height,
+                "x": Double(clamped.origin.x),
+                "y": Double(clamped.origin.y),
+                "w": Double(clamped.size.width),
+                "h": Double(clamped.size.height),
+            ] as [String: Any]))
+        }
     }
 
     /// Forwards uncaught page errors to the shell so they show up in the terminal and Console.

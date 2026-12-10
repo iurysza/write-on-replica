@@ -46,6 +46,8 @@ const shim = {
   'doc.autosave': () => ({ status: 'saved' }),
   'file.open': () => null,
   'file.save': () => ({ saved: false }),
+  'scan.capture': () => null,
+  'scan.clear': () => null,
   log: ({ level, message }) => {
     (level === 'error' ? console.error : console.log)(message);
     return null;

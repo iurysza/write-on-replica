@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
+import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, scissorBand, revealDuration, revealDelay, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
 
 test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
   const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);
@@ -68,13 +68,23 @@ test('scanSpeedFrom normalizes speed presets and scales sweep duration', () => {
   assert.ok(usual.duration > fast.duration);
 });
 
-test('scanStyleFrom normalizes shader style presets and falls back to beam', () => {
-  assert.deepEqual(SCAN_STYLES, ['beam', 'aurora', 'prism']);
+test('scanStyleFrom normalizes shader style presets and migrates aurora to liquid', () => {
+  assert.deepEqual(SCAN_STYLES, ['beam', 'liquid', 'prism']);
   for (const style of SCAN_STYLES) {
     assert.equal(scanStyleFrom(style), style);
   }
+  assert.equal(scanStyleFrom('aurora'), 'liquid');
   assert.equal(scanStyleFrom(undefined), 'beam');
   assert.equal(scanStyleFrom('laser'), 'beam');
+});
+
+test('scissorBand clips WebGL rendering to a bottom-up strip around the beam', () => {
+  const band = scissorBand(300, 42, 976, 1);
+  // beamFromBottom = 976 - 300 = 676; halfDev = 42 + 2 = 44 -> [632, 720]
+  assert.deepEqual(band, { y: 632, height: 88 });
+  // Clamps cleanly at top and bottom edges of the canvas
+  assert.deepEqual(scissorBand(10, 42, 500, 2), { y: 894, height: 106 });
+  assert.deepEqual(scissorBand(-200, 42, 500, 1), { y: 500, height: 0 });
 });
 
 test('revealDuration and revealDelay synchronize per-word reveals with beam position', () => {

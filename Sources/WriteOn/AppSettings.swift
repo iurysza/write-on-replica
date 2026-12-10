@@ -216,20 +216,21 @@ final class AppSettings {
 
     /// Which shader style the Lab reading beam uses (web/src/fx/scan-shader.js says the same).
     enum ScanStyle: String, CaseIterable {
-        case beam, aurora, prism
+        case beam, liquid, prism
 
         var title: String {
             switch self {
             case .beam: return "Beam"
-            case .aurora: return "Aurora"
+            case .liquid: return "Liquid"
             case .prism: return "Prism"
             }
         }
     }
 
     static func scanStyle(from kept: Any?) -> ScanStyle {
-        guard let raw = kept as? String, let style = ScanStyle(rawValue: raw) else { return .beam }
-        return style
+        guard let raw = kept as? String else { return .beam }
+        if raw == "aurora" { return .liquid }
+        return ScanStyle(rawValue: raw) ?? .beam
     }
 
     /// The Lab scan beam shader style. Beam unless another has been chosen.

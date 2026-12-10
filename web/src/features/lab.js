@@ -19,7 +19,7 @@ import { blocksToHtml } from '../doc/format.js';
 import { chordOf } from '../keys/chord.js';
 import { GLOBAL } from '../keys/keymap.js';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
-import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_EDGE_MARGIN } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
@@ -99,7 +99,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   const menu = document.getElementById('labmenu');
   const card = document.getElementById('labcard');
   const scan = document.getElementById('scan');
-  const scanShader = createScanShader(document.getElementById('scan-shader'));
+  const tip = document.getElementById('labtip');
+  const button = document.getElementById('lab');
+  const scroller = document.getElementById('scroll');
+  const page = document.getElementById('page');
+  const scanShader = createScanShader(document.getElementById('scan-shader'), { scan, page });
   let scanSpeed = scanSpeedFrom(savedScanSpeed);
   const applyScanStrength = (raw) => {
     const level = scanStrengthFrom(raw);
@@ -116,16 +120,15 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   native?.on('settings.changed', (changed) => {
     if (changed?.scanStrength !== undefined) applyScanStrength(changed.scanStrength);
     if (changed?.scanStyle !== undefined) applyScanStyle(changed.scanStyle);
+    if (changed?.theme !== undefined || changed?.translucent !== undefined || changed?.textSize !== undefined || changed?.textWidth !== undefined) {
+      clearPrecapture({ clearNative: true });
+      scanShader.clearSnapshot();
+    }
     if (changed?.scanSpeed !== undefined) {
       scanSpeed = scanSpeedFrom(changed.scanSpeed);
       if (pass?.mode === 'reading' && sweep) startSweep();
     }
   });
-  const tip = document.getElementById('labtip');
-  const button = document.getElementById('lab');
-  const scroller = document.getElementById('scroll');
-  const page = document.getElementById('page');
-
   // The pass that is out, if one is:
   //   { kind, name, mode, level?, request?, proposal?, kept?, marks?, step?, reason? }
   // `kind` is 'trim', 'typos' or one of the marks; `mode` is 'reading' while the model is
@@ -312,15 +315,17 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     paintScope();
     paintMenu();
     markPending();
+    precaptureForMenu();
     menu.classList.add('is-open');
     ui.set({ lab: true, read: false });
     menu.focus({ preventScroll: true });
   }
 
-  function closeMenu({ restore = false } = {}) {
+  function closeMenu({ restore = false, keepCapture = false } = {}) {
     if (!ui.get('lab')) return;
     ui.set({ lab: false });
     menu.classList.remove('is-open');
+    if (!keepCapture) clearPrecapture({ clearNative: true });
     if (restore) restoreCaret();
     savedFocus = null;
     menuScope = null;
@@ -329,16 +334,22 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   function runMenuChoice() {
     const { zone, index } = menuState;
     const scope = chosenScope();
-    closeMenu({ restore: true });
+    closeMenu({ restore: true, keepCapture: true });
     if (zone === 'level') {
       const level = levelButtons[index];
       if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level), scope);
+      else clearPrecapture({ clearNative: true });
       return;
     }
     const row = rows[index];
-    if (!row) return;
-    if (row === guide) cards.open('lab-guide');
-    else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
+    if (!row) {
+      clearPrecapture({ clearNative: true });
+      return;
+    }
+    if (row === guide) {
+      clearPrecapture({ clearNative: true });
+      cards.open('lab-guide');
+    } else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
   }
 
   cards.define('lab-guide', () => {
@@ -375,7 +386,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const row = event.target.closest('.row');
     if (!level && !row) return;
     const scope = chosenScope();
-    closeMenu({ restore: true });
+    closeMenu({ restore: true, keepCapture: row !== guide });
     if (level) trim(TRIM_LEVELS.find((entry) => entry.id === level.dataset.level), scope);
     else if (row === guide) cards.open('lab-guide');
     else mark(IDEAS.find((idea) => idea.kind === row.dataset.kind), scope);
@@ -645,6 +656,91 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   let sweep = null;
   let revealAnim = null;
   let revealTimers = [];
+  let scanCaptureSeq = 0;
+  let precaptured = null;
+  let dropSnapCleanup = null;
+
+  const canUseSnapshot = () =>
+    Boolean(native?.inApp) &&
+    !reducedMotion() &&
+    !document.documentElement.classList.contains('is-translucent');
+
+  function captureRectFor(bounds = null) {
+    const pageRect = page.getBoundingClientRect();
+    const x = Math.max(0, Math.floor(pageRect.left - SCAN_EDGE_MARGIN));
+    const right = Math.min(window.innerWidth, Math.ceil(pageRect.right + SCAN_EDGE_MARGIN));
+    const y = bounds ? Math.max(0, Math.floor(bounds.top - 60)) : 0;
+    const bottom = bounds ? Math.min(window.innerHeight, Math.ceil(bounds.bottom + 60)) : window.innerHeight;
+    const w = right - x;
+    const h = bottom - y;
+    return w >= 2 && h >= 2 ? { x, y, w, h } : null;
+  }
+
+  function requestSnapshot(rect, { afterUpdates = false } = {}) {
+    if (!canUseSnapshot() || !rect) return null;
+    const seq = ++scanCaptureSeq;
+    const meta = {
+      seq,
+      scrollTop: scroller.scrollTop,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      scheme: document.documentElement.style.colorScheme,
+    };
+    const promise = native
+      .call('scan.capture', { ...rect, afterUpdates })
+      .then(async (info) => {
+        if (!info?.url || !info.width || !info.height || seq !== scanCaptureSeq) return null;
+        const response = await fetch(info.url, { cache: 'no-store' });
+        if (!response.ok || seq !== scanCaptureSeq) return null;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength !== info.width * info.height * 4 || seq !== scanCaptureSeq) return null;
+        return {
+          bytes,
+          width: info.width,
+          height: info.height,
+          rect: { x: info.x, y: info.y, w: info.w, h: info.h },
+        };
+      })
+      .catch(() => null);
+    return { ...meta, promise };
+  }
+
+  function clearPrecapture({ clearNative = false } = {}) {
+    if (!precaptured) return;
+    scanCaptureSeq += 1;
+    precaptured = null;
+    if (clearNative && native?.inApp) native.call('scan.clear').catch(() => {});
+  }
+
+  /** Pre-captures the clean editor column before `#labmenu` paints so Lab scans start with 0ms GPU shader delay. */
+  function precaptureForMenu() {
+    clearPrecapture();
+    if (!canUseSnapshot() || pass) return;
+    const sel = editor.selection();
+    if (keys.mode === 'visual' || (sel && !sel.collapsed)) return;
+    precaptured = requestSnapshot(captureRectFor(null), { afterUpdates: false });
+  }
+
+  function detachSnapshotWatch() {
+    dropSnapCleanup?.();
+    dropSnapCleanup = null;
+  }
+
+  function watchSnapshotInvalidation() {
+    detachSnapshotWatch();
+    const drop = () => {
+      scanCaptureSeq += 1;
+      scanShader.clearSnapshot();
+      detachSnapshotWatch();
+      if (native?.inApp) native.call('scan.clear').catch(() => {});
+    };
+    scroller.addEventListener('scroll', drop, { passive: true, once: true });
+    window.addEventListener('resize', drop, { passive: true, once: true });
+    dropSnapCleanup = () => {
+      scroller.removeEventListener('scroll', drop);
+      window.removeEventListener('resize', drop);
+    };
+  }
 
   /** Vertical bounds to sweep continuously over: first to last block (including empty paragraphs), or the scoped passage. */
   function sweepBoxes() {
@@ -674,18 +770,92 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   /** Sends the line continuously down the text, top to bottom, and round again. */
   function startSweep() {
-    stopSweep();
+    const savedCapture = precaptured;
+    precaptured = null;
+    const wasScanning = scan.classList.contains('is-on');
+    stopSweep({ keepCaptureSeq: Boolean(savedCapture) });
     // Clear any active text selection so the highlight doesn't fight the scan beam.
-    if (keys.mode === 'visual') keys.setMode('normal');
+    const hadVisual = keys.mode === 'visual';
+    if (hadVisual) keys.setMode('normal');
     const sel = editor.selection();
+    const hadSelection = hadVisual || Boolean(sel && !sel.collapsed);
     if (sel && !sel.collapsed) editor.select(sel.end);
-    if (reducedMotion()) return;
+    if (reducedMotion()) {
+      if (savedCapture && native?.inApp) native.call('scan.clear').catch(() => {});
+      return;
+    }
+    const boxes = sweepBoxes();
     const origin = page.getBoundingClientRect().top;
-    const plan = sweepPlan(sweepBoxes(), origin, scanSpeed);
-    if (!plan) return;
+    const plan = sweepPlan(boxes, origin, scanSpeed);
+    if (!plan) {
+      if (savedCapture && native?.inApp) native.call('scan.clear').catch(() => {});
+      return;
+    }
+
+    let capture = null;
+    let deferredRect = null;
+    let hideDuringCapture = false;
+    const isFresh =
+      savedCapture &&
+      savedCapture.seq === scanCaptureSeq &&
+      savedCapture.scrollTop === scroller.scrollTop &&
+      savedCapture.width === window.innerWidth &&
+      savedCapture.height === window.innerHeight &&
+      savedCapture.scheme === document.documentElement.style.colorScheme;
+
+    if (isFresh && !hadSelection) {
+      capture = savedCapture;
+    } else if (canUseSnapshot()) {
+      const menuRect = menu.getBoundingClientRect();
+      const menuStyle = getComputedStyle(menu);
+      const menuVisible = menuStyle.visibility === 'visible' && menuStyle.opacity !== '0';
+      const targetRect = captureRectFor(pass?.scope ? boxes[0] : null);
+      if (targetRect && menuVisible && targetRect.y + targetRect.h > menuRect.top) {
+        targetRect.h = Math.max(0, Math.floor(menuRect.top) - targetRect.y);
+      }
+      if (targetRect && targetRect.h >= 24) {
+        hideDuringCapture = hadSelection || wasScanning;
+        if (hideDuringCapture) deferredRect = targetRect;
+        else capture = requestSnapshot(targetRect, { afterUpdates: false });
+      }
+    }
+
     scan.classList.add('is-on');
+    if (hideDuringCapture) scan.classList.add('is-capturing');
     scanShader.start();
+    if (hideDuringCapture) scanShader.setCapturing(true);
     sweep = scan.animate(plan.frames, { duration: plan.duration, iterations: Infinity, direction: 'alternate' });
+
+    const attachCapture = (pending, immediate) => {
+      const mySweep = sweep;
+      const mySeq = pending.seq;
+      watchSnapshotInvalidation();
+      pending.promise.then((snapshot) => {
+        if (hideDuringCapture) {
+          scan.classList.remove('is-capturing');
+          scanShader.setCapturing(false);
+        }
+        if (!snapshot || sweep !== mySweep || mySeq !== scanCaptureSeq) return;
+        scanShader.setSnapshot(snapshot, { immediate });
+      });
+    };
+
+    if (capture) {
+      attachCapture(capture, Boolean(isFresh));
+    } else if (deferredRect) {
+      const mySweep = sweep;
+      const rect = deferredRect;
+      // Let WebKit commit the cleared selection and hidden #scan on one frame before snapshotting.
+      requestAnimationFrame(() => {
+        if (sweep !== mySweep) return;
+        const pending = requestSnapshot(rect, { afterUpdates: true });
+        if (pending) attachCapture(pending, true);
+        else {
+          scan.classList.remove('is-capturing');
+          scanShader.setCapturing(false);
+        }
+      });
+    }
   }
 
   function stopReveal() {
@@ -748,12 +918,18 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     };
   }
 
-  function stopSweep() {
+  function stopSweep({ keepCaptureSeq = false } = {}) {
     stopReveal();
+    if (!keepCaptureSeq) {
+      scanCaptureSeq += 1;
+      precaptured = null;
+      if (native?.inApp) native.call('scan.clear').catch(() => {});
+    }
+    detachSnapshotWatch();
     sweep?.cancel();
     sweep = null;
     scanShader.stop();
-    scan.classList.remove('is-on');
+    scan.classList.remove('is-on', 'is-capturing');
   }
 
   // --- what a pass puts in the text -----------------------------------------------------------

@@ -8,9 +8,36 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     static let indexURL = URL(string: "writeon://app/index.html")!
 
     private let root: URL
+    private let snapshotLock = NSLock()
+    private var snapshotPath: String?
+    private var snapshotData: Data?
 
     init(root: URL) {
         self.root = root.standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    /// Keeps one raw RGBA snapshot of the editor in memory for the Lab scan shader to sample.
+    /// Served under `writeon://app/__scan/<id>.rgba` so the page skips PNG/base64 overhead.
+    func storeSnapshot(_ data: Data) -> String {
+        let path = "/__scan/\(UUID().uuidString).rgba"
+        snapshotLock.lock()
+        snapshotPath = path
+        snapshotData = data
+        snapshotLock.unlock()
+        return "\(Self.scheme)://\(Self.host)\(path)"
+    }
+
+    func clearSnapshot() {
+        snapshotLock.lock()
+        snapshotPath = nil
+        snapshotData = nil
+        snapshotLock.unlock()
+    }
+
+    private func cachedSnapshot(for path: String) -> Data? {
+        snapshotLock.lock()
+        defer { snapshotLock.unlock() }
+        return snapshotPath == path ? snapshotData : nil
     }
 
     /// `WRITEON_WEB_ROOT` if set (to run a built app against a working copy of the page),
@@ -34,6 +61,25 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         var path = url.path
+        if path.hasPrefix("/__scan/") {
+            guard let data = cachedSnapshot(for: path) else {
+                task.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+            let headers = [
+                "Content-Type": "application/octet-stream",
+                "Content-Length": String(data.count),
+                "Cache-Control": "no-store",
+            ]
+            guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
+                task.didFailWithError(URLError(.unknown))
+                return
+            }
+            task.didReceive(response)
+            task.didReceive(data)
+            task.didFinish()
+            return
+        }
         if path.isEmpty || path == "/" { path = "/index.html" }
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL.resolvingSymlinksInPath()
         guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
