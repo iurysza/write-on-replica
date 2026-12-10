@@ -131,8 +131,13 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     const text = textOf(block);
     if (text.length > 0) {
       const end = nextGraphemeOffset(text, pos.offset, 1);
-      const rect = editor.rangeFor(pos.block, pos.offset, end).getBoundingClientRect();
-      if (rect.height > 0) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
+      // The first letter of a line that the paragraph wrapped to has two boxes: one of no
+      // width at the end of the line above, where the wrap is, and the letter's own. The box
+      // around both is as wide as the line and two lines high, so the letter's own is taken:
+      // the last box that has a width, or failing that the last that has a height.
+      const boxes = [...editor.rangeFor(pos.block, pos.offset, end).getClientRects()].filter((box) => box.height > 0);
+      const rect = boxes.findLast((box) => box.width > 0) ?? boxes[boxes.length - 1];
+      if (rect) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
     }
     const p = editor.blockElement(pos.block);
     if (!p) return null;
