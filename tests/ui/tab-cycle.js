@@ -255,8 +255,15 @@ await t.until(() => keys.keymap.keysFor('alternatives.next').includes('Ctrl+N') 
   t.equal([alternatives.hovered(), alternatives.careted(), tints()], ['a1', 'b1', 1], 'the pointer on one group, the caret in another: only the pointer’s is tinted');
   await t.key('ArrowRight');
   t.equal([showing('a1'), showing('b1'), tints()], ['prime', 'second', 1], 'an arrow turns the pointer’s group, and the caret’s is still not tinted');
+  t.equal(alternatives.armed(), true, 'the arrows are the pointer’s group’s');
   await t.key('n', { ctrl: true });
   t.equal([showing('a1'), showing('b1')], ['prime', 'other'], 'Ctrl+N turns the group the caret is in, not the pointer’s');
+  t.equal([tints(), alternatives.armed()], [1, false], 'and the keyboard is at work: one group is tinted, the caret’s, and the arrows are no longer the pointer’s');
+  {
+    const at = editor.selection().start.offset;
+    await t.key('ArrowLeft');
+    t.equal([showing('a1'), showing('b1'), editor.selection().start.offset], ['prime', 'other', at - 1], 'an arrow now moves the caret, and turns nothing');
+  }
   await t.hover(700, 700);
-  t.equal(tints(), 0, 'the pointer gone, nothing is tinted: the pointer was the last at work');
+  t.equal(tints(), 0, 'the pointer moved away: nothing is tinted, the pointer was the last at work');
 }

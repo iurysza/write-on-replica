@@ -518,6 +518,9 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     const selected = Boolean(cursor());
     const vid = stepped();
     if (!vid || cycle(vid, direction) < 0) return;
+    // The keyboard is at work: a group the pointer rests on gives up its tint and the
+    // arrows, as it does when a character is typed. One group is tinted, not two.
+    yieldKeys();
     led = true;
     const where = locateGroup(editor.blocks, vid);
     // A mode's selection becomes the group as it now reads: the key again shows the next,

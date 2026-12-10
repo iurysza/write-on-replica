@@ -420,7 +420,13 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     },
   };
   keys.defineMode(NORMAL, modal);
-  keys.defineMode(VISUAL, modal);
+  // The keys for versions (Tab, Shift+Tab, Ctrl+N, Ctrl+P, or the person's own) are left
+  // alone when the cursor is on no group. In visual mode they must not go on to the text:
+  // Ctrl+N there is the Mac's "down a line", which would put a caret in place of the
+  // selection and leave the mode holding a selection that is gone.
+  const VERSIONS = ['alternatives.next', 'alternatives.previous'];
+  const forVersions = (chord) => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
+  keys.defineMode(VISUAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && forVersions(chord)) });
 
   // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
   const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady });
@@ -615,7 +621,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
     'vim.visualExit': ['Escape'],
-    // Only here is Tab a key for versions: in insert mode it is the text's, and in normal
+    // Only here is Tab a key for versions: in insert mode it is left to the browser, and in normal
     // mode it does nothing. keybindings.json can give it to these commands in any mode.
     'alternatives.next': ['Tab'],
     'alternatives.previous': ['Shift+Tab'],

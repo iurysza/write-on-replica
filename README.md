@@ -166,7 +166,8 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
 - **Under the caret.** Move the caret onto anything underlined with the keys and it is
   tinted. Ctrl+N shows its next version and Ctrl+P the one before, and they wrap. In plain
   text the two keys go down and up a line, as they do on a Mac. Tab is not a key for
-  versions: it stays the text's, and the next control's.
+  versions: as before, it moves the keyboard out of the text to the next control. It
+  types no tab.
 - **The marks.** Underlines and dots show while the tools are on and the three-dots button
   at the top is on. The button hides them in its window until that window closes: it is
   not remembered, so every window opens with the marks on.

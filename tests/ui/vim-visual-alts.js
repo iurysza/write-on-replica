@@ -277,6 +277,26 @@ await t.settle();
   }
   await t.hover(700, 700);
 
+  // --- off any group, the keys for versions leave a selection as it is ----------------------------
+
+  // Ctrl+N and Ctrl+P are the Mac's "down a line" and "up a line". Left to the text in visual
+  // mode they put a caret in place of the selection, while the mode still held the old one.
+  for (const start of ['v', 'V']) {
+    for (const [key, options, name] of [['n', { ctrl: true }, 'Ctrl+N'], ['p', { ctrl: true }, 'Ctrl+P'], ['Tab', {}, 'Tab'], ['Tab', { shift: true }, 'Shift+Tab']]) {
+      await plainDoc();
+      await t.key('j');
+      await t.key(start);
+      if (start === 'v') await t.key('e');
+      const before = [editor.selection(), vim.visual(), editor.getState().html];
+      t.equal([keys.mode, before[0].collapsed, before[0].start.block], ['visual', false, 1], `${start}: a selection on the middle line, on no group`);
+      await t.key(key, options);
+      await t.settle();
+      t.equal([keys.mode, editor.selection(), vim.visual(), editor.getState().html], ['visual', ...before], `${name} changes nothing: the selection and the mode are as they were`);
+      await t.key('Escape');
+      t.equal([keys.mode, editor.selection().start.block], ['normal', 1], 'and Esc leaves it on its line');
+    }
+  }
+
   // --- Tab away from the text is not the mode's ---------------------------------------------------
 
   /** Presses a key with `element` focused, and says whether anything kept it from the browser. */
@@ -356,4 +376,29 @@ await t.settle();
   await t.key('Tab');
   document.removeEventListener('keydown', see);
   t.equal([prevented, editor.groups[vid].variants[editor.groups[vid].active]], [false, 'Over'], 'Tab in insert mode with the caret on a group is left alone, and shows no other version');
+
+  // --- Tab given back to normal mode, in the person's own file ------------------------------------
+
+  let heard = false;
+  const stop = keys.on(() => (heard = true));
+  await t.call('test.keys', { text: '{ "modes": { "normal": { "alternatives.next": ["Tab"], "alternatives.previous": ["Shift+Tab"] } } }' });
+  await t.until(() => heard, 2000, 'the page to read the keys again');
+  stop();
+  t.equal([keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual'), keys.keymap.keysFor('alternatives.next')], [['Tab', 'Ctrl+N'], ['Tab', 'Ctrl+N'], ['Ctrl+N']], 'a "normal" table gives Tab to the command in normal mode, as visual mode has it, beside the global Ctrl+N');
+  // Tab in insert mode took the keyboard out of the text: back into it, in the group.
+  editor.focus();
+  editor.select({ block: 2, offset: 8 });
+  await t.settle();
+  await t.key('Escape');
+  await t.settle();
+  t.equal([keys.mode, alternatives.careted(), showing(vid)], ['normal', vid, 'Over'], 'normal mode, on the group');
+  await t.key('Tab');
+  t.equal([showing(vid), keys.mode, document.activeElement === editor.root], ['Done', 'normal', true], 'Tab shows the next version in normal mode');
+  await t.key('Tab', { shift: true });
+  t.equal([showing(vid), alternatives.careted()], ['Over', vid], 'Shift+Tab the one before, the caret still on the group');
+  await t.key('n', { ctrl: true });
+  t.equal(showing(vid), 'Done', 'and Ctrl+N beside them');
+  await t.key('i');
+  await t.key('Tab');
+  t.equal([showing(vid), keys.mode], ['Done', 'insert'], 'in insert mode Tab is still no key for versions');
 }

@@ -13,8 +13,8 @@ release that brings it.
   earlier version is ignored.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted,
   Ctrl+N shows its next version and Ctrl+P the one before, with Vim mode on or off. In plain
-  text the two keys go down and up a line, as before. Tab is not a key for versions, except
-  in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
+  text the two keys go down and up a line, as before. Tab is not a key for versions (it moves the keyboard to
+  the next control, as it did before), except in Vim's visual mode, where Tab and Shift+Tab go through the versions of the group under
   the cursor end of the selection. Both are commands (`alternatives.next`,
   `alternatives.previous`) whose keys can be changed, for one mode or for all.
 - Vim mode has a visual mode: `v` selects by character and `V` by line, the motions extend
