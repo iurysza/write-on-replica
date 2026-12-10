@@ -168,7 +168,8 @@ stay as they are. [docs/keybindings.md](docs/keybindings.md) describes how it is
   text the two keys go down and up a line, as they do on a Mac. Tab is not a key for
   versions: it stays the text's, and the next control's.
 - **The marks.** Underlines and dots show while the tools are on and the three-dots button
-  at the top is on. Making alternatives turns both on, so a new group is never unmarked.
+  at the top is on. The button hides them in its window until that window closes: it is
+  not remembered, so every window opens with the marks on.
 - **The panel.** Alternatives opens a panel on the left with a row for each version. Type a
   new one in the empty row; type `??` there to have the AI suggest some. A robot marks the
   ones it wrote. ([Picture](docs/images/panel.png).)

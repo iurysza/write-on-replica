@@ -6,10 +6,11 @@ release that brings it.
 
 ## Unreleased
 
-- Making alternatives always shows their marks. The three-dots button at the top hides the
-  underlines and dots, and it stays as it was left from one launch to the next: with it off,
-  a new group looked like plain text, with only the caret's tint on it. Now Alternatives and
-  AI alternatives turn the marks on, as they already turned read mode off.
+- The marks of alternatives are always on when the app opens. The three-dots button at the
+  top hides the underlines and dots, and "off" used to be remembered from one launch to the
+  next: text with alternatives then looked like plain text, with only the caret's tint on
+  it. The button now holds for its window, until the window closes. An "off" stored by an
+  earlier version is ignored.
 - Alternatives by keys alone. With the caret on anything underlined, the text is tinted,
   Ctrl+N shows its next version and Ctrl+P the one before, with Vim mode on or off. In plain
   text the two keys go down and up a line, as before. Tab is not a key for versions, except

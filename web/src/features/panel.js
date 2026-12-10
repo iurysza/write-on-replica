@@ -285,9 +285,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     const target = alternatives.target() ?? (selection && !selection.collapsed ? null : alternatives.pointed());
     if (!target) return false;
     spot = { block: target.block, offset: target.start };
-    // Alternatives are being made: their marks show, whatever the toggle was left at. With
-    // the marks off the new group would look like plain text, and nothing would say why.
-    ui.set({ panel: true, read: false, alternates: true });
+    ui.set({ panel: true, read: false });
     take(target);
     return true;
   }

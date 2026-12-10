@@ -25,8 +25,12 @@ import { createAIClient } from './ai/client.js';
 import { createSound } from './fx/sound.js';
 import { createExplosions } from './fx/explosion.js';
 
-// What the shell keeps between launches.
-const REMEMBERED = ['read', 'alternates', 'sound', 'vim'];
+// What the shell keeps between launches. The alternates toggle is not among them: the marks
+// of alternatives are on in every window that opens, and the toggle hides them in that
+// window until it closes. Left off and remembered, text with alternatives looked like plain
+// text at the next launch, with nothing to say why. A value stored by an earlier version is
+// not read.
+const REMEMBERED = ['read', 'sound', 'vim'];
 
 const editor = createEditor(document.getElementById('editor'));
 // A browser checks spelling unless told not to. In the app that is the Edit menu's to say.
