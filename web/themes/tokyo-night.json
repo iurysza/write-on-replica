@@ -1,0 +1,16 @@
+{
+  "name": "Tokyo Night",
+  "kind": "dark",
+  "source": "Tokyo Night, by enkia: https://github.com/tokyo-night/tokyo-night-vscode-theme (README)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#1a1b26",
+    "text": "#c0caf5",
+    "accent": "#7aa2f7",
+    "sentence-dot": "#bb9af7",
+    "paragraph-dot": "#ff9e64",
+    "lab": "#f7768e",
+    "popover": "#24283b",
+    "popover-edge": "#414868"
+  }
+}

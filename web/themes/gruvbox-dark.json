@@ -1,0 +1,17 @@
+{
+  "name": "Gruvbox Dark",
+  "kind": "dark",
+  "source": "gruvbox, by Pavel Pertsev: https://github.com/morhetz/gruvbox (colors/gruvbox.vim)",
+  "license": "MIT",
+  "colors": {
+    "bg": "#282828",
+    "text": "#ebdbb2",
+    "accent": "#83a598",
+    "sentence-dot": "#d3869b",
+    "paragraph-dot": "#fe8019",
+    "lab": "#fb4934",
+    "panel": "#32302f",
+    "popover": "#3c3836",
+    "popover-edge": "#504945"
+  }
+}

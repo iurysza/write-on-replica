@@ -22,6 +22,7 @@ import { initReach } from './features/reach.js';
 import { createFiles } from './features/files.js';
 import { initTextSize } from './features/textsize.js';
 import { initFont } from './features/font.js';
+import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
 import { createAIClient } from './ai/client.js';
 import { createSound } from './fx/sound.js';
@@ -40,12 +41,20 @@ if (!native.inApp) document.documentElement.spellcheck = false;
 
 // Start as the app was left, with the document the shell has for this window. The controls
 // stay out of sight until this is known, so that none of them flashes by on the way into
-// read mode.
-const [saved, own, start] = await Promise.all([
+// read mode. Catch any settings pushed while startup waits so none are dropped.
+const startupSettings = {};
+const stopStartupSettings = native.on('settings.changed', (changed) => {
+  if (changed && typeof changed === 'object') Object.assign(startupSettings, changed);
+});
+const [fetchedSaved, own, start] = await Promise.all([
   native.call('settings.get').catch(() => ({})),
   native.call('keys.get').catch(() => ({})),
   native.call('doc.start').catch(() => ({ kind: 'welcome' })),
 ]);
+stopStartupSettings();
+const saved = { ...(fetchedSaved ?? {}), ...startupSettings };
+// The colors first: nothing is shown in any others on the way.
+const theme = initTheme({ native, saved });
 ui.set(Object.fromEntries(REMEMBERED.filter((name) => typeof saved?.[name] === 'boolean').map((name) => [name, saved[name]])));
 ui.paint();
 document.body.classList.remove('is-booting');
@@ -115,9 +124,9 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, font, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
+window.writeOn = { editor, ui, native, commands, keys, textSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
 
 // Everything is listening: now the document.
 files.show(start);
 
-document.fonts.ready.then(() => native.call('app.ready'));
+Promise.all([document.fonts.ready, theme.ready]).then(() => native.call('app.ready'));

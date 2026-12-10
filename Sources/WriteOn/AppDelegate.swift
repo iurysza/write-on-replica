@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // Every open window sets its text in the font that was chosen.
             self?.controllers.forEach { $0.bridge.emit("settings.changed", ["font": name]) }
         }
+        panel.systemIsDark = { [weak self] in self?.systemIsDark ?? true }
+        panel.themes = themes
+        // A theme, the mode or the window's translucency was chosen: every window follows.
+        panel.onLook = { [weak self] in self?.showLook() }
         panel.keysFile = { [weak self] in self?.keys.fileURL ?? URL(fileURLWithPath: "/") }
         panel.onRevealKeys = { [weak self] in self?.openKeybindings(nil) }
         panel.keysCatalog = { [weak self] in (self?.keys.catalog ?? [], self?.keys.invalidJson) }
@@ -49,6 +53,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         settingsMade = true
         return panel
     }()
+    /// The themes there are (web/themes), read once.
+    private(set) lazy var themes = Theme.all(in: webRoot)
+    /// A scripted run says which look the system is in, instead of asking it.
+    var systemLookOverride: Bool? {
+        didSet { showLook() }
+    }
+    var systemIsDark: Bool { systemLookOverride ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) }
+    private var systemLookWatch: NSKeyValueObservation?
+    /// The look every window is in: the theme in force, and whether windows are translucent.
+    var look: WindowLook { settings.look(among: themes, systemIsDark: systemIsDark) }
+
+    /// Puts every window, and Settings if it is there, in the look in force, and tells the pages.
+    func showLook() {
+        let look = look
+        for controller in controllers where controller.look != look {
+            controller.apply(look: look)
+            controller.bridge.emit("settings.changed", look.told)
+        }
+        if settingsMade { settingsPanel.showThemes() }
+    }
+
     /// Whether the Settings window's controls exist yet. They are made when first asked for.
     private var settingsMade = false
     private var launched = false
@@ -95,6 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             exit(70)
         }
         webRoot = root
+        // With "Match system", the app goes over when the system does.
+        systemLookWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.showLook() }
+        }
         NSApp.mainMenu = MainMenu.build(for: self)
         launched = true
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -371,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         let controller = DocumentWindowController(
             webRoot: webRoot, settings: settings, store: store, keys: keys, asking: asking, ai: client,
-            start: start, pageSize: pageSize, scripted: scripted
+            start: start, pageSize: pageSize, scripted: scripted, look: look
         )
         controller.onClosed = { [weak self] closed in
             guard let self else { return }

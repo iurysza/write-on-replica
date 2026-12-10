@@ -13,8 +13,8 @@
     to bottom,
     transparent 0,
     transparent 53px,
-    #000 96px,
-    #000 calc(100% - 96px),
+    var(--mask-ink) 96px,
+    var(--mask-ink) calc(100% - 96px),
     transparent calc(100% - 53px),
     transparent 100%
   );
@@ -22,8 +22,8 @@
     to bottom,
     transparent 0,
     transparent 53px,
-    #000 96px,
-    #000 calc(100% - 96px),
+    var(--mask-ink) 96px,
+    var(--mask-ink) calc(100% - 96px),
     transparent calc(100% - 53px),
     transparent 100%
   );
@@ -146,7 +146,7 @@ body:not(.is-alternates) #decor {
   display: none;
   position: absolute;
   pointer-events: none;
-  background: rgba(var(--accent-rgb), 0.32);
+  background: var(--block-caret);
   border-bottom: 1.5px solid var(--accent);
   border-radius: 1.5px;
   box-sizing: border-box;

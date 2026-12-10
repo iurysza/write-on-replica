@@ -211,13 +211,12 @@ final class KeyRecorderControl: NSView {
             pill.lineWidth = 1.5
             pill.stroke()
         } else {
-            let fill = isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.055)
-            fill.setFill()
+            SettingsLook.chosen.setFill()
             pill.fill()
             if isCustom {
                 NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.55 : 0.45).setStroke()
             } else {
-                (isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.13)).setStroke()
+                SettingsLook.pillEdge.setStroke()
             }
             pill.lineWidth = 1
             pill.stroke()
@@ -942,11 +941,10 @@ final class ShortcutsEditorView: NSView {
 
 private final class ShortcutsCardGround: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        (isDark ? NSColor(white: 1, alpha: 0.05) : NSColor(white: 0, alpha: 0.028)).setFill()
+        SettingsLook.card.setFill()
         shape.fill()
-        (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.08)).setStroke()
+        SettingsLook.edge.setStroke()
         shape.lineWidth = 1
         shape.stroke()
     }
@@ -954,8 +952,7 @@ private final class ShortcutsCardGround: NSView {
 
 private final class ShortcutsGroupHeaderView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.08)).setFill()
+        SettingsLook.edge.setFill()
         NSRect(x: 14, y: 0, width: max(0, bounds.width - 14), height: 1).fill(using: .sourceOver)
     }
 }
@@ -964,8 +961,7 @@ private final class ShortcutsHairline: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 1) }
 
     override func draw(_ dirtyRect: NSRect) {
-        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.08)).setFill()
+        SettingsLook.edge.setFill()
         bounds.fill(using: .sourceOver)
     }
 }

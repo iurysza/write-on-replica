@@ -12,7 +12,7 @@
   border: 1px solid var(--popover-edge);
   border-radius: 12px;
   background: var(--popover);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 40px var(--shadow-deep);
   visibility: hidden;
 }
 #menu.is-open {
@@ -33,14 +33,14 @@
   color: var(--dim-text);
 }
 #menu .item.is-current {
-  background: rgba(var(--text-rgb), 0.09);
+  background: var(--row-lit);
 }
 #menu .item[aria-disabled="true"] {
-  color: rgba(var(--text-rgb), 0.3);
+  color: var(--off-text);
   cursor: default;
 }
 #menu .item[aria-disabled="true"] .keys {
-  color: rgba(var(--text-rgb), 0.18);
+  color: var(--off-keys);
 }
 
 /* --- cards -------------------------------------------------------------------------------- */
@@ -67,7 +67,7 @@ body.is-card #scrim {
   border: 1px solid var(--popover-edge);
   border-radius: 7px;
   background: var(--popover);
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 20px var(--shadow);
   visibility: hidden;
 }
 body.is-card #card,

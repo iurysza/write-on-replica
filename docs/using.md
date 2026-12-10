@@ -36,6 +36,46 @@ Text typed at the edge of bold or italic text is plain. Copying and pasting insi
 
 Spell checking, autocorrection and smart quotes are off by default regardless of macOS system preferences. Turn any of them on under **Edit > Spelling and Grammar** and **Edit > Substitutions**.
 
+### Themes
+
+Write On opens in its own dark theme. Open **Settings > Appearance > Theme** to choose **Light**, **Dark** or **Match system**, which follows the light or dark look of macOS as it changes.
+
+Under **Colors**, pick one theme for the light look and one for the dark: the **Light** and **Dark** switch beside it shows each list, and the note under it names both picks and which is on screen. Click a theme, or Tab to the grid and use the arrow keys, `Home` and `End`. The page, the window, its title bar and **Settings** change at once, in every open window, and the picks persist across launches.
+
+The bundled themes are Write On and Write On Light (the app's own), Catppuccin Mocha and Latte, Gruvbox Dark and Light, Nord, Rosé Pine, Solarized Dark and Light, and Tokyo Night and Tokyo Night Light. Each theme file names where its colors come from and their license.
+
+#### Adding a theme
+
+A theme is one JSON file in `web/themes/`. Its file name (lowercase letters, digits and hyphens) is what the settings keep; nothing else in the code needs to change.
+
+```json
+{
+  "name": "Nord",
+  "kind": "dark",
+  "source": "Nord, by Sven Greb and contributors: https://github.com/nordtheme/nord",
+  "license": "MIT",
+  "colors": {
+    "bg": "#2e3440",
+    "text": "#d8dee9",
+    "accent": "#88c0d0",
+    "sentence-dot": "#b48ead",
+    "paragraph-dot": "#d08770",
+    "lab": "#bf616a"
+  }
+}
+```
+
+- `kind` is `light` or `dark` and decides which list the theme appears in.
+- `source` and `license` say where the palette is from and under what terms. Only add palettes whose license allows reuse.
+- `colors` are `#rrggbb` values. The six above are required: the ground, the text, the accent (selection, caret and word marks), the sentence and paragraph mark colors, and the Lab's color.
+- Optional colors override what is otherwise mixed from those six: `panel`, `popover`, `popover-edge`, `edge`, `dim-icon`, `dim-text`, `faint`, `faint-lit`, `tip`, `lab-label`, `lab-dash`, `hover`, `paragraph-bar` and `ring`.
+
+A file that is not a valid theme is left out of the grid. Run `node --test` after adding one: `tests/unit/theme.test.js` reads every file in `web/themes/` and fails if the text, marks, selection, ghost text or Lab colors do not stand out enough from the ground.
+
+### Translucent window
+
+**Settings > Appearance > Window > Translucent background** lets what is behind the window show through, blurred. It is off by default. **Strength** sets how much shows through; at every strength the theme's ground stays solid enough that the text keeps its contrast whatever is behind the window. The setting applies to every open window and persists across launches.
+
 ### Font and text size
 
 The text of the piece starts in IBM Plex Mono at 20px.

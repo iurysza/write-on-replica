@@ -223,6 +223,21 @@ final class UITestHarness {
             guard let self else { return nil }
             return ["zoom": self.options.zoom, "rendersAtZoom": self.rendersAtZoom, "aiMock": self.options.aiMock, "aiLive": self.options.aiLive] as [String: Any]
         })
+        // test.look -> how the window itself is: the theme it is in, whether it is opaque,
+        // its ground (#rrggbb, none if it is clear), whether the blur behind the page is
+        // in use, and how solid the theme's ground is over it (0 to 1).
+        bridge.on("test.look", sync: { [weak self] _ in
+            guard let self else { return nil }
+            let window = self.controller.window, look = self.controller.look
+            let ground = window.backgroundColor.usingColorSpace(.sRGB)
+            let hex = ground.map { String(format: "#%02x%02x%02x", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()), Int(($0.blueComponent * 255).rounded())) } ?? ""
+            return [
+                "theme": look.theme.id, "kind": look.theme.kind.rawValue, "dark": window.appearance?.name == .darkAqua,
+                "opaque": window.isOpaque, "ground": (ground?.alphaComponent ?? 0) < 0.01 ? "" : hex,
+                "blur": !self.controller.blur.isHidden, "solid": Double(self.controller.tint.layer?.backgroundColor?.alpha ?? 0),
+                "fullSize": window.styleMask.contains(.fullSizeContentView),
+            ] as [String: Any]
+        })
         if options.aiMock { registerScriptedAI() }
         // test.clipboard -> { text }: what the page last copied, read from the run's own pasteboard.
         bridge.on("test.clipboard", sync: { [weak self] _ in
@@ -378,6 +393,47 @@ final class UITestHarness {
             if params["fontChoose"] as? Bool == true { send(panel.fontChooser.chooseButton) }
             if params["fontCancel"] as? Bool == true { send(panel.fontChooser.cancelButton) }
             if params["revealKeys"] as? Bool == true { send(panel.revealButton) }
+            // The look the system is in, said by the run instead of asked of the Mac.
+            if let dark = params["systemDark"] as? Bool { self.app.systemLookOverride = dark }
+            if let mode = params["themeMode"] as? String {
+                guard let index = ThemeMode.allCases.firstIndex(where: { $0.rawValue == mode }) else { return reply(.failure(Bridge.Failure("test.settings knows no theme mode called \(mode)"))) }
+                panel.themeModeControl.selectedSegment = index
+                send(panel.themeModeControl)
+            }
+            if let list = params["themeList"] as? String {
+                guard ["light", "dark"].contains(list) else { return reply(.failure(Bridge.Failure("test.settings knows no list of themes called \(list)"))) }
+                panel.themeListControl.selectedSegment = list == "light" ? 0 : 1
+                send(panel.themeListControl)
+            }
+            // A theme in the grid, clicked where it is drawn.
+            if let theme = params["theme"] as? String {
+                let grid = panel.themeGrid
+                guard let index = grid.themes.firstIndex(where: { $0.id == theme }) else { return reply(.failure(Bridge.Failure("the grid shows no theme called \(theme)"))) }
+                panel.window?.contentView?.layoutSubtreeIfNeeded()
+                let tile = grid.frame(of: index)
+                let at = grid.convert(NSPoint(x: tile.midX, y: tile.midY), to: nil)
+                if let click = NSEvent.mouseEvent(with: .leftMouseDown, location: at, modifierFlags: [], timestamp: 0, windowNumber: panel.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    grid.mouseDown(with: click)
+                }
+            }
+            // An arrow or Home or End, the grid having the keyboard.
+            if let key = params["themeKey"] as? String {
+                let keys: [String: Int] = ["left": NSLeftArrowFunctionKey, "right": NSRightArrowFunctionKey, "up": NSUpArrowFunctionKey, "down": NSDownArrowFunctionKey, "home": NSHomeFunctionKey, "end": NSEndFunctionKey]
+                guard let code = keys[key], let scalar = UnicodeScalar(code) else { return reply(.failure(Bridge.Failure("test.settings knows no key called \(key)"))) }
+                let typed = String(Character(scalar))
+                panel.window?.makeFirstResponder(panel.themeGrid)
+                if let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.function], timestamp: 0, windowNumber: panel.window?.windowNumber ?? 0, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0) {
+                    panel.themeGrid.keyDown(with: press)
+                }
+            }
+            if let through = params["translucent"] as? Bool {
+                panel.translucentSwitch.state = through ? .on : .off
+                send(panel.translucentSwitch)
+            }
+            if let strength = params["strength"] as? Int {
+                panel.strengthSlider.integerValue = strength
+                send(panel.strengthSlider)
+            }
             // Keys editor controls in Settings ▸ Shortcuts.
             let keysEditor = panel.shortcutsEditor
             if let scopeName = params["keysScope"] as? String {
@@ -508,6 +564,17 @@ final class UITestHarness {
                     "chooserPicked": panel.fontChooser.listed.indices.contains(panel.fontChooser.table.selectedRow) ? panel.fontChooser.listed[panel.fontChooser.table.selectedRow] : "",
                     "chooserCanChoose": panel.fontChooser.chooseButton.isEnabled,
                     "keysPath": panel.keysPath.stringValue,
+                    "themeMode": ThemeMode.allCases.indices.contains(panel.themeModeControl.selectedSegment) ? ThemeMode.allCases[panel.themeModeControl.selectedSegment].rawValue : "",
+                    "themeModes": ThemeMode.allCases.map(\.title),
+                    "themeList": panel.themeListControl.selectedSegment == 0 ? "light" : "dark",
+                    "themes": panel.themeGrid.themes.map(\.id),
+                    "themeNames": panel.themeGrid.themes.map(\.name),
+                    "theme": panel.themeGrid.chosen,
+                    "themeNote": panel.themeNote.stringValue,
+                    "translucent": panel.translucentSwitch.state == .on,
+                    "strength": panel.strengthSlider.integerValue,
+                    "strengthEnabled": panel.strengthSlider.isEnabled,
+                    "keyReachable": panel.keyReachable(),
                     "keysScope": keysEditor.scope.rawValue,
                     "keysRecording": keysEditor.recordingCommand ?? NSNull(),
                     "keysNotice": keysEditor.noticeMessage,
@@ -848,6 +915,11 @@ final class UITestHarness {
         bridge.on("test.textSize", sync: { params in
             ["size": AppSettings.textSize(from: params["kept"])] as [String: Any]
         })
+        // test.theme { holding } -> { theme }: whether the shell takes what a file holds for a
+        // theme, which has to be as the page does (themeFrom in web/src/theme.js).
+        bridge.on("test.theme", sync: { params in
+            ["theme": Theme(id: "x", holding: params["holding"]) != nil] as [String: Any]
+        })
         // test.font { kept } -> { name }: the font the shell makes of a kept value, which has
         // to be the font the page makes of it (nameFrom in web/src/font.js).
         bridge.on("test.font", sync: { params in
@@ -1143,7 +1215,7 @@ final class UITestHarness {
         }
         webView.takeSnapshot(with: configuration) { [weak self] image, error in
             guard let self else { return }
-            guard let image, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+            guard let image, let tiff = self.underlaid(image).tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
                   let png = bitmap.representation(using: .png, properties: [:])
             else {
                 return reply(.failure(Bridge.Failure("snapshot failed: \(error?.localizedDescription ?? "no image")")))
@@ -1156,6 +1228,28 @@ final class UITestHarness {
             } catch {
                 reply(.failure(Bridge.Failure("cannot write \(file): \(error.localizedDescription)")))
             }
+        }
+    }
+
+    /// A snapshot is of the page alone, and in a translucent window the page has no ground.
+    /// So that such a picture can be judged, the theme's ground is put under it as thin as
+    /// the window has it, over a stand-in for what is behind the window: white, grey and
+    /// black bands, the lightest and darkest there could be. The blur itself is the
+    /// system's, and is not in the picture.
+    private func underlaid(_ page: NSImage) -> NSImage {
+        let look = controller.look
+        guard look.translucent else { return page }
+        let size = page.size
+        return NSImage(size: size, flipped: false) { whole in
+            let bands: [NSColor] = [.white, NSColor(white: 0.5, alpha: 1), .black]
+            for (place, band) in bands.enumerated() {
+                band.setFill()
+                NSRect(x: whole.width * CGFloat(place) / CGFloat(bands.count), y: 0, width: whole.width / CGFloat(bands.count) + 1, height: whole.height).fill()
+            }
+            look.theme.ground.color(alpha: look.ground).setFill()
+            whole.fill(using: .sourceOver)
+            page.draw(in: whole, from: .zero, operation: .sourceOver, fraction: 1)
+            return true
         }
     }
 

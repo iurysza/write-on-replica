@@ -177,6 +177,42 @@ final class AppSettings {
         set { updateInterface(["font": Self.fontName(from: newValue)]) }
     }
 
+    /// Which of the two chosen themes the app is in: the dark one, unless said otherwise
+    /// (the app was dark before it had themes). `modeFrom` in web/src/theme.js says the same.
+    var themeMode: ThemeMode {
+        get { (interface["themeMode"] as? String).flatMap(ThemeMode.init(rawValue:)) ?? .dark }
+        set { updateInterface(["themeMode": newValue.rawValue]) }
+    }
+
+    /// The theme chosen for the light look, and the one for the dark, by the names of their files.
+    var themeLight: String {
+        get { Theme.id(from: interface["themeLight"], usual: Theme.usualLightID) }
+        set { updateInterface(["themeLight": Theme.id(from: newValue, usual: Theme.usualLightID)]) }
+    }
+
+    var themeDark: String {
+        get { Theme.id(from: interface["themeDark"], usual: Theme.usualID) }
+        set { updateInterface(["themeDark": Theme.id(from: newValue, usual: Theme.usualID)]) }
+    }
+
+    /// Whether the window lets what is behind it show through, blurred. Not, unless asked.
+    var translucent: Bool {
+        get { interface["translucent"] as? Bool ?? false }
+        set { updateInterface(["translucent": newValue]) }
+    }
+
+    /// How strongly, 0 to 100 (`strengthFrom` in web/src/theme.js).
+    static let usualTranslucency = 50
+    static func translucency(from kept: Any?) -> Int {
+        guard let number = kept as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return usualTranslucency }
+        return Int(min(100, max(0, number.doubleValue)).rounded())
+    }
+
+    var translucency: Int {
+        get { Self.translucency(from: interface["translucency"]) }
+        set { updateInterface(["translucency": Self.translucency(from: newValue as NSNumber)]) }
+    }
+
     /// Merges `changes` into the interface settings. Only flags, numbers and text are kept.
     func updateInterface(_ changes: [String: Any]) {
         var next = interface

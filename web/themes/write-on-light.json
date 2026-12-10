@@ -1,0 +1,17 @@
+{
+  "name": "Write On Light",
+  "kind": "light",
+  "source": "Made for this app: the Write On colors turned about for a light ground",
+  "license": "MIT",
+  "colors": {
+    "bg": "#f6f1ea",
+    "text": "#2a2438",
+    "accent": "#5a54c4",
+    "sentence-dot": "#8f4f88",
+    "paragraph-dot": "#b0683f",
+    "lab": "#c81042",
+    "panel": "#efe9e0",
+    "popover": "#fbf8f3",
+    "popover-edge": "#ddd5c9"
+  }
+}
