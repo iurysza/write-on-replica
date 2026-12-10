@@ -10,7 +10,7 @@ This repository is Iury Souza's fork at [iurysza/write-on-replica](https://githu
 
 - user-editable `keybindings.json` and a modal keymap layer
 - optional Vim mode (normal, insert and visual modes)
-- keyboard cycling of alternatives under the caret (`Tab` and `Shift+Tab`)
+- keyboard cycling of alternatives under the caret (`Ctrl+N` and `Ctrl+P`, plus `Tab` and `Shift+Tab` in Vim visual mode) and `Tab` typing a tab in the text
 - a four-section **Settings** window with selectable writing fonts and adjustable text size (`12px` to `40px`)
 - a repeat-run benchmark script (`scripts/bench-all.sh`) and an evidence-capturing verification script (`scripts/verify.sh`)
 
@@ -41,11 +41,11 @@ The first window opens on a short welcome piece in read mode. Click the word cou
 
 Write On layers five tools onto a plain text surface, keeping your writing in one Markdown file.
 
-- Alternatives stay under the text as hand-drawn underlines for words and sentences, or a margin bar for paragraphs. Rest the pointer on underlined text and press the arrow keys to cycle versions, or move the caret onto it by keyboard and press `Tab` or `Shift+Tab`. Open the left panel (`Ctrl+Shift+A`) to add versions or type `??` for AI suggestions.
+- Alternatives stay under the text as hand-drawn underlines for words and sentences, or a margin bar for paragraphs. Rest the pointer on underlined text and press the arrow keys to cycle versions, or place the caret on underlined text and press `Ctrl+N` or `Ctrl+P` (`Tab` and `Shift+Tab` also cycle versions in Vim visual mode). Open the left panel (`Ctrl+Shift+A`) to add versions or type `??` for AI suggestions.
 - Ghosted text (`Ctrl+/`) dims a word or passage so you can read the piece without it and revive it later.
 - **Overflow** (`Ctrl+Shift+D`) opens a side panel for notes and stashed passages (`Ctrl+Shift+X`) saved inside the same file.
 - **The Lab** runs AI passes that underline weak sentences, filler or typos and preview 10%, 20%, 30% and 50% trims. Accepted trims ghost cuts instead of deleting them, and the Lab never rewrites your prose.
-- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, custom `keybindings.json` and optional Vim mode in **Settings > Shortcuts**.
+- Formatting and customization include bold and italic (`Ctrl+B` or `Cmd+B`, `Ctrl+I` or `Cmd+I`, or typing `**bold**` and `*italic*`), `Tab` typing a tab in the text, selectable writing fonts and text size (`12px` to `40px`) in **Settings > Appearance**, custom `keybindings.json` and optional Vim mode in **Settings > Shortcuts**.
 - Saving writes one ordinary Markdown file with Overflow after `<!-- overflow -->` and alternatives in a trailing `<!-- write_on {...} -->` comment. Unsaved work is copied to `~/Library/Application Support/Write_On/Drafts` every few seconds for crash recovery.
 
 ## Main shortcuts
@@ -57,7 +57,8 @@ As in the original clips, the app's own shortcuts use Control on macOS, alongsid
 | `Ctrl+Shift+R` or click word count | Toggle read mode |
 | `Ctrl+Shift+A` | Open the alternatives panel for the selection or word |
 | `Ctrl+Shift+G` | Request AI alternatives for the selection or word |
-| `Tab` / `Shift+Tab` | Cycle versions when the caret moved onto underlined text by keyboard |
+| `Ctrl+N` / `Ctrl+P` | Cycle versions when the caret is on underlined text (in plain text, move down or up a line) |
+| `Tab` | Type a tab in the text (Vim insert or Vim off), or cycle versions in Vim visual mode |
 | `Ctrl+/` | Ghost or revive the selection or word |
 | `Ctrl+B` / `Cmd+B`, `Ctrl+I` / `Cmd+I` | Toggle bold or italic |
 | `Ctrl+Shift+X` | Stash the selection or paragraph in Overflow |

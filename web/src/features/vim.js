@@ -47,7 +47,7 @@ const MOTION_COMMANDS = [
   ['vim.bottom', 'bottom', ['G']],
 ];
 
-export function initVim({ editor, ui, keys, commands, cards }) {
+export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   const indicator = document.getElementById('vim-mode');
   const caretEl = document.getElementById('vim-caret');
   const page = document.getElementById('page');
@@ -131,8 +131,13 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     const text = textOf(block);
     if (text.length > 0) {
       const end = nextGraphemeOffset(text, pos.offset, 1);
-      const rect = editor.rangeFor(pos.block, pos.offset, end).getBoundingClientRect();
-      if (rect.height > 0) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
+      // The first letter of a line that the paragraph wrapped to has two boxes: one of no
+      // width at the end of the line above, where the wrap is, and the letter's own. The box
+      // around both is as wide as the line and two lines high, so the letter's own is taken:
+      // the last box that has a width, or failing that the last that has a height.
+      const boxes = [...editor.rangeFor(pos.block, pos.offset, end).getClientRects()].filter((box) => box.height > 0);
+      const rect = boxes.findLast((box) => box.width > 0) ?? boxes[boxes.length - 1];
+      if (rect) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
     }
     const p = editor.blockElement(pos.block);
     if (!p) return null;
@@ -247,6 +252,24 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     paintVisual();
     paintIndicator();
   }
+
+  // Alternatives by keys (features/alternatives.js): Tab, Shift+Tab, Ctrl+N and Ctrl+P act on
+  // the group under the cursor end of the selection. The text changes under the selection,
+  // which ends the mode as any change does; the selection is then made again, by character,
+  // of exactly the group as it now reads, with the cursor on its last character. So the key
+  // again shows the next version, and `d`, `c` or `y` act on the one that shows.
+  alternatives?.selecting({
+    cursor: () => (visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null),
+    select(where) {
+      const last = prevGraphemeOffset(textOf(editor.blocks[where.block]), where.end, 1);
+      clearPending();
+      goalCol = null;
+      visual = { anchor: { block: where.block, offset: where.start }, cursor: { block: where.block, offset: Math.max(where.start, last) }, linewise: false };
+      keys.setMode(VISUAL);
+      paintVisual();
+      paintIndicator();
+    },
+  });
 
   // --- motions & operators ------------------------------------------------------------------
 
@@ -402,7 +425,13 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     },
   };
   keys.defineMode(NORMAL, modal);
-  keys.defineMode(VISUAL, modal);
+  // The keys for versions (Tab, Shift+Tab, Ctrl+N, Ctrl+P, or the person's own) are left
+  // alone when the cursor is on no group. In visual mode they must not go on to the text:
+  // Ctrl+N there is the Mac's "down a line", which would put a caret in place of the
+  // selection and leave the mode holding a selection that is gone.
+  const VERSIONS = ['alternatives.next', 'alternatives.previous'];
+  const forVersions = (chord) => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
+  keys.defineMode(VISUAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && forVersions(chord)) });
 
   // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
   const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady });
@@ -597,6 +626,10 @@ export function initVim({ editor, ui, keys, commands, cards }) {
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
     'vim.visualExit': ['Escape'],
+    // Only here is Tab a key for versions: in insert mode it is left to the browser, and in normal
+    // mode it does nothing. keybindings.json can give it to these commands in any mode.
+    'alternatives.next': ['Tab'],
+    'alternatives.previous': ['Shift+Tab'],
   });
   keys.keymap.addDefaults(INSERT, {
     'vim.normal': ['Escape'],

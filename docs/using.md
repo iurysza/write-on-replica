@@ -11,10 +11,16 @@ The first window opens on a short welcome piece in read mode: just the text and 
 Write On stores alternative versions of a word, sentence or paragraph directly in place:
 
 - under the pointer: rest the pointer on underlined text and press the arrow keys (`Right` or `Down` for next, `Left` or `Up` for previous, wrapping around). Pressing `Delete` removes the showing version with an explosion animation. Each change plays a tick, and the tick plays at a lower pitch when you return to the version you started from. Typing gives the arrow keys back to the caret until you move the pointer again.
-- under the caret: move the caret onto underlined text using the keyboard and the group tints. Press `Tab` for the next version and `Shift+Tab` for the previous one, wrapping around. A caret placed by a mouse click or sitting in plain text leaves `Tab` alone.
+- under the caret: with the caret on any underlined text that has another version, press `Ctrl+N` for the next version and `Ctrl+P` for the previous one, wrapping around (with Vim mode on or off). In plain text, `Ctrl+N` and `Ctrl+P` move down and up a line as usual. Moving the caret onto underlined text by keyboard tints the group. `Tab` is not a version key except in Vim visual mode, where `Tab` and `Shift+Tab` cycle the group under the cursor end of the selection.
 - in the left panel: press `Ctrl+Shift+A` (or right-click and choose **Alternatives**) to open a row for each version. Type a new version in the empty row, or type `??` there to ask the AI for suggestions. A robot icon marks AI-written versions. See the [alternatives panel screenshot](images/panel.png).
 
+Alternative marks always start on when a window opens. Clicking the three-dots button at the top hides underlines and dots for that window until it closes, and creating alternatives turns marks back on.
+
 Groups do not nest. Making a larger group over smaller ones flattens the smaller groups back into plain text, and Undo restores them. Scope follows the selection: a full multi-sentence paragraph becomes a paragraph group, one or more whole sentences become a sentence group and anything else becomes a word group.
+
+### Tabs in the text
+
+With Vim mode off or in Vim insert mode, pressing `Tab` inside the editor inserts a tab character (4 characters wide), replacing any selection, as one undo step while keeping focus in the text. Pressing `Shift+Tab` inside the editor does nothing and keeps focus in the text. Both keys are disabled while the Lab menu, Source view or a card is open so nothing is written behind an overlay. Outside the text (panel rows, **Overflow**, Source view and buttons), `Tab` and `Shift+Tab` move between controls as usual. In Vim normal mode, `Tab` does nothing; in Vim visual mode, `Tab` and `Shift+Tab` switch versions. Tabs and leading spaces are preserved in the saved file, the **Markdown** tab, Copy and **Post to X**.
 
 ### Ghost text and Overflow
 
@@ -67,7 +73,7 @@ Press `Escape` in the editor to enter normal mode. Open overlays (the alternativ
 - operators and edits: `d`, `c` and `y` with motions, `dd`, `cc`, `yy`, `x`, `p`, `P`, `u` and `Ctrl+r` (wired to Write On's undo and redo history)
 - visual selection: `v` selects by character and `V` selects by line. Motions extend the selection, `d` (or `x`), `c` and `y` act on it, and `Escape` or the same visual key exits visual mode.
 
-Pressing `Ctrl+Shift+A` or `Ctrl+Shift+G` during visual mode creates alternatives for the exact visual selection. Pressing `Escape` in the panel returns the caret to that group in normal mode so `Tab` and `Shift+Tab` cycle its versions right away.
+Pressing `Ctrl+Shift+A` or `Ctrl+Shift+G` during visual mode creates alternatives for the exact visual selection. Pressing `Escape` in the panel returns the caret to that group in normal mode so `Ctrl+N` and `Ctrl+P` cycle its versions right away. While in visual mode, `Tab`, `Shift+Tab`, `Ctrl+N` and `Ctrl+P` cycle the group under the cursor end of the selection and reselect the newly shown version.
 
 Moving a line with `dd` then `p` keeps its heading, ghosted text and alternative groups. Duplicating a line with `yy` then `p` (or pasting a second time) keeps formatting and ghosted text without duplicating group IDs. Inputs outside the page (alternatives panel rows and **Overflow**) always remain in insert typing. Every Vim command can be rebound under `"modes"` in `keybindings.json`; see [Commands, keys and modes](keybindings.md).
 

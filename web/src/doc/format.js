@@ -250,8 +250,10 @@ function blockPieces(block, { withoutGhost = false } = {}) {
   let text = '';
   let dropped = false;
   let spaced = false; // whether what was dropped had a space at either end of it
+  let opened = false; // whether ghosted words opened the block
   for (const run of block.runs) {
     if (run.ghost) {
+      if (text === '') opened = true;
       dropped = true;
       spaced = spaced || /^\s|\s$/.test(run.text);
       continue;
@@ -278,6 +280,9 @@ function blockPieces(block, { withoutGhost = false } = {}) {
     pieces.push({ ...run, text: next });
   }
   trimEnd();
+  // What the person put at the start of a line, a tab or spaces, stays. Only the gap that
+  // ghosted words left there is closed.
+  if (!opened) return pieces;
   while (pieces.length && !pieces[0].text.trimStart()) pieces.shift();
   if (pieces.length) pieces[0] = { ...pieces[0], text: pieces[0].text.trimStart() };
   return pieces;

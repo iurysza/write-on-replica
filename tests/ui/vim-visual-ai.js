@@ -1,6 +1,6 @@
 // launch: --setting vim=true --setting read=false
 // AI alternatives by keys alone, Vim mode on, against the scripted provider: a visual
-// selection, Ctrl+Shift+G, and the caret back on the new group in normal mode with Tab to
+// selection, Ctrl+Shift+G, and the caret back on the new group in normal mode with Ctrl+N to
 // go through what came.
 const { editor, keys, ui, panel, alternatives } = window.writeOn;
 await document.fonts.ready;
@@ -41,13 +41,13 @@ t.equal(editor.groups[vid].variants, ['quick brown', 'fast red', 'nimble', 'swif
 t.equal([document.activeElement === editor.root, keys.mode, document.getElementById('vim-mode').textContent], [true, 'normal', 'NORMAL'], 'the keyboard is the text’s, in normal mode');
 await t.settle();
 t.equal([editor.selection().collapsed, editor.selection().start, alternatives.careted(), tints()], [true, { block: 0, offset: 4 }, vid, 1], 'with the caret on the group, tinted');
-await t.key('Tab');
-t.equal(text(0), 'The fast red fox jumps over the lazy dog.', 'Tab shows the first suggestion');
-await t.key('Tab');
+await t.key('n', { ctrl: true });
+t.equal(text(0), 'The fast red fox jumps over the lazy dog.', 'Ctrl+N shows the first suggestion');
+await t.key('n', { ctrl: true });
 t.equal(text(0), 'The nimble fox jumps over the lazy dog.', 'and the next');
-await t.key('Tab', { shift: true });
-await t.key('Tab', { shift: true });
-t.equal([text(0), alternatives.careted()], ['The quick brown fox jumps over the lazy dog.', vid], 'Shift+Tab back to what was written');
+await t.key('p', { ctrl: true });
+await t.key('p', { ctrl: true });
+t.equal([text(0), alternatives.careted()], ['The quick brown fox jumps over the lazy dog.', vid], 'Ctrl+P back to what was written');
 await t.snap('after-ai');
 await t.key('u');
 t.equal(editor.groups[vid], undefined, 'u takes the whole batch away, and the word is plain again');
@@ -63,8 +63,8 @@ await t.until(() => !ui.get('panel') && Object.keys(editor.groups).length === 1,
   const [dog] = Object.keys(editor.groups);
   t.equal(editor.groups[dog].variants, ['dog', 'hound', 'mutt', 'pup', 'cur', 'pooch'], 'with no selection it is the word under the caret');
   t.equal([alternatives.careted(), keys.mode], [dog, 'normal'], 'and the caret is on it');
-  await t.key('Tab');
-  t.equal(text(0), 'The quick brown fox jumps over the lazy hound.', 'Tab goes through them');
+  await t.key('n', { ctrl: true });
+  t.equal(text(0), 'The quick brown fox jumps over the lazy hound.', 'Ctrl+N goes through them');
 }
 
 // --- when it fails, the panel stays to say why --------------------------------------------------

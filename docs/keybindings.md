@@ -55,7 +55,7 @@ A chord is one key press written with modifiers joined by `+`, such as `Ctrl+Shi
 
 Default global commands defined in `web/src/keys/defaults.js`:
 
-- editing and formatting: `alternatives`, `ai-alternatives`, `alternatives.next`, `alternatives.previous`, `ghost`, `bold`, `italic`, `stash`, `use`, `undo`, `redo`
+- editing and formatting: `alternatives`, `ai-alternatives`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `ghost`, `bold`, `italic`, `stash`, `use`, `undo`, `redo`
 - views and panels: `read`, `alternates`, `overflow`, `source`, `lab`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
 - files and sharing: `save`, `save-as`, `open`, `post`
 - shell-owned window commands: `new`, `close`, `settings`, `minimize`, `quit`
@@ -95,9 +95,9 @@ commands.has(name);
 commands.names();
 ```
 
-Original commands keep single-word names (`bold`, `save`, `ghost`) for compatibility with user config files. Newer commands use a dotted namespace (`view.fontLarger`, `alternatives.next`, `vim.wordForward`).
+Original commands keep single-word names (`bold`, `save`, `ghost`) for compatibility with user config files. Newer commands use a dotted namespace (`view.fontLarger`, `alternatives.next`, `text.tab`, `vim.wordForward`).
 
-Setting `yields: true` lets a key pass through to default browser or editor handling whenever `enabled()` returns `false` (used by Overflow's `use`, `alternatives.next`, `alternatives.previous`, `vim.normal` and `vim.cancel`). Any command without `yields: true` consumes its key even when disabled.
+Setting `yields: true` lets a key pass through to default browser or editor handling whenever `enabled()` returns `false` (used by Overflow's `use`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `vim.normal` and `vim.cancel`). Any command without `yields: true` consumes its key even when disabled.
 
 ### Modes and event priority
 
@@ -128,7 +128,7 @@ Key constraints for features that add modes or shortcuts:
 - modes apply only inside `#editor`: inputs outside `#editor` (alternatives panel rows and **Overflow**) and non-editor controls (buttons and Source view) resolve `global` shortcuts only
 - `document.documentElement.dataset.keys` mirrors the active mode for CSS rules such as `[data-keys='normal'] #editor`
 - while a multi-key sequence is in progress (`g` of `g g`), `keys.keymap.pending` holds the prefix; in typing modes, printable prefixes held in `#editor` write back after 400 ms (`PENDING_TIMEOUT_MS`) if not completed
-- `unbound(chord, event)` receives keys not matched by any binding, which Vim mode uses for numeric counts (`3w`)
+- `unbound(chord, event)` receives keys not matched by any binding, which Vim mode uses for numeric counts (`3w`) and to stop version keys from collapsing a visual selection when the cursor is not on a group
 - `keys.perform(name, ...args)` invokes a command with arguments; keyboard presses invoke commands with no arguments
 
 ### Menu bar synchronization
@@ -150,7 +150,7 @@ Vim mode (`web/src/features/vim.js`, pure logic in `web/src/doc/vim.js`) is off 
 | `normal` insert entry | `vim.insert` (`i`), `vim.append` (`a`), `vim.insertLineStart` (`I`), `vim.appendLineEnd` (`A`), `vim.openBelow` (`o`), `vim.openAbove` (`O`) |
 | `normal` operators and edits | `vim.delete` (`d`), `vim.change` (`c`), `vim.yank` (`y`), `vim.deleteChar` (`x`), `vim.putAfter` (`p`), `vim.putBefore` (`P`), `vim.undo` (`u`), `vim.redo` (`Ctrl+R`), `vim.cancel` (`Escape`) |
 | `normal` visual entry | `vim.visual` (`v`), `vim.visualLine` (`V`) |
-| `visual` | all motions above, `vim.delete` (`d`, `x`), `vim.change` (`c`), `vim.yank` (`y`), `vim.visual` (`v`), `vim.visualLine` (`V`), `vim.visualExit` (`Escape`) |
+| `visual` | all motions above, `vim.delete` (`d`, `x`), `vim.change` (`c`), `vim.yank` (`y`), `vim.visual` (`v`), `vim.visualLine` (`V`), `vim.visualExit` (`Escape`), `alternatives.next` (`Tab`), `alternatives.previous` (`Shift+Tab`) |
 | `global` | `vim.toggle` (unbound by default) |
 
 Counts (`3w`, `10j`, `2dd`, `d2w`) and doubled operators (`dd`, `cc`, `yy`) reuse the registered motion and operator commands, so rebinding a motion or operator automatically updates combinations.
@@ -161,10 +161,31 @@ Pressing `v` or `V` in normal mode starts a characterwise or linewise selection;
 
 Because visual mode updates the page's real selection, commands that act on selections (`alternatives`, `ai-alternatives`, `bold`, `italic`, `ghost`, `stash`) operate on the exact visual range and exit visual mode once focus leaves or text changes. Motions are bound separately in `normal` and `visual`.
 
-### Cycling alternatives with Tab
+### Version keys and Tab in the text
 
-`alternatives.next` (`Tab`) and `alternatives.previous` (`Shift+Tab`) are `global` commands with `yields: true`. They enable only when no overlay is open and the caret moved onto an alternative group by keyboard. Elsewhere, or after placing the caret with a mouse click, `Tab` passes through unchanged.
+`alternatives.next` (`Ctrl+N`) and `alternatives.previous` (`Ctrl+P`) are `global` commands with `yields: true` (`web/src/features/alternatives.js`). They enable whenever no overlay (`source`, `lab` or a card) is open and the caret is on a group with more than one version, with Vim mode on or off. Anywhere else they yield so `Ctrl+N` and `Ctrl+P` move down and up a line as usual.
 
-In normal mode, the caret targets a group when the character under the block cursor belongs to it. In insert mode (or with Vim off), the caret targets a group anywhere from its start edge to its end edge. The targeted group displays the same underlay tint used on pointer hover. Closing the alternatives panel or running an AI batch started by keyboard leaves the caret on that group ready for `Tab`.
+In Vim `visual` mode, `Tab` and `Shift+Tab` are also bound to `alternatives.next` and `alternatives.previous`. They act on the group under the cursor end of the selection and reselect the newly shown version (`alternatives.selecting`). When the cursor end is not on a group, visual mode's `unbound` handler consumes those version keys so `Ctrl+N` does not collapse the selection. To bind `Tab` and `Shift+Tab` to versions in Vim `normal` mode, add a `modes` entry in `keybindings.json`:
+
+```jsonc
+{
+  "modes": {
+    "normal": {
+      "alternatives.next": ["Tab"],
+      "alternatives.previous": ["Shift+Tab"]
+    }
+  }
+}
+```
+
+`text.tab` (`Tab`) and `text.tabBack` (`Shift+Tab`) are `global` commands with `yields: true` (`web/src/features/tab.js`). They enable only when focus is inside `#editor`, `keys.typing` is true (Vim mode off or Vim insert mode) and no Lab menu, Source view or card is open over the page:
+
+- `text.tab` inserts a `\t` character (4 characters wide via `tab-size` on `#editor` and Source view), replacing any selection, as its own undo step
+- `text.tabBack` does nothing and keeps focus in `#editor`
+- outside `#editor` (panel rows, **Overflow**, Source view, buttons) both yield to standard browser focus movement
+- in Vim normal mode, `Tab` does nothing (unbound in a `typing: false` mode)
+- to give both keys back to browser focus movement inside `#editor`, unbind them with `"keys": { "text.tab": [], "text.tabBack": [] }`
+
+In normal mode, the caret targets a group when the character under the block cursor belongs to it. In insert mode (or with Vim off), the caret targets a group anywhere from its start edge to its end edge, and tints the group once a key moves the caret there. Closing the alternatives panel or finishing an AI batch started by keyboard places the caret on that group ready for `Ctrl+N` or `Ctrl+P`.
 
 Insert-mode bindings are ignored while Vim mode is off, and printable prefix write-back runs only inside `#editor` (never in **Overflow** or panel rows).
