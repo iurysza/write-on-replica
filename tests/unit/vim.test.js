@@ -8,6 +8,9 @@ import {
   nextGraphemeOffset,
   prevGraphemeOffset,
   applyMotion,
+  groupVisualLines,
+  pickVisualLineOffset,
+  applyVisualVerticalMotion,
   operatorRange,
   yankRange,
   deleteMotionRange,
@@ -460,4 +463,89 @@ test('a visual range works with the operators as a motion range does', () => {
   assert.deepEqual([yanked.text, yanked.linewise], ['two', false]);
   const lines = visualRange(blocks, { block: 0, offset: 4 }, { block: 1, offset: 0 }, true);
   assert.equal(yankRange(blocks, lines, { groups: {} }).linewise, true);
+});
+
+// --- visual (wrapped) vertical navigation --------------------------------------------------
+
+test('groupVisualLines groups wrapped grapheme boxes and tolerates inline baseline jitter', () => {
+  assert.deepEqual(groupVisualLines([]), [{ items: [] }]);
+  const items = [
+    { offset: 0, top: 100, height: 26, left: 0, width: 12 },
+    { offset: 1, top: 101, height: 26, left: 12, width: 12 },
+    { offset: 2, top: 136, height: 26, left: 0, width: 12 },
+    { offset: 3, top: 136, height: 26, left: 12, width: 12 },
+    { offset: 4, top: 172, height: 26, left: 0, width: 12 },
+  ];
+  const lines = groupVisualLines(items);
+  assert.equal(lines.length, 3);
+  assert.deepEqual(
+    lines.map((l) => l.items.map((i) => i.offset)),
+    [[0, 1], [2, 3], [4]],
+  );
+});
+
+test('pickVisualLineOffset matches closest horizontal center and handles Infinity and blank lines', () => {
+  assert.equal(pickVisualLineOffset({ items: [] }, 50), 0);
+  const line = {
+    items: [
+      { offset: 0, left: 0, width: 6 },
+      { offset: 1, left: 6, width: 16 },
+      { offset: 2, left: 22, width: 10 },
+    ],
+  };
+  assert.equal(pickVisualLineOffset(line, 0), 0);
+  assert.equal(pickVisualLineOffset(line, 15), 1);
+  assert.equal(pickVisualLineOffset(line, 25), 2);
+  assert.equal(pickVisualLineOffset(line, 500), 2);
+  assert.equal(pickVisualLineOffset(line, Infinity), 2);
+});
+
+test('applyVisualVerticalMotion steps wrapped lines, counts, goalX and paragraph boundaries', () => {
+  const blocks = doc('0123456789abcdefghijWXYZ', '', 'ABCDEFGH123456');
+  const makeLine = (start, len, top) => ({
+    top,
+    height: 26,
+    items: Array.from({ length: len }, (_, i) => ({ offset: start + i, left: 100 + i * 10, width: 10 })),
+  });
+  const measured = {
+    0: [makeLine(0, 10, 0), makeLine(10, 10, 36), makeLine(20, 4, 72)],
+    1: [{ items: [], left: 100 }],
+    2: [makeLine(0, 8, 144), makeLine(8, 6, 180)],
+  };
+  const measure = (b) => measured[b];
+
+  let r = applyVisualVerticalMotion(blocks, { block: 0, offset: 6 }, 'down', 1, null, measure);
+  assert.deepEqual(r.pos, { block: 0, offset: 16 });
+  assert.equal(r.goalX, 165);
+
+  r = applyVisualVerticalMotion(blocks, r.pos, 'down', 1, r.goalX, measure);
+  assert.deepEqual(r.pos, { block: 0, offset: 23 });
+  assert.equal(r.goalX, 165);
+
+  r = applyVisualVerticalMotion(blocks, r.pos, 'down', 1, r.goalX, measure);
+  assert.deepEqual(r.pos, { block: 1, offset: 0 });
+  assert.equal(r.goalX, 165);
+
+  r = applyVisualVerticalMotion(blocks, r.pos, 'down', 1, r.goalX, measure);
+  assert.deepEqual(r.pos, { block: 2, offset: 6 });
+
+  const up3 = applyVisualVerticalMotion(blocks, { block: 2, offset: 10 }, 'up', 3, null, measure);
+  assert.deepEqual(up3.pos, { block: 0, offset: 22 });
+
+  const down2 = applyVisualVerticalMotion(blocks, { block: 0, offset: 2 }, 'down', 2, null, measure);
+  assert.deepEqual(down2.pos, { block: 0, offset: 22 });
+
+  const atBottom = applyVisualVerticalMotion(blocks, { block: 2, offset: 9 }, 'down', 5, 165, measure);
+  assert.deepEqual(atBottom.pos, { block: 2, offset: 9 });
+
+  const atTop = applyVisualVerticalMotion(blocks, { block: 0, offset: 3 }, 'up', 5, 165, measure);
+  assert.deepEqual(atTop.pos, { block: 0, offset: 3 });
+
+  const fromBlank = applyVisualVerticalMotion(blocks, { block: 1, offset: 0 }, 'up', 1, null, measure);
+  assert.deepEqual(fromBlank.pos, { block: 0, offset: 20 });
+
+  const stickyEnd = applyVisualVerticalMotion(blocks, { block: 0, offset: 9 }, 'down', 1, Infinity, measure);
+  assert.deepEqual(stickyEnd.pos, { block: 0, offset: 19 });
+  const stickyEnd2 = applyVisualVerticalMotion(blocks, stickyEnd.pos, 'down', 1, stickyEnd.goalX, measure);
+  assert.deepEqual(stickyEnd2.pos, { block: 0, offset: 23 });
 });

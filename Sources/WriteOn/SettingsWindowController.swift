@@ -54,6 +54,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private let onVim: (Bool) -> Void
     /// The size of the text was chosen here: open windows are to follow.
     var onTextSize: ((Int) -> Void)?
+    /// The width of the writing column was chosen here: open windows are to follow.
+    var onTextWidth: ((AppSettings.TextWidth) -> Void)?
+    /// Vim wrapped-line navigation was turned on or off: open windows are to follow.
+    var onVimVisualLines: ((Bool) -> Void)?
     /// The font of the text was chosen here: open windows are to follow.
     var onFont: ((String) -> Void)?
     /// The mode, a theme or the window's translucency was chosen here: open windows are to follow.
@@ -102,6 +106,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let fontChooser = FontChooser()
     /// The size of the text of the piece, in px.
     let textSizePopup = NSPopUpButton()
+    /// The width of the writing column.
+    let textWidthPopup = NSPopUpButton()
     /// Light, Dark or Match system.
     let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     /// Which of the two lists of themes the grid shows: the light ones or the dark ones.
@@ -115,6 +121,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private(set) var listed: Theme.Kind?
     let soundSwitch = NSSwitch()
     let vimSwitch = NSSwitch()
+    let vimVisualLinesSwitch = NSSwitch()
     let updatesSwitch = NSSwitch()
     let updatesNote = NSTextField(wrappingLabelWithString: "")
     let keysPath = NSTextField(wrappingLabelWithString: "")
@@ -162,11 +169,15 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             textSizePopup.addItem(withTitle: size == AppSettings.usualTextSize ? "\(size) (usual)" : "\(size)")
             textSizePopup.lastItem?.tag = size
         }
+        for width in AppSettings.TextWidth.allCases {
+            textWidthPopup.addItem(withTitle: width.title)
+            textWidthPopup.lastItem?.representedObject = width.rawValue
+        }
         for (control, action) in [
-            (textSizePopup as NSControl, #selector(saveTextSize(_:))), (fontPopup, #selector(saveFont(_:))),
+            (textSizePopup as NSControl, #selector(saveTextSize(_:))), (textWidthPopup, #selector(saveTextWidth(_:))), (fontPopup, #selector(saveFont(_:))),
             (keyField as NSControl, #selector(saveKey(_:))), (forgetButton, #selector(forgetKey(_:))),
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
-            (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
+            (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
             (revealButton, #selector(revealKeys(_:))),
             (themeModeControl, #selector(saveThemeMode(_:))), (themeListControl, #selector(saveThemeList(_:))),
             (translucentSwitch, #selector(saveTranslucent(_:))), (strengthSlider, #selector(saveStrength(_:))),
@@ -282,7 +293,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         formatPopup.selectItem(at: chosen.flatMap { formatPopup.indexOfItem(withRepresentedObject: $0.rawValue) } ?? 0)
         soundSwitch.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
         vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
+        showVimVisualLines()
         showTextSize()
+        showTextWidth()
         showFont()
         showThemes()
         showKeysFile()
@@ -400,6 +413,17 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onVim(on)
     }
 
+    @objc func saveVimVisualLines(_ sender: Any?) {
+        let on = vimVisualLinesSwitch.state == .on
+        settings.vimVisualLines = on
+        onVimVisualLines?(on)
+    }
+
+    /// Shows whether Vim moves by wrapped visual lines.
+    func showVimVisualLines() {
+        vimVisualLinesSwitch.state = settings.vimVisualLines ? .on : .off
+    }
+
     @objc func saveTextSize(_ sender: Any?) {
         guard let size = textSizePopup.selectedItem?.tag, size != settings.textSize else { return }
         settings.textSize = size
@@ -409,6 +433,20 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// Shows the size the text has now. It can be changed from the View menu too.
     func showTextSize() {
         textSizePopup.selectItem(withTag: settings.textSize)
+    }
+
+    @objc func saveTextWidth(_ sender: Any?) {
+        guard let raw = textWidthPopup.selectedItem?.representedObject as? String,
+              let width = AppSettings.TextWidth(rawValue: raw),
+              width != settings.textWidth
+        else { return }
+        settings.textWidth = width
+        onTextWidth?(width)
+    }
+
+    /// Shows the width the writing column has now.
+    func showTextWidth() {
+        textWidthPopup.selectItem(at: textWidthPopup.indexOfItem(withRepresentedObject: settings.textWidth.rawValue))
     }
 
     // MARK: The font
@@ -840,6 +878,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 card("Text", [
                     row("Font", note: fontNote, control: fontPopup),
                     row("Text size", note: Self.note("In px. View ▸ Larger Text and Smaller Text change it too."), control: textSizePopup),
+                    row("Text width", note: Self.note("How wide the writing column is. Narrower windows still fit the text inside."), control: textWidthPopup),
                 ]),
             ]),
             .ai: page([
@@ -856,6 +895,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             .shortcuts: page([
                 card("Vim", [
                     row("Vim mode", note: Self.note("Normal, insert and visual modes, with a quiet label under the word count."), control: vimSwitch),
+                    row("Move by wrapped lines", note: Self.note("j and k step one visual line at a time inside wrapped paragraphs."), control: vimVisualLinesSwitch),
                 ]),
                 shortcutsEditor,
                 card("Your own keys", [

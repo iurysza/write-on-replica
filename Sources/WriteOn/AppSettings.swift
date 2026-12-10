@@ -137,6 +137,41 @@ final class AppSettings {
         set { updateInterface(["textSize": newValue]) }
     }
 
+    /// The width of the writing column (web/src/textwidth.js says the same).
+    enum TextWidth: String, CaseIterable {
+        case narrow, compact, usual, wide, wider, full
+
+        var title: String {
+            switch self {
+            case .narrow: return "Narrow (600 px)"
+            case .compact: return "Compact (680 px)"
+            case .usual: return "Usual (780 px)"
+            case .wide: return "Wide (920 px)"
+            case .wider: return "Wider (1120 px)"
+            case .full: return "Full"
+            }
+        }
+    }
+
+    /// A column width the app knows, from what was kept. Anything else is the usual.
+    /// The page reads the same value with `widthFrom` (web/src/textwidth.js) and must agree.
+    static func textWidth(from kept: Any?) -> TextWidth {
+        guard let raw = kept as? String, let width = TextWidth(rawValue: raw) else { return .usual }
+        return width
+    }
+
+    /// The width of the writing column. The usual one unless another has been chosen.
+    var textWidth: TextWidth {
+        get { Self.textWidth(from: interface["textWidth"]) }
+        set { updateInterface(["textWidth": newValue.rawValue]) }
+    }
+
+    /// Whether Vim `j` and `k` move by visual wrapped line instead of whole paragraphs.
+    var vimVisualLines: Bool {
+        get { interface["vimVisualLines"] as? Bool ?? false }
+        set { updateInterface(["vimVisualLines": newValue]) }
+    }
+
     /// A font the text of the piece can be set in, by the name Settings shows.
     struct WritingFont {
         enum Kind { case mono, serif, sans }

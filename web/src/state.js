@@ -10,6 +10,7 @@ const flags = {
   source: false,
   sound: true,
   vim: false,
+  vimVisualLines: false,
 };
 const listeners = new Set();
 

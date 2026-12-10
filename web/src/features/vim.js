@@ -9,9 +9,12 @@ import { lengthOf, textOf } from '../doc/blocks.js';
 import {
   clampNormal,
   firstNonBlank,
+  graphemes,
   nextGraphemeOffset,
   prevGraphemeOffset,
   applyMotion,
+  groupVisualLines,
+  applyVisualVerticalMotion,
   operatorRange,
   visualRange,
   rangeSpan,
@@ -57,6 +60,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   let opCount = '';
   let pendingOp = null; // 'd' | 'c' | 'y' | null
   let goalCol = null;
+  let goalX = null;
+  let measureRange = null;
   let register = null; // { text, runs, linewise } | null
   // The visual selection: where `v` or `V` was pressed, where the cursor is now, and which of
   // the two it was. The page's own selection shows it, so every command that acts on the
@@ -175,8 +180,48 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     else if (rect.top + rect.height > bottomLimit) scroller.scrollTop += rect.top + rect.height - bottomLimit;
   }
 
+  function measureBlockLines(blockIndex) {
+    const block = editor.blocks[blockIndex];
+    const p = editor.blockElement(blockIndex);
+    if (!block || !p) return [{ items: [], left: 0 }];
+    const text = textOf(block);
+    const pRect = p.getBoundingClientRect();
+    if (!text.length) return [{ items: [], left: pRect.left }];
+
+    const nodes = [];
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let cursor = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const len = node.data.length;
+      if (!len) continue;
+      nodes.push({ node, start: cursor, end: cursor + len });
+      cursor += len;
+    }
+    if (!nodes.length) return [{ items: [], left: pRect.left }];
+
+    measureRange ??= document.createRange();
+    const items = [];
+    let nodeIdx = 0;
+    for (const seg of graphemes(text)) {
+      while (nodeIdx < nodes.length - 1 && nodes[nodeIdx].end <= seg.start) nodeIdx += 1;
+      const startNode = nodes[nodeIdx];
+      let endNodeIdx = nodeIdx;
+      while (endNodeIdx < nodes.length - 1 && nodes[endNodeIdx].end < seg.end) endNodeIdx += 1;
+      const endNode = nodes[endNodeIdx];
+      measureRange.setStart(startNode.node, Math.max(0, Math.min(seg.start - startNode.start, startNode.node.data.length)));
+      measureRange.setEnd(endNode.node, Math.max(0, Math.min(seg.end - endNode.start, endNode.node.data.length)));
+      const boxes = [...measureRange.getClientRects()].filter((box) => box.height > 0);
+      const rect = boxes.findLast((box) => box.width > 0) ?? boxes[boxes.length - 1];
+      if (rect) items.push({ offset: seg.start, top: rect.top, height: rect.height, left: rect.left, width: rect.width });
+    }
+    return groupVisualLines(items);
+  }
+
   function moveTo(pos, { resetGoal = true } = {}) {
-    if (resetGoal) goalCol = pos.offset;
+    if (resetGoal) {
+      goalCol = pos.offset;
+      goalX = null;
+    }
     editor.select(pos);
     revealCaret(pos);
     paintCaret();
@@ -187,6 +232,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   function enterNormal({ stepBack = false } = {}) {
     clearPending();
     goalCol = null;
+    goalX = null;
     if (inEditor()) {
       const selection = editor.selection();
       if (selection) {
@@ -206,6 +252,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
   function enterInsert(at = null) {
     clearPending();
     goalCol = null;
+    goalX = null;
     if (at) editor.select(at);
     keys.setMode(INSERT);
     paintIndicator();
@@ -264,6 +311,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       const last = prevGraphemeOffset(textOf(editor.blocks[where.block]), where.end, 1);
       clearPending();
       goalCol = null;
+      goalX = null;
       visual = { anchor: { block: where.block, offset: where.start }, cursor: { block: where.block, offset: Math.max(where.start, last) }, linewise: false };
       keys.setMode(VISUAL);
       paintVisual();
@@ -292,6 +340,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     if (!result) return;
     register = result.register;
     goalCol = null;
+    goalX = null;
     if (forChange) {
       enterInsert();
     } else {
@@ -309,11 +358,27 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       return;
     }
 
+    const visualVertical = (m) => Boolean(ui.get('vimVisualLines')) && (m === 'down' || m === 'up');
+
     if (visual) {
       const n = consumeCount();
-      const moved = applyMotion(editor.blocks, currentPos(), motion, n, motion === 'down' || motion === 'up' ? goalCol : null);
-      goalCol = moved.goalCol;
-      visual = { ...visual, cursor: moved.pos };
+      if (!visual.linewise && visualVertical(motion)) {
+        const moved = applyVisualVerticalMotion(
+          editor.blocks,
+          currentPos(),
+          motion,
+          n,
+          goalX ?? (goalCol === Infinity ? Infinity : null),
+          measureBlockLines,
+        );
+        goalX = moved.goalX;
+        visual = { ...visual, cursor: moved.pos };
+      } else {
+        goalX = null;
+        const moved = applyMotion(editor.blocks, currentPos(), motion, n, motion === 'down' || motion === 'up' ? goalCol : null);
+        goalCol = moved.goalCol;
+        visual = { ...visual, cursor: moved.pos };
+      }
       paintVisual();
       paintIndicator();
       return;
@@ -324,6 +389,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       const op = pendingOp;
       const n = effectiveCount();
       pendingOp = null;
+      goalX = null;
       const range = operatorRange(editor.blocks, pos, motion, n, op);
       runOperatorOnRange(op, range);
       paintIndicator();
@@ -331,6 +397,21 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     }
 
     const n = consumeCount();
+    if (visualVertical(motion)) {
+      const moved = applyVisualVerticalMotion(
+        editor.blocks,
+        pos,
+        motion,
+        n,
+        goalX ?? (goalCol === Infinity ? Infinity : null),
+        measureBlockLines,
+      );
+      goalX = moved.goalX;
+      moveTo(moved.pos, { resetGoal: false });
+      paintIndicator();
+      return;
+    }
+    goalX = null;
     const keepGoal = motion === 'down' || motion === 'up';
     const moved = applyMotion(editor.blocks, pos, motion, n, keepGoal ? goalCol : null);
     goalCol = moved.goalCol;
@@ -367,6 +448,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
         if (result) {
           register = result.register;
           goalCol = null;
+          goalX = null;
           if (forChange) enterInsert();
           else {
             revealCaret(result.caret);
@@ -514,6 +596,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       if (result) {
         register = result.register;
         goalCol = null;
+        goalX = null;
         paintCaret();
       }
     });
@@ -532,6 +615,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       });
       if (result) {
         goalCol = null;
+        goalX = null;
         revealCaret(result.caret);
         paintCaret();
       }
@@ -551,6 +635,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       });
       if (result) {
         goalCol = null;
+        goalX = null;
         revealCaret(result.caret);
         paintCaret();
       }
@@ -563,6 +648,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       const sel = editor.selection();
       if (sel?.collapsed) editor.select(clampNormal(editor.blocks, sel.start));
       goalCol = null;
+      goalX = null;
       paintCaret();
     });
   });
@@ -573,6 +659,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
       const sel = editor.selection();
       if (sel?.collapsed) editor.select(clampNormal(editor.blocks, sel.start));
       goalCol = null;
+      goalX = null;
       paintCaret();
     });
   });
@@ -649,9 +736,13 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     if ('vim' in patch) {
       clearPending();
       goalCol = null;
+      goalX = null;
       visual = null;
       if (flags.vim) enterNormal({ stepBack: false });
       else keys.setMode(INSERT);
+    } else if ('vimVisualLines' in patch) {
+      goalCol = null;
+      goalX = null;
     } else if (patch.source || patch.lab) {
       if (visual) exitVisual({ collapse: false });
       clearPending();
@@ -665,6 +756,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     if (label === 'load') {
       clearPending();
       goalCol = null;
+      goalX = null;
     }
     // The text changed under a selection (the panel made a group of it, an undo): what was
     // selected is no longer what the anchor and cursor say.
@@ -675,6 +767,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     if (visual) exitVisual({ collapse: false });
     clearPending();
     goalCol = null;
+    goalX = null;
     paintIndicator();
   });
   editor.root.addEventListener('focus', paintCaret);
@@ -686,7 +779,10 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives }) {
     paintIndicator();
     paintCaret();
   });
-  window.addEventListener('resize', paintCaret);
+  window.addEventListener('resize', () => {
+    goalX = null;
+    paintCaret();
+  });
 
   // Honor saved `vim: true` on launch.
   if (ui.get('vim')) keys.setMode(NORMAL);

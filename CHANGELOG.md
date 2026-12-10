@@ -6,6 +6,16 @@ release that brings it.
 
 ## Unreleased
 
+- Adjustable writing column width in **Settings ▸ Appearance ▸ Text**. Choose from Narrow
+  (600 px), Compact (680 px), Usual (780 px), Wide (920 px), Wider (1120 px) or Full (window
+  width inside the gutters). Width changes sync live across every open window, persist across
+  relaunches, and immediately relayout alternative marks, the Vim block caret and Source view.
+- Optional Vim visual-line vertical navigation in **Settings ▸ Shortcuts ▸ Vim** (**Move by
+  wrapped lines**, off by default). When enabled, `j` and `k` (with counts) step one visual
+  wrapped line at a time in Normal and Visual character mode while keeping preferred horizontal
+  position across wrapped lines and stepping cleanly across paragraph boundaries; Visual Line
+  (`V`) and linewise operators (`dj`, `dk`, `yj`, `cj`) continue to act on whole paragraphs.
+  Syncs live across open windows and persists across relaunches.
 - Themes and a translucent window background in **Settings ▸ Appearance**. Pick Light, Dark
   or Match system, with one colour theme for light (Write On Light, Catppuccin Latte,
   Gruvbox Light, Solarized Light, Tokyo Night Light) and one for dark (Write On, Catppuccin

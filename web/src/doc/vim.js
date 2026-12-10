@@ -292,6 +292,126 @@ export function applyMotion(blocks, pos, motion, count = null, goalCol = null) {
 }
 
 /**
+ * Groups measured grapheme boxes `{ offset, top, height, left, width }` of one block into
+ * top-to-bottom visual (wrapped) lines. An empty list yields one empty visual line.
+ */
+export function groupVisualLines(items) {
+  if (!items || !items.length) return [{ items: [] }];
+  const lines = [];
+  for (const item of items) {
+    const entry = { offset: item.offset, left: item.left, width: item.width };
+    const prev = lines[lines.length - 1];
+    if (prev && Math.abs(item.top - prev.top) <= Math.max(prev.height, item.height) * 0.5) {
+      prev.items.push(entry);
+    } else {
+      lines.push({ top: item.top, height: item.height, items: [entry] });
+    }
+  }
+  return lines;
+}
+
+/** Picks the grapheme offset on a visual line whose horizontal center is closest to `targetX`. */
+export function pickVisualLineOffset(line, targetX) {
+  const items = line?.items;
+  if (!items || !items.length) return 0;
+  if (targetX === Infinity) return items[items.length - 1].offset;
+  let best = items[0];
+  let bestDist = Math.abs(best.left + best.width / 2 - targetX);
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i];
+    const dist = Math.abs(item.left + item.width / 2 - targetX);
+    if (dist < bestDist - 1e-6) {
+      best = item;
+      bestDist = dist;
+    }
+  }
+  return best.offset;
+}
+
+/**
+ * Steps vertically by `count` visual (wrapped) lines in `motion` ('down' or 'up'), using
+ * `measure(blockIndex)` to read a block's visual lines on demand. Keeps `goalX` across
+ * wrapped lines and steps cleanly across paragraph boundaries at the top/bottom visual line.
+ * Returns `{ pos, goalX }`.
+ */
+export function applyVisualVerticalMotion(blocks, pos, motion, count = null, goalX = null, measure = () => [{ items: [] }]) {
+  const from = clampNormal(blocks, pos);
+  const n = Math.max(1, count ?? 1);
+  const step = motion === 'up' ? -1 : 1;
+  const cache = new Map();
+  const linesOfBlock = (blockIndex) => {
+    if (!cache.has(blockIndex)) {
+      const measured = measure(blockIndex);
+      cache.set(blockIndex, Array.isArray(measured) && measured.length ? measured : [{ items: [] }]);
+    }
+    return cache.get(blockIndex);
+  };
+
+  let blockIdx = from.block;
+  let lines = linesOfBlock(blockIdx);
+  let lineIdx = 0;
+  let currentItem = null;
+  for (let i = 0; i < lines.length; i++) {
+    const exact = lines[i].items.find((item) => item.offset === from.offset);
+    if (exact) {
+      lineIdx = i;
+      currentItem = exact;
+      break;
+    }
+  }
+  if (!currentItem) {
+    for (let i = 0; i < lines.length; i++) {
+      for (const item of lines[i].items) {
+        if (item.offset <= from.offset) {
+          lineIdx = i;
+          currentItem = item;
+        }
+      }
+    }
+  }
+
+  const wantX =
+    goalX !== null
+      ? goalX
+      : currentItem
+        ? currentItem.left + currentItem.width / 2
+        : (lines[lineIdx]?.left ?? 0);
+
+  let moved = false;
+  for (let s = 0; s < n; s++) {
+    if (step > 0) {
+      if (lineIdx + 1 < lines.length) {
+        lineIdx += 1;
+        moved = true;
+      } else if (blockIdx + 1 < blocks.length) {
+        blockIdx += 1;
+        lines = linesOfBlock(blockIdx);
+        lineIdx = 0;
+        moved = true;
+      } else {
+        break;
+      }
+    } else {
+      if (lineIdx > 0) {
+        lineIdx -= 1;
+        moved = true;
+      } else if (blockIdx > 0) {
+        blockIdx -= 1;
+        lines = linesOfBlock(blockIdx);
+        lineIdx = lines.length - 1;
+        moved = true;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (!moved) return { pos: from, goalX: wantX };
+  const offset = pickVisualLineOffset(lines[lineIdx], wantX);
+  return { pos: clampNormal(blocks, { block: blockIdx, offset }), goalX: wantX };
+}
+
+/**
  * Computes the range an operator (`'d'`, `'c'`, `'y'`) acts on for `motion`.
  * Returns:
  *   - `{ kind: 'char', start, end }` (half-open `[start, end)` on grapheme boundaries)

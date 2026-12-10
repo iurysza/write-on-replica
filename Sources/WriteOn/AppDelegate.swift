@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             }
         )
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
+        panel.onTextWidth = { [weak self] _ in self?.showTextWidth() }
+        panel.onVimVisualLines = { [weak self] _ in self?.showVimVisualLines() }
         panel.onFont = { [weak self] name in
             // Every open window sets its text in the font that was chosen.
             self?.controllers.forEach { $0.bridge.emit("settings.changed", ["font": name]) }
@@ -424,6 +426,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.onTextSize = { [weak self] from in
             self?.showTextSize(except: from)
         }
+        controller.onTextWidth = { [weak self] from in
+            self?.showTextWidth(except: from)
+        }
+        controller.onVimVisualLines = { [weak self] from in
+            self?.showVimVisualLines(except: from)
+        }
         controller.onAppCommand = { [weak self] name, from in
             switch name {
             case "new": self?.newDocument(nil)
@@ -637,6 +645,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             controller.bridge.emit("settings.changed", ["textSize": size])
         }
         if settingsMade { settingsPanel.showTextSize() }
+    }
+
+    /// The width of the writing column has changed: every other window follows, and Settings if it is there.
+    private func showTextWidth(except source: DocumentWindowController? = nil) {
+        let width = settings.textWidth.rawValue
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", ["textWidth": width])
+        }
+        if settingsMade { settingsPanel.showTextWidth() }
+    }
+
+    /// Vim wrapped-line navigation was toggled: every other window follows, and Settings if it is there.
+    private func showVimVisualLines(except source: DocumentWindowController? = nil) {
+        let on = settings.vimVisualLines
+        for controller in controllers where controller !== source {
+            controller.bridge.emit("settings.changed", ["vimVisualLines": on])
+        }
+        if settingsMade { settingsPanel.showVimVisualLines() }
     }
 
     /// Write On ▸ Open Keybindings File…: makes the file if there is none, with every default

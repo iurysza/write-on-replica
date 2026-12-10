@@ -109,6 +109,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     let tint = NSView()
     /// The size of the text was changed in this window: the others are to follow.
     var onTextSize: ((DocumentWindowController) -> Void)?
+    /// The width of the writing column was changed in this window: the others are to follow.
+    var onTextWidth: ((DocumentWindowController) -> Void)?
+    /// Vim wrapped-line navigation was changed in this window: the others are to follow.
+    var onVimVisualLines: ((DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
     /// The window's identity in the session changed (opened a file, saved to a file, or gained/lost a draft).
@@ -411,6 +415,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         bridge.on("settings.set", sync: { [weak self] params in
             self?.settings.updateInterface(params)
             if let self, params["textSize"] != nil { self.onTextSize?(self) }
+            if let self, params["textWidth"] != nil { self.onTextWidth?(self) }
+            if let self, params["vimVisualLines"] != nil { self.onVimVisualLines?(self) }
             return nil
         })
         bridge.on("clipboard.write", sync: { [weak self] params in

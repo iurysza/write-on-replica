@@ -348,6 +348,10 @@ final class UITestHarness {
                 panel.vimSwitch.state = vim ? .on : .off
                 send(panel.vimSwitch)
             }
+            if let visualLines = params["vimVisualLines"] as? Bool {
+                panel.vimVisualLinesSwitch.state = visualLines ? .on : .off
+                send(panel.vimVisualLinesSwitch)
+            }
             if let name = params["section"] as? String {
                 guard let section = SettingsWindowController.Section(rawValue: name) else { return reply(.failure(Bridge.Failure("test.settings knows no section called \(name)"))) }
                 panel.show(section: section)
@@ -499,6 +503,12 @@ final class UITestHarness {
                 guard panel.textSizePopup.selectItem(withTag: size) else { return reply(.failure(Bridge.Failure("test.settings knows no text size \(size)"))) }
                 send(panel.textSizePopup)
             }
+            if let width = params["textWidth"] as? String {
+                let index = panel.textWidthPopup.indexOfItem(withRepresentedObject: width)
+                guard index >= 0 else { return reply(.failure(Bridge.Failure("test.settings knows no text width called \(width)"))) }
+                panel.textWidthPopup.selectItem(at: index)
+                send(panel.textWidthPopup)
+            }
             if let updates = params["updates"] as? Bool {
                 panel.updatesSwitch.state = updates ? .on : .off
                 send(panel.updatesSwitch)
@@ -554,6 +564,7 @@ final class UITestHarness {
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
                     "sound": panel.soundSwitch.state == .on,
                     "vim": panel.vimSwitch.state == .on,
+                    "vimVisualLines": panel.vimVisualLinesSwitch.state == .on,
                     "section": panel.section.rawValue,
                     "sections": SettingsWindowController.Section.allCases.map(\.title),
                     "font": panel.fontPopup.selectedItem?.representedObject as? String ?? "",
@@ -587,6 +598,8 @@ final class UITestHarness {
                     "clipped": panel.clipped(),
                     "textSize": panel.textSizePopup.selectedItem?.tag ?? 0,
                     "textSizes": panel.textSizePopup.itemArray.map(\.title),
+                    "textWidth": panel.textWidthPopup.selectedItem?.representedObject as? String ?? "",
+                    "textWidths": panel.textWidthPopup.itemArray.map(\.title),
                     "updates": panel.updatesSwitch.state == .on,
                     "updatesEnabled": panel.updatesSwitch.isEnabled,
                     "updatesNote": panel.updatesNote.stringValue,
@@ -914,6 +927,11 @@ final class UITestHarness {
         // has to be the size the page makes of it (sizeFrom in web/src/textsize.js).
         bridge.on("test.textSize", sync: { params in
             ["size": AppSettings.textSize(from: params["kept"])] as [String: Any]
+        })
+        // test.textWidth { kept } -> { width }: the column width the shell makes of a kept value,
+        // which has to be the width the page makes of it (widthFrom in web/src/textwidth.js).
+        bridge.on("test.textWidth", sync: { params in
+            ["width": AppSettings.textWidth(from: params["kept"]).rawValue] as [String: Any]
         })
         // test.theme { holding } -> { theme }: whether the shell takes what a file holds for a
         // theme, which has to be as the page does (themeFrom in web/src/theme.js).

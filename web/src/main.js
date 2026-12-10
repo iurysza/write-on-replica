@@ -21,6 +21,7 @@ import { initSharing } from './features/share.js';
 import { initReach } from './features/reach.js';
 import { createFiles } from './features/files.js';
 import { initTextSize } from './features/textsize.js';
+import { initTextWidth } from './features/textwidth.js';
 import { initFont } from './features/font.js';
 import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
@@ -33,7 +34,7 @@ import { createExplosions } from './fx/explosion.js';
 // window until it closes. Left off and remembered, text with alternatives looked like plain
 // text at the next launch, with nothing to say why. A value stored by an earlier version is
 // not read.
-const REMEMBERED = ['read', 'sound', 'vim'];
+const REMEMBERED = ['read', 'sound', 'vim', 'vimVisualLines'];
 
 const editor = createEditor(document.getElementById('editor'));
 // A browser checks spelling unless told not to. In the app that is the Edit menu's to say.
@@ -94,8 +95,16 @@ native.on('settings.changed', (changed) => {
   const patch = Object.fromEntries(REMEMBERED.filter((name) => typeof changed?.[name] === 'boolean').map((name) => [name, changed[name]]));
   if (Object.keys(patch).length) ui.set(patch);
 });
-// The size of the text, as it was left.
+// The size and width of the text, as they were left.
 const textSize = initTextSize({ commands, native, decor, saved: saved?.textSize });
+const textWidth = initTextWidth({
+  native,
+  saved: saved?.textWidth,
+  laidOut: () => {
+    decor.draw();
+    window.dispatchEvent(new Event('resize'));
+  },
+});
 // And its font. The marks, the block caret and the source view are measured from the text:
 // they hear that it has been laid out afresh the way they hear of everything else that
 // does that, a font arriving and the window changing.
@@ -124,7 +133,7 @@ keys.load(own?.text ?? null);
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
 // One handle on the running app, for the console and for UI scenarios.
-window.writeOn = { editor, ui, native, commands, keys, textSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
+window.writeOn = { editor, ui, native, commands, keys, textSize, textWidth, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, source, lab, tooltips, files, vim };
 
 // Everything is listening: now the document.
 files.show(start);

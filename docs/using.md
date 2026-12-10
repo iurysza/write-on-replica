@@ -76,13 +76,15 @@ A file that is not a valid theme is left out of the grid. Run `node --test` afte
 
 **Settings > Appearance > Window > Translucent background** lets what is behind the window show through, blurred. It is off by default. **Strength** sets how much shows through; at every strength the theme's ground stays solid enough that the text keeps its contrast whatever is behind the window. The setting applies to every open window and persists across launches.
 
-### Font and text size
+### Font, text size and column width
 
-The text of the piece starts in IBM Plex Mono at 20px.
+The text of the piece starts in IBM Plex Mono at 20px in a 780px column.
 
 Open **Settings > Appearance > Font** to choose from a curated list (IBM Plex Mono, SF Mono, New York, Charter, Iowan Old Style, SF Pro and Avenir Next) or choose **Other...** to search every font installed on your Mac. The piece, its versions in the alternatives panel, **Overflow** and the Markdown view use the chosen font; menus, buttons and handwritten labels stay fixed. The font persists across launches and syncs to every open window. If a chosen font is no longer installed on the Mac, the text falls back to IBM Plex Mono until it returns, and **Settings** notes the fallback.
 
 Choose **View > Larger Text** (`Cmd+=`) or **View > Smaller Text** (`Cmd+-`) to change text size in 2px steps between 12px and 40px, and **View > Usual Text Size** (`Cmd+0`) to return to 20px. **Settings > Appearance > Text size** offers the same values. Line spacing scales proportionally and alternative marks stay aligned under their words. Text size persists across launches and syncs to every open window. Only the piece text changes size: panels, **Overflow** and the Markdown view stay fixed.
+
+Open **Settings > Appearance > Text width** to narrow or widen the writing column, from **Narrow (600 px)** and **Compact (680 px)** through **Usual (780 px)**, **Wide (920 px)** and **Wider (1120 px)** up to **Full** (the window width inside the gutters). Width changes apply immediately across every open window, persist across launches, and relayout alternative marks, the Vim block caret and Source view at once. Narrower windows still clamp the column inside the gutters.
 
 ### The Lab
 
@@ -108,7 +110,7 @@ While a trim is active, the **Markdown** tab in Source view and **Post to X** us
 
 ### Vim mode
 
-Vim mode is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind the `vim.toggle` command in `keybindings.json`.
+Vim mode is off by default. Turn it on in **Settings** (`Cmd+,`) under **Shortcuts > Vim mode**, or bind the `vim.toggle` command in `keybindings.json`. Turn on **Move by wrapped lines** right below it to make `j` and `k` (including counts such as `2j` and `3k`) step one visual wrapped line at a time in normal and visual character mode, keeping your preferred horizontal position across wrapped lines and stepping cleanly across paragraph boundaries. Visual line mode (`V`) and operator motions (`dj`, `dk`, `yj`, `cj`) stay linewise on whole paragraphs. The toggle syncs across open windows and persists across launches.
 
 When tools are visible, a mode indicator (`NORMAL`, `INSERT`, `VISUAL` or `VISUAL LINE`) appears under the word count. In read mode, the indicator stays hidden so the window shows only text.
 
