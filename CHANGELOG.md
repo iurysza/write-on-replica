@@ -6,6 +6,9 @@ release that brings it.
 
 ## Unreleased
 
+- Enabled **The Lab** hints, highlight, tooltip, and bottom-bar actions (`Return` / `Shift+Return`)
+  in **Vim Normal mode** whenever the block caret is on a marked passage, typo, or trim cut
+  (matching Visual mode while keeping Insert mode untouched).
 - Bound `Tab` and `Shift+Tab` to cycle alternatives in **Vim Normal mode** as well as Visual mode
   when the block caret is on an underlined group (keeping `Tab` as a literal tab in Insert mode and
   leaving focus in the editor when pressed off a group in Normal mode).

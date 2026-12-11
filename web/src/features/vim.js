@@ -229,6 +229,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     editor.select(pos);
     revealCaret(pos);
     paintCaret();
+    lab?.syncVisual();
   }
 
   // --- mode transitions ---------------------------------------------------------------------
@@ -251,6 +252,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     keys.setMode(NORMAL);
     paintIndicator();
     paintCaret();
+    lab?.syncVisual();
   }
 
   function enterInsert(at = null) {
@@ -261,6 +263,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     keys.setMode(INSERT);
     paintIndicator();
     paintCaret();
+    lab?.syncVisual();
   }
 
   // --- visual mode --------------------------------------------------------------------------
@@ -330,8 +333,19 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   });
 
   lab?.selecting({
-    cursor: () => (visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null),
-    range: () => (visual && keys.mode === VISUAL ? rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise)) : null),
+    cursor: () => {
+      if (visual && keys.mode === VISUAL) return clampNormal(editor.blocks, visual.cursor);
+      if (normalReady()) return currentPos();
+      return null;
+    },
+    range: () => {
+      if (visual && keys.mode === VISUAL) return rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise));
+      if (normalReady()) {
+        const pos = currentPos();
+        return { start: pos, end: pos };
+      }
+      return null;
+    },
   });
 
   // --- motions & operators ------------------------------------------------------------------

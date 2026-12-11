@@ -478,7 +478,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
         }
         return;
       }
-      if (pass?.mode === 'proposal' && !hasModal() && !inOtherField(event.target)) {
+      if (pass?.mode === 'proposal' && !ui.get('panel') && !hasModal() && !inOtherField(event.target)) {
         const chord = chordOf(event);
         if (chord === 'Return' || chord === 'Shift+Return') {
           const focused = visualPassage();
@@ -1110,9 +1110,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     showTip(first, 'visual');
   }
 
-  /** The active Vim visual selection in the editor, or null. */
+  /** The active Vim normal cursor or visual selection in the editor, or null. */
   function activeVisual() {
-    if (!visualSelection || ui.get('read') || hasModal() || document.activeElement !== editor.root) return null;
+    if (!visualSelection || ui.get('read') || ui.get('panel') || hasModal() || document.activeElement !== editor.root) return null;
     const span = visualSelection.range?.() ?? null;
     const cursor = visualSelection.cursor?.() ?? null;
     if (!span && !cursor) return null;
