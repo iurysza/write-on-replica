@@ -10,7 +10,8 @@ import {
   remapReviews,
   wordDiff,
   partitionReviews,
-  blockTextOf,
+  canApplySuggestion,
+  transitionReview,
 } from '../doc/review.js';
 import { deleteRange, insertText, lengthOf, textOf } from '../doc/blocks.js';
 import { plainText } from '../doc/format.js';
@@ -216,7 +217,9 @@ export function createReview({ editor, ui, decor, commands, native }) {
         applyBtn.className = 'review-btn is-primary';
         applyBtn.dataset.action = 'apply';
         applyBtn.textContent = 'Apply';
-        applyBtn.disabled = Boolean(item.anchor?.detached);
+        const guard = canApplySuggestion(item, editor.blocks);
+        applyBtn.disabled = !guard.ok;
+        if (!guard.ok) applyBtn.title = guard.error;
         const dismissBtn = document.createElement('button');
         dismissBtn.type = 'button';
         dismissBtn.className = 'review-btn is-quiet';
@@ -447,27 +450,11 @@ export function createReview({ editor, ui, decor, commands, native }) {
   function applySuggestion(id = activeId) {
     const item = allReviews().find((entry) => entry.id === id);
     if (!item) return { ok: false, code: 'not_found', error: `Review item "${id}" was not found.` };
-    if (item.kind !== 'suggestion') {
-      return { ok: false, code: 'not_suggestion', error: `Review item "${id}" is not a suggestion.` };
-    }
-    if (item.status !== 'open') {
-      return { ok: false, code: 'not_open', error: `Suggestion "${id}" is already ${item.status}.` };
-    }
-    if (!item.anchor || item.anchor.detached) {
-      return { ok: false, code: 'detached', error: `Suggestion "${id}" is detached from the document text.` };
-    }
-    const block = editor.blocks[item.anchor.block];
-    if (!block) {
-      return { ok: false, code: 'detached', error: `Suggestion "${id}" anchor block no longer exists.` };
-    }
-    const startOffset = item.scope === 'paragraph' ? 0 : item.anchor.start;
-    const endOffset = item.scope === 'paragraph' ? lengthOf(block) : item.anchor.end;
-    if (item.scope === 'inline') {
-      const currentSlice = blockTextOf(block).slice(startOffset, endOffset);
-      if (currentSlice !== item.anchor.quote) {
-        return { ok: false, code: 'detached', error: `Anchored text for "${id}" no longer matches.` };
-      }
-    }
+    // One guard for every scope: the text under the anchor must still be exactly what the
+    // suggestion was made against, or it is refused rather than overwriting an edit (B2, B7).
+    const guard = canApplySuggestion(item, editor.blocks);
+    if (!guard.ok) return guard;
+    const { start: startOffset, end: endOffset } = guard;
 
     const prevAnchor = { ...item.anchor };
     const replacement = item.suggestion ?? '';
@@ -485,7 +472,7 @@ export function createReview({ editor, ui, decor, commands, native }) {
         landedCaret = placed.caret;
         draft.selection = { start: placed.caret };
         const remapped = remapReviews(draft.reviews, prevBlocks, placed.blocks);
-        draft.reviews = remapped.map((entry) => (entry.id === item.id ? { ...entry, status: 'applied' } : entry));
+        draft.reviews = remapped.map((entry) => (entry.id === item.id ? transitionReview(entry, { type: 'apply' }) : entry));
       },
       {
         meta: {
@@ -544,7 +531,7 @@ export function createReview({ editor, ui, decor, commands, native }) {
 
   function canApplyActive() {
     const item = allReviews().find((entry) => entry.id === activeId);
-    return Boolean(item && item.kind === 'suggestion' && item.status === 'open' && item.anchor && !item.anchor.detached);
+    return Boolean(item && canApplySuggestion(item, editor.blocks).ok);
   }
 
   function canResolveActive() {

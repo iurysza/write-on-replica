@@ -1,6 +1,17 @@
 // Pure review domain model: comments, paragraph annotations, in-place suggestions,
 // anchor resolution, edit-resilient anchor remapping, and word-level diffs.
 // No DOM here: tested directly in Node (tests/unit/review.test.js).
+//
+// Review item lifecycle (M12), as explicit states:
+//   anchor: document | attached(block, start, end, quote, contentHash) | detached(...)
+//   status: open -> applied (apply) | resolved (resolve); applied -> open (undoApply);
+//           resolved -> open (reopen)
+// Every anchored item carries `contentHash`, a hash of the exact text it was made against.
+// `canApplySuggestion` is the single guard for applying: the current text at the anchor must
+// still equal the quote, byte for byte, and hash to the stored value, for EVERY scope (B2).
+// A paragraph-scope suggestion whose paragraph is edited detaches rather than keeping a stale
+// quote; restoring the exact text (undo) re-attaches it. Re-attaching an inline anchor away
+// from its own spot needs its surrounding context, not just any lone match of the quote (B7).
 
 import { newId } from './ids.js';
 
@@ -10,6 +21,27 @@ const STATUSES = new Set(['open', 'applied', 'resolved']);
 const CONTEXT_CHARS = 24;
 
 export const blockTextOf = (block) => (block?.runs ?? []).map((run) => run.text).join('');
+
+/** Deterministic FNV-1a 32-bit hash of `text` (UTF-16 code units), as 8 hex chars. */
+export function contentHash(text) {
+  const str = String(text ?? '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+const isHash = (value) => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
+
+/** The hash an anchor was made against: stored, or derived from its quote for older files. */
+export const expectedHashOf = (anchor) => (isHash(anchor?.contentHash) ? anchor.contentHash : contentHash(anchor?.quote ?? ''));
+
+/** A fresh attached anchor whose hash always matches its quote. */
+function makeAnchor(block, start, end, quote, extra = {}) {
+  return { block, start, end, quote, contentHash: contentHash(quote), ...extra };
+}
 
 /** Generates a short review item ID (`r` + 6 base-36 chars). */
 export function newReviewId(random = Math.random) {
@@ -85,6 +117,7 @@ export function tidyReview(item) {
       start: item.anchor.start,
       end: item.anchor.end,
       quote: item.anchor.quote,
+      contentHash: expectedHashOf(item.anchor),
     };
     if (typeof item.anchor.contextBefore === 'string' && item.anchor.contextBefore) {
       anchor.contextBefore = item.anchor.contextBefore;
@@ -164,7 +197,7 @@ export function resolveAnchor(blocks, { block = null, quote = null, occurrence =
     return {
       ok: true,
       scope: 'paragraph',
-      anchor: { block, start: 0, end: text.length, quote: text },
+      anchor: makeAnchor(block, 0, text.length, text),
     };
   }
 
@@ -220,12 +253,7 @@ export function resolveAnchor(blocks, { block = null, quote = null, occurrence =
   }
 
   const ctx = contextAround(chosen.text, chosen.start, chosen.end);
-  const anchor = {
-    block: chosen.block,
-    start: chosen.start,
-    end: chosen.end,
-    quote,
-  };
+  const anchor = makeAnchor(chosen.block, chosen.start, chosen.end, quote);
   if (ctx.contextBefore) anchor.contextBefore = ctx.contextBefore;
   if (ctx.contextAfter) anchor.contextAfter = ctx.contextAfter;
 
@@ -282,30 +310,55 @@ function scoreContextMatch(hit, anchor, targetBlock) {
   };
 }
 
-function pickBestMatch(hits, anchor, targetBlock, { requireContextWhenMultiple = false } = {}) {
-  if (hits.length === 0) return null;
-  if (hits.length === 1) return hits[0];
-  const scored = hits.map((hit) => ({ hit, ...scoreContextMatch(hit, anchor, targetBlock) }));
+// Shared characters on one side needed to call that side of the context a match: all of it,
+// or at least this many when the stored context is longer (edits near the quote are tolerated).
+const CONTEXT_MATCH_MIN = 8;
+
+function contextSideShared(hit, anchor) {
+  const before = hit.text.slice(Math.max(0, hit.start - CONTEXT_CHARS), hit.start);
+  const after = hit.text.slice(hit.end, Math.min(hit.text.length, hit.end + CONTEXT_CHARS));
+  const wantBefore = anchor.contextBefore ?? '';
+  const wantAfter = anchor.contextAfter ?? '';
+  const beforeOk = wantBefore !== '' && commonSuffixLength(before, wantBefore) >= Math.min(wantBefore.length, CONTEXT_MATCH_MIN);
+  const afterOk = wantAfter !== '' && commonPrefixLength(after, wantAfter) >= Math.min(wantAfter.length, CONTEXT_MATCH_MIN);
+  return beforeOk || afterOk;
+}
+
+/**
+ * Whether `hit` is a place the anchor may re-attach to when it is not at its own spot (B7).
+ * With stored context, one side of it must really match, not one shared space. With no
+ * context (the quote was a whole paragraph), only a whole-paragraph match or the anchor's own
+ * block will do, so a short quote never jumps into an unrelated sentence.
+ */
+function contextConfirms(hit, anchor, targetBlock) {
+  const hasContext = Boolean(anchor.contextBefore || anchor.contextAfter);
+  if (hasContext) return contextSideShared(hit, anchor);
+  return hit.text === anchor.quote || hit.block === targetBlock;
+}
+
+function pickBestMatch(hits, anchor, targetBlock, { requireContext = false } = {}) {
+  const pool = requireContext ? hits.filter((hit) => contextConfirms(hit, anchor, targetBlock)) : hits;
+  if (pool.length === 0) return null;
+  if (pool.length === 1) return pool[0];
+  const scored = pool.map((hit) => ({ hit, ...scoreContextMatch(hit, anchor, targetBlock) }));
   scored.sort((a, b) => {
     if (b.contextScore !== a.contextScore) return b.contextScore - a.contextScore;
     if (a.blockDist !== b.blockDist) return a.blockDist - b.blockDist;
     return a.offsetDist - b.offsetDist;
   });
-  if (requireContextWhenMultiple && scored[0].contextScore === 0 && scored[0].contextScore === scored[1].contextScore) {
-    // Still prefer the closest block/offset match if one is clearly nearest in the same block.
-    if (scored[0].blockDist === scored[1].blockDist && scored[0].offsetDist === scored[1].offsetDist) return null;
+  if (requireContext) {
+    const [first, second] = scored;
+    // Two equally good places: refuse to guess.
+    if (first.contextScore === second.contextScore && first.blockDist === second.blockDist && first.offsetDist === second.offsetDist) {
+      return null;
+    }
   }
   return scored[0].hit;
 }
 
-function buildAttachedAnchor(hit, quote) {
+function buildAttachedAnchor(hit, quote, hash) {
   const ctx = contextAround(hit.text, hit.start, hit.end);
-  const next = {
-    block: hit.block,
-    start: hit.start,
-    end: hit.end,
-    quote,
-  };
+  const next = { block: hit.block, start: hit.start, end: hit.end, quote, contentHash: hash };
   if (ctx.contextBefore) next.contextBefore = ctx.contextBefore;
   if (ctx.contextAfter) next.contextAfter = ctx.contextAfter;
   return next;
@@ -313,18 +366,21 @@ function buildAttachedAnchor(hit, quote) {
 
 function detachAnchor(anchor) {
   if (anchor.detached === true) return anchor;
-  return { ...anchor, detached: true };
+  return { ...anchor, contentHash: expectedHashOf(anchor), detached: true };
 }
 
 function remapSingleInline(anchor, prevTexts, nextTexts, prefix, prevMidEnd, nextMidEnd, deltaBlocks) {
   const quote = anchor.quote;
   if (!quote) return detachAnchor(anchor);
+  const hash = expectedHashOf(anchor);
+  const homeBlock = Math.min(anchor.block, Math.max(0, nextTexts.length - 1));
+  const attach = (hit) => buildAttachedAnchor(hit, quote, hash);
 
-  // If previously detached, attempt re-attachment (e.g. after undo restored deleted text).
+  // If previously detached, attempt re-attachment (e.g. after undo restored deleted text),
+  // but only where the surrounding context confirms it (B7).
   if (anchor.detached) {
-    const allHits = findQuoteMatches(nextTexts, quote);
-    const best = pickBestMatch(allHits, anchor, Math.min(anchor.block, Math.max(0, nextTexts.length - 1)), { requireContextWhenMultiple: true });
-    return best ? buildAttachedAnchor(best, quote) : anchor;
+    const best = pickBestMatch(findQuoteMatches(nextTexts, quote), anchor, homeBlock, { requireContext: true });
+    return best ? attach(best) : anchor;
   }
 
   // Block strictly before the changed slice: untouched.
@@ -339,7 +395,7 @@ function remapSingleInline(anchor, prevTexts, nextTexts, prefix, prevMidEnd, nex
     const text = nextTexts[mapped] ?? '';
     if (mapped >= 0 && mapped < nextTexts.length && text.slice(anchor.start, anchor.end) === quote) {
       if (mapped === anchor.block) return anchor;
-      return buildAttachedAnchor({ block: mapped, start: anchor.start, end: anchor.end, text }, quote);
+      return attach({ block: mapped, start: anchor.start, end: anchor.end, text });
     }
   }
 
@@ -356,28 +412,27 @@ function remapSingleInline(anchor, prevTexts, nextTexts, prefix, prevMidEnd, nex
     const charDelta = nextText.length - prevText.length;
 
     if (anchor.end <= cp && nextText.slice(anchor.start, anchor.end) === quote) {
-      return buildAttachedAnchor({ block: prefix, start: anchor.start, end: anchor.end, text: nextText }, quote);
+      return attach({ block: prefix, start: anchor.start, end: anchor.end, text: nextText });
     }
     if (anchor.start >= prevEditEnd) {
       const start = anchor.start + charDelta;
       const end = anchor.end + charDelta;
       if (start >= 0 && end <= nextText.length && nextText.slice(start, end) === quote) {
-        return buildAttachedAnchor({ block: prefix, start, end, text: nextText }, quote);
+        return attach({ block: prefix, start, end, text: nextText });
       }
     }
   }
 
   // Fallback 1: look inside the changed slice (handles paragraph splits, merges, boundary edits).
-  const localHits = findQuoteMatches(nextTexts, quote, prefix, nextMidEnd);
-  const localBest = pickBestMatch(localHits, anchor, Math.min(anchor.block, Math.max(0, nextTexts.length - 1)));
-  if (localBest) return buildAttachedAnchor(localBest, quote);
+  // A split or merge keeps at least one side of the context, so it is required here too: the
+  // anchored words being rewritten must not slide onto another copy of them nearby.
+  const localBest = pickBestMatch(findQuoteMatches(nextTexts, quote, prefix, nextMidEnd), anchor, homeBlock, { requireContext: true });
+  if (localBest) return attach(localBest);
 
-  // Fallback 2: look anywhere in the document (handles copy/move/reordering).
-  const globalHits = findQuoteMatches(nextTexts, quote);
-  const globalBest = pickBestMatch(globalHits, anchor, Math.min(anchor.block, Math.max(0, nextTexts.length - 1)), {
-    requireContextWhenMultiple: true,
-  });
-  if (globalBest) return buildAttachedAnchor(globalBest, quote);
+  // Fallback 2: look anywhere in the document (handles copy/move/reordering). A lone hit is
+  // not enough: its context must confirm it, or the anchor detaches (B7).
+  const globalBest = pickBestMatch(findQuoteMatches(nextTexts, quote), anchor, homeBlock, { requireContext: true });
+  if (globalBest) return attach(globalBest);
 
   return detachAnchor(anchor);
 }
@@ -385,13 +440,21 @@ function remapSingleInline(anchor, prevTexts, nextTexts, prefix, prevMidEnd, nex
 function remapSingleParagraph(review, prevTexts, nextTexts, prefix, prevMidEnd, nextMidEnd, deltaBlocks) {
   const anchor = review.anchor;
   const quote = anchor.quote;
-
-  if (anchor.detached) {
-    if (quote) {
-      const idx = nextTexts.findIndex((t) => t === quote);
-      if (idx >= 0) return { block: idx, start: 0, end: nextTexts[idx].length, quote };
+  const isSuggestion = review.kind === 'suggestion';
+  const hash = expectedHashOf(anchor);
+  const whole = (block) => ({ block, start: 0, end: nextTexts[block].length, quote: nextTexts[block], contentHash: hash });
+  const exactNearest = (from = 0, to = nextTexts.length) => {
+    let best = -1;
+    for (let b = Math.max(0, from); b < Math.min(nextTexts.length, to); b += 1) {
+      if (nextTexts[b] === quote && (best < 0 || Math.abs(b - anchor.block) < Math.abs(best - anchor.block))) best = b;
     }
-    return anchor;
+    return best;
+  };
+
+  // Detached: re-attach only where the paragraph's exact text is back (e.g. after undo).
+  if (anchor.detached) {
+    const idx = quote ? exactNearest() : -1;
+    return idx >= 0 ? whole(idx) : anchor;
   }
 
   // Untouched before the edit.
@@ -405,52 +468,37 @@ function remapSingleParagraph(review, prevTexts, nextTexts, prefix, prevMidEnd, 
     const mapped = anchor.block + deltaBlocks;
     if (mapped >= 0 && mapped < nextTexts.length && nextTexts[mapped].length > 0) {
       if (mapped === anchor.block) return anchor;
-      return { block: mapped, start: 0, end: nextTexts[mapped].length, quote: anchor.quote };
+      return { block: mapped, start: 0, end: nextTexts[mapped].length, quote: anchor.quote, contentHash: hash };
     }
   }
 
   // Exact match of the paragraph text in the changed slice.
   if (quote) {
-    for (let b = prefix; b < nextMidEnd; b += 1) {
-      if (nextTexts[b] === quote) {
-        return { block: b, start: 0, end: nextTexts[b].length, quote };
-      }
-    }
+    const idx = exactNearest(prefix, nextMidEnd);
+    if (idx >= 0) return whole(idx);
   }
 
-  // 1-to-1 edit of the same block count: keep attached while non-blank.
-  if (prevMidEnd - prefix === nextMidEnd - prefix) {
-    const mapped = anchor.block;
-    const text = nextTexts[mapped] ?? '';
-    if (text.length > 0) {
-      // Keep original quote for suggestions (so diff/apply knows what changed); update span length.
-      return {
-        block: mapped,
-        start: 0,
-        end: text.length,
-        quote: review.kind === 'suggestion' ? anchor.quote : text,
-      };
+  // The paragraph's text changed. A suggestion was written against the old text, so it
+  // detaches instead of keeping a stale quote that apply would blindly overwrite (B2); an
+  // exact restore (undo) re-attaches it above. A comment follows the edited paragraph.
+  if (!isSuggestion) {
+    // 1-to-1 edit of the same block count: keep attached while non-blank.
+    if (prevMidEnd - prefix === nextMidEnd - prefix) {
+      const text = nextTexts[anchor.block] ?? '';
+      if (text.length > 0) return { block: anchor.block, start: 0, end: text.length, quote: text, contentHash: contentHash(text) };
     }
-  }
-
-  // Paragraph was split into multiple blocks: stay on the first non-blank piece if it overlaps meaningfully.
-  if (prevMidEnd - prefix === 1 && nextMidEnd - prefix > 1 && anchor.block === prefix) {
-    for (let b = prefix; b < nextMidEnd; b += 1) {
-      if (nextTexts[b].length > 0) {
-        return {
-          block: b,
-          start: 0,
-          end: nextTexts[b].length,
-          quote: review.kind === 'suggestion' ? anchor.quote : nextTexts[b],
-        };
+    // Paragraph was split into multiple blocks: stay on the first non-blank piece.
+    if (prevMidEnd - prefix === 1 && nextMidEnd - prefix > 1 && anchor.block === prefix) {
+      for (let b = prefix; b < nextMidEnd; b += 1) {
+        if (nextTexts[b].length > 0) return { block: b, start: 0, end: nextTexts[b].length, quote: nextTexts[b], contentHash: contentHash(nextTexts[b]) };
       }
     }
   }
 
   // Whole-document exact fallback (e.g. paragraph moved).
   if (quote) {
-    const idx = nextTexts.findIndex((t) => t === quote);
-    if (idx >= 0) return { block: idx, start: 0, end: nextTexts[idx].length, quote };
+    const idx = exactNearest();
+    if (idx >= 0) return whole(idx);
   }
 
   return detachAnchor(anchor);
@@ -494,6 +542,83 @@ export function remapReviews(reviews, prevBlocks, nextBlocks) {
     if (nextAnchor === review.anchor) return review;
     return { ...review, anchor: nextAnchor };
   });
+}
+
+// --- explicit anchor and item state ---------------------------------------------------------
+
+/**
+ * The anchor state of a review item, as a tagged value:
+ * `{ kind: 'document' }`, or `{ kind: 'attached' | 'detached', block, start, end, quote, contentHash }`.
+ */
+export function anchorStateOf(item) {
+  if (!item || item.scope === 'document' || !item.anchor) return { kind: 'document' };
+  const a = item.anchor;
+  return {
+    kind: a.detached === true ? 'detached' : 'attached',
+    block: a.block,
+    start: a.start,
+    end: a.end,
+    quote: a.quote,
+    contentHash: expectedHashOf(a),
+  };
+}
+
+/**
+ * Pure status/anchor transitions for one review item. Returns the same object when the
+ * event does not apply in the item's current state, so callers can tell a no-op.
+ *   remap     { prevBlocks, nextBlocks }  any status: follow the edit (attach/detach)
+ *   apply     {}                          open suggestion -> applied
+ *   resolve   {}                          open -> resolved
+ *   reopen    {}                          resolved -> open
+ *   undoApply { prevAnchor? }             applied -> open, anchor restored
+ */
+export function transitionReview(item, event) {
+  if (!item || !event) return item;
+  switch (event.type) {
+    case 'remap': {
+      if (item.scope === 'document' || !item.anchor) return item;
+      return remapReviews([item], event.prevBlocks, event.nextBlocks)[0];
+    }
+    case 'apply':
+      return item.kind === 'suggestion' && item.status === 'open' ? { ...item, status: 'applied' } : item;
+    case 'resolve':
+      return item.status === 'open' ? { ...item, status: 'resolved' } : item;
+    case 'reopen':
+      return item.status === 'resolved' ? { ...item, status: 'open' } : item;
+    case 'undoApply': {
+      if (item.status !== 'applied') return item;
+      const next = { ...item, status: 'open' };
+      if (event.prevAnchor) next.anchor = { ...event.prevAnchor };
+      return next;
+    }
+    default:
+      return item;
+  }
+}
+
+/**
+ * The one guard for applying a suggestion, for every scope. On success returns
+ * `{ ok: true, block, start, end }`: the exact range to replace. Otherwise
+ * `{ ok: false, code, error }` with code `not_suggestion`, `not_open`, `detached` (no anchor,
+ * detached, or block gone) or `stale_anchor` (the text there is no longer what it was made
+ * against: the quote and its content hash must both match, byte for byte).
+ */
+export function canApplySuggestion(item, blocks) {
+  const id = item?.id ?? '?';
+  if (!item || item.kind !== 'suggestion') return { ok: false, code: 'not_suggestion', error: `Review item "${id}" is not a suggestion.` };
+  if (item.status !== 'open') return { ok: false, code: 'not_open', error: `Suggestion "${id}" is already ${item.status}.` };
+  const state = anchorStateOf(item);
+  if (state.kind !== 'attached') return { ok: false, code: 'detached', error: `Suggestion "${id}" is detached from the document text.` };
+  const block = blocks?.[state.block];
+  if (!block) return { ok: false, code: 'detached', error: `Suggestion "${id}" anchor block no longer exists.` };
+  const text = blockTextOf(block);
+  const start = item.scope === 'paragraph' ? 0 : state.start;
+  const end = item.scope === 'paragraph' ? text.length : state.end;
+  const current = text.slice(start, end);
+  if (end > text.length || current !== state.quote || contentHash(current) !== state.contentHash) {
+    return { ok: false, code: 'stale_anchor', error: `The text under suggestion "${id}" has changed since it was made; it will not overwrite it.` };
+  }
+  return { ok: true, block: state.block, start, end };
 }
 
 // --- word-level diff ------------------------------------------------------------------------
