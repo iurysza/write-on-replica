@@ -7,7 +7,8 @@ on:
 
 jobs:
   lint-and-unit:
-    runs-on: ubuntu-latest
+    # macOS: the unit tests also build and run the pure Swift state-machine tests for macOS.
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
