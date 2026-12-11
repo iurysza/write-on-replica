@@ -15,14 +15,14 @@ import {
   transitionReview,
   canApplySuggestion,
   blockTextOf,
-} from '../../web/src/doc/review.js';
+} from '../../web/src/doc/review.ts';
 import {
   htmlToBlocks,
   serialize,
   readable,
   parse,
   plainText,
-} from '../../web/src/doc/format.js';
+} from '../../web/src/doc/format.ts';
 
 const blocksFrom = (lines) =>
   lines.map((line) => {

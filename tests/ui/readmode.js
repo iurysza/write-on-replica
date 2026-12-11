@@ -1,6 +1,6 @@
 // Read mode, the word count, the chrome and its tooltips (design spec 4.3 and 6.1).
 const { editor, ui } = window.writeOn;
-const { countWords } = await import('./src/doc/text.js');
+const { countWords } = await import('./dist/modules/doc/text.js');
 const $ = (selector) => document.querySelector(selector);
 const shown = (el) => {
   const style = getComputedStyle(el);

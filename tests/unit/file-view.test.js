@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialFileView, transitionFileView, docStatePayload, recoveredNote, RECOVERED_UNEXPECTED, RECOVERED_KEPT } from '../../web/src/doc/file-view.js';
-import { createAIClient } from '../../web/src/ai/client.js';
+import { initialFileView, transitionFileView, docStatePayload, recoveredNote, RECOVERED_UNEXPECTED, RECOVERED_KEPT } from '../../web/src/doc/file-view.ts';
+import { createAIClient } from '../../web/src/ai/client.ts';
 
 const payload = (over = {}) => docStatePayload({ dirty: false, revision: 1, name: 'Doc', flags: { read: false }, can: { undo: false, redo: false }, ...over });
 const go = (state, ...events) => {
@@ -145,7 +145,7 @@ test('ai client: cancelAll rejects every live request as canceled and tells the 
 
 // --- files.js wired to the machines, with a stub page --------------------------------------------
 
-import { parse } from '../../web/src/doc/format.js';
+import { parse } from '../../web/src/doc/format.ts';
 
 function stubPage() {
   const el = () => ({ classList: { on: false, toggle(_c, v) { this.on = v; } }, addEventListener() {}, scrollTop: 0 });

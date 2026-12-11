@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { History } from '../../web/src/doc/history.js';
+import { History } from '../../web/src/doc/history.ts';
 
 test('a new history has nothing to undo or redo', () => {
   const h = new History();
@@ -123,7 +123,7 @@ test('steps that changed nothing can be dropped from anywhere, undone or not', (
 });
 
 test('grouping is explicit: ungrouped until a keyed change opens a group', async () => {
-  const { shouldCoalesce } = await import('../../web/src/doc/history.js');
+  const { shouldCoalesce } = await import('../../web/src/doc/history.ts');
   const h = new History();
   assert.deepEqual(h.group, { kind: 'ungrouped' });
   h.record('', { coalesceKey: 'type', now: 100 });

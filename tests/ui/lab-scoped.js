@@ -3,7 +3,7 @@
 // bounds, scoped trim percentages & cache isolation, active-scope preservation across trim levels,
 // trimmed() export isolation, and Vim V visual line selection.
 const { editor, ui, lab, keys } = window.writeOn;
-const { plainText } = await import('./src/doc/format.js');
+const { plainText } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

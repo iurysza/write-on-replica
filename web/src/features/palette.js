@@ -3,12 +3,12 @@
 // and focus/selection before moving focus to the search field, and restores focus/selection
 // before executing so editor, Overflow and Vim visual commands act on the exact state.
 
-import { buildCatalog } from '../keys/catalog.js';
-import { chordOf, hasModifier } from '../keys/chord.js';
-import { DEFAULTS } from '../keys/defaults.js';
-import { GLOBAL } from '../keys/keymap.js';
-import { LAB_WALK } from '../keys/lab.js';
-import { buildPaletteItems, filterPaletteItems, recordRecent } from '../keys/palette.js';
+import { buildCatalog } from '../keys/catalog.ts';
+import { chordOf, hasModifier } from '../keys/chord.ts';
+import { DEFAULTS } from '../keys/defaults.ts';
+import { GLOBAL } from '../keys/keymap.ts';
+import { LAB_WALK } from '../keys/lab.ts';
+import { buildPaletteItems, filterPaletteItems, recordRecent } from '../keys/palette.ts';
 
 const NATIVE_PASS = new Set(['Cmd+Q', 'Cmd+W', 'Cmd+,', 'Cmd+M', 'Cmd+H', 'Cmd+Alt+H']);
 const INPUT_EDIT_CHORDS = new Set([

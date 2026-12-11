@@ -3,7 +3,7 @@
 // same file and shares the page's one history. What moves between the two, and how the
 // gaps close behind it, is worked out in doc/overflow.js.
 
-import { stash, takeFromOverflow, placeInPage } from '../doc/overflow.js';
+import { stash, takeFromOverflow, placeInPage } from '../doc/overflow.ts';
 
 const EDGE = 110; // how far inside the window a line must be to be clear of the fading edges
 

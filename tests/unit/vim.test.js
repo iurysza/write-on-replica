@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlToBlocks, blocksToHtml } from '../../web/src/doc/format.js';
-import { textOf, normalizeBlocks } from '../../web/src/doc/blocks.js';
+import { htmlToBlocks, blocksToHtml } from '../../web/src/doc/format.ts';
+import { textOf, normalizeBlocks } from '../../web/src/doc/blocks.ts';
 import {
   clampNormal,
   firstNonBlank,
@@ -21,7 +21,7 @@ import {
   openLineAbove,
   visualRange,
   rangeSpan,
-} from '../../web/src/doc/vim.js';
+} from '../../web/src/doc/vim.ts';
 
 const doc = (...lines) =>
   lines.map((text) => (text === '' ? { kind: 'blank', runs: [] } : { kind: 'p', runs: [{ text }] }));

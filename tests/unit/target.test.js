@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTarget, groupAtCaret, groupForSelection } from '../../web/src/doc/target.js';
-import { htmlToBlocks } from '../../web/src/doc/format.js';
-import { textOf } from '../../web/src/doc/blocks.js';
+import { resolveTarget, groupAtCaret, groupForSelection } from '../../web/src/doc/target.ts';
+import { htmlToBlocks } from '../../web/src/doc/format.ts';
+import { textOf } from '../../web/src/doc/blocks.ts';
 
 const B = (html) => htmlToBlocks(html);
 const caret = (block, offset) => ({ start: { block, offset }, end: { block, offset }, collapsed: true });

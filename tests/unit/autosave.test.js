@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAutosaveController, isBlankText } from '../../web/src/doc/autosave.js';
+import { createAutosaveController, isBlankText } from '../../web/src/doc/autosave.ts';
 
 function makeClock() {
   let now = 0;
@@ -394,7 +394,7 @@ test('relaunching a held document starts dirty with holdFile, avoids duplicate n
 
 // --- The pure machine: every transition of transitionAutosave ------------------------------------
 
-import { transitionAutosave, initialAutosaveState, checkAutosaveState, isAutosaveDirty } from '../../web/src/doc/autosave.js';
+import { transitionAutosave, initialAutosaveState, checkAutosaveState, isAutosaveDirty } from '../../web/src/doc/autosave.ts';
 
 const snap = (text, name = '') => ({ text, name });
 const run = (state, ...events) => {

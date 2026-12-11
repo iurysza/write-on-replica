@@ -6,10 +6,10 @@
 // one while it is the target, so that it is marked in the page and has a row to sit in;
 // alternatives.adopt and release look after that.
 
-import { ToneSession } from '../doc/tone.js';
-import { isAI } from '../doc/model.js';
-import { locateGroup } from '../doc/blocks.js';
-import { CLOSED, transitionPanel, checkPanelState, hasDraftRow } from '../doc/panel-state.js';
+import { ToneSession } from '../doc/tone.ts';
+import { isAI } from '../doc/model.ts';
+import { locateGroup } from '../doc/blocks.ts';
+import { CLOSED, transitionPanel, checkPanelState, hasDraftRow } from '../doc/panel-state.ts';
 
 const ROBOT =
   '<svg viewBox="20 -11 13 12" aria-hidden="true"><rect x="22.4" y="-6" width="8.2" height="6" rx="1.6" /><path d="M26.4 -8.5V-6" /><circle class="solid" cx="26.4" cy="-8.5" r=".8" /><circle class="solid" cx="24.9" cy="-3.1" r=".75" /><circle class="solid" cx="27.9" cy="-3.1" r=".75" /></svg>';

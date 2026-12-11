@@ -7,13 +7,13 @@
 // command can run, because WebKit binds some of these keys to editing: Ctrl+O opens a
 // line, Ctrl+D deletes forward, Ctrl+B moves back.
 
-import { chordOf, hasModifier } from '../keys/chord.js';
-import { createKeymap, GLOBAL } from '../keys/keymap.js';
-import { readConfig, template } from '../keys/config.js';
-import { buildCatalog } from '../keys/catalog.js';
-import { DEFAULTS } from '../keys/defaults.js';
-import { deleteRange, insertText, lengthOf } from '../doc/blocks.js';
-import { IDLE, transitionHeldKeys } from '../keys/held-keys.js';
+import { chordOf, hasModifier } from '../keys/chord.ts';
+import { createKeymap, GLOBAL } from '../keys/keymap.ts';
+import { readConfig, template } from '../keys/config.ts';
+import { buildCatalog } from '../keys/catalog.ts';
+import { DEFAULTS } from '../keys/defaults.ts';
+import { deleteRange, insertText, lengthOf } from '../doc/blocks.ts';
+import { IDLE, transitionHeldKeys } from '../keys/held-keys.ts';
 
 /** The mode the keyboard starts in, and is in wherever writing is not the editor's. */
 export const INSERT = 'insert';

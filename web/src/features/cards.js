@@ -1,6 +1,6 @@
 // Modal cards over the page: Keyboard Shortcuts and The Lab guide.
 
-import { createOverlays } from '../doc/overlays.js';
+import { createOverlays } from '../doc/overlays.ts';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);

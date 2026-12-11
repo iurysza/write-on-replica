@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptSettingsGeneration, withoutGeneration } from '../../web/src/doc/settings-generation.js';
+import { acceptSettingsGeneration, withoutGeneration } from '../../web/src/doc/settings-generation.ts';
 
 test('a newer generation is taken', () => {
   assert.deepEqual(acceptSettingsGeneration(-Infinity, 0), { accept: true, current: 0 });

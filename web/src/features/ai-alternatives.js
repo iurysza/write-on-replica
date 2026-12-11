@@ -7,10 +7,10 @@
 // writing until they run out of room. An answer that breaks off still gives the lines that
 // came whole.
 
-import { textOf, locateGroup } from '../doc/blocks.js';
-import { IDLE, transitionAIAlts, checkAIAltsState, contextFor } from '../doc/ai-alts-state.js';
-import { alternativesRequest } from '../ai/prompts.js';
-import { LineStream, suggestionFilter } from '../ai/parse.js';
+import { textOf, locateGroup } from '../doc/blocks.ts';
+import { IDLE, transitionAIAlts, checkAIAltsState, contextFor } from '../doc/ai-alts-state.ts';
+import { alternativesRequest } from '../ai/prompts.ts';
+import { LineStream, suggestionFilter } from '../ai/parse.ts';
 
 const MIN_DANCE_MS = 750;
 const BETWEEN_MS = 140; // from one suggestion's arrival to the next

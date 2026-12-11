@@ -2,7 +2,7 @@
 // without it, and bring it back later. What the command acts on is worked out in
 // doc/ghost.js; the dimming itself is a rule in styles/editor.css.
 
-import { ghostPlan, applyGhost } from '../doc/ghost.js';
+import { ghostPlan, applyGhost } from '../doc/ghost.ts';
 
 export function initGhost({ editor, commands }) {
   commands.register(

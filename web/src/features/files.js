@@ -2,9 +2,9 @@
 // document is, so it says what to write, debounces auto-saves so typing stays fast, and
 // hands over its latest text whenever the shell flushes (on close, quit, focus loss or sleep).
 
-import { serialize, parse, suggestedName } from '../doc/format.js';
-import { createAutosaveController } from '../doc/autosave.js';
-import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.js';
+import { serialize, parse, suggestedName } from '../doc/format.ts';
+import { createAutosaveController } from '../doc/autosave.ts';
+import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.ts';
 import { sampleState, blankState } from '../sample.js';
 
 // After the last change, before working out whether there is anything pending to save and

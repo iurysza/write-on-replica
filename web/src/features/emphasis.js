@@ -2,7 +2,7 @@
 // selection, or on the word at the caret, and takes the mark off when all of it has it.
 // Typing "**words**" or "*words*" is in editor.js.
 
-import { markPlan, setMark } from '../doc/blocks.js';
+import { markPlan, setMark } from '../doc/blocks.ts';
 
 export function initEmphasis({ editor, commands }) {
   for (const mark of ['bold', 'italic']) {

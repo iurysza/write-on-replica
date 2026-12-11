@@ -5,7 +5,7 @@
 // so `keybindings.json` can rebind any of them. All edits go through `editor.change` and
 // `doc/blocks.js`, so alternatives, ghosting, undo and autosave stay intact.
 
-import { lengthOf, textOf } from '../doc/blocks.js';
+import { lengthOf, textOf } from '../doc/blocks.ts';
 import {
   clampNormal,
   firstNonBlank,
@@ -25,7 +25,7 @@ import {
   putRegister,
   openLineBelow,
   openLineAbove,
-} from '../doc/vim.js';
+} from '../doc/vim.ts';
 import {
   initialVimMode,
   checkVimModeState,
@@ -35,7 +35,7 @@ import {
   countOf,
   effectiveCount as effectiveCountOf,
   pendingText,
-} from '../doc/vim-mode.js';
+} from '../doc/vim-mode.ts';
 import { INSERT } from './shortcuts.js';
 
 export const NORMAL = 'normal';

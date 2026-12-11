@@ -2,7 +2,7 @@
 // goes to the nearer end of the line the press is level with; from below the piece, to its
 // end; from above it, to its start.
 
-import { lengthOf } from '../doc/blocks.js';
+import { lengthOf } from '../doc/blocks.ts';
 
 export function initReach({ editor }) {
   const scroller = document.getElementById('scroll');

@@ -1,8 +1,8 @@
 // Typing, Return, joining lines, headings, undo: the editing surface through real key
 // events, checked against the document model after every step.
 const { editor } = window.writeOn;
-const { blocksToHtml } = await import('./src/doc/format.js');
-const { readBlock, isTidy } = await import('./src/editor/dom.js');
+const { blocksToHtml } = await import('./dist/modules/doc/format.js');
+const { readBlock, isTidy } = await import('./dist/modules/editor/dom.js');
 
 /** The DOM and the model must always describe the same document, and the DOM must be clean. */
 function consistent(when) {

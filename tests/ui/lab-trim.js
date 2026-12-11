@@ -1,7 +1,7 @@
 // The Lab's trims (design spec 6.10): the model says what could go, by fading it where it
 // stands; nothing is cut until the writer says so.
 const { editor, ui, lab, commands, alternatives } = window.writeOn;
-const { plainText } = await import('./src/doc/format.js');
+const { plainText } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

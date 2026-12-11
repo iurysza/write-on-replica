@@ -3,10 +3,10 @@
 //   node tests/perf/doc.bench.mjs [words ...]
 // Times are per call, in thousandths of a millisecond (µs), the median of several rounds.
 import { performance } from 'node:perf_hooks';
-import { htmlToBlocks, blocksToHtml, serialize, parse } from '../../web/src/doc/format.js';
-import { normalizeBlocks, textOf, lengthOf } from '../../web/src/doc/blocks.js';
-import { cloneGroups } from '../../web/src/doc/model.js';
-import { countWords } from '../../web/src/doc/text.js';
+import { htmlToBlocks, blocksToHtml, serialize, parse } from '../../web/src/doc/format.ts';
+import { normalizeBlocks, textOf, lengthOf } from '../../web/src/doc/blocks.ts';
+import { cloneGroups } from '../../web/src/doc/model.ts';
+import { countWords } from '../../web/src/doc/text.ts';
 
 const WORDS = ['draft', 'margin', 'sentence', 'because', 'quiet', 'between', 'the', 'a', 'of', 'writes', 'again', 'slowly', 'and', 'paper', 'over', 'window'];
 function make(words) {

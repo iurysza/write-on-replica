@@ -1,7 +1,7 @@
 // The synthesized sounds, rendered offline and measured (design spec 6.12).
 // Each is also written to the output folder as a WAV, for the analysis tools used on the clips.
 const { sound } = window.writeOn;
-const { createSound } = await import('./src/fx/sound.js');
+const { createSound } = await import('./dist/modules/fx/sound.js');
 const RATE = 48000;
 const ms = (n) => Math.round((n / 1000) * RATE);
 

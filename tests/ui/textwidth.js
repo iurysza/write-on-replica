@@ -47,7 +47,7 @@ t.assert(
 
 // --- Swift and JS agree on kept values ----------------------------------------------------------
 {
-  const { widthFrom } = await import('./src/textwidth.js');
+  const { widthFrom } = await import('./dist/modules/textwidth.js');
   const kept = ['narrow', 'compact', 'usual', 'wide', 'wider', 'full', true, false, 780, '780', 'huge', null];
   const shell = [];
   for (const value of kept) shell.push((await t.call('test.textWidth', { kept: value })).width);

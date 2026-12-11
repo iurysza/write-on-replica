@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ghostPlan, applyGhost } from '../../web/src/doc/ghost.js';
-import { htmlToBlocks, blocksToHtml } from '../../web/src/doc/format.js';
-import { textOf } from '../../web/src/doc/blocks.js';
+import { ghostPlan, applyGhost } from '../../web/src/doc/ghost.ts';
+import { htmlToBlocks, blocksToHtml } from '../../web/src/doc/format.ts';
+import { textOf } from '../../web/src/doc/blocks.ts';
 
 const B = (html) => htmlToBlocks(html);
 const H = (blocks) => blocksToHtml(blocks);

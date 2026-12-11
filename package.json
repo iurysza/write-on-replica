@@ -8,6 +8,8 @@
     "hooks": "git config core.hooksPath .githooks",
     "lint": "node scripts/lint.mjs",
     "typecheck": "node scripts/typecheck.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "watch:web": "node scripts/build-web.mjs --watch",
     "test": "node --test \"tests/unit/*.test.js\""
   }
 }

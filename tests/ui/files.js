@@ -2,7 +2,7 @@
 // against a crash, and being asked before changes are lost. A scripted run shows no panel
 // and no alert: it answers them itself (test.dialogs), in a folder of its own.
 const { editor, ui, commands } = window.writeOn;
-const { serialize } = await import('./src/doc/format.js');
+const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

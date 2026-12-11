@@ -72,7 +72,10 @@ if [ "$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$ROOT" &
   [ -z "$SOURCE" ] || plutil -insert WriteOnSource -string "$SOURCE" "$APP/Contents/Info.plist"
   [ -z "$COMMIT" ] || plutil -insert WriteOnCommit -string "$COMMIT" "$APP/Contents/Info.plist"
 fi
+# The page ships as one minified bundle: web/dist/app.js and the static files beside it.
+node "$ROOT/scripts/build-web.mjs" --minify
 cp -R "$ROOT/web" "$APP/Contents/Resources/web"
+rm -rf "$APP/Contents/Resources/web/src"
 # The icon is drawn by a script and kept in the repository; it is drawn again only if missing.
 [ -f "$ROOT/packaging/AppIcon.icns" ] || swift "$ROOT/scripts/make-icon.swift" >/dev/null
 cp "$ROOT/packaging/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"

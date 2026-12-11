@@ -3,8 +3,8 @@
 // <span data-vid> and <span data-ghost> around them, nested as format.js writes them, and
 // <strong> and <em> for bold and italic.
 
-import { runsToHtml } from '../doc/format.js';
-import { isId } from '../doc/ids.js';
+import { runsToHtml } from '../doc/format.ts';
+import { isId } from '../doc/ids.ts';
 
 const keyCache = new WeakMap();
 

@@ -9,17 +9,17 @@
 // says so. Only the trims and the popover are in the author's clips; the rest is this
 // replica's reading of what the popover promises (spec section 9, items 2 to 5).
 
-import { TRIM_LEVELS, labRequest } from '../ai/prompts.js';
-import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.js';
-import { EMPTY as TRIM_EMPTY, transitionTrimCache } from '../doc/trim-cache.js';
-import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, passageForSelection, wordsIn } from '../doc/proposal.js';
-import { percentChange, chooseCuts } from '../doc/trim.js';
-import { normalizeBlocks } from '../doc/blocks.js';
-import { cloneGroups } from '../doc/model.js';
-import { blocksToHtml } from '../doc/format.js';
-import { chordOf } from '../keys/chord.js';
-import { GLOBAL } from '../keys/keymap.js';
-import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.js';
+import { TRIM_LEVELS, labRequest } from '../ai/prompts.ts';
+import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.ts';
+import { EMPTY as TRIM_EMPTY, transitionTrimCache } from '../doc/trim-cache.ts';
+import { SCOPED_LAB_MIN_WORDS, offered, scopeStats, makeProposal, counts, ghostProposal, makeMarks, applyFixes, followMarks, positionAfterFix, passageForSelection, wordsIn } from '../doc/proposal.ts';
+import { percentChange, chooseCuts } from '../doc/trim.ts';
+import { normalizeBlocks } from '../doc/blocks.ts';
+import { cloneGroups } from '../doc/model.ts';
+import { blocksToHtml } from '../doc/format.ts';
+import { chordOf } from '../keys/chord.ts';
+import { GLOBAL } from '../keys/keymap.ts';
+import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.ts';
 import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_EDGE_MARGIN } from '../fx/scan-shader.js';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];

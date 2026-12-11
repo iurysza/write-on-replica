@@ -1,8 +1,13 @@
 {
   "compilerOptions": {
-    "checkJs": true,
     "strict": true,
-    "noImplicitAny": false,
-    "lib": ["esnext", "dom", "dom.iterable"]
+    "noImplicitAny": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "lib": [
+      "esnext",
+      "dom",
+      "dom.iterable"
+    ]
   }
 }

@@ -3,7 +3,7 @@
 // puts it in, as one step. A scripted run has no pointer to drag with, so the scenario sends
 // the page the events a drag is made of; the editor's own handlers do the rest.
 const { editor, ui } = window.writeOn;
-const { extractText } = await import('./src/doc/blocks.js');
+const { extractText } = await import('./dist/modules/doc/blocks.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

@@ -2,7 +2,7 @@
 // Zero-dependency static checks for Write On.
 // Enforces repository invariants caught in past reviews and sessions:
 //   - zero npm / SwiftPM external dependencies
-//   - valid JS syntax across web/src, tests/unit, tests/ui/support, scripts
+//   - valid JS syntax across web/src, tests/unit, tests/ui/support, scripts (.ts is checked by deno check + bun build)
 //   - pure JS module boundaries (doc/, keys/, ai/ stay free of DOM/feature imports)
 //   - no stray console.log in web/src
 //   - CSS theme/motion invariants (no hardcoded colors outside base.css, no transition: all, prefers-reduced-motion coverage, no undefined vars)
@@ -22,7 +22,7 @@ import {
   SHELL_TO_PAGE_EVENTS,
   SHELL_TO_PAGE_REQUESTS,
   SHELL_ONLY_OR_INJECTED,
-} from '../web/src/bridge-contract.js';
+} from '../web/src/bridge-contract.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +42,9 @@ function walk(dir, out = []) {
   }
   return out;
 }
+
+// Page source: TypeScript and the JavaScript not yet converted.
+const isSource = (f) => (f.endsWith('.ts') && !f.endsWith('.d.ts')) || f.endsWith('.js');
 
 function rel(path) {
   return relative(ROOT, path);
@@ -101,11 +104,11 @@ function stripCommentsAndStrings(src) {
 {
   const pureDirs = ['web/src/doc', 'web/src/keys', 'web/src/ai'];
   for (const dir of pureDirs) {
-    for (const file of walk(join(ROOT, dir)).filter((f) => f.endsWith('.js'))) {
+    for (const file of walk(join(ROOT, dir)).filter(isSource)) {
       const src = readFileSync(file, 'utf8');
       for (const m of src.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
         const spec = m[1];
-        if (spec.includes('/features/') || spec.includes('/editor/') || spec.endsWith('native.js')) {
+        if (spec.includes('/features/') || spec.includes('/editor/') || /native\.[jt]s$/.test(spec)) {
           fail('pure-boundary', `${rel(file)} imports UI/shell module '${spec}'`);
         }
       }
@@ -116,7 +119,7 @@ function stripCommentsAndStrings(src) {
     }
   }
 
-  for (const file of walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'))) {
+  for (const file of walk(join(ROOT, 'web/src')).filter(isSource)) {
     const codeOnly = stripCommentsAndStrings(readFileSync(file, 'utf8'));
     if (/\bconsole\.log\s*\(/.test(codeOnly)) {
       fail('no-console-log', `${rel(file)} contains console.log()`);
@@ -148,7 +151,7 @@ function stripCommentsAndStrings(src) {
     }
   }
 
-  for (const file of walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'))) {
+  for (const file of walk(join(ROOT, 'web/src')).filter(isSource)) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/['"](--[a-zA-Z0-9_-]+)['"]/g)) definedVars.add(m[1]);
   }
@@ -165,8 +168,14 @@ function stripCommentsAndStrings(src) {
   }
 }
 
-// 5. web/index.html asset references exist
+// 5. web/index.html asset references exist (the bundle is built first: web/dist/app.js)
 {
+  try {
+    await execFileAsync(process.execPath, [join(ROOT, 'scripts/build-web.mjs')]);
+  } catch (err) {
+    const out = [err.stdout, err.stderr].filter(Boolean).join('\n').trim();
+    fail('build-web', out.split('\n').slice(0, 6).join('\n') || err.message);
+  }
   const html = readFileSync(join(ROOT, 'web/index.html'), 'utf8');
   for (const m of html.matchAll(/\b(?:href|src)=["']([^"']+)["']/g)) {
     const asset = m[1];
@@ -303,11 +312,12 @@ function stripCommentsAndStrings(src) {
 
 // 7e. Keyboard & overlay wiring invariants
 {
-  const mainSrc = stripCommentsAndStrings(readFileSync(join(ROOT, 'web/src/main.js'), 'utf8'));
+  const mainPath = ['web/src/main.ts', 'web/src/main.js'].map((f) => join(ROOT, f)).find((f) => existsSync(f));
+  const mainSrc = stripCommentsAndStrings(readFileSync(mainPath, 'utf8'));
   const listenIdx = mainSrc.indexOf('keys.listen()');
   const loadIdx = mainSrc.indexOf('keys.load(');
   if (listenIdx < 0 || loadIdx < 0) {
-    fail('keyboard-wiring', 'web/src/main.js must call keys.listen() and keys.load(...)');
+    fail('keyboard-wiring', `${rel(mainPath)} must call keys.listen() and keys.load(...)`);
   } else {
     const mustPrecedeListen = [
       'createContextMenu(',
@@ -321,18 +331,18 @@ function stripCommentsAndStrings(src) {
     ];
     for (const token of mustPrecedeListen) {
       const idx = mainSrc.indexOf(token);
-      if (idx < 0) fail('keyboard-wiring', `web/src/main.js missing expected feature setup '${token}'`);
-      else if (idx > listenIdx) fail('keyboard-wiring', `web/src/main.js registers '${token}' after keys.listen()`);
+      if (idx < 0) fail('keyboard-wiring', `${rel(mainPath)} missing expected feature setup '${token}'`);
+      else if (idx > listenIdx) fail('keyboard-wiring', `${rel(mainPath)} registers '${token}' after keys.listen()`);
     }
     for (const m of mainSrc.matchAll(/\bcommands\.register\s*\(/g)) {
       if (m.index > loadIdx) {
-        fail('keyboard-wiring', 'web/src/main.js calls commands.register(...) after keys.load(...)');
+        fail('keyboard-wiring', `${rel(mainPath)} calls commands.register(...) after keys.load(...)`);
       }
     }
   }
 
   // Every capture-phase keydown listener in web/src/ must guard event.isComposing.
-  for (const file of walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'))) {
+  for (const file of walk(join(ROOT, 'web/src')).filter(isSource)) {
     const src = readFileSync(file, 'utf8');
     const re = /\.addEventListener\s*\(\s*['"]keydown['"]\s*,/g;
     for (const m of src.matchAll(re)) {
@@ -369,7 +379,7 @@ function stripCommentsAndStrings(src) {
   const textFiles = [
     ...rootFiles.map((f) => join(ROOT, f)).filter((f) => existsSync(f)),
     ...textRoots.flatMap((d) => walk(join(ROOT, d))),
-  ].filter((f) => !/\.(png|jpg|jpeg|gif|icns|woff2?|ttf|otf|zip)$/i.test(f));
+  ].filter((f) => !f.startsWith(join(ROOT, 'web/dist') + '/')).filter((f) => !/\.(png|jpg|jpeg|gif|icns|woff2?|ttf|otf|zip)$/i.test(f));
 
   for (const file of textFiles) {
     const r = rel(file);
@@ -429,7 +439,7 @@ function stripCommentsAndStrings(src) {
   const swiftFiles = walk(join(ROOT, 'Sources/WriteOn')).filter(
     (f) => f.endsWith('.swift') && !f.endsWith('UITestHarness.swift'),
   );
-  const jsFiles = walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'));
+  const jsFiles = walk(join(ROOT, 'web/src')).filter(isSource);
 
   const swiftOn = new Set();
   const swiftEmit = new Set();
@@ -466,10 +476,10 @@ function stripCommentsAndStrings(src) {
   const injectedRequests = new Set(SHELL_ONLY_OR_INJECTED.shellToPageRequests);
 
   for (const m of swiftOn) {
-    if (!pageToShell.has(m)) fail('bridge-parity', `Swift bridge.on("${m}") is missing from web/src/bridge-contract.js PAGE_TO_SHELL`);
+    if (!pageToShell.has(m)) fail('bridge-parity', `Swift bridge.on("${m}") is missing from web/src/bridge-contract.ts PAGE_TO_SHELL`);
   }
   for (const m of jsCall) {
-    if (!pageToShell.has(m)) fail('bridge-parity', `JS native.call('${m}') is missing from web/src/bridge-contract.js PAGE_TO_SHELL`);
+    if (!pageToShell.has(m)) fail('bridge-parity', `JS native.call('${m}') is missing from web/src/bridge-contract.ts PAGE_TO_SHELL`);
   }
   for (const m of pageToShell) {
     if (!swiftOn.has(m)) fail('bridge-parity', `PAGE_TO_SHELL '${m}' has no Swift bridge.on handler`);
@@ -477,10 +487,10 @@ function stripCommentsAndStrings(src) {
   }
 
   for (const e of swiftEmit) {
-    if (!shellEvents.has(e)) fail('bridge-parity', `Swift emit("${e}") is missing from web/src/bridge-contract.js SHELL_TO_PAGE_EVENTS`);
+    if (!shellEvents.has(e)) fail('bridge-parity', `Swift emit("${e}") is missing from web/src/bridge-contract.ts SHELL_TO_PAGE_EVENTS`);
   }
   for (const e of jsOn) {
-    if (!shellEvents.has(e)) fail('bridge-parity', `JS native.on('${e}') is missing from web/src/bridge-contract.js SHELL_TO_PAGE_EVENTS`);
+    if (!shellEvents.has(e)) fail('bridge-parity', `JS native.on('${e}') is missing from web/src/bridge-contract.ts SHELL_TO_PAGE_EVENTS`);
   }
   for (const e of shellEvents) {
     if (!swiftEmit.has(e)) fail('bridge-parity', `SHELL_TO_PAGE_EVENTS '${e}' is never emitted by Swift`);
@@ -488,27 +498,28 @@ function stripCommentsAndStrings(src) {
   }
 
   for (const q of swiftAsk) {
-    if (!shellRequests.has(q)) fail('bridge-parity', `Swift bridge.ask("${q}") is missing from web/src/bridge-contract.js SHELL_TO_PAGE_REQUESTS`);
+    if (!shellRequests.has(q)) fail('bridge-parity', `Swift bridge.ask("${q}") is missing from web/src/bridge-contract.ts SHELL_TO_PAGE_REQUESTS`);
   }
   for (const q of jsAnswer) {
-    if (!shellRequests.has(q)) fail('bridge-parity', `JS native.answer('${q}') is missing from web/src/bridge-contract.js SHELL_TO_PAGE_REQUESTS`);
+    if (!shellRequests.has(q)) fail('bridge-parity', `JS native.answer('${q}') is missing from web/src/bridge-contract.ts SHELL_TO_PAGE_REQUESTS`);
   }
   for (const q of shellRequests) {
     if (!jsAnswer.has(q)) fail('bridge-parity', `SHELL_TO_PAGE_REQUESTS '${q}' has no JS native.answer handler`);
     if (!swiftAsk.has(q) && !injectedRequests.has(q)) fail('bridge-parity', `SHELL_TO_PAGE_REQUESTS '${q}' is never asked by Swift`);
   }
 
-  const bridgeDts = readFileSync(join(ROOT, 'web/src/types/bridge.d.ts'), 'utf8');
+  const bridgeTypesPath = ['web/src/types/bridge.ts', 'web/src/types/bridge.d.ts'].map((f) => join(ROOT, f)).find((f) => existsSync(f));
+  const bridgeDts = bridgeTypesPath ? readFileSync(bridgeTypesPath, 'utf8') : '';
   for (const name of [...pageToShell, ...shellEvents, ...shellRequests]) {
     const quoted = `'${name}':`;
     const bare = `${name}:`;
     if (!bridgeDts.includes(quoted) && !bridgeDts.includes(bare)) {
-      fail('bridge-parity', `web/src/types/bridge.d.ts is missing type entry for '${name}'`);
+      fail('bridge-parity', `${bridgeTypesPath ? rel(bridgeTypesPath) : 'web/src/types/bridge.ts'} is missing type entry for '${name}'`);
     }
   }
 }
 
-// 11. TypeScript check on pure JS modules and bridge (via deno check, zero npm deps)
+// 11. TypeScript check on every web/src .ts module (via deno check, zero npm deps)
 {
   try {
     await execFileAsync(process.execPath, [join(ROOT, 'scripts/typecheck.mjs')]);

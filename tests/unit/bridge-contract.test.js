@@ -4,8 +4,8 @@ import {
   PAGE_TO_SHELL,
   SHELL_TO_PAGE_EVENTS,
   SHELL_TO_PAGE_REQUESTS,
-} from '../../web/src/bridge-contract.js';
-import { native } from '../../web/src/native.js';
+} from '../../web/src/bridge-contract.ts';
+import { native } from '../../web/src/native.ts';
 
 test('bridge contract lists have unique sorted names', () => {
   for (const [label, list] of [

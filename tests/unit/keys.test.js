@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChord, parseKeys, chordOf, hasModifier } from '../../web/src/keys/chord.js';
-import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.js';
-import { plainJSON, readConfig, template } from '../../web/src/keys/config.js';
-import { DEFAULTS } from '../../web/src/keys/defaults.js';
+import { parseChord, parseKeys, chordOf, hasModifier } from '../../web/src/keys/chord.ts';
+import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.ts';
+import { plainJSON, readConfig, template } from '../../web/src/keys/config.ts';
+import { DEFAULTS } from '../../web/src/keys/defaults.ts';
 
 test('a chord has one spelling, however it is written', () => {
   assert.equal(parseChord('ctrl+shift+r'), 'Ctrl+Shift+R');

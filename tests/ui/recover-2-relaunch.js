@@ -3,7 +3,7 @@
 // recover-1-crash.js left behind, so that scenario runs first (scripts/check.sh runs them in
 // order). The unsaved fallback copy comes back as a recovered document.
 const { editor, ui, commands } = window.writeOn;
-const { serialize } = await import('./src/doc/format.js');
+const { serialize } = await import('./dist/modules/doc/format.js');
 await document.fonts.ready;
 
 const $ = (s) => document.querySelector(s);

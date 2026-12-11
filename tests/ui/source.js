@@ -1,7 +1,7 @@
 // The source view (design spec 6.11): Ctrl+U shows the piece as Markdown, and the file as it
 // would be saved.
 const { editor, ui, commands } = window.writeOn;
-const { serialize, readable, plainText } = await import('./src/doc/format.js');
+const { serialize, readable, plainText } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

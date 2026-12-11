@@ -5,7 +5,7 @@
 // whose letters differ in width, small and large. Kept between launches: font-kept.js. A
 // font that is not on the Mac: font-missing.js.
 const { editor, ui, commands, font, decor, textSize } = window.writeOn;
-const { nameFrom, FONTS } = await import('./src/font.js');
+const { nameFrom, FONTS } = await import('./dist/modules/font.js');
 ui.set({ read: false });
 await document.fonts.ready;
 
@@ -54,8 +54,8 @@ const marks = () => Object.fromEntries(['w1', 'w2', 'w3'].map((vid) => [vid, und
   t.equal(shown.fonts, [...FONTS.map((f) => f.name), 'Other…'], `and offers the short list, then Other…: ${shown.fonts.join(', ')}`);
   t.assert(family('#editor') === 'IBM Plex Mono', `the piece is set in it: ${family('#editor')}`);
   // Every name on the short list is a font this Mac can set text in.
-  const { resolves } = await import('./src/features/font.js');
-  const { familyOf } = await import('./src/font.js');
+  const { resolves } = await import('./dist/modules/features/font.js');
+  const { familyOf } = await import('./dist/modules/font.js');
   t.equal(FONTS.filter((f) => !resolves(familyOf(f.name))).map((f) => f.name), [], 'every font on the short list is on this Mac');
 }
 decor.draw();

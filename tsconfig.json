@@ -1,0 +1,20 @@
+{
+  // Editor IntelliSense (VS Code, Cursor, Zed). `deno check --config deno.json` is the gate;
+  // keep the shared compiler options in step with deno.json.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noImplicitAny": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": ["esnext", "dom", "dom.iterable"]
+  },
+  "include": ["web/src/**/*.ts", "web/src/**/*.js"]
+}

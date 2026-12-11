@@ -3,7 +3,7 @@
 // (Option A), while partial/inline selections render as snug merged rounded pills.
 // Native DOM selection remains active underneath for copy, paste, drag, and commands.
 
-import { lengthOf } from '../doc/blocks.js';
+import { lengthOf } from '../doc/blocks.ts';
 
 /**
  * Tells whether `selection` should render as the unified editorial frame (Option A) rather

@@ -2,7 +2,7 @@
 // under the pointer when nothing is selected. It replaces the system's menu except in
 // read mode.
 
-import { ghostPlan } from '../doc/ghost.js';
+import { ghostPlan } from '../doc/ghost.ts';
 
 const MARGIN = 8; // how near the edge of the window the menu may come
 

@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS } from '../../web/src/keys/defaults.js';
-import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.js';
-import { buildCatalog } from '../../web/src/keys/catalog.js';
-import { LAB_WALK, LAB_WALK_DEFAULTS } from '../../web/src/keys/lab.js';
+import { DEFAULTS } from '../../web/src/keys/defaults.ts';
+import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.ts';
+import { buildCatalog } from '../../web/src/keys/catalog.ts';
+import { LAB_WALK, LAB_WALK_DEFAULTS } from '../../web/src/keys/lab.ts';
 import {
   buildPaletteItems,
   filterPaletteItems,
   matchText,
   recordRecent,
-} from '../../web/src/keys/palette.js';
+} from '../../web/src/keys/palette.ts';
 
 function makeFixture({ config = null, disabled = new Set(['alternatives.next', 'alternatives.previous', 'use', 'view.fontReset', 'lab.apply', 'lab.walk']), walkEnabled = new Set() } = {}) {
   const map = createKeymap();

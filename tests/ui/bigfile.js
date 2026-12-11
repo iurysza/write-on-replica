@@ -1,7 +1,7 @@
 // A long file (plan: Review Focus 2). Fifty thousand words open, show, and take a keystroke
 // in under two seconds, and stay quick to type in after that.
 const { editor, ui } = window.writeOn;
-const { serialize } = await import('./src/doc/format.js');
+const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

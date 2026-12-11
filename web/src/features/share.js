@@ -1,7 +1,7 @@
 // Sharing (design spec 6.11). Post to X hands the piece to X's compose window. The LinkedIn
 // button is there to be chased: it cannot be pressed.
 
-import { plainText } from '../doc/format.js';
+import { plainText } from '../doc/format.ts';
 import { isNear, fleeTo } from '../fx/flee.js';
 
 const COMPOSE = 'https://x.com/intent/post';

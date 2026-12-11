@@ -2,11 +2,11 @@
 // another variant of a group, and cycling through the variants of the group under the
 // pointer with the arrow keys, or of the group the caret is on with Ctrl+N and Ctrl+P.
 
-import { ToneSession } from '../doc/tone.js';
-import { newId } from '../doc/ids.js';
-import { makeGroup, addVariant, setActive, setVariantText, removeVariant } from '../doc/model.js';
-import { showVariant, clearGroup, wrapInline, setBlockGroup, locateGroup, lengthOf, carryCaret } from '../doc/blocks.js';
-import { resolveTarget, groupAtCaret, groupForSelection } from '../doc/target.js';
+import { ToneSession } from '../doc/tone.ts';
+import { newId } from '../doc/ids.ts';
+import { makeGroup, addVariant, setActive, setVariantText, removeVariant } from '../doc/model.ts';
+import { showVariant, clearGroup, wrapInline, setBlockGroup, locateGroup, lengthOf, carryCaret } from '../doc/blocks.ts';
+import { resolveTarget, groupAtCaret, groupForSelection } from '../doc/target.ts';
 
 const HOVER_IDLE_MS = 1750; // a pause this long ends a run of arrow presses
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';

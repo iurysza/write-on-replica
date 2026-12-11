@@ -37,7 +37,7 @@ t.equal(shown.clipped, [], 'Appearance has no clipped text');
 
 // --- 2. Swift and JS parity on kept values -------------------------------------------------------
 {
-  const { uiSizeFrom } = await import('./src/uisize.js');
+  const { uiSizeFrom } = await import('./dist/modules/uisize.js');
   const kept = ['small', 'usual', 'default', 'large', true, false, 14, 'xl', '', null];
   const shell = [];
   for (const value of kept) shell.push((await t.call('test.uiSize', { kept: value })).size);

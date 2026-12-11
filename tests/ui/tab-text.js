@@ -4,7 +4,7 @@
 // button) both are left to the browser, which moves to another control. The tab is in the
 // saved file, comes back when the file is opened, shows in the Markdown view and is copied.
 const { editor, ui, keys, commands } = window.writeOn;
-const { serialize } = await import('./src/doc/format.js');
+const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 
@@ -36,7 +36,7 @@ t.equal([keys.keymap.keysFor('text.tab'), keys.keymap.keysFor('text.tabBack')], 
 
 // First, in the window as it opens: a file opens in it only while nothing has been written.
 {
-  const { parse } = await import('./src/doc/format.js');
+  const { parse } = await import('./dist/modules/doc/format.js');
   const base64 = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
   const TEXT = '\tA line that begins with a tab.\nA tab\tin the middle.\nPlain.\n';
   const SAVED = TEXT.replace('Plain.\n', 'Plain.\tend\n');

@@ -1,9 +1,9 @@
 // Editing through groups and ghost runs. Whatever the edit, a group must end up in one
 // place with its showing variant equal to its text, or be gone.
 const { editor } = window.writeOn;
-const { sampleState } = await import('./src/sample.js');
-const { blocksToHtml } = await import('./src/doc/format.js');
-const { readBlock, isTidy } = await import('./src/editor/dom.js');
+const { sampleState } = await import('./dist/modules/sample.js');
+const { blocksToHtml } = await import('./dist/modules/doc/format.js');
+const { readBlock, isTidy } = await import('./dist/modules/editor/dom.js');
 
 function sound(when) {
   const marks = [...editor.root.querySelectorAll('[data-vid]')];

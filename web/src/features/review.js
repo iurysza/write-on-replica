@@ -12,10 +12,10 @@ import {
   partitionReviews,
   canApplySuggestion,
   transitionReview,
-} from '../doc/review.js';
-import { deleteRange, insertText, lengthOf, textOf } from '../doc/blocks.js';
-import { plainText } from '../doc/format.js';
-import { countWords } from '../doc/text.js';
+} from '../doc/review.ts';
+import { deleteRange, insertText, lengthOf, textOf } from '../doc/blocks.ts';
+import { plainText } from '../doc/format.ts';
+import { countWords } from '../doc/text.ts';
 
 const SCROLL_EDGE = 124;
 

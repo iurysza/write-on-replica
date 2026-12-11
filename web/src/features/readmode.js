@@ -4,8 +4,8 @@
 // Ctrl+Shift+R, turns the rest of the interface on and off. The alternates toggle hides
 // only the marks under and beside the text.
 
-import { countWords } from '../doc/text.js';
-import { lengthOf, textOf, extractText } from '../doc/blocks.js';
+import { countWords } from '../doc/text.ts';
+import { lengthOf, textOf, extractText } from '../doc/blocks.ts';
 
 export function initReadMode({ editor, ui, commands }) {
   const wordcount = document.getElementById('wordcount');

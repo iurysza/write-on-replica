@@ -9,8 +9,8 @@ import {
   countOf,
   effectiveCount,
   pendingText,
-} from '../../web/src/doc/vim-mode.js';
-import { initialEditSession, transitionEditSession, insertsText } from '../../web/src/doc/edit-session.js';
+} from '../../web/src/doc/vim-mode.ts';
+import { initialEditSession, transitionEditSession, insertsText } from '../../web/src/doc/edit-session.ts';
 
 const P = (block, offset) => ({ block, offset });
 const NORMAL = { kind: 'normal', count: '', pendingOp: null, opCount: '' };

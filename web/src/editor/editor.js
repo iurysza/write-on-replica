@@ -11,12 +11,12 @@
 // Every change, of either kind, goes through one history and ends by normalizing the
 // document, so groups never end up duplicated, orphaned or out of step with their text.
 
-import { htmlToBlocks, blocksToHtml } from '../doc/format.js';
-import { cloneGroups } from '../doc/model.js';
-import { tidyReviews, cloneReviews, remapReviews } from '../doc/review.js';
-import { History } from '../doc/history.js';
-import { initialEditSession, insertsText, transitionEditSession } from '../doc/edit-session.js';
-import * as doc from '../doc/blocks.js';
+import { htmlToBlocks, blocksToHtml } from '../doc/format.ts';
+import { cloneGroups } from '../doc/model.ts';
+import { tidyReviews, cloneReviews, remapReviews } from '../doc/review.ts';
+import { History } from '../doc/history.ts';
+import { initialEditSession, insertsText, transitionEditSession } from '../doc/edit-session.ts';
+import * as doc from '../doc/blocks.ts';
 import { blockKey, createBlockElement, updateBlockElement, readBlock, isTidy } from './dom.js';
 import { readSelection, writeSelection, rangeFor, positionFromPoint, positionOf } from './selection.js';
 

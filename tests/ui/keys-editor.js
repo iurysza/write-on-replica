@@ -4,8 +4,8 @@
 // and unknown entries preserved, live update across two open windows, and JS/Swift parity.
 // Leaves customized keybindings.json in state for keys-editor-relaunch.js.
 const { editor, ui, keys } = window.writeOn;
-const { DEFAULTS } = await import('./src/keys/defaults.js');
-const { readConfig } = await import('./src/keys/config.js');
+const { DEFAULTS } = await import('./dist/modules/keys/defaults.js');
+const { readConfig } = await import('./dist/modules/keys/config.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

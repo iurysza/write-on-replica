@@ -91,6 +91,8 @@ fi
 # ones changed. Only the app is told of the home; the stand-ins above run as you.
 mkdir -p "$OUT/home"
 # The page is read from the working copy, so page-only changes need no rebuild.
+# The page runs the bundle: build it from web/src first (a no-op when it is fresh).
+node "$ROOT/scripts/build-web.mjs" || exit 2
 CFFIXED_USER_HOME="$OUT/home" WRITEON_WEB_ROOT="${WRITEON_WEB_ROOT:-$ROOT/web}" "$BIN" --ui-test "$SCENARIO" --out "$OUT" ${OWN[@]+"${OWN[@]}"} "$@" 2>"$OUT/app.log" || status=$?
 cat "$OUT/app.log" >&2
 if [ -f "$OUT/result.json" ]; then

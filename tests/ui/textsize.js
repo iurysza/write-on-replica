@@ -150,7 +150,7 @@ await marksAt(20);
 
 // --- what is kept, read by the shell as by the page -----------------------------------------------
 {
-  const { sizeFrom } = await import('./src/textsize.js');
+  const { sizeFrom } = await import('./dist/modules/textsize.js');
   const kept = [true, false, 21, 19, 13, 11, 20.9, 21.2, 4, 400, 26, '24', null];
   const shell = [];
   for (const value of kept) shell.push((await t.call('test.textSize', { kept: value })).size);

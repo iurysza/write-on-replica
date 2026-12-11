@@ -18,7 +18,7 @@
 // then mends one by hand and fixes another on a walk through them. It never sees the key: the
 // shell holds it and says only where it came from.
 const { editor, ui, commands, lab } = window.writeOn;
-const { plainText } = await import('./src/doc/format.js');
+const { plainText } = await import('./dist/modules/doc/format.js');
 if (!(await t.call('test.options')).aiLive) {
   t.log('skipped: this run does not ask the real service (scripts/ui-test.sh ai-live --ai live does)');
   return;

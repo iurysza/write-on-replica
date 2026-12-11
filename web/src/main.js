@@ -1,5 +1,5 @@
-import { native } from './native.js';
-import { ui } from './state.js';
+import { native } from './native.ts';
+import { ui } from './state.ts';
 import { commands } from './commands.js';
 import { createEditor } from './editor/editor.js';
 import { createDecor } from './editor/decor.js';
@@ -28,8 +28,8 @@ import { initUISize } from './features/uisize.js';
 import { initFont } from './features/font.js';
 import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
-import { createOverlays } from './doc/overlays.js';
-import { createAIClient } from './ai/client.js';
+import { createOverlays } from './doc/overlays.ts';
+import { createAIClient } from './ai/client.ts';
 import { createSound } from './fx/sound.js';
 import { createExplosions } from './fx/explosion.js';
 

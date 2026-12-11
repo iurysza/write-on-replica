@@ -1,6 +1,7 @@
 # build output
 .build/
 build/
+web/dist/
 node_modules/
 .DS_Store
 

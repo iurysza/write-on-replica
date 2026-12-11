@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOSED, transitionPanel, checkPanelState, hasDraftRow } from '../../web/src/doc/panel-state.js';
-import { IDLE, SEALED, NOTHING_NEW, transitionAIAlts, checkAIAltsState, contextFor } from '../../web/src/doc/ai-alts-state.js';
-import { EMPTY, transitionTrimCache, checkTrimCache } from '../../web/src/doc/trim-cache.js';
-import { htmlToBlocks } from '../../web/src/doc/format.js';
-import { showVariant, insertText } from '../../web/src/doc/blocks.js';
+import { CLOSED, transitionPanel, checkPanelState, hasDraftRow } from '../../web/src/doc/panel-state.ts';
+import { IDLE, SEALED, NOTHING_NEW, transitionAIAlts, checkAIAltsState, contextFor } from '../../web/src/doc/ai-alts-state.ts';
+import { EMPTY, transitionTrimCache, checkTrimCache } from '../../web/src/doc/trim-cache.ts';
+import { htmlToBlocks } from '../../web/src/doc/format.ts';
+import { showVariant, insertText } from '../../web/src/doc/blocks.ts';
 
 /** Runs events through a machine, checking every state on the way. */
 function run(transition, check, state, events) {

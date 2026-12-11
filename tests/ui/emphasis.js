@@ -2,7 +2,7 @@
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
-const { isTidy } = await import('./src/editor/dom.js');
+const { isTidy } = await import('./dist/modules/editor/dom.js');
 
 const html = () => editor.getState().html;
 const menu = async (...path) => (await t.call('test.menu', { path })).items;

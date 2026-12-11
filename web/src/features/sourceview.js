@@ -6,8 +6,8 @@
 // state out for a person and jumps to it. It is for reading: nothing in it changes the
 // document. (The clip's card has the last two tabs. The first is this replica's own.)
 
-import { serialize, readable, sourceLines, plainText } from '../doc/format.js';
-import { createOverlays } from '../doc/overlays.js';
+import { serialize, readable, sourceLines, plainText } from '../doc/format.ts';
+import { createOverlays } from '../doc/overlays.ts';
 
 const ABOVE = 7.7; // how far below the top of the view the jump to the recorded state leaves it
 const COPIED_MS = 1500;

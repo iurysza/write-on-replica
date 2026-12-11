@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS } from '../../web/src/keys/defaults.js';
-import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.js';
-import { buildCatalog } from '../../web/src/keys/catalog.js';
+import { DEFAULTS } from '../../web/src/keys/defaults.ts';
+import { createKeymap, GLOBAL } from '../../web/src/keys/keymap.ts';
+import { buildCatalog } from '../../web/src/keys/catalog.ts';
 
 test('builds grouped catalog dynamically from DEFAULTS and keymap, including future commands', () => {
   const dynamicDefaults = [

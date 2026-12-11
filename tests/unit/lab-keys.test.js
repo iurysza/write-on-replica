@@ -9,8 +9,8 @@ import {
   hoverLabRow,
   classifyLabMenuKey,
   formatKeyBadge,
-} from '../../web/src/keys/lab.js';
-import { parseKeys } from '../../web/src/keys/chord.js';
+} from '../../web/src/keys/lab.ts';
+import { parseKeys } from '../../web/src/keys/chord.ts';
 
 test('Lab menu starts on the guide row and remembers the pending trim level', () => {
   assert.deepEqual(openLabMenu(), { zone: 'row', index: 0, pendingLevel: 0 });

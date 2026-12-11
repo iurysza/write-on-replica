@@ -3,7 +3,7 @@
 // with test.holdIO): Close, focus loss, Cmd+S and Save As must never see a false "changed outside
 // Write On" conflict or lose the latest words.
 const { editor, ui, native, commands } = window.writeOn;
-const { serialize } = await import('./src/doc/format.js');
+const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
 await document.fonts.ready;
 

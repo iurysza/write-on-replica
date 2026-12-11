@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createKeymap } from '../../web/src/keys/keymap.js';
-import { IDLE, transitionHeldKeys } from '../../web/src/keys/held-keys.js';
-import { NONE, createOverlays, transitionOverlay } from '../../web/src/doc/overlays.js';
-import { ui } from '../../web/src/state.js';
+import { createKeymap } from '../../web/src/keys/keymap.ts';
+import { IDLE, transitionHeldKeys } from '../../web/src/keys/held-keys.ts';
+import { NONE, createOverlays, transitionOverlay } from '../../web/src/doc/overlays.ts';
+import { ui } from '../../web/src/state.ts';
 
 // --- M16: chord prefix ------------------------------------------------------------------------
 

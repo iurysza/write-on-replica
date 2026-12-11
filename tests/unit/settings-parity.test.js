@@ -9,7 +9,7 @@ import * as textwidth from '../../web/src/textwidth.js';
 import * as uisize from '../../web/src/uisize.js';
 import * as font from '../../web/src/font.js';
 import * as theme from '../../web/src/theme.js';
-import { MUST_KEEP_KEY, RESERVED_OWNER } from '../../web/src/keys/keymap.js';
+import { MUST_KEEP_KEY, RESERVED_OWNER } from '../../web/src/keys/keymap.ts';
 import {
   SCAN_SPEEDS,
   SCAN_STRENGTHS,

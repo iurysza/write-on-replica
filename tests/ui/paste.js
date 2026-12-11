@@ -1,6 +1,6 @@
 // Pasting from other apps. Whatever arrives, the document receives plain paragraphs.
 const { editor } = window.writeOn;
-const { isTidy } = await import('./src/editor/dom.js');
+const { isTidy } = await import('./dist/modules/editor/dom.js');
 
 /** A paste as another app would deliver it: plain text and, usually, rich html alongside. */
 function paste(text, richHtml) {
