@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Zero-npm-dependency type check for every TypeScript module under web/src.
-// Uses Deno's built-in TypeScript compiler (`deno check`) with `deno.json` (strict,
-// noImplicitAny, erasableSyntaxOnly, verbatimModuleSyntax). The set of files grows by itself
-// as modules move from .js to .ts. Exits 0 on a clean pass, 1 on type errors. If `deno` is
-// not installed, prints a notice and exits 0 unless `--strict-tool` is passed.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';

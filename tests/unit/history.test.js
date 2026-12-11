@@ -84,9 +84,6 @@ test('clear forgets everything', () => {
   assert.equal(h.canUndo || h.canRedo, false);
 });
 
-// A step that was only ever the interface's (the panel's empty row) can be forgotten again
-// when nothing came of it, so that it never has to be undone.
-
 test('the latest step can be dropped if it is the one meant', () => {
   const h = new History();
   h.record('a', { meta: { label: 'edit' } });
@@ -114,7 +111,7 @@ test('steps that changed nothing can be dropped from anywhere, undone or not', (
   h.record('b', { meta: { label: 'row' } });
   h.record('c', { meta: { label: 'edit' } });
   h.record('d', { meta: { label: 'row' } });
-  assert.deepEqual(h.undo('e'), { state: 'd', meta: { label: 'row' } }); // one of them is now waiting to be redone
+  assert.deepEqual(h.undo('e'), { state: 'd', meta: { label: 'row' } });
   h.dropAll(row);
   assert.equal(h.canRedo, false, 'the one that was undone is gone');
   assert.deepEqual(h.undo('now'), { state: 'c', meta: { label: 'edit' } });
@@ -156,7 +153,6 @@ test('undo, redo, dropLast and clear leave the history ungrouped', () => {
   open();
   h.undo('y');
   assert.deepEqual(h.group, { kind: 'ungrouped' });
-  // Recording clears what could be redone, so no group is open when a redo comes.
   assert.deepEqual(h.redo('z'), { state: 'y', meta: null });
   assert.deepEqual(h.group, { kind: 'ungrouped' });
   h.record('m', { coalesceKey: 'type', now: 0, meta: { mark: true } });

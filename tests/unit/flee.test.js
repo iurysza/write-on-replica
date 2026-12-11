@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { fleeTo, isNear, NEAR } from '../../web/src/fx/flee.ts';
 
 const BOUNDS = { left: 18, top: 18, right: 1530, bottom: 958 };
-/** How far apart, to the thousandth of a pixel (the arithmetic is not exact). */
 const far = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y) * 1000) / 1000;
 const degrees = (from, to) => (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
-/** The smallest angle between two directions, in degrees. */
 const between = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 const inside = (p) => p.x >= BOUNDS.left && p.x <= BOUNDS.right && p.y >= BOUNDS.top && p.y <= BOUNDS.bottom;
 /** A stand-in for Math.random that goes through the given values, round and round. */

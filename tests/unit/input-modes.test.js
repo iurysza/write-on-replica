@@ -5,8 +5,6 @@ import { IDLE, transitionHeldKeys } from '../../web/src/keys/held-keys.ts';
 import { NONE, createOverlays, transitionOverlay } from '../../web/src/doc/overlays.ts';
 import { ui } from '../../web/src/state.ts';
 
-// --- M16: chord prefix ------------------------------------------------------------------------
-
 function twoModes() {
   const keymap = createKeymap();
   keymap.addDefaults('normal', { 'go-top': 'g g' });
@@ -25,11 +23,9 @@ test('M16: a prefix completes in the mode it was pressed in', () => {
 test('M16: a prefix from one mode is never joined to a press in another', () => {
   const keymap = twoModes();
   assert.deepEqual(keymap.feed('insert', 'j'), { pending: 'j' });
-  // `k` in normal is nothing; with stitching it would have been insert's `j k`.
   assert.equal(keymap.feed('normal', 'k'), null);
   assert.equal(keymap.pending, '');
   assert.deepEqual(keymap.feed('normal', 'g'), { pending: 'g' });
-  // `g` in insert is a key of its own there; normal's `g` prefix does not make it `g g`.
   assert.deepEqual(keymap.feed('insert', 'g'), { command: 'go-g' });
 });
 
@@ -42,8 +38,6 @@ test('M16: reset and a rebuild return to idle', () => {
   keymap.configure({ keys: {} });
   assert.equal(keymap.pending, '');
 });
-
-// --- M17: held printable keys -----------------------------------------------------------------
 
 const sel = { start: { block: 0, offset: 3 }, end: { block: 0, offset: 3 } };
 const types = (effects) => effects.map((effect) => effect.type);
@@ -94,8 +88,6 @@ test('M17: timeout writes and forgets the prefix; a stale timeout when idle does
   assert.deepEqual(types(timed.effects), ['resetPending', 'write']);
   assert.deepEqual(transitionHeldKeys(IDLE, { type: 'timeout' }), { state: IDLE, effects: [] });
 });
-
-// --- M18-M25: modal overlays ------------------------------------------------------------------
 
 const OVERLAYS = [{ kind: 'palette' }, { kind: 'card', name: 'shortcuts' }, { kind: 'source' }, { kind: 'labMenu' }];
 
@@ -151,8 +143,6 @@ test('M18: the coordinator runs the closers the features registered', () => {
   assert.deepEqual(log, ['menu', 'menu', 'close palette']);
   assert.deepEqual(overlays.current(), { kind: 'card', name: 'shortcuts' });
 });
-
-// --- M21: UI flags ----------------------------------------------------------------------------
 
 test('S5: a nested ui.set never leaves a later listener with stale flags', () => {
   ui.set({ review: false, overflow: false });

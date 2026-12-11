@@ -15,15 +15,12 @@ const DOC =
   '<p>Keep <span data-ghost>this aside </span>short and <span data-vid="aaaaaaa">really plain</span> today.</p>';
 const GROUPS = { aaaaaaa: { scope: 'word', variants: ['really plain', 'simple'], active: 0 } };
 
-/** The proposal the model's answer would make: `trimmed` maps a paragraph number to its shortened text. */
 const propose = (blocks, trimmed) => {
   const paragraphs = offered(blocks);
   const items = Object.entries(trimmed).map(([n, text]) => ({ n: Number(n), ...alignDeletion(paragraphs.find((p) => p.n === Number(n)).text, text) }));
   return makeProposal(paragraphs, items);
 };
 const cutText = (blocks, cut) => cut.ranges.map((r) => textOf(blocks[cut.block]).slice(r.start, r.end));
-
-// --- what the model is offered --------------------------------------------------------------------
 
 test('the model is offered the paragraphs, numbered, without headings, blank lines or ghosted text', () => {
   const paragraphs = offered(B(DOC));
@@ -34,12 +31,10 @@ test('the model is offered the paragraphs, numbered, without headings, blank lin
       { n: 2, block: 4, text: 'Keep short and really plain today.' },
     ],
   );
-  // Each character knows where it stands in its block.
   assert.deepEqual(paragraphs[1].map.slice(0, 8), [0, 1, 2, 3, 4, 16, 17, 18]);
   assert.equal(paragraphs[1].map.length, paragraphs[1].text.length);
 });
 
-// The typo pass looks for slips in the headings as well.
 test('the headings can be offered too, numbered in their place, and fixed in place', () => {
   const blocks = B(DOC);
   const paragraphs = offered(blocks, { headings: true });
@@ -56,7 +51,6 @@ test('the headings can be offered too, numbered in their place, and fixed in pla
 });
 
 test('where ghosted text is left out, the gap it leaves is closed up', () => {
-  // Found with the real model: offered "what could go.  It never rewrites", it reported a doubled space.
   const blocks = B(
     '<p>It dims what could go. <span data-ghost>You decide what goes.</span> It never rewrites.</p>' +
       '<p><span data-ghost>An aside.</span> Starts here <span data-ghost>(or not)</span>, and ends <span data-ghost>somewhere</span></p>',
@@ -76,8 +70,6 @@ test('a paragraph that is ghosted whole is not offered', () => {
   assert.deepEqual(paragraphs.map((p) => p.text), ['This is not.']);
   assert.equal(paragraphs[0].n, 1);
 });
-
-// --- the proposal -----------------------------------------------------------------------------------
 
 test('each cut knows the stretch of its block it would take, in the order of the document', () => {
   const blocks = B(DOC);
@@ -100,8 +92,6 @@ test('a cut that runs across ghosted text takes what is either side of it and le
   assert.deepEqual(cutText(blocks, proposal.cuts[0]), ['Keep ', 'short ']);
 });
 
-// --- the numbers on the card ------------------------------------------------------------------------
-
 test('the count is of every word that is not ghosted, headings included, before and after the cuts', () => {
   const blocks = B(DOC);
   const proposal = propose(blocks, { 1: 'The trouble comes from wanting it all.', 2: 'Keep short and plain today.' });
@@ -115,12 +105,6 @@ test('a cut the writer keeps is not counted as made', () => {
   assert.deepEqual(counts(blocks, proposal, new Set(['c3'])), { before: 24, after: 19 });
   assert.deepEqual(counts(blocks, proposal, new Set(['c1', 'c2', 'c3'])), { before: 24, after: 24 });
 });
-
-// --- making the cuts --------------------------------------------------------------------------------
-//
-// "Make the cuts" ghosts the cuts. It deletes nothing and changes no letter: the words stay where
-// they are, set aside, and Ghost brings any of them back. The piece as it reads (the Markdown
-// tab, Post to X) leaves ghosted words out.
 
 const reads = (blocks) => plainText({ html: H(blocks) }, { withoutGhost: true });
 
@@ -183,8 +167,6 @@ test('the piece reads with no space before a stop or a comma that a cut leaves',
   const proposal = propose(blocks, { 1: 'It reads the page, then dims what could go.' });
   assert.equal(reads(ghostProposal(blocks, proposal)), 'It reads the page, then dims what could go.');
 });
-
-// --- marks and fixes --------------------------------------------------------------------------------
 
 const TYPOS =
   '<p># A title here</p><p><br></p>' +
@@ -257,15 +239,12 @@ test('marks without a replacement are not fixes and change nothing', () => {
   assert.equal(applyFixes(blocks, marksFor(blocks, [[1, 'Teh', 'misspelled']])), blocks);
 });
 
-// --- marks through an edit --------------------------------------------------------------------------
-
 const SLIPS = [
   [1, 'Teh', 'misspelled', 'The'],
   [1, 'has has', 'said twice', 'has'],
   [2, 'realy', 'misspelled', 'really'],
   [2, ' ,and', 'space before the comma', ', and'],
 ];
-/** What each mark points at: [id, block, the words under it]. */
 const pointing = (blocks, marks) => marks.map((mark) => [mark.id, mark.block, cutText(blocks, mark).join('|')]);
 const at = (block, offset) => ({ block, offset });
 
@@ -289,7 +268,7 @@ test('an edit to a marked passage takes that mark away, and no other', () => {
   const blocks = B(TYPOS);
   const marks = marksFor(blocks, SLIPS);
   const y = textOf(blocks[4]).indexOf('realy') + 4;
-  const after = deleteRange(blocks, at(4, y), at(4, y + 1)).blocks; // Backspace after "realy"
+  const after = deleteRange(blocks, at(4, y), at(4, y + 1)).blocks;
   assert.deepEqual(pointing(after, followMarks(blocks, after, marks)), [
     ['m1', 2, 'Teh'],
     ['m2', 2, 'has has'],
@@ -337,7 +316,7 @@ test('a mark goes with its words into a new paragraph, and back again', () => {
     ['m3', 5, 'realy'],
     ['m4', 5, ' ,and'],
   ]);
-  const joined = mergeBackward(split, 3).blocks; // and Backspace at the start of the new paragraph
+  const joined = mergeBackward(split, 3).blocks;
   assert.deepEqual(pointing(joined, followMarks(split, joined, moved)), pointing(blocks, marks));
 });
 
@@ -369,7 +348,7 @@ test('a change that leaves the words as they were leaves the marks as they were'
 
 test('a position keeps to the words beside it when a fix is made', () => {
   const blocks = B(TYPOS);
-  const [, doubled] = marksFor(blocks, SLIPS); // "has has", at 15, becomes "has"
+  const [, doubled] = marksFor(blocks, SLIPS);
   const moved = (block, offset) => positionAfterFix(doubled, at(block, offset));
   const end = textOf(blocks[2]).length;
   assert.deepEqual(moved(2, end), at(2, end - 4), 'after the fix: moved by what it took out');
@@ -377,8 +356,6 @@ test('a position keeps to the words beside it when a fix is made', () => {
   assert.deepEqual(moved(2, 20), at(2, 18), 'inside what is fixed: at the end of the new words');
   assert.deepEqual(moved(4, 3), at(4, 3), 'in another paragraph: where it was');
 });
-
-// --- scoped Lab offering, word counting and isolation ----------------------------------------------
 
 test('SCOPED_LAB_MIN_WORDS is 10 and null or collapsed ranges keep full-document offered behavior', () => {
   assert.equal(SCOPED_LAB_MIN_WORDS, 10);
@@ -393,7 +370,7 @@ test('single-paragraph partial slice trims outer whitespace and maps every chara
   const line = 'Before the selected passage.  Much of the trouble, in my view, comes from wanting it all.  After the selection.';
   const blocks = B(`<p>${line}</p>`);
   const start = line.indexOf('  Much');
-  const end = line.indexOf('  After') + 2; // includes leading and trailing double spaces
+  const end = line.indexOf('  After') + 2;
   const paragraphs = offered(blocks, { range: { start: at(0, start), end: at(0, end) } });
   assert.equal(paragraphs.length, 1);
   assert.equal(paragraphs[0].n, 1);
@@ -456,7 +433,6 @@ test('ghosted runs are excluded from scoped word count and offered text with gap
     assert.equal(whole[stats.paragraphs[0].map[i]], stats.paragraphs[0].text[i]);
   }
 
-  // Selecting only ghosted text yields 0 words and is ineligible.
   const ghostOnly = scopeStats(blocks, { start: at(0, whole.indexOf('ghosted')), end: at(0, whole.indexOf('one')) });
   assert.equal(ghostOnly.words, 0);
   assert.equal(ghostOnly.eligible, false);
@@ -500,26 +476,21 @@ test('scoped trim counts and cuts against selection word total and leaves text o
   assert.equal(stats.eligible, true);
   assert.equal(stats.words, 36);
 
-  // Build sentence cuts for the 3 sentences inside the selection.
   const units = trimUnits(stats.paragraphs);
   assert.equal(units.length, 3);
   const found = [
-    { ...units[0], need: 5, ...sentenceCuts(units[0], 'This first sentence has obvious padding here.') }, // loses 5 words
+    { ...units[0], need: 5, ...sentenceCuts(units[0], 'This first sentence has obvious padding here.') },
     { ...units[1], need: 5, runs: [], caseFixes: [] },
-    { ...units[2], need: 2, runs: [], caseFixes: [] }, // 12 words, can go whole if needed
+    { ...units[2], need: 2, runs: [], caseFixes: [] },
   ];
 
-  // With of: stats.words (36), a 10% trim targets ~4 words (takes the 5-word padding cut only, NOT the 12-word sentence!).
-  // If it mistakenly used the 440-word full doc, 10% would be 44 words and would cut the 12-word sentence too!
   const items = chooseCuts(stats.paragraphs, found, { percent: 10, after: [], of: stats.words });
   const proposal = makeProposal(stats.paragraphs, items);
   assert.deepEqual(counts(blocks, proposal, new Set(), { scopeWords: stats.words }), { before: 36, after: 31 });
 
   const made = ghostProposal(blocks, proposal);
-  // Surrounding blocks are byte-for-byte identical references.
   assert.equal(made[0], blocks[0]);
   assert.equal(made[2], blocks[2]);
-  // Prefix and suffix in the partially selected paragraph are untouched and unghosted.
   const madeHtml = H([made[1]]);
   assert.ok(madeHtml.startsWith('<p>Keep prefix untouched. <span data-ghost>In my view, </span>'), madeHtml);
   assert.ok(madeHtml.endsWith(' Keep suffix untouched.</p>'), madeHtml);
@@ -549,8 +520,6 @@ test('scoped typo fixes land at exact offsets and leave outside text byte-for-by
     'only the slips inside the selected range were replaced',
   );
 });
-
-// --- boundary punctuation fixes & dropIds in followMarks -------------------------------------------
 
 test('followMarks drops typo marks whose fix appends trailing punctuation (period, comma, ?, !)', () => {
   for (const [find, replace, sentence] of [
@@ -609,14 +578,12 @@ test('manually typing a period after "increased" drops the stale "increased." ma
     [['m2', 0, 'again again']],
     'manual "." at mark boundary drops the stale punctuation fix while shifting m2',
   );
-  // Fixing "again again" -> "again" retires m2 and leaves m1 untouched.
   const fixedSecond = applyFixes(blocks, [marks[1]]);
   assert.deepEqual(
     pointing(fixedSecond, followMarks(blocks, fixedSecond, marks)),
     [['m1', 0, 'increased']],
     'again again -> again drops m2 and preserves m1',
   );
-  // Unrelated edit elsewhere in the paragraph keeps both marks intact.
   const unrelated = insertText(blocks, at(0, 4), 'annual ').blocks;
   assert.deepEqual(
     pointing(unrelated, followMarks(blocks, unrelated, marks)),
@@ -634,20 +601,16 @@ test('followMarks dropIds unconditionally retires listed mark IDs, even on no-op
     [1, 'increased', 'Missing period.', 'increased.'],
     [1, 'again again', 'Doubled word.', 'again'],
   ]);
-  // No text change at all: dropIds still removes m1 cleanly.
   assert.deepEqual(
     followMarks(blocks, blocks, marks, { dropIds: new Set(['m1']) }).map((m) => m.id),
     ['m2'],
   );
-  // Even when a period already follows "increased", applying the fix with dropIds retires m1.
   const after = applyFixes(blocks, [marks[0]]);
   assert.deepEqual(
     pointing(after, followMarks(blocks, after, marks, { dropIds: new Set(['m1']) })),
     [['m2', 0, 'again again']],
   );
 });
-
-// --- passageForSelection ---------------------------------------------------------------------------
 
 test('passageForSelection resolves single-char, partial, enclosing, linewise, exact, reversed, and multi-passage selections', () => {
   const blocks = B(
@@ -668,55 +631,42 @@ test('passageForSelection resolves single-char, partial, enclosing, linewise, ex
   const m2Start = p0.indexOf('weak phrase');
   const m2End = m2Start + 'weak phrase'.length;
 
-  // Empty inputs or plain text return null.
   assert.equal(passageForSelection([], { start: at(0, 0), end: at(0, 5) }), null);
   assert.equal(passageForSelection(marks, null), null);
   assert.equal(passageForSelection(marks, { start: at(2, 0), end: at(2, 5) }), null);
   assert.equal(passageForSelection(marks, { start: at(0, 0), end: at(0, 5) }), null);
 
-  // Single character under `v` inside a mark.
   assert.equal(passageForSelection(marks, { start: at(0, m1Start), end: at(0, m1Start + 1) }, at(0, m1Start)), m1);
   assert.equal(passageForSelection(marks, { start: at(0, m1End - 1), end: at(0, m1End) }, at(0, m1End - 1)), m1);
 
-  // Partial overlap and plain text + 1 mark (including reversed selection).
   assert.equal(passageForSelection(marks, { start: at(0, 0), end: at(0, m1Start + 3) }, at(0, 0)), m1);
   assert.equal(passageForSelection(marks, { start: at(0, m1Start + 3), end: at(0, 0) }, at(0, 0)), m1);
 
-  // Visual line `V` on a line containing 1 mark returns that mark even if cursor is on plain text.
   assert.equal(passageForSelection(marks, { start: at(1, 0), end: at(1, p1.length) }, at(1, 0)), m3);
 
-  // Exact single-passage match always wins.
   assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(0, m2End) }, at(0, m2Start)), m2);
 
-  // Two passages intersecting `span`: resolves via cursor if cursor is inside one, else null.
   const wholeLine0 = { start: at(0, 0), end: at(0, p0.length) };
   assert.equal(passageForSelection(marks, wholeLine0, at(0, 0)), null, 'cursor outside both marks -> null');
   assert.equal(passageForSelection(marks, wholeLine0, at(0, m1Start + 2)), m1, 'cursor inside m1 -> m1');
   assert.equal(passageForSelection(marks, wholeLine0, at(0, m2Start + 4)), m2, 'cursor inside m2 -> m2');
 
-  // Works across multi-block selections and with trim cuts too.
   assert.equal(passageForSelection(marks, { start: at(1, 0), end: at(2, 5) }, at(2, 2)), m3);
   assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(1, 0)), null);
   assert.equal(passageForSelection(marks, { start: at(0, m2Start), end: at(1, p1.length) }, at(0, m2Start + 1)), m2);
 });
 
-// --- B8: a fix re-checks the text it points at -----------------------------------------------------
-
 test('B8: a fix whose offsets no longer cover the text it was made for is skipped, not written over its neighbours', () => {
   const blocks = B(TYPOS);
   const [mark] = marksFor(blocks, [[1, 'Teh', 'misspelled', 'The']]);
   assert.equal(mark.expected, 'Teh', 'a fix records what it expects to find');
-  // The text moved under the mark without followMarks noticing: two letters went in before it.
   const drifted = insertText(blocks, { block: mark.block, offset: 0 }, 'Oh').blocks;
   assert.equal(applyFixes(drifted, [mark]), drifted, 'the stale fix changes nothing');
-  // A mark whose range runs off the end of its block, or whose block is gone, is skipped too.
   const outside = { ...mark, ranges: [{ start: 9990, end: 9993 }] };
   assert.equal(applyFixes(blocks, [outside]), blocks);
   assert.equal(applyFixes(blocks, [{ ...mark, block: 999 }]), blocks);
-  // A sound fix beside a stale one still lands.
   const [good] = marksFor(drifted, [[1, 'has has', 'said twice', 'has']]);
   const made = applyFixes(drifted, [mark, good]);
   assert.ok(textOf(made[mark.block]).startsWith('OhTeh first line has a'), textOf(made[mark.block]));
-  // The same mark at its own text still works.
   assert.equal(textOf(applyFixes(blocks, [mark])[mark.block]).slice(0, 3), 'The');
 });

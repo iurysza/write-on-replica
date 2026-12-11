@@ -1,7 +1,4 @@
 #!/bin/bash
-# End-to-end CLI integration test for Write On's local control socket and `writeon` CLI.
-# Launches the worktree's Write_On.app offscreen with an isolated --control-socket and home,
-# exercises every read/review CLI command and error case, and verifies direct edits are blocked.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,7 +36,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. Verify clear non-zero exit when Write On is not running at the target socket.
 set +e
 ERR_OUT="$("$CLI_BIN" --socket "$SOCK" windows --json 2>&1)"
 ERR_CODE=$?
@@ -48,7 +44,6 @@ set -e
 echo "$ERR_OUT" | grep -q "connection_failed" || { echo "FAIL: expected connection_failed error, got: $ERR_OUT" >&2; exit 1; }
 echo "PASS offline connection error"
 
-# 2. Verify disallowed direct-edit commands are rejected with exit code 2.
 for bad_cmd in edit insert replace delete bold italic ghost; do
   set +e
   "$CLI_BIN" --socket "$SOCK" "$bad_cmd" >/dev/null 2>&1
@@ -58,7 +53,6 @@ for bad_cmd in edit insert replace delete bold italic ghost; do
 done
 echo "PASS disallowed direct-edit commands rejected"
 
-# 3. Launch Write On offscreen with isolated home and control socket.
 ln -s "$ROOT/tests/ui/_harness.js" "$TMP/_harness.js"
 cat >"$SCENARIO" <<'EOF'
 const { editor, ui } = window.writeOn;
@@ -105,7 +99,6 @@ except Exception:
 done
 [ "$READY" -eq 1 ] || { echo "FAIL: timed out waiting for WriteOn control socket at $SOCK"; cat "$TMP/app.log" >&2; exit 1; }
 
-# 4. Run full end-to-end verification in Python invoking the real `writeon` binary.
 python3 -I - "$CLI_BIN" "$SOCK" <<'PY'
 import json
 import socket
@@ -124,14 +117,12 @@ def run(*args, stdin=None, expect_ok=True):
         raise AssertionError(f"Expected failure but succeeded: {cmd}\nstdout: {proc.stdout}")
     return proc
 
-# windows
 w_res = json.loads(run("windows", "--json").stdout)
 assert len(w_res["windows"]) == 1, w_res
 w = w_res["windows"][0]
 assert w["id"] == "w1" and w["front"] is True and w["reviewCount"] == 0, w
 assert "w1" in run("windows").stdout
 
-# read (json, markdown, text)
 doc = json.loads(run("read", "--format", "json").stdout)
 assert doc["window"] == "w1"
 assert doc["ui"]["read"] is True
@@ -144,12 +135,10 @@ txt_before = run("read", "--format", "text").stdout.strip()
 assert md_before.startswith("# CLI Integration Draft")
 assert txt_before.startswith("CLI Integration Draft")
 
-# review comment: general, block, quote
 c_gen = json.loads(run("review", "comment", "--general", "--body", "Tight structure overall.", "--author", "Claude", "--json").stdout)
 assert c_gen["review"]["scope"] == "document" and c_gen["review"]["kind"] == "general"
 gen_id = c_gen["review"]["id"]
 
-# Adding a review auto-opens sidebar and leaves read mode!
 doc_after_open = json.loads(run("read", "--format", "json").stdout)
 assert doc_after_open["ui"]["review"] is True, doc_after_open["ui"]
 assert doc_after_open["ui"]["read"] is False, doc_after_open["ui"]
@@ -162,12 +151,10 @@ c_quote = json.loads(run("review", "comment", "--quote", "clear opening", "--bod
 assert c_quote["review"]["scope"] == "inline" and c_quote["review"]["anchor"]["block"] == 2
 quote_id = c_quote["review"]["id"]
 
-# review suggest
 sug = json.loads(run("review", "suggest", "--quote", "very good", "--replace", "crisp", "--body", "More vivid adjective.", "--author", "Claude", "--json").stdout)
 assert sug["review"]["kind"] == "suggestion" and sug["review"]["suggestion"] == "crisp"
 sug_id = sug["review"]["id"]
 
-# review batch via stdin
 batch_payload = json.dumps([
     {"general": True, "body": "Batch general note.", "author": "Reviewer"},
     {"block": 2, "quote": "steady rhythm", "body": "Nice cadence.", "author": "Reviewer"},
@@ -176,34 +163,28 @@ batch_payload = json.dumps([
 batch = json.loads(run("review", "batch", "--json", stdin=batch_payload).stdout)
 assert batch["count"] == 3 and len(batch["reviews"]) == 3
 
-# review list
 listed = json.loads(run("review", "list", "--status", "open", "--json").stdout)
 assert listed["counts"]["open"] == 7 and len(listed["reviews"]) == 7
 assert sug_id in run("review", "list").stdout
 
-# review focus
 foc = json.loads(run("review", "focus", sug_id, "--json").stdout)
 assert foc["ok"] is True and foc["review"]["id"] == sug_id
 
-# review resolve + filter open vs all
 res = json.loads(run("review", "resolve", quote_id, "--json").stdout)
 assert res["status"] == "resolved"
 open_list = json.loads(run("review", "list", "--status", "open", "--json").stdout)
 all_list = json.loads(run("review", "list", "--status", "all", "--json").stdout)
 assert len(open_list["reviews"]) == 6 and len(all_list["reviews"]) == 7
 
-# review delete
 dl = json.loads(run("review", "delete", blk_id, "--json").stdout)
 assert dl["deleted"] is True
 assert len(json.loads(run("review", "list", "--status", "all", "--json").stdout)["reviews"]) == 6
 
-# review close / open
 assert json.loads(run("review", "close", "--json").stdout)["open"] is False
 assert json.loads(run("read", "--format", "json").stdout)["ui"]["review"] is False
 assert json.loads(run("review", "open", "--json").stdout)["open"] is True
 assert json.loads(run("read", "--format", "json").stdout)["ui"]["review"] is True
 
-# Error cases: ambiguous quote, disambiguated occurrence, missing quote, unknown window
 ambig = run("review", "comment", "--quote", "steady rhythm", "--body", "Ambiguous", "--json", expect_ok=False)
 ambig_err = json.loads(ambig.stderr)
 assert ambig_err["error"]["code"] == "ambiguous_quote", ambig_err
@@ -218,27 +199,23 @@ assert json.loads(missing.stderr)["error"]["code"] == "quote_not_found"
 unknown_win = run("read", "--window", "w999", "--format", "json", expect_ok=False)
 assert json.loads(unknown_win.stderr)["error"]["code"] == "unknown_window"
 
-# Direct raw socket attempt at disallowed edit method must be rejected by ControlServer allowlist!
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
     s.connect(SOCK)
     s.sendall(b'{"id":"raw1","method":"doc.edit","params":{"text":"hacked"}}\n')
     reply = json.loads(s.recv(4096).decode("utf-8").strip())
     assert reply["ok"] is False and reply["error"]["code"] == "unknown_method", reply
 
-# review clear --resolved then clear all
 clr_res = json.loads(run("review", "clear", "--resolved", "--json").stdout)
 assert clr_res["removed"] == 1
 clr_all = json.loads(run("review", "clear", "--json").stdout)
 assert clr_all["remaining"] == 0
 assert json.loads(run("review", "list", "--json").stdout)["reviews"] == []
 
-# Document text must be completely untouched by all CLI operations!
 md_after = run("read", "--format", "markdown").stdout.strip()
 assert md_after == md_before, f"Document changed!\nBefore:\n{md_before}\nAfter:\n{md_after}"
 
 print("PASS all CLI read, review, batch, focus, resolve, delete, clear, and error checks!")
 
-# B13: a retried mutating request with the same --request-id is applied once.
 retry = ["--request-id", "cli-retry-1", "review", "comment", "--general", "--body", "Only once.", "--json"]
 once = json.loads(subprocess.run([CLI, "--socket", SOCK, *retry], capture_output=True, text=True, check=True).stdout)
 again = json.loads(subprocess.run([CLI, "--socket", SOCK, *retry], capture_output=True, text=True, check=True).stdout)
@@ -251,7 +228,6 @@ run("review", "clear", "--json")
 print("PASS same --request-id applies a review comment once (B13)")
 PY
 
-# B6 (Finding 19): a second app on the same socket must not take it over from the first.
 OUT_B="$TMP/out-b"; HOME_B="$TMP/home-b"; mkdir -p "$OUT_B" "$HOME_B"
 printf 'await new Promise((r) => setTimeout(r, 500));\n' >"$TMP/second.js"
 CFFIXED_USER_HOME="$HOME_B" WRITEON_WEB_ROOT="$ROOT/web" \
@@ -262,8 +238,6 @@ grep -q "already" "$TMP/app-b.log" || { echo "FAIL: second app did not report th
 "$CLI_BIN" --socket "$SOCK" windows --json >/dev/null || { echo "FAIL: first app no longer answers after second app ran"; exit 1; }
 echo "PASS second app on a live socket is refused and leaves it working (B6)"
 
-# 5. Quitting drains CLI requests (Findings 3 and 20): a review comment already on its way
-# finishes and is saved before the quit flush, and a request arriving while quitting is refused.
 SOCK2="$TMP/control2.sock"
 OUT2="$TMP/out2"
 HOME2="$TMP/home2"
@@ -310,7 +284,6 @@ for _ in range(100):
     time.sleep(0.1)
 time.sleep(0.5)
 first = subprocess.Popen(cmd("Drained before the flush."), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-# Read-only probes until quitting has begun: from then on, new requests are refused.
 refused = None
 for _ in range(100):
     probe = subprocess.run([CLI, "--socket", SOCK, "windows", "--json"], capture_output=True, text=True)
@@ -339,8 +312,6 @@ assert result["ok"], result["failures"]
 print("PASS drained comment persisted in the draft saved on quit")
 PY
 
-# 6. Front window tracking (Finding 23 / B12): with no main window (the run is offscreen),
-# "front" is the window brought forward last, not the one opened last.
 SOCK3="$TMP/control3.sock"; OUT3="$TMP/out3"; HOME3="$TMP/home3"; mkdir -p "$OUT3" "$HOME3"
 cat >"$TMP/front.js" <<'EOF'
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));

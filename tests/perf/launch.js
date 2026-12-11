@@ -1,5 +1,3 @@
-// What the app costs standing still: how long it took to open, the memory it and WebKit's
-// processes hold with the welcome piece showing, and the processor time five idle seconds use.
 const { ui } = window.writeOn;
 await document.fonts.ready;
 await t.settle();

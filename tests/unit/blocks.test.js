@@ -25,8 +25,6 @@ const B = (html) => htmlToBlocks(html);
 const H = (blocks) => blocksToHtml(blocks);
 const at = (block, offset) => ({ block, offset });
 
-// --- splitting and merging -----------------------------------------------------------------
-
 test('Return in the middle of a paragraph splits it and puts the caret at the start of the new one', () => {
   const { blocks, caret } = splitBlock(B('<p>Hello world</p>'), at(0, 5));
   assert.equal(H(blocks), '<p>Hello</p><p> world</p>');
@@ -80,8 +78,6 @@ test('forward delete at the end of a paragraph pulls the next one up', () => {
   assert.deepEqual(caret, at(0, 4));
   assert.equal(mergeForward(B('<p>Last</p>'), 0), null);
 });
-
-// --- deleting and inserting ------------------------------------------------------------------
 
 test('deleting inside one paragraph removes just that text', () => {
   const { blocks, caret } = deleteRange(B('<p>Hello cruel world</p>'), at(0, 5), at(0, 11));
@@ -154,8 +150,6 @@ test('extractText gives the selected text, one line per paragraph', () => {
   assert.equal(extractText(blocks, at(2, 0), at(2, 4)), 'Body');
 });
 
-// --- ghost ---------------------------------------------------------------------------------
-
 test('ghosting a range marks exactly that text, across paragraphs too', () => {
   const blocks = setGhost(B('<p>One two three</p><p>four five</p>'), at(0, 4), at(1, 4), true);
   assert.equal(H(blocks), '<p>One <span data-ghost>two three</span></p><p><span data-ghost>four</span> five</p>');
@@ -173,8 +167,6 @@ test('reviving clears ghost from the range', () => {
   assert.equal(H(setGhost(B(html), at(0, 4), at(0, 13), false)), '<p>One two three four</p>');
   assert.equal(H(setGhost(B(html), at(0, 4), at(0, 7), false)), '<p>One two<span data-ghost> three</span> four</p>');
 });
-
-// --- groups --------------------------------------------------------------------------------
 
 test('wrapping a range makes it a group; locateGroup finds it again', () => {
   const blocks = wrapInline(B('<p>Much of the tension here</p>'), 0, 12, 19, 'aaaaaaa');
@@ -214,8 +206,6 @@ test('showing another paragraph variant replaces the whole paragraph', () => {
   const html = '<p data-vid="ppppppp">One. <span data-ghost>Two.</span></p>';
   assert.equal(H(setGroupText(B(html), 'ppppppp', 'Just one.')), '<p data-vid="ppppppp">Just one.</p>');
 });
-
-// --- normalizing after an edit ---------------------------------------------------------------
 
 const word = (text, more = []) => ({ scope: 'word', variants: [text, ...more], active: 0 });
 const para = (text, more = []) => ({ scope: 'paragraph', variants: [text, ...more], active: 0 });
@@ -310,8 +300,6 @@ test('non-ASCII text keeps its offsets: emoji and combining marks are not split 
   assert.equal(textOf(deleteRange(blocks, at(0, 3), at(0, after)).blocks[0]), 'ok  née');
 });
 
-// --- showing another variant ---------------------------------------------------------------
-
 const WORD = '<p>Something small, like a <span data-vid="w">paperclip</span>, say.</p>';
 
 test('showing a variant swaps the text and reports where it now ends', () => {
@@ -381,10 +369,6 @@ test('showing a variant of a group that is not in the document changes nothing',
   assert.equal(end, null);
 });
 
-// --- what normalizing leaves alone ------------------------------------------------------------
-// A block that needed nothing comes back as the same object. What is kept per block (how it
-// renders, its word count, an undo step's copy of it) then lasts across an edit elsewhere.
-
 test('a block that was in order already comes back as the same object', () => {
   const groups = { aaaaaaa: word('word', ['term']), ppppppp: para('Para.', ['Other.']) };
   const first = normalizeBlocks(B('<p>Plain.</p><p><br></p><p>A <span data-vid="aaaaaaa">word</span>.</p><p data-vid="ppppppp">Para.</p><p># Heading</p>'), groups).blocks;
@@ -439,11 +423,6 @@ test('a line edited to start with "# " stays a plain paragraph and leaves neighb
   assert.equal(after[1], first[1]);
 });
 
-// --- where the caret goes when a group's text is swapped ----------------------------------------
-// In the clips a caret inside the group ends up at the end of the new text; one elsewhere
-// in the paragraph stays among the words it was in (eight swaps of one word, the caret
-// resting in another).
-
 test('a caret inside a swapped group, or at its edge, goes to the end of the new text', () => {
   const was = { block: 2, start: 10, end: 17, whole: false };
   const end = { block: 2, offset: 18 };
@@ -465,7 +444,6 @@ test('a caret before the group, or in another paragraph, stays where it was', ()
 });
 
 test('a caret just before the group does not end up inside it when the article before it shrinks', () => {
-  // "an |eraser" becoming "a |thumbtack": the group now starts one character sooner.
   const was = { block: 0, start: 8, end: 14, whole: false };
   assert.deepEqual(carryCaret({ block: 0, offset: 7 }, was, { block: 0, offset: 16 }, 2), { block: 0, offset: 7 });
   assert.deepEqual(carryCaret({ block: 0, offset: 7 }, { block: 0, start: 8, end: 17, whole: false }, { block: 0, offset: 13 }, -4), { block: 0, offset: 7 });

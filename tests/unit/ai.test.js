@@ -5,8 +5,6 @@ import { LineStream, cleanSuggestion, suggestionFilter, acceptSuggestions, parse
 
 const PARAGRAPH = 'Most of the tension in a first draft comes from wanting every sentence to be final. It never ends.';
 
-// --- alternatives requests ----------------------------------------------------------------
-
 test('a word request marks the target in its paragraph and asks for five', () => {
   const start = PARAGRAPH.indexOf('tension');
   const request = alternativesRequest({ scope: 'word', paragraph: PARAGRAPH, start, end: start + 7, existing: ['tension', 'pressure'] });
@@ -47,8 +45,6 @@ test('brackets already in the text do not confuse the marking', () => {
   const user = alternativesRequest({ scope: 'word', paragraph: text, start, end: start + 7, existing: ['tension'] }).messages.at(-1).content;
   assert.equal(user.split('[[').length - 1, 1, 'exactly one marked target');
 });
-
-// --- streamed lines ---------------------------------------------------------------------
 
 test('lines split across chunks are reassembled', () => {
   const stream = new LineStream();
@@ -99,8 +95,6 @@ test('empty output yields nothing', () => {
   assert.deepEqual(acceptSuggestions(['', '   ', '```'], ['tension'], 5, 'word'), []);
 });
 
-// --- lab requests -------------------------------------------------------------------------
-
 const PARAGRAPHS = [
   { n: 1, text: 'Writing tools assume you know what to say, which is honestly almost never the case.' },
   { n: 2, text: 'The first draft is basically a way of finding out what I think. So I keep options open.' },
@@ -119,9 +113,6 @@ test('every lab request sends the piece, numbered, and a strict schema', () => {
   }
 });
 
-// A trim is asked for once, whatever the level: the model says of each sentence how much the
-// piece needs it and what it could lose, and the app counts (doc/trim.js). Asked to cut to a
-// number of words, the model the app was built against reasoned for a minute or more.
 test('a trim request offers the piece a sentence at a time, a blank line between paragraphs', () => {
   const user = labRequest('trim', PARAGRAPHS).messages.at(-1).content;
   assert.ok(
@@ -150,9 +141,6 @@ test('the four trim levels are the ones on the Lab buttons', () => {
   );
 });
 
-// --- lab responses ------------------------------------------------------------------------
-
-/** What a trim answer is read as, with each cut as the words it takes. */
 const readTrim = (sentences, paragraphs = PARAGRAPHS) => {
   const { items, rejected } = parseLabResponse('trim', JSON.stringify({ sentences }), paragraphs);
   const text = (n) => paragraphs.find((p) => p.n === n).text;
@@ -177,7 +165,6 @@ test('a capital that a cut calls for is placed in the paragraph, with the cut it
   const { items } = readTrim([{ s: 1, text: 'Really, it holds.', need: 3 }, { s: 2, text: 'It stays up.', need: 3 }], [{ n: 1, text: 'Really, it holds. So it stays up.' }]);
   assert.deepEqual(items[1].cuts, ['So ']);
   assert.deepEqual(items[1].fixes, [{ start: 21, end: 23, text: 'It', run: 0 }], 'where it stands in the paragraph; the cut is counted within the sentence');
-  // A word that had its capital already needs none.
   assert.deepEqual(readTrim([{ s: 3, text: 'I keep options open.', need: 3 }]).items[0].fixes, []);
 });
 
@@ -202,8 +189,6 @@ test('a sentence that was not offered, or is spoken of twice, is passed over', (
   assert.deepEqual(items.map((item) => [item.s, item.need, item.cuts]), [[3, 2, []]]);
 });
 
-// Now and then the model stops after a sentence or two, and the Lab asks again. What the
-// two answers say between them is used, the later one's word on a sentence both speak of.
 test('two thin trim answers are taken together, the later one on a sentence both speak of', () => {
   const read = (sentences) => parseLabResponse('trim', JSON.stringify({ sentences }), PARAGRAPHS);
   const first = read([
@@ -254,14 +239,11 @@ test('where the numbers have slipped, a reworded sentence is taken to have slipp
   assert.deepEqual(items.map((item) => [item.s, item.need, item.cuts]), [[1, 1, []], [2, 2, []], [3, 3, []]]);
 });
 
-// Found in review: taken one sentence at a time, a reworded sentence that happened to be its
-// neighbor with words deleted moved the numbers, and everything after it went to the wrong
-// sentence. So the numbers are only read as having slipped where that explains most of the answer.
 test('one sentence that could be its neighbor’s does not move the numbers', () => {
   const late = [{ n: 1, text: 'It was late. It was, I think, far too late to call. Nobody answered anyway. We left.' }];
   const { items, rejected } = readTrim(
     [
-      { s: 1, text: 'It was too late.', need: 2 }, // reworded, and as it happens the second with words deleted
+      { s: 1, text: 'It was too late.', need: 2 },
       { s: 2, text: 'It was far too late to call.', need: 5 },
       { s: 3, text: 'Nobody answered.', need: 3 },
       { s: 4, text: 'We left.', need: 5 },
@@ -276,7 +258,7 @@ test('numbers that are right but for one are taken as they stand', () => {
   const { items, rejected } = readTrim(
     [
       { s: 1, text: 'Alpha one is here now.', need: 5 },
-      { s: 1, text: 'Beta two is here too.', need: 4 }, // the same number again
+      { s: 1, text: 'Beta two is here too.', need: 4 },
       { s: 3, text: 'Gamma three is here as well.', need: 3 },
       { s: 4, text: 'Delta four is here.', need: 2 },
     ],
@@ -286,14 +268,11 @@ test('numbers that are right but for one are taken as they stand', () => {
   assert.deepEqual(items.map((item) => [item.s, item.need, item.cuts]), [[1, 5, []], [3, 3, []], [4, 2, [' at last']]]);
 });
 
-// A number can also be wrong by itself, or all of them by more than is looked for. What comes
-// back under a number is then some other sentence, and what it says of how much the piece
-// needs it is not about this one.
 test('words that are nothing like the sentence of their number say nothing about it', () => {
   const { items, rejected } = readTrim(
     [
-      { s: 1, text: 'Gamma three is here as well.', need: 1 }, // the third sentence, under the first's number
-      { s: 2, text: 'Beta two is truly here too.', need: 2 }, // the second, with a word changed
+      { s: 1, text: 'Gamma three is here as well.', need: 1 },
+      { s: 2, text: 'Beta two is truly here too.', need: 2 },
       { s: 4, text: 'Something else entirely.', need: 1 },
     ],
     FOUR,
@@ -410,8 +389,6 @@ test('typo fixes need the passage verbatim and a different replacement', () => {
   ]);
 });
 
-// Found with glm-5.3: now and then it quotes a passage with its paragraph number, as the
-// draft shows it ("[2] Teh format"), and gives the replacement the same way.
 test('a passage quoted with its paragraph number is read without the number', () => {
   const paragraphs = [{ n: 1, text: 'Why we stoped.' }, { n: 2, text: 'Teh format was simple.' }];
   const typos = parseLabResponse('typos', JSON.stringify({ fixes: [{ n: 2, find: '[2] Teh format', replace: '[2] The format', reason: 'typo' }] }), paragraphs);
@@ -419,11 +396,9 @@ test('a passage quoted with its paragraph number is read without the number', ()
   assert.deepEqual(typos.items, [{ n: 2, start: 0, end: 10, replace: 'The format', reason: 'typo' }]);
   const marks = parseLabResponse('weak', JSON.stringify({ marks: [{ n: 1, text: '[1] Why we stoped.', reason: 'x' }] }), paragraphs);
   assert.deepEqual(marks.items, [{ n: 1, start: 0, end: 14, reason: 'x' }]);
-  // Another paragraph's number is not taken off.
   assert.equal(parseLabResponse('weak', JSON.stringify({ marks: [{ n: 1, text: '[2] Why we stoped.', reason: 'x' }] }), paragraphs).rejected, 1);
 });
 
-// Found with glm-5.3: a number in front written another way ("1. Why we stoped").
 test('a passage numbered the other usual ways is read without the number too', () => {
   const paragraphs = [{ n: 1, text: 'Why we stoped.' }, { n: 2, text: 'Teh format was simple.' }];
   const raw = JSON.stringify({
@@ -439,13 +414,10 @@ test('a passage numbered the other usual ways is read without the number too', (
       { n: 2, start: 0, end: 3, replace: 'The' },
     ],
   );
-  // Found with muse-spark-open: the number on a line of its own, and a line break after.
   const lines = JSON.stringify({ fixes: [{ n: 1, find: '1\nWhy we stoped.\n', replace: '1\nWhy we stopped.\n', reason: 'c' }] });
   assert.deepEqual(parseLabResponse('typos', lines, paragraphs).items.map(({ start, end, replace }) => ({ start, end, replace })), [{ start: 0, end: 14, replace: 'Why we stopped.' }]);
 });
 
-// Found with muse-spark-open: the right passage under the wrong paragraph number (14 for a
-// draft of nine paragraphs, or 0).
 test('a passage under the wrong paragraph number is taken from the one paragraph that has it', () => {
   const paragraphs = [{ n: 1, text: 'Why we stoped.' }, { n: 2, text: 'We basicly had one. It was basicly fine.' }, { n: 3, text: 'A really good one, really.' }];
   const raw = JSON.stringify({
@@ -459,13 +431,10 @@ test('a passage under the wrong paragraph number is taken from the one paragraph
   const { items, rejected } = parseLabResponse('typos', raw, [...paragraphs, { n: 4, text: 'In 2026.' }]);
   assert.deepEqual(items.map(({ n, start, end }) => ({ n, start, end })), [{ n: 1, start: 7, end: 13 }, { n: 2, start: 3, end: 10 }]);
   assert.equal(rejected, 2);
-  // Marks too.
   const marks = parseLabResponse('filler', JSON.stringify({ marks: [{ n: 1, text: 'really good', reason: 'x' }, { n: 2, text: 'Why we', reason: 'y' }] }), paragraphs);
   assert.deepEqual(marks.items.map(({ n, start }) => ({ n, start })), [{ n: 3, start: 2 }, { n: 1, start: 0 }]);
 });
 
-// Found with muse-spark-open: a "fix" that would have taken nine words out of a sentence. The
-// typo pass is the one pass that changes a letter; it does not rewrite.
 test('a typo fix that changes more than a few words is not a fix', () => {
   const paragraphs = [{ n: 1, text: 'I want to be fair about this, because the the meeting was not useless. It was really really long.' }];
   const raw = JSON.stringify({
@@ -482,9 +451,6 @@ test('a typo fix that changes more than a few words is not a fix', () => {
   assert.deepEqual(rejectedBy, { unmatched: 0, rewrite: 2, noChange: 0 });
 });
 
-// Found with gemini-4-hydrogen: genuine multi-word typo fixes like "take a back" -> "taken aback"
-// (3 words removed, 2 added) and context-quoted forms ("to be take a back" -> "to be taken aback")
-// were rejected when MOST_CHANGED counted removed + added <= 4.
 test('multi-word typo, punctuation, and capitalization fixes are accepted while clause rewrites are rejected', () => {
   const repro =
     "It's cold and grey here in Berlin which forces me to realize that the year is almost gone. Crazy to think it's been only ten months ago when I wrote about my agentic coding workflow. When I look back at that short piece I can't avoid to be take a back at how crazy fast things have changed in such a short time.";
@@ -509,7 +475,6 @@ test('multi-word typo, punctuation, and capitalization fixes are accepted while 
     assert.equal(repro.slice(parsed.items[1].start, parsed.items[1].end), find);
   }
 
-  // Pure punctuation and capitalization fixes across multiple words change zero word tokens.
   const punct = [{ n: 1, text: 'wait , what ? ( hello world ) in the new york times.' }];
   const punctParsed = parseLabResponse(
     'typos',
@@ -525,7 +490,6 @@ test('multi-word typo, punctuation, and capitalization fixes are accepted while 
   assert.equal(punctParsed.rejected, 0);
   assert.equal(punctParsed.items.length, 3);
 
-  // Genuine clause/style rewrites are still rejected as rewrites.
   const rewrites = [{ n: 1, text: "I can't avoid to be take a back in order to make sure. This works well." }];
   const rewriteParsed = parseLabResponse(
     'typos',
@@ -558,12 +522,9 @@ test('parseLabResponse separates unmatched quotes, rewrites, and no-op fixes in 
   assert.equal(parsed.rejected, 4);
   assert.deepEqual(parsed.rejectedBy, { unmatched: 1, rewrite: 1, noChange: 2 });
 
-  // Prompts ask for minimal typo spans rather than whole clauses or sentences.
   const prompt = labRequest('typos', paragraphs).messages.at(-1).content;
   assert.match(prompt, /not the whole clause or sentence/i);
 });
-
-// --- room to think ---------------------------------------------------------------------------------
 
 // Measured against glm-5.3-flash at low effort (October 2026): what the model thinks before it
 // answers is counted against the same limit as the answer. Asked what each sentence could
@@ -571,7 +532,7 @@ test('parseLabResponse separates unmatched quotes, rewrites, and no-op fixes in 
 // 1,281 tokens over 491 words. Given no room for that it answers nothing. Marking passes
 // thought for up to 400 on 164 words.
 test('a Lab pass leaves the model room to think, as well as to answer', () => {
-  const paragraphs = Array.from({ length: 7 }, (_, i) => ({ n: i + 1, text: Array.from({ length: 81 }, () => 'word').join(' ') })); // 567 words
+  const paragraphs = Array.from({ length: 7 }, (_, i) => ({ n: i + 1, text: Array.from({ length: 81 }, () => 'word').join(' ') }));
   const words = 567;
   const answer = (kind) => Math.ceil(paragraphs.reduce((sum, p) => sum + p.text.length, 0) / (kind === 'trim' ? 3 : 4));
   {
@@ -583,18 +544,13 @@ test('a Lab pass leaves the model room to think, as well as to answer', () => {
     const room = labRequest(kind, paragraphs).maxTokens;
     assert.ok(room >= 1000 + 4 * words && room < labRequest('trim', paragraphs).maxTokens, `${kind}: ${room}`);
   }
-  // A short piece still gets a floor to think in.
   assert.ok(labRequest('trim', [{ n: 1, text: 'Six words to cut down here.' }]).maxTokens >= 2000);
 });
 
 test('however long the piece, a Lab pass asks for no more than a model will give', () => {
-  const long = Array.from({ length: 600 }, (_, i) => ({ n: i + 1, text: Array.from({ length: 84 }, () => 'word').join(' ') })); // 50,400 words
+  const long = Array.from({ length: 600 }, (_, i) => ({ n: i + 1, text: Array.from({ length: 84 }, () => 'word').join(' ') }));
   for (const kind of LAB_KINDS) assert.ok(labRequest(kind, long).maxTokens <= 32000, kind);
 });
-
-// --- an answer still on its way ---------------------------------------------------------------
-// A trim's answer is a list of paragraphs, and it can be long. The ones that have arrived
-// whole can be shown while the rest is still coming.
 
 test('the items of a list that have arrived whole are read from an answer cut short', () => {
   const whole = JSON.stringify({ paragraphs: [{ n: 1, text: 'One.' }, { n: 3, text: 'Three.' }, { n: 5, text: 'Five.' }] });

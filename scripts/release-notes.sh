@@ -28,7 +28,6 @@ EOF
 )"
 [ -n "$CHANGES" ] || { echo "release-notes: CHANGELOG.md says nothing under $VERSION" >&2; exit 1; }
 
-# How the app in the zip is signed, for the caution below.
 OPENED="$(mktemp -d)"
 trap 'rm -rf "$OPENED"' EXIT
 ditto -x -k "$ZIP" "$OPENED"

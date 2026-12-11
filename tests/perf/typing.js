@@ -36,7 +36,6 @@ for (const words of SIZES) {
     editor.setState(made.state);
   }
   const blocks = editor.blocks.length;
-  // Type in the middle of the piece, in the middle of a line, with that line on screen.
   const middle = Math.max(1, Math.floor(blocks / 2));
   const at = editor.blocks.findIndex((block, index) => index >= middle && block.kind === 'p' && block.runs.length === 1);
   editor.blockElement(at).scrollIntoView({ block: 'center' });

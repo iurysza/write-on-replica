@@ -8,7 +8,7 @@
 #   // launch: --setting read=false
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT" # so that a scenario's launch options can name paths in the project
+cd "$ROOT"
 NAME="${1:?usage: ui-test.sh <scenario> [options]}"
 shift
 APP="${WRITEON_APP:-$ROOT/build/Write_On.app}"
@@ -66,7 +66,7 @@ if [ -n "$RELEASES" ]; then
   BIN="$COPY/Contents/MacOS/WriteOn"
   node "$ROOT/$RELEASES" "$OUT" "$COPY" >"$OUT/releases.log" 2>&1 &
   RELEASES_PID=$!
-  disown "$RELEASES_PID" # its end is not news
+  disown "$RELEASES_PID"
   forget() {
     kill "$RELEASES_PID" 2>/dev/null || true
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$COPY" 2>/dev/null || true
@@ -90,8 +90,6 @@ fi
 # so a run keeps its settings in memory, and the harness fails a run during which the saved
 # ones changed. Only the app is told of the home; the stand-ins above run as you.
 mkdir -p "$OUT/home"
-# The page is read from the working copy, so page-only changes need no rebuild.
-# The page runs the bundle: build it from web/src first (a no-op when it is fresh).
 node "$ROOT/scripts/build-web.mjs" || exit 2
 CFFIXED_USER_HOME="$OUT/home" WRITEON_WEB_ROOT="${WRITEON_WEB_ROOT:-$ROOT/web}" "$BIN" --ui-test "$SCENARIO" --out "$OUT" ${OWN[@]+"${OWN[@]}"} "$@" 2>"$OUT/app.log" || status=$?
 cat "$OUT/app.log" >&2

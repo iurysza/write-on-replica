@@ -27,8 +27,6 @@ const doc = (...lines) =>
   lines.map((text) => (text === '' ? { kind: 'blank', runs: [] } : { kind: 'p', runs: [{ text }] }));
 const texts = (blocks) => blocks.map(textOf);
 
-// --- motions: h j k l, 0 ^ $, gg G ---------------------------------------------------------
-
 test('h and l move within a line with counts and stay in normal bounds', () => {
   const blocks = doc('hello', '');
   assert.deepEqual(applyMotion(blocks, { block: 0, offset: 0 }, 'right', 1).pos, { block: 0, offset: 1 });
@@ -86,8 +84,6 @@ test('gg and G jump to top, bottom, or 1-indexed line numbers', () => {
   assert.deepEqual(applyMotion(blocks, { block: 0, offset: 0 }, 'bottom', 99).pos, { block: 3, offset: 0 });
 });
 
-// --- word motions: w b e -------------------------------------------------------------------
-
 test('w moves forward across words, punctuation, and line breaks with counts', () => {
   const blocks = doc('one two, three', '', '  four five');
   assert.deepEqual(applyMotion(blocks, { block: 0, offset: 0 }, 'wordForward', 1).pos, { block: 0, offset: 4 });
@@ -117,8 +113,6 @@ test('e moves to the end of words, skipping blank lines', () => {
   assert.deepEqual(applyMotion(blocks, { block: 0, offset: 0 }, 'wordEnd', 3).pos, { block: 0, offset: 7 });
 });
 
-// --- operators: d c y + motions, dd cc yy, x, p P, o O -------------------------------------
-
 test('dw deletes word and trailing space, stops at EOL without joining lines', () => {
   const blocks = doc('one two', 'three');
   const r1 = operatorRange(blocks, { block: 0, offset: 0 }, 'wordForward', 1, 'd');
@@ -127,14 +121,12 @@ test('dw deletes word and trailing space, stops at EOL without joining lines', (
   assert.equal(d1.register.text, 'one ');
   assert.deepEqual(d1.caret, { block: 0, offset: 0 });
 
-  // Last word on line 0: must not pull "three" up onto line 0.
   const r2 = operatorRange(blocks, { block: 0, offset: 4 }, 'wordForward', 1, 'd');
   const d2 = deleteMotionRange(blocks, r2);
   assert.deepEqual(texts(d2.blocks), ['one ', 'three']);
   assert.equal(d2.register.text, 'two');
   assert.deepEqual(d2.caret, { block: 0, offset: 3 });
 
-  // Last word in document: deletes the entire last word, including its final char.
   const r3 = operatorRange(blocks, { block: 1, offset: 0 }, 'wordForward', 1, 'd');
   const d3 = deleteMotionRange(blocks, r3);
   assert.deepEqual(texts(d3.blocks), ['one two', '']);
@@ -204,24 +196,19 @@ test('linewise operators: dd, 2dd, cc, yy, dj, dk, dgg, dG', () => {
   assert.deepEqual(texts(cc.blocks), ['first', '', 'third', 'fourth']);
   assert.deepEqual(cc.caret, { block: 1, offset: 0 });
 
-  // Deleting all lines leaves one blank block.
   const dAll = deleteLines(blocks, 0, 3);
   assert.deepEqual(dAll.blocks, [{ kind: 'blank', runs: [] }]);
   assert.deepEqual(dAll.caret, { block: 0, offset: 0 });
 
-  // dj from line 0 removes lines 0 and 1.
   const dj = deleteMotionRange(blocks, operatorRange(blocks, { block: 0, offset: 0 }, 'down', 1, 'd'));
   assert.deepEqual(texts(dj.blocks), ['third', 'fourth']);
 
-  // dk from line 2 removes lines 1 and 2.
   const dk = deleteMotionRange(blocks, operatorRange(blocks, { block: 2, offset: 0 }, 'up', 1, 'd'));
   assert.deepEqual(texts(dk.blocks), ['first', 'fourth']);
 
-  // dgg from line 2 removes lines 0..2.
   const dgg = deleteMotionRange(blocks, operatorRange(blocks, { block: 2, offset: 0 }, 'top', null, 'd'));
   assert.deepEqual(texts(dgg.blocks), ['fourth']);
 
-  // dG from line 2 removes lines 2..3.
   const dG = deleteMotionRange(blocks, operatorRange(blocks, { block: 2, offset: 0 }, 'bottom', null, 'd'));
   assert.deepEqual(texts(dG.blocks), ['first', '  second']);
 });
@@ -252,7 +239,6 @@ test('p and P put charwise and linewise registers, preserving bold/italic and co
   const pastedBefore = putRegister(blocks, { block: 1, offset: 0 }, yanked, { before: true, count: 2 });
   assert.equal(texts(pastedBefore.blocks)[1], 'bold bold second');
 
-  // Linewise yy + p / P
   const lineReg = deleteLines(blocks, 0, 0).register;
   const lineAfter = putRegister(blocks, { block: 1, offset: 2 }, lineReg, { before: false, count: 1 });
   assert.deepEqual(texts(lineAfter.blocks), ['bold plain', 'second', 'bold plain']);
@@ -283,28 +269,23 @@ test('deletions through normalizeBlocks keep alternative groups and ghosted text
   const blocks = htmlToBlocks('<p>Most of the <span data-vid="w1">tension</span> and <span data-ghost>noise</span> here.</p>');
   const groups = { w1: { scope: 'word', variants: ['tension', 'pressure'], active: 0 } };
 
-  // Delete the entire marked word: normalizeBlocks drops the emptied group cleanly.
   const r = operatorRange(blocks, { block: 0, offset: 12 }, 'wordForward', 1, 'd');
   const cut = deleteMotionRange(blocks, r);
   const tidy = normalizeBlocks(cut.blocks, groups);
   assert.deepEqual(texts(tidy.blocks), ['Most of the and noise here.']);
   assert.equal(tidy.groups.w1, undefined);
 
-  // Partially edit inside the marked word with `x`: group survives and its active variant updates.
   const x = deleteChars(blocks, { block: 0, offset: 12 }, 1);
   const tidyX = normalizeBlocks(x.blocks, groups);
   assert.equal(tidyX.groups.w1.variants[0], 'ension');
   assert.equal(tidyX.groups.w1.variants[1], 'pressure');
 
-  // Yanking a marked word and pasting it does NOT duplicate the group id.
   const y = yankRange(blocks, operatorRange(blocks, { block: 0, offset: 12 }, 'wordEnd', 1, 'y'));
   const put = putRegister(blocks, { block: 0, offset: 0 }, y, { before: true });
   const tidyPut = normalizeBlocks(put.blocks, groups);
   assert.equal(tidyPut.groups.w1.variants[0], 'tension');
   assert.equal(clampNormal(tidyPut.blocks, put.caret).block, 0);
 });
-
-// --- grapheme safety: emoji, ZWJ/flag emoji, combining marks -------------------------------
 
 const hasLoneSurrogate = (s) => {
   for (let i = 0; i < s.length; i++) {
@@ -329,19 +310,16 @@ test('h, l, x, d-motions and p step by whole emoji without leaving lone surrogat
   assert.deepEqual(p2, { block: 0, offset: 3 }, 'l steps over the whole surrogate pair');
   assert.deepEqual(applyMotion(blocks, p2, 'left', 1).pos, { block: 0, offset: 1 }, 'h steps back to start of emoji');
 
-  // x on emoji removes the entire emoji cleanly.
   const x = deleteChars(blocks, p1, 1);
   assert.equal(texts(x.blocks)[0], 'ab end');
   assert.equal(x.register.text, '😀');
   assert.equal(hasLoneSurrogate(texts(x.blocks)[0]), false);
 
-  // dl on emoji removes the entire emoji; dh from 'b' removes the entire emoji.
   const dl = deleteMotionRange(blocks, operatorRange(blocks, p1, 'right', 1, 'd'));
   assert.equal(texts(dl.blocks)[0], 'ab end');
   const dh = deleteMotionRange(blocks, operatorRange(blocks, p2, 'left', 1, 'd'));
   assert.equal(texts(dh.blocks)[0], 'ab end');
 
-  // p after emoji inserts after the whole emoji and lands on a grapheme start.
   const y = yankRange(blocks, operatorRange(blocks, p1, 'right', 1, 'y'));
   const put = putRegister(blocks, p1, y, { before: false });
   assert.equal(texts(put.blocks)[0], 'a😀😀b end');
@@ -354,7 +332,6 @@ test('ZWJ emoji, flag emoji, and combining marks step and delete as single graph
   const flag = '🇧🇷'; // 4 UTF-16 code units, 1 grapheme
   const combined = 'e\u0301'; // 2 UTF-16 code units, 1 grapheme ('é')
 
-  // ZWJ emoji
   const zwjBlocks = doc(`x${family}y`);
   const onFamily = applyMotion(zwjBlocks, { block: 0, offset: 0 }, 'right', 1).pos;
   assert.deepEqual(onFamily, { block: 0, offset: 1 });
@@ -365,13 +342,11 @@ test('ZWJ emoji, flag emoji, and combining marks step and delete as single graph
   assert.equal(texts(xZwj.blocks)[0], 'xy');
   assert.equal(xZwj.register.text, family);
 
-  // Flag emoji
   const flagBlocks = doc(`a${flag}b`);
   const onFlag = applyMotion(flagBlocks, { block: 0, offset: 0 }, 'right', 1).pos;
   assert.deepEqual(applyMotion(flagBlocks, onFlag, 'right', 1).pos, { block: 0, offset: 1 + flag.length });
   assert.equal(texts(deleteChars(flagBlocks, onFlag, 1).blocks)[0], 'ab');
 
-  // Combining mark stays inside words and deletes whole grapheme
   const combBlocks = doc(`caf${combined} test`);
   // 'c'(0) 'a'(1) 'f'(2) 'e\u0301'(3..5) ' '(5) 't'(6)
   const onE = applyMotion(combBlocks, { block: 0, offset: 0 }, 'right', 3).pos;
@@ -384,13 +359,11 @@ test('ZWJ emoji, flag emoji, and combining marks step and delete as single graph
   const cw = deleteMotionRange(combBlocks, operatorRange(combBlocks, { block: 0, offset: 0 }, 'wordForward', 1, 'c'), { forChange: true });
   assert.equal(texts(cw.blocks)[0], ' test');
 
-  // next/prev grapheme helpers for `a` and `Esc` step-back
   assert.equal(nextGraphemeOffset(`a${family}b`, 1, 1), 1 + family.length);
   assert.equal(prevGraphemeOffset(`a${family}b`, 1 + family.length, 1), 1);
 
-  // Vertical j/k across emoji lines never lands mid-surrogate
   const multi = doc('a😀b', '1234');
-  const down = applyMotion(multi, { block: 0, offset: 3 }, 'down', 1, null); // col 2 ('b')
+  const down = applyMotion(multi, { block: 0, offset: 3 }, 'down', 1, null);
   assert.deepEqual(down.pos, { block: 1, offset: 2 });
   const up = applyMotion(multi, down.pos, 'up', 1, down.goalCol);
   assert.deepEqual(up.pos, { block: 0, offset: 3 });
@@ -400,19 +373,16 @@ test('dd then p preserves alternatives, ghosted text and headings while yy p doe
   const blocks = htmlToBlocks('<p># Title</p><p>Most of the <span data-vid="w1">tension</span> and <span data-ghost>noise</span> here.</p>');
   const groups = { w1: { scope: 'word', variants: ['tension', 'pressure'], active: 0 } };
 
-  // dd removes line 1; normalizeBlocks drops w1 from document groups
   const dd = deleteLines(blocks, 1, 1, { groups });
   const afterDd = normalizeBlocks(dd.blocks, groups);
   assert.equal(afterDd.groups.w1, undefined);
 
-  // p restores the moved line with its group w1 and ghosted span intact
   const put1 = putRegister(afterDd.blocks, { block: 0, offset: 0 }, dd.register, { before: false, groups: afterDd.groups });
   const tidy1 = normalizeBlocks(put1.blocks, put1.groups);
   assert.equal(tidy1.groups.w1.variants[0], 'tension');
   assert.equal(tidy1.groups.w1.variants[1], 'pressure');
   assert.equal(blocksToHtml(tidy1.blocks), '<p># Title</p><p>Most of the <span data-vid="w1">tension</span> and <span data-ghost>noise</span> here.</p>');
 
-  // Pasting a second time (or yy p) does NOT duplicate w1, keeping ghosted text and leaving original w1 intact
   const put2 = putRegister(tidy1.blocks, { block: 1, offset: 0 }, dd.register, { before: false, groups: tidy1.groups });
   const tidy2 = normalizeBlocks(put2.blocks, put2.groups);
   assert.equal(tidy2.blocks.length, 3);
@@ -421,8 +391,6 @@ test('dd then p preserves alternatives, ghosted text and headings while yy p doe
   assert.equal(tidy2.blocks[2].runs.some((r) => r.ghost), true);
 });
 
-// --- visual mode ---------------------------------------------------------------------------
-
 test('visualRange charwise takes the character under the cursor, whichever way it was drawn', () => {
   const blocks = doc('one two three', '', 'last');
   const at = (block, offset) => ({ block, offset });
@@ -430,9 +398,7 @@ test('visualRange charwise takes the character under the cursor, whichever way i
   assert.deepEqual(visualRange(blocks, at(0, 4), at(0, 6)), { kind: 'char', start: at(0, 4), end: at(0, 7) });
   assert.deepEqual(visualRange(blocks, at(0, 6), at(0, 4)), { kind: 'char', start: at(0, 4), end: at(0, 7) });
   assert.deepEqual(visualRange(blocks, at(0, 8), at(2, 1)), { kind: 'char', start: at(0, 8), end: at(2, 2) });
-  // A blank line has no character to take.
   assert.deepEqual(visualRange(blocks, at(0, 8), at(1, 0)), { kind: 'char', start: at(0, 8), end: at(1, 0) });
-  // Positions past the last character are brought back onto it.
   assert.deepEqual(visualRange(blocks, at(2, 0), at(2, 99)), { kind: 'char', start: at(2, 0), end: at(2, 4) });
 });
 
@@ -464,8 +430,6 @@ test('a visual range works with the operators as a motion range does', () => {
   const lines = visualRange(blocks, { block: 0, offset: 4 }, { block: 1, offset: 0 }, true);
   assert.equal(yankRange(blocks, lines, { groups: {} }).linewise, true);
 });
-
-// --- visual (wrapped) vertical navigation --------------------------------------------------
 
 test('groupVisualLines groups wrapped grapheme boxes and tolerates inline baseline jitter', () => {
   assert.deepEqual(groupVisualLines([]), [{ items: [] }]);

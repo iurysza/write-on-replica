@@ -20,12 +20,10 @@
 # and needs no other copy of it running; it is left out unless asked for.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Folders and files named by the caller are meant from where the caller stands.
 FROM="$PWD"
 from_caller() { case "$1" in /*) echo "$1" ;; *) echo "$FROM/$1" ;; esac; }
 [ -z "${WRITEON_APP:-}" ] || export WRITEON_APP="$(from_caller "$WRITEON_APP")"
 [ -z "${WRITEON_WEB_ROOT:-}" ] || export WRITEON_WEB_ROOT="$(from_caller "$WRITEON_WEB_ROOT")"
-# A build command with a slash in it is a path; one without is looked for on the PATH.
 case "${WRITEON_BUILD:-}" in */*) WRITEON_BUILD="$(from_caller "$WRITEON_BUILD")" ;; esac
 cd "$ROOT"
 APP="${WRITEON_APP:-$ROOT/build/Write_On.app}"
@@ -67,7 +65,6 @@ if [ "$mode" = list ]; then
   exit 0
 fi
 
-# Is there something worth driving? Reads, and changes nothing.
 doctor() {
   local bad=0
   say() { echo "doctor: $1"; }
@@ -85,13 +82,10 @@ doctor() {
     say "PROBLEM there is no build at $APP"; bad=1
   fi
   [ -f "${WRITEON_WEB_ROOT:-$ROOT/web}/index.html" ] || { say "PROBLEM the page (web/index.html) is missing"; bad=1; }
-  # WebKit lays out a page only where someone is logged in at the console, locked or not.
   [ "$(stat -f %Su /dev/console)" = "$(id -un)" ] || { say "PROBLEM $(id -un) is not logged in at the Mac's console: scenarios would time out"; bad=1; }
   local runs
   runs="$(pgrep -f -- "$BIN --ui-test" || true)"
   [ -z "$runs" ] || { say "PROBLEM a scripted run of this build is going already (pid $(echo $runs)): two runs of one scenario share a results folder"; bad=1; }
-  # Saved settings belong to every copy of the app at once. A run fails if they change while
-  # it goes, and a copy that someone has open may change them.
   local open
   open="$(pgrep -f "Write_On.app/Contents/MacOS/WriteOn" | while read -r pid; do ps -o args= -p "$pid" | grep -qv -- "--ui-test" && echo "$pid"; done || true)"
   [ -z "$open" ] || say "note: a copy of Write On is open (pid $(echo $open)). If it saves a setting during a run, that run fails with \"changed the app's saved settings\": run it again, and leave the open copy alone"
@@ -104,7 +98,6 @@ doctor() {
 
 if [ "$mode" = doctor ]; then doctor; exit $?; fi
 
-# What to run: each name asked for is a feature or a scenario. Nothing asked for is everything.
 wanted=()
 add() { # a scenario, after the one whose state it starts from, and once
   local s="$1" before
@@ -160,7 +153,6 @@ if [ "$ready" = 1 ]; then
     status=0
     scripts/ui-test.sh "$s" --ai mock >"$EVIDENCE/ui-run.log" 2>&1 || status=$?
     ran+=("$s")
-    # ui-test.sh prints the app's stderr before its own verdict, so the verdict is looked for.
     verdict="$(grep -E '^(PASS|FAIL) ' "$EVIDENCE/ui-run.log" | tail -1 || true)"
     if [ "$status" -eq 0 ]; then
       echo "${verdict:-PASS $s}"
@@ -170,8 +162,6 @@ if [ "$ready" = 1 ]; then
       if [ -n "$why" ]; then echo "$why"; else tail -5 "$EVIDENCE/ui-run.log"; fi
       failed+=("$s")
     fi
-    # What the run left goes with the proof. Its home folder goes too, so that anything the
-    # app kept there can be seen (it should be empty).
     mkdir -p "$EVIDENCE/ui/$s"
     [ ! -d "build/results/ui/$s" ] || cp -R "build/results/ui/$s/." "$EVIDENCE/ui/$s/"
     mv "$EVIDENCE/ui-run.log" "$EVIDENCE/ui/$s/run.log"
@@ -183,7 +173,6 @@ if [ "$launch" = 1 ] && [ "$ready" = 1 ]; then
   cat "$EVIDENCE/launch.log"
 fi
 
-# Only what ran is reported as run. If the doctor said no, nothing ran, and that is said.
 notrun=""
 [ "$ready" = 1 ] || notrun="${wanted[*]-}"
 python3 -I - "$EVIDENCE" "$APP" "$MAP" "${failed[*]-}" "$notrun" ${ran[@]+"${ran[@]}"} <<'PY'

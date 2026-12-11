@@ -37,7 +37,6 @@ test('the app comes with ten to twelve themes, three of them light at least, eac
   for (const theme of themes) {
     assert.equal(idFrom(theme.id, ''), theme.id, `${theme.id} is a name the settings can keep`);
     assert.ok(theme.source.length > 10, `${theme.id} says where its colors are from`);
-    // Only what a licence lets be shipped: these are the ones looked up, theme by theme.
     assert.equal(theme.license, 'MIT', `${theme.id} names its licence`);
     assert.deepEqual(Object.keys(theme.colors).sort(), [...NAMES].sort(), `${theme.id} has every color`);
   }
@@ -85,7 +84,6 @@ test('the theme the app comes in is the colors of base.css, to the letter', () =
     assert.ok(found, `base.css has ${name}`);
     assert.equal(found[1].toLowerCase(), value.toLowerCase(), name);
   }
-  // And how the lines and washes are thinned, which the readings below go by.
   const thinned = {
     selection: /--selection: rgba\(var\(--accent-rgb\), ([\d.]+)\)/, wordLine: /--word-line: rgba\(var\(--accent-rgb\), ([\d.]+)\)/,
     sentenceLine: /--sentence-line: rgba\(var\(--sentence-rgb\), ([\d.]+)\)/, hover: /--hover: rgba\(var\(--hover-rgb\), ([\d.]+)\)/,
@@ -121,7 +119,6 @@ test('a translucent window keeps the text readable at every strength, whatever i
       const ground = groundAt(theme, strength);
       assert.ok(ground <= before && ground >= LEAST_GROUND, `${theme.name}: thinner as the strength goes up, and never gone (${strength})`);
       before = ground;
-      // Whatever is behind, blurred or not, is no lighter than white and no darker than black.
       for (const behind of [[255, 255, 255], [0, 0, 0], [128, 128, 128], [255, 0, 0], [0, 90, 255]]) {
         const seen = contrast(text, mix(behind, bg, ground));
         assert.ok(seen >= READABLE - 0.01, `${theme.name} at ${strength} over ${hexOf(behind)}: the text stands out ${seen.toFixed(2)}`);

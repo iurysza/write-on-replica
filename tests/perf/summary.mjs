@@ -1,7 +1,3 @@
-// Puts the runs that scripts/bench-all.sh made side by side: for every number a measurement
-// reported, the median, the least and the most across the runs.
-//   node tests/perf/summary.mjs <dir with raw/run-N/<name>.json> [about.json]
-// Writes summary.json and summary.md into that folder.
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +25,7 @@ export function flatten(name, logs) {
     try {
       row = JSON.parse(line);
     } catch {
-      continue; // a remark, not a row
+      continue;
     }
     if (!row || typeof row !== 'object') continue;
     const { words, ...rest } = row;
@@ -40,7 +36,6 @@ export function flatten(name, logs) {
 
 const round = (value) => Math.round(value * 100) / 100;
 
-/** The median of a list of numbers: the middle one, or the mean of the middle two. */
 export function median(values) {
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
@@ -60,7 +55,6 @@ export function summarize(runs) {
   return out;
 }
 
-// The numbers a reader looks for first. The rest are in summary.json.
 const HEADLINES = [
   [/^typing\.[^.]+\.frame\.(median|p95)$/, 'ms'],
   [/^typing\.[^.]+\.(handlers|drawing)$/, 'ms'],
@@ -74,7 +68,6 @@ const HEADLINES = [
   [/^scroll\.[^.]+\.jump\.(median|p95)$/, 'ms'],
 ];
 
-/** The summary as a page of Markdown. `about` is what bench-all.sh noted of the run. */
 export function markdown(summary, about = {}) {
   const lines = ['# Write On: speed', ''];
   for (const [key, value] of Object.entries(about)) lines.push(`- ${key}: ${value}`);

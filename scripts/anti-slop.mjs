@@ -46,7 +46,6 @@ try {
   process.exit(1);
 }
 
-/** One finding, reduced to what the ratchet and the report need. */
 const findings = report.diagnostics.map((d) => ({
   file: d.filename,
   rule: d.code,

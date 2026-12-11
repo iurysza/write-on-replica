@@ -60,7 +60,6 @@ if [ "$CONFIG" = release ]; then
 fi
 [ -f "$APP/Contents/SharedSupport/bin/writeon" ] && codesign --force --sign - "$APP/Contents/SharedSupport/bin/writeon" >/dev/null 2>&1 || true
 cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
-# The name the app shows, Write On (the file is Write_On.app).
 cp -R "$ROOT/packaging/en.lproj" "$APP/Contents/Resources/en.lproj"
 # Where the build came from, as git names it: v1.0.1 at a release's tag, v1.0.1-1-g0ce718c a
 # commit after it, and -dirty on the end with changes not committed; and the commit itself.
@@ -72,14 +71,10 @@ if [ "$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$ROOT" &
   [ -z "$SOURCE" ] || plutil -insert WriteOnSource -string "$SOURCE" "$APP/Contents/Info.plist"
   [ -z "$COMMIT" ] || plutil -insert WriteOnCommit -string "$COMMIT" "$APP/Contents/Info.plist"
 fi
-# The page ships as one minified bundle: web/dist/app.js and the static files beside it.
 node "$ROOT/scripts/build-web.mjs" --minify
 cp -R "$ROOT/web" "$APP/Contents/Resources/web"
 rm -rf "$APP/Contents/Resources/web/src"
-# The icon is drawn by a script and kept in the repository; it is drawn again only if missing.
 [ -f "$ROOT/packaging/AppIcon.icns" ] || swift "$ROOT/scripts/make-icon.swift" >/dev/null
 cp "$ROOT/packaging/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-# The signature (scripts/sign-app.sh): this Mac's own identity where it has one, so that every
-# build has the same designated requirement, and ad hoc elsewhere.
 SIGNED="$("$ROOT/scripts/sign-app.sh" "$APP")"
 if [ "$SIGNED" = "signed ad hoc" ]; then echo "built $APP"; else echo "built $APP, $SIGNED"; fi

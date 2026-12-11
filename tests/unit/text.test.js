@@ -13,12 +13,6 @@ import {
 
 const slice = (text, range) => (range ? text.slice(range.start, range.end) : null);
 
-// --- counting ---------------------------------------------------------------------------
-
-// The rule was read off two selections in the source clips, shown as "21 words 110 chars"
-// and "34 words 182 chars": what stands between spaces is a word, and every character
-// counts, spaces and punctuation too. Those selections were the author's own writing, so
-// the two sentences here are stand-ins written to the same counts.
 test('counts follow the rule the selection readouts in the source clips gave', () => {
   const a = 'Keep every version of a sentence you tried, because the one you threw away is usually the one you wanted back.';
   const b =
@@ -35,8 +29,6 @@ test('an empty or blank text has no words', () => {
 test('runs of spaces and newlines separate words once', () => {
   assert.equal(countWords('one   two\n\nthree\tfour '), 4);
 });
-
-// --- wordAt -----------------------------------------------------------------------------
 
 test('wordAt finds the word at the start, middle and end of a word', () => {
   const text = 'make tough calls';
@@ -78,8 +70,6 @@ test('wordAt never splits a surrogate pair and does not throw on emoji or CJK', 
   assert.equal(slice(text, wordAt(text, text.indexOf('naïve') + 2)), 'naïve');
   assert.equal(slice(text, wordAt(text, text.indexOf('日本語') + 1)), '日本語');
 });
-
-// --- sentences --------------------------------------------------------------------------
 
 const split = (text) => sentences(text).map((r) => text.slice(r.start, r.end));
 
@@ -131,8 +121,6 @@ test('sentenceAt finds the sentence under an offset, or to its left in a gap', (
   assert.equal(sentenceAt('', 0), null);
 });
 
-// --- scope of a selection ---------------------------------------------------------------
-
 test('a whole multi-sentence paragraph is paragraph scope', () => {
   const text = 'It dims. It stays put.';
   assert.equal(scopeOfSelection(text, 0, text.length), 'paragraph');
@@ -157,8 +145,6 @@ test('anything else, including a short phrase, is word scope', () => {
   assert.equal(scopeOfSelection(text, 3, 12), 'word');
   assert.equal(scopeOfSelection(text, 5, 5), 'word');
 });
-
-// --- a / an -----------------------------------------------------------------------------
 
 test('articleFor follows the sound a word starts with', () => {
   const an = ['eraser', 'umbrella', 'hour', 'honest', 'heirloom', 'FBI', 'MRI', '8-ball', '11', 'apple', 'Easel', 'onerous', 'uninvited', 'urgent'];

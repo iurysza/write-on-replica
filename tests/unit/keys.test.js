@@ -43,21 +43,18 @@ test('what is not a key says why', () => {
 });
 
 test('a key event is read in the same spelling', () => {
-  // Control turns a letter into its control character: then the place of the key decides.
   assert.equal(chordOf({ key: '\u0002', code: 'KeyB', ctrlKey: true }), 'Ctrl+B');
   assert.equal(chordOf({ key: 'R', code: 'KeyR', ctrlKey: true, shiftKey: true }), 'Ctrl+Shift+R');
   assert.equal(chordOf({ key: '?', code: 'Slash', ctrlKey: true, shiftKey: true }), 'Ctrl+Shift+/');
   assert.equal(chordOf({ key: '/', code: 'Slash', ctrlKey: true }), 'Ctrl+/');
   assert.equal(chordOf({ key: 'z', code: 'KeyZ', metaKey: true }), 'Cmd+Z');
   assert.equal(chordOf({ key: '+', code: 'Equal', metaKey: true, shiftKey: true }), 'Cmd+Shift+=');
-  // Option gives another letter altogether.
   assert.equal(chordOf({ key: 'å', code: 'KeyA', altKey: true }), 'Alt+A');
   assert.equal(chordOf({ key: 'Enter', code: 'Enter', ctrlKey: true }), 'Ctrl+Return');
   assert.equal(chordOf({ key: 'ArrowLeft', shiftKey: true }), 'Shift+Left');
   assert.equal(chordOf({ key: ' ' }), 'Space');
   assert.equal(chordOf({ key: 'G', code: 'KeyG', shiftKey: true }), 'G');
   assert.equal(chordOf({ key: 'é', code: 'KeyE' }), 'é');
-  // On a layout where the letter is elsewhere, the letter is what counts.
   assert.equal(chordOf({ key: 'z', code: 'KeyY', metaKey: true }), 'Cmd+Z');
   assert.equal(chordOf({ key: 'Shift', shiftKey: true }), null);
   assert.equal(chordOf({ key: 'Dead', code: 'KeyE', altKey: true }), 'Alt+E');
@@ -125,7 +122,6 @@ test('the person’s keys replace the defaults of the commands they name', () =>
   assert.deepEqual(map.feed('insert', 'F5'), { command: 'bold' });
   assert.equal(map.feed('insert', 'Ctrl+S'), null, 'unbound');
   assert.deepEqual(map.feed('insert', 'Ctrl+L'), { command: 'lab' });
-  // And back to the defaults when the file says nothing.
   assert.deepEqual(map.configure({}), []);
   assert.deepEqual(map.keysFor('bold'), ['Ctrl+B', 'Cmd+B']);
   assert.deepEqual(map.configure({ keys: { save: null } }), []);
@@ -189,8 +185,6 @@ test('the file to start from changes nothing, and each line of it works', () => 
   assert.deepEqual(map.configure(config), []);
 });
 
-// Tab in the text writes a tab (features/tab.js). It is a key of every mode, so that Vim's
-// visual mode, which has Tab for versions, can take it back by its own table.
 test('Tab and Shift+Tab are the keys of the two commands of the text, and not on the card', () => {
   const of = (command) => DEFAULTS.find((entry) => entry.command === command);
   assert.deepEqual([of('text.tab').keys, of('text.tab').card], [['Tab'], false]);
@@ -237,7 +231,6 @@ test('read guard refuses reserved keys on other commands and empty required comm
     },
   });
 
-  // Defaults stay in force for every rejected entry.
   assert.deepEqual(map.keysIn(GLOBAL, 'bold'), ['Ctrl+B', 'Cmd+B']);
   assert.deepEqual(map.keysIn(GLOBAL, 'italic'), ['Ctrl+I', 'Cmd+I']);
   assert.deepEqual(map.keysIn(GLOBAL, 'read'), ['Ctrl+Shift+R']);
@@ -249,7 +242,6 @@ test('read guard refuses reserved keys on other commands and empty required comm
   assert.deepEqual(map.keysIn('normal', 'vim.left'), ['h']);
   assert.equal(map.feed('insert', 'F6'), null, 'rejected multi-key entry does not apply F6 either');
 
-  // Row problems are recorded and file entries stay flagged for Reset.
   assert.match(map.rowProblem(GLOBAL, 'bold') ?? '', /Cmd\+Q is reserved for Quit/);
   assert.match(map.rowProblem(GLOBAL, 'italic') ?? '', /Cmd\+W is reserved for Close/);
   assert.match(map.rowProblem(GLOBAL, 'read') ?? '', /Cmd\+, is reserved for Settings/);
@@ -264,7 +256,6 @@ test('read guard refuses reserved keys on other commands and empty required comm
   assert.equal(map.hasFileEntry(GLOBAL, 'quit'), true);
   assert.equal(map.hasFileEntry(GLOBAL, 'bold'), true);
   assert.ok(problems.length >= 9);
-  // Only the syntax error ("Hyper") goes to the dialog; read-guard rejections stay inline on the row.
   assert.equal(map.dialogProblems().length, 1);
   assert.match(map.dialogProblems()[0], /"Hyper"/);
 });

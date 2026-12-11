@@ -6,7 +6,6 @@ import { EMPTY, transitionTrimCache, checkTrimCache } from '../../web/src/doc/tr
 import { htmlToBlocks } from '../../web/src/doc/format.ts';
 import { showVariant, insertText } from '../../web/src/doc/blocks.ts';
 
-/** Runs events through a machine, checking every state on the way. */
 function run(transition, check, state, events) {
   const effects = [];
   for (const event of events) {
@@ -18,8 +17,6 @@ function run(transition, check, state, events) {
   return { state, effects };
 }
 const types = (effects) => effects.map((effect) => effect.type);
-
-// --- M9: the panel --------------------------------------------------------------------------------
 
 const panel = (state, events) => run(transitionPanel, checkPanelState, state, events);
 const browse = (patch = {}) => panel(CLOSED, [{ type: 'take', vid: 'g1', spot: { block: 0, offset: 2 }, draft: true, ...patch }]).state;
@@ -62,7 +59,6 @@ test('M9: fail while asking leaves browsing with the empty row and says why', ()
 });
 
 test('M9 / B1: an undo while asking calls the AI off first, and a late failure is ignored', () => {
-  // The row-mark step is undone: the empty row goes away.
   let { state, effects } = panel(browse(), [{ type: 'ask' }, { type: 'travel', draft: false }]);
   assert.deepEqual(types(effects), ['ask', 'cancelAI']);
   assert.deepEqual(state, { kind: 'browsing', vid: 'g1', heldId: 'g1', spot: { block: 0, offset: 2 }, draft: false, before: null });
@@ -96,8 +92,6 @@ test('M9: checkPanelState rejects states that cannot be', () => {
   assert.throws(() => checkPanelState({ kind: 'browsing', vid: null, draft: false }));
   assert.throws(() => checkPanelState({ kind: 'open' }));
 });
-
-// --- M8: AI alternatives ---------------------------------------------------------------------------
 
 const alts = (state, events) => run(transitionAIAlts, checkAIAltsState, state, events);
 const start = (id = 1) => ({ type: 'start', id, vid: 'g1', context: 'ctx' });
@@ -147,9 +141,7 @@ test('M8 / B4: an edit around the target while streaming cancels it and calls th
   ({ state, effects } = alts(state, [{ type: 'edited', context: 'ctx, edited' }]));
   assert.equal(state, IDLE);
   assert.deepEqual(types(effects), ['cancel', 'callOff']);
-  // A late step or done from the stale request commits nothing.
   assert.deepEqual(alts(state, [{ type: 'done', id: 1 }, { type: 'step', id: 1 }]).effects, []);
-  // The target gone (null context) does the same.
   assert.deepEqual(types(alts(IDLE, [start(), { type: 'edited', context: null }]).effects), ['cancel', 'callOff']);
 });
 
@@ -165,15 +157,11 @@ test('M8: stop and seal; sealed refuses new requests', () => {
 test('M8 / B4: contextFor changes with the words around the target, not with the target itself', () => {
   const blocks = htmlToBlocks('<p>One. It was a <span data-vid="aaaaaaa">big</span> day.</p><p>Next one.</p>');
   const context = contextFor(blocks, 'aaaaaaa');
-  // Cycling the group (even with "a" turning into "an") leaves the context alone.
   assert.equal(contextFor(showVariant(blocks, 'aaaaaaa', 'enormous', { agreeArticle: true }).blocks, 'aaaaaaa'), context);
-  // An edit in the same paragraph changes it; one in another paragraph does not.
   assert.notEqual(contextFor(insertText(blocks, { block: 0, offset: 0 }, 'So. ').blocks, 'aaaaaaa'), context);
   assert.equal(contextFor(insertText(blocks, { block: 1, offset: 0 }, 'So. ').blocks, 'aaaaaaa'), context);
   assert.equal(contextFor(blocks, 'missing'), null);
 });
-
-// --- M11: the trim cache ---------------------------------------------------------------------------
 
 const cache = (state, events) => run(transitionTrimCache, checkTrimCache, state, events);
 
@@ -209,7 +197,6 @@ test('M11 / B9: stop leaves reading at once, so a start in the same tick asks af
   ({ state, effects } = cache(state, [{ type: 'start', key: 'k', entry: fresh }]));
   assert.deepEqual(state, { kind: 'reading', key: 'k', entry: fresh });
   assert.deepEqual(effects, []);
-  // The old request's rejection arrives later and changes nothing; the fresh one settles.
   ({ state } = cache(state, [{ type: 'dropped', entry: old }, { type: 'settled', entry: fresh, outcome: 'said' }]));
   assert.deepEqual(state, { kind: 'kept', key: 'k', outcome: 'said' });
 });

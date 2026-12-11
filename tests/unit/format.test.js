@@ -43,8 +43,6 @@ const FIXTURE_FILE = [
   '',
 ].join('\n');
 
-// --- blocks -----------------------------------------------------------------------------
-
 test('html becomes blocks: blank lines, headings without their marker, groups and ghost runs', () => {
   const blocks = htmlToBlocks(
     '<p><br></p><p>## <span data-vid="aaaaaa1">Title</span></p><p data-vid="ccccccc">A <span data-ghost>dim</span> end</p>',
@@ -85,7 +83,6 @@ test('special characters are escaped in html and come back unchanged', () => {
 });
 
 test('html written by a browser parses too', () => {
-  // innerHTML writes boolean attributes with ="" and may add other attributes.
   const blocks = htmlToBlocks('<p class="x">Hi <span data-ghost="">there</span>&nbsp;you <b>bold</b></p><p></p>');
   assert.deepEqual(blocks, [
     { kind: 'p', runs: [{ text: 'Hi ' }, { text: 'there', ghost: true }, { text: ' you ' }, { text: 'bold', bold: true }] },
@@ -104,14 +101,11 @@ test('markdown is one line per block, headings with their marker', () => {
   ]);
 });
 
-// --- the file ---------------------------------------------------------------------------
-
 test('serialize writes the file in the shape shown in the clip', () => {
   assert.equal(serialize(fixture()), FIXTURE_FILE);
 });
 
 test('blank lines at the top of the document are written as they stand; those at the end are not', () => {
-  // The clip's "As saved" view begins with the document's blank first line.
   const state = {
     html: '<p><br></p><p><br></p><p>A <span data-vid="aaaaaa1">word</span>.</p><p><br></p><p><br></p>',
     groups: { aaaaaa1: { scope: 'word', variants: ['word', 'term'], active: 0 } },
@@ -202,7 +196,6 @@ test('groups that are not in the html are not written', () => {
 });
 
 test('a group of one, which is only the panel looking at a word, is not written', () => {
-  // design spec 5.1: a group needs at least two variants
   const looking = { html: '<p># Title</p><p><br></p><p>Just <span data-vid="l00king">text</span>.</p>', groups: { l00king: { scope: 'word', variants: ['text'], active: 0 } }, overflow: '' };
   assert.equal(serialize(looking), '# Title\n\nJust text.\n');
 
@@ -271,8 +264,6 @@ test('readable shows the same text with the metadata laid out for reading', () =
     ].join('\n'),
   );
 });
-
-// --- files the app did not write ---------------------------------------------------------
 
 test('the file can be had line by line, each marked as text or as something a Markdown reader would hide', () => {
   for (const state of [fixture(), sampleState(), { html: '<p># Plain</p><p><br></p><p>Text.</p>', groups: {}, overflow: '' }, { html: '<p>A</p><p><br></p>', groups: {}, overflow: '' }]) {
@@ -350,8 +341,6 @@ test('an empty file is an empty document', () => {
   assert.deepEqual(parse('').state, { html: '<p><br></p>', groups: {}, overflow: '' });
 });
 
-// --- plain text ---------------------------------------------------------------------------
-
 test('plainText gives the document as text, optionally without ghosted runs or heading markers', () => {
   const state = {
     html: '<p><br></p><p># Title</p><p><br></p><p>Keep this. <span data-ghost>Drop this.</span> And this stays.</p>',
@@ -363,7 +352,6 @@ test('plainText gives the document as text, optionally without ghosted runs or h
   assert.equal(plainText(state, { withoutGhost: true }), '# Title\n\nKeep this. And this stays.');
 });
 
-// Found in review: with the spaces either side ghosted along with the words, what was left ran together.
 test('plainText keeps the words either side of ghosted text a space apart, where the space went with it', () => {
   const state = {
     html: '<p>Keep this.<span data-ghost> Aside. </span>And this.</p><p><br></p><p>Half<span data-ghost>-baked</span> ideas, un<span data-ghost>believ</span>able ones<span data-ghost> at that </span>.</p>',
@@ -374,8 +362,6 @@ test('plainText keeps the words either side of ghosted text a space apart, where
   assert.equal(plainText(state, { withoutGhost: true, headingMarker: false }), 'Keep this. And this.\n\nHalf ideas, unable ones.');
 });
 
-// A sentence that ghosted words opened reads with a capital, in the piece as it reads. The page
-// keeps its letters, so the words come back as they were if they are revived.
 test('plainText starts a sentence with a capital where ghosted words opened it', () => {
   const read = (html) => plainText({ html, groups: {}, overflow: '' }, { withoutGhost: true });
   assert.equal(read('<p><span data-ghost>Much of </span>the trouble comes. <span data-ghost>So, </span>it stays.</p>'), 'The trouble comes. It stays.');
@@ -395,8 +381,6 @@ test('plainText leaves out a heading with nothing left in it, mark and all', () 
   assert.equal(plainText(state), '# A title set aside\n\nThe piece.\n\n## Dropped. Kept');
 });
 
-// --- size -----------------------------------------------------------------------------------
-
 test('fifty thousand words round-trip quickly', () => {
   const sentence = 'The quick brown fox jumps over the lazy dog and keeps going for a while longer. ';
   const paragraph = sentence.repeat(6).trim();
@@ -410,8 +394,6 @@ test('fifty thousand words round-trip quickly', () => {
   assert.equal(again, text.trimEnd() + '\n');
   assert.ok(elapsed < 500, `took ${elapsed.toFixed(0)} ms`);
 });
-
-// --- the name a file is offered --------------------------------------------------------------------
 
 const named = (html) => suggestedName(htmlToBlocks(html));
 
@@ -443,10 +425,6 @@ test('a long heading is cut to a name of reasonable length, at a word', () => {
   assert.ok(emoji.length <= 80 && /^(👍🏽)+$/u.test(emoji), 'never through the middle of a character');
 });
 
-// --- ids ------------------------------------------------------------------------------------------
-
-// Found in review: an id read from a file was trusted as it stood, and written into the page's
-// markup unescaped. Only a second parse on the way into the editor kept a crafted one harmless.
 test('an id is a few lower-case letters and digits, and never a name every object already has', () => {
   for (const id of ['h00a0dg', '7an7qy7', 'a', 'x1', newId()]) assert.equal(isId(id), true, id);
   for (const id of ['', 'A', 'has space', 'x" onmouseover="alert(1)', '__proto__', 'constructor', 'a'.repeat(17), 'é', 7, null, undefined]) {
@@ -483,8 +461,6 @@ test('whatever an id holds, it cannot break out of its attribute when written', 
   assert.equal(blocksToHtml(blocks), '<p data-vid="p&quot; onclick=&quot;x">a <span data-vid="w&quot;&gt;&lt;img src=x onerror=y&gt;">word</span></p>');
 });
 
-// --- bold and italic in html -------------------------------------------------------------------
-
 test('html reads <strong> and <b> as bold, <em> and <i> as italic', () => {
   const [block] = htmlToBlocks('<p>a <strong>b</strong> <em><b>c</b></em> <i>d</i></p>');
   assert.deepEqual(block.runs, [{ text: 'a ' }, { text: 'b', bold: true }, { text: ' ' }, { text: 'c', bold: true, italic: true }, { text: ' ' }, { text: 'd', italic: true }]);
@@ -497,8 +473,6 @@ test('bold and italic are written as <strong> and <em>, inside group and ghost s
   assert.equal(blocksToHtml(htmlToBlocks(marked)), marked);
   assert.deepEqual(htmlToBlocks(marked)[0].runs[1], { text: 'bold', vid: 'aaaaaa1', ghost: true, bold: true });
 });
-
-// --- bold and italic in Markdown ---------------------------------------------------------------
 
 const P = (...runs) => ({ kind: 'p', runs: runs.map((r) => (typeof r === 'string' ? { text: r } : r)) });
 const reopened = (text) => serialize(parse(text).state);
@@ -554,10 +528,6 @@ test('bold that ends in a backslash, which Markdown cannot hold, is kept by the 
   assert.deepEqual(htmlToBlocks(back.state.html)[0].runs, [{ text: 'see ' }, { text: 'C:\\', bold: true }, { text: ' now' }]);
 });
 
-// --- tabs --------------------------------------------------------------------------------------
-
-// Tab in the text writes a tab character. It is text like any other: in the file, in the
-// file read again, in the piece as Markdown and as it is copied or shared.
 const TABBED = '<p>\tA line that begins with a tab.</p><p>A tab\tin the middle.</p><p>Ends with one.\t</p><p>\t</p><p>#\tNo heading.</p><p># Head\ted</p>';
 
 test('a tab is kept in the file, and read back from it', () => {
@@ -586,8 +556,6 @@ test('a tab is kept beside alternatives and marks', () => {
 
 test('a tab is kept in the piece as text and as Markdown', () => {
   const state = { html: TABBED, groups: {}, overflow: '' };
-  // The line that is only a tab has nothing left on it once the space at its end goes, and
-  // a line with nothing left is left out, as it was before.
   const lines = '\tA line that begins with a tab.\nA tab\tin the middle.\nEnds with one.\n#\tNo heading.\n# Head\ted';
   assert.equal(plainText(state), '\tA line that begins with a tab.\nA tab\tin the middle.\nEnds with one.\t\n\t\n#\tNo heading.\n# Head\ted');
   assert.equal(plainText(state, { withoutGhost: true }), lines, 'the piece as it reads keeps a tab that begins a line; space at the end of one goes, as it did');
@@ -597,8 +565,6 @@ test('a tab is kept in the piece as text and as Markdown', () => {
   assert.deepEqual(sourceLines(state).slice(0, 2).map((line) => line.text), ['\tA line that begins with a tab.', 'A tab\tin the middle.']);
 });
 
-// The space that ghosted words leave at the start of a line is still closed; what the person
-// put there is not.
 test('ghosted words at the start of a line take their space with them, and a tab typed there stays', () => {
   const read = (html) => plainText({ html, groups: {}, overflow: '' }, { withoutGhost: true });
   assert.equal(read('<p><span data-ghost>So,</span> it stays.</p>'), 'It stays.');

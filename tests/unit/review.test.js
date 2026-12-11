@@ -31,8 +31,6 @@ const blocksFrom = (lines) =>
     return { kind: 'p', runs: [{ text: line }] };
   });
 
-// --- resolveAnchor -------------------------------------------------------------------------
-
 test('resolveAnchor resolves paragraph anchors and rejects blank or out-of-range blocks', () => {
   const blocks = blocksFrom(['# Title', '', 'First paragraph here.', '', 'Second paragraph.']);
 
@@ -103,7 +101,6 @@ test('resolveAnchor reports quote_not_found and ambiguous_quote cleanly, and dis
   assert.equal(byBlock.ok, true);
   assert.equal(byBlock.anchor.block, 1);
 
-  // Repeated inside block 2 without occurrence is still ambiguous.
   const ambigInBlock = resolveAnchor(blocks, { block: 2, quote: 'quick fox' });
   assert.equal(ambigInBlock.ok, false);
   assert.equal(ambigInBlock.code, 'ambiguous_quote');
@@ -124,8 +121,6 @@ test('resolveAnchor reports quote_not_found and ambiguous_quote cleanly, and dis
   assert.equal(badOcc.code, 'occurrence_out_of_range');
   assert.equal(badOcc.matches, 4);
 });
-
-// --- remapReviews --------------------------------------------------------------------------
 
 test('remapReviews shifts block indices on insertions and deletions above anchored items', () => {
   const prev = blocksFrom(['First paragraph.', 'Second has target phrase here.', 'Third paragraph.']);
@@ -155,14 +150,12 @@ test('remapReviews tracks inline offset shifts within an edited paragraph and us
   const mid = resolveAnchor(prev, { quote: 'alpha', occurrence: 2 }).anchor;
   const review = { id: 'r1', kind: 'suggestion', scope: 'inline', body: 'Vary word', suggestion: 'beta', status: 'open', anchor: mid, createdAt: 10 };
 
-  // Edit before the anchored quote: offset shifts forward cleanly.
   const shifted = blocksFrom(['Really start with alpha, keep alpha, end with alpha.']);
   const [rShifted] = remapReviews([review], prev, shifted);
   assert.equal(rShifted.anchor.detached, undefined);
   assert.equal(rShifted.anchor.start, mid.start + 7);
   assert.equal(shifted[0].runs[0].text.slice(rShifted.anchor.start, rShifted.anchor.end), 'alpha');
 
-  // Move sentence to another block: contextBefore/contextAfter picks the exact matching occurrence!
   const moved = blocksFrom([
     'A brand new alpha line.',
     'Start with alpha, keep alpha, end with alpha.',
@@ -183,14 +176,11 @@ test('remapReviews marks anchor detached when quoted text is deleted and re-atta
   assert.equal(detached.anchor.detached, true);
   assert.equal(detached.anchor.quote, 'unique phrase');
 
-  // Undo restores the text -> remapReviews re-attaches cleanly!
   const [reattached] = remapReviews([detached], wiped, prev);
   assert.equal(reattached.anchor.detached, undefined);
   assert.equal(reattached.anchor.block, 1);
   assert.equal(reattached.anchor.start, anchor.start);
 });
-
-// --- wordDiff ------------------------------------------------------------------------------
 
 test('wordDiff produces accurate word-level segments that reconstruct both sides', () => {
   const pairs = [
@@ -218,8 +208,6 @@ test('wordDiff produces accurate word-level segments that reconstruct both sides
   ]);
 });
 
-// --- validation & ordering -----------------------------------------------------------------
-
 test('tidyReviews validates items, strips invalid entries, and partitionReviews sorts cleanly', () => {
   const id = newReviewId();
   assert.equal(isReviewId(id), true);
@@ -242,8 +230,6 @@ test('tidyReviews validates items, strips invalid entries, and partitionReviews 
   assert.deepEqual(anchored.map((r) => r.id), ['r_early', 'r_late']);
 });
 
-// --- format persistence --------------------------------------------------------------------
-
 test('format serialize omits reviews when empty, persists when non-empty, and never leaks into readable() or plainText()', () => {
   const base = {
     html: '<p># Title</p><p><br></p><p>A plain paragraph to review.</p>',
@@ -251,13 +237,11 @@ test('format serialize omits reviews when empty, persists when non-empty, and ne
     overflow: '',
   };
 
-  // Plain document with no reviews stays plain Markdown (no write_on comment).
   const plainSaved = serialize(base);
   assert.equal(plainSaved, '# Title\n\nA plain paragraph to review.\n');
   assert.equal(serialize({ ...base, reviews: [] }), plainSaved, 'empty reviews array produces identical bytes');
   assert.equal('reviews' in parse(plainSaved).state, false, 'parsed plain file omits reviews key');
 
-  // With reviews present, serialize stores them in write_on meta and parse restores them.
   const blocks = htmlToBlocks(base.html);
   const anchor = resolveAnchor(blocks, { quote: 'plain paragraph' }).anchor;
   const reviews = [
@@ -272,7 +256,6 @@ test('format serialize omits reviews when empty, persists when non-empty, and ne
   assert.equal(roundTripped.note, null);
   assert.deepEqual(roundTripped.state.reviews, reviews);
 
-  // readable() and plainText() (Markdown export & Post to X) NEVER include review comments!
   const readOut = readable(withReviews);
   assert.equal(readOut.includes('Clear structure.'), false, 'readable() omits general review comments');
   assert.equal(readOut.includes('crisp paragraph'), false, 'readable() omits review suggestions');
@@ -283,7 +266,6 @@ test('format serialize omits reviews when empty, persists when non-empty, and ne
   assert.equal(mdExport, '# Title\n\nA plain paragraph to review.');
   assert.equal(xExport, 'Title\n\nA plain paragraph to review.');
 
-  // Clearing reviews restores byte-for-byte clean plain Markdown!
   const cleared = serialize({ ...withReviews, reviews: [] });
   assert.equal(cleared, plainSaved);
 });
@@ -300,7 +282,6 @@ test('parse remaps reviews when Markdown is edited outside Write On', () => {
     { id: 'rrem001', kind: 'comment', scope: 'inline', body: 'Nice phrase', status: 'open', anchor, createdAt: 1000 },
   ];
   const saved = serialize({ ...base, reviews });
-  // Simulate external editor prepending a paragraph before the anchored paragraph.
   const externallyEdited = saved.replace('First line.', 'New intro.\n\nFirst line.');
   const { state } = parse(externallyEdited);
   assert.equal(state.reviews.length, 1);
@@ -309,8 +290,6 @@ test('parse remaps reviews when Markdown is edited outside Write On', () => {
   const a = state.reviews[0].anchor;
   assert.equal(newBlocks[a.block].runs.map((r) => r.text).join('').slice(a.start, a.end), 'target phrase');
 });
-
-// --- M12: explicit anchor/item state, content hash and the apply guard ----------------------
 
 const textAt = (blocks, i) => blockTextOf(blocks[i]);
 const suggestionOn = (blocks, where, suggestion, id = 'rsug') => {
@@ -330,10 +309,8 @@ test('contentHash is a deterministic 8-hex FNV-1a and every created anchor store
   assert.equal(resolveAnchor(blocks, { block: 0 }).anchor.contentHash, contentHash('Read the opening line.'));
   assert.equal(resolveAnchor(blocks, { quote: 'opening' }).anchor.contentHash, contentHash('opening'));
 
-  // Older saved files have no contentHash: tidyReview fills it from the quote.
   const legacy = { id: 'rold', kind: 'comment', scope: 'inline', body: 'x', status: 'open', createdAt: 1, anchor: { block: 0, start: 5, end: 8, quote: 'the' } };
   assert.equal(tidyReview(legacy).anchor.contentHash, contentHash('the'));
-  // A malformed stored hash is replaced, a good one kept.
   assert.equal(tidyReview({ ...legacy, anchor: { ...legacy.anchor, contentHash: 'nope' } }).anchor.contentHash, contentHash('the'));
   assert.equal(tidyReview({ ...legacy, anchor: { ...legacy.anchor, contentHash: 'deadbeef' } }).anchor.contentHash, 'deadbeef');
 });
@@ -345,7 +322,6 @@ test('anchorStateOf tags document, attached and detached anchors', () => {
   assert.deepEqual(anchorStateOf(item), { kind: 'attached', block: 0, start: 9, end: 16, quote: 'opening', contentHash: contentHash('opening') });
   const gone = { ...item, anchor: { ...item.anchor, detached: true } };
   assert.equal(anchorStateOf(gone).kind, 'detached');
-  // Legacy anchor without a hash still reports the hash of its quote.
   const { contentHash: _drop, ...bare } = item.anchor;
   assert.equal(anchorStateOf({ ...item, anchor: bare }).contentHash, contentHash('opening'));
 });
@@ -395,12 +371,10 @@ test('canApplySuggestion guards every scope and status', () => {
   assert.equal(canApplySuggestion({ ...inline, anchor: { ...inline.anchor, detached: true } }, blocks).code, 'detached');
   assert.equal(canApplySuggestion({ ...inline, anchor: { ...inline.anchor, block: 9 } }, blocks).code, 'detached');
 
-  // Text changed under the anchor: refused for inline AND paragraph.
   const edited = blocksFrom(['Read the opening lines.', '', 'Keep the closing bright and warm.']);
   assert.equal(canApplySuggestion(para, edited).code, 'stale_anchor', 'paragraph scope checks the whole paragraph');
   const movedText = blocksFrom(['Read the OPENING line.', '', 'Keep the closing bright.']);
   assert.equal(canApplySuggestion(inline, movedText).code, 'stale_anchor', 'inline scope checks its slice');
-  // A hash that disagrees with the quote is refused too.
   assert.equal(canApplySuggestion({ ...inline, anchor: { ...inline.anchor, contentHash: '00000000' } }, blocks).code, 'stale_anchor');
 });
 
@@ -417,7 +391,6 @@ test('Finding 4 (B2): an edited paragraph-scope suggestion detaches, refuses to 
   assert.equal(commentAfter.anchor.detached, undefined, 'a paragraph comment follows the edit');
   assert.equal(commentAfter.anchor.quote, textAt(typed, 2));
 
-  // Even a stale still-attached anchor (e.g. an old file) cannot overwrite the edit.
   assert.equal(canApplySuggestion(item, typed).code, 'stale_anchor');
 
   const [afterUndo] = remapReviews([afterEdit], typed, original);
@@ -425,7 +398,6 @@ test('Finding 4 (B2): an edited paragraph-scope suggestion detaches, refuses to 
   assert.equal(afterUndo.anchor.block, 2);
   assert.deepEqual(canApplySuggestion(afterUndo, original), { ok: true, block: 2, start: 0, end: textAt(original, 2).length });
 
-  // Inserting a paragraph above still follows it without detaching.
   const above = blocksFrom(['# Notes', '', 'New intro.', '', 'The draft paragraph says too much.', '', 'Closing words.']);
   const [shifted] = remapReviews([item], original, above);
   assert.equal(shifted.anchor.block, 4);
@@ -442,25 +414,21 @@ test('Finding 10 (B7): a short quote does not jump to an unrelated match when it
   assert.equal(gone.anchor.detached, true, 'detaches instead of jumping to block 2');
   assert.equal(canApplySuggestion(gone, deleted).code, 'detached');
 
-  // Later edits elsewhere must not let the detached anchor latch onto block 2 either.
   const later = blocksFrom(['Read opening line.', '', 'Keep the closing bright!']);
   const [stillGone] = remapReviews([gone], deleted, later);
   assert.equal(stillGone.anchor.detached, true);
 
-  // Undo of the deletion re-attaches in block 0.
   const [back] = remapReviews([gone], deleted, original);
   assert.equal(back.anchor.detached, undefined);
   assert.deepEqual([back.anchor.block, back.anchor.start], [0, 5]);
   assert.equal(canApplySuggestion(back, original).ok, true);
 
-  // Moving paragraph 0 (with its context) below block 2 re-attaches there.
   const moved = blocksFrom(['Keep the closing bright.', '', 'Read the opening line.']);
   const [follow] = remapReviews([item], original, moved);
   assert.equal(follow.anchor.detached, undefined);
   assert.deepEqual([follow.anchor.block, follow.anchor.start], [2, 5]);
   assert.equal(canApplySuggestion(follow, moved).ok, true);
 
-  // An anchor with no context only re-attaches to a whole-paragraph match.
   const whole = blocksFrom(['the', '', 'Keep the closing bright.']);
   const bare = suggestionOn(whole, { block: 0, quote: 'the' }, 'a');
   assert.equal(bare.anchor.contextBefore, undefined);

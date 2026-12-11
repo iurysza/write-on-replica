@@ -25,8 +25,6 @@ const run = (state, ...events) => {
   return { state, effects };
 };
 
-// --- Vim mode -------------------------------------------------------------------------------------
-
 test('Vim starts off and enable puts it in normal mode', () => {
   assert.deepEqual(initialVimMode(), { kind: 'off' });
   const { state, effects } = run(initialVimMode(), { type: 'enable' });
@@ -52,7 +50,6 @@ test('entering and leaving insert ends the undo group and tells the key layer', 
   const back = run(insert.state, { type: 'enterNormal' });
   assert.deepEqual(back.state, NORMAL);
   assert.deepEqual(back.effects, [{ type: 'breakUndoGroup' }, { type: 'keysMode', mode: 'normal' }]);
-  // Normal to normal still resyncs the key layer, but no insert session ended.
   assert.deepEqual(run(on, { type: 'enterNormal' }).effects, [{ type: 'keysMode', mode: 'normal' }]);
 });
 
@@ -160,8 +157,6 @@ test('checkVimModeState rejects states the machine cannot be in', () => {
   }
   assert.throws(() => transitionVimMode(NORMAL, { type: 'nope' }));
 });
-
-// --- Native edit session -------------------------------------------------------------------------
 
 test('a native edit records the state from before it, read back on input', () => {
   const s0 = initialEditSession();

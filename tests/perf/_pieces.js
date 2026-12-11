@@ -1,5 +1,3 @@
-// Documents of a given size for the measurements in this folder. Appended to the harness by
-// scripts/bench.sh, so a scenario has `pieces` in scope beside `t`.
 window.__pieces = (() => {
   const WORDS = ['draft', 'margin', 'sentence', 'because', 'quiet', 'between', 'the', 'a', 'of', 'writes', 'again', 'slowly', 'and', 'paper', 'over', 'window'];
 
@@ -27,7 +25,6 @@ window.__pieces = (() => {
   }
 
   const sorted = (values) => [...values].sort((a, b) => a - b);
-  /** Median, 95th centile, and the two ends of a list of numbers, to two decimals. */
   function spread(values) {
     const s = sorted(values);
     const at = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];

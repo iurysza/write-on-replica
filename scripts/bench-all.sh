@@ -1,11 +1,4 @@
 #!/bin/bash
-# Run the three measurements a change is judged by (typing, launch, scroll) several times
-# over, and write what each run found and the median, least and most across the runs.
-#   scripts/bench-all.sh [--runs N] [--out DIR]
-# N is 5 unless given. DIR is build/results/bench-all unless given; it gets raw/run-N/<name>.json
-# for every run, summary.json and summary.md.
-# WRITEON_APP names the bundle, if not build/Write_On.app, and WRITEON_WEB_ROOT the page it
-# shows, if not this working copy's web/: so the same measurements run on any build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNS=5

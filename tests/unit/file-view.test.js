@@ -16,8 +16,6 @@ const go = (state, ...events) => {
 };
 const ready = () => go(initialFileView(), { type: 'load' }, { type: 'shown', dirty: false, payload: payload() }).state;
 
-// --- The pure view machine -----------------------------------------------------------------------
-
 test('view: loading -> ready tells the shell once, with the revision', () => {
   const { state, effects } = go(initialFileView(), { type: 'load' }, { type: 'shown', dirty: false, payload: payload({ revision: 7 }) });
   assert.equal(state.kind, 'ready');
@@ -103,8 +101,6 @@ test('view: unknown events throw', () => {
   assert.throws(() => transitionFileView(ready(), { type: 'nope' }), /unknown file view event/);
 });
 
-// --- Finding 13 (page side) ----------------------------------------------------------------------
-
 test('recovered note: crash unless the shell says the quit was expected', () => {
   assert.equal(RECOVERED_UNEXPECTED, 'Recovered after Write On quit unexpectedly. Kept here until you save it to a file.');
   assert.equal(recoveredNote({ kind: 'recovered' }), RECOVERED_UNEXPECTED);
@@ -113,8 +109,6 @@ test('recovered note: crash unless the shell says the quit was expected', () => 
   assert.equal(RECOVERED_KEPT, 'Unsaved changes could not be written to the original file. Kept here until you save it to a file.');
   assert.equal(RECOVERED_KEPT.includes('unexpectedly'), false);
 });
-
-// --- AI client cancelAll -------------------------------------------------------------------------
 
 function fakeNative() {
   const calls = [];
@@ -143,12 +137,9 @@ test('ai client: cancelAll rejects every live request as canceled and tells the 
   assert.equal(native.calls.filter(([m]) => m === 'ai.cancel').length, 2, 'no second cancel for a settled request');
 });
 
-// --- files.js wired to the machines, with a stub page --------------------------------------------
-
 import { parse } from '../../web/src/doc/format.ts';
 
 function stubPage() {
-  // Just enough of an element for features/dom.ts's typed lookups (`instanceof HTMLElement`).
   class FakeElement {
     classList = { on: false, toggle(_c, v) { this.on = v; } };
     scrollTop = 0;
@@ -209,14 +200,12 @@ test('files: doc.state carries the revision, and a sealing flush stops AI before
   assert.equal(states().at(-1).revision, before + 1);
   assert.equal(states().at(-1).dirty, true);
 
-  // A focus-loss flush does not seal: typing afterwards still counts.
   const plain = await page.native.answers.get('flush')({});
   assert.equal(plain.revision, before + 1);
   assert.deepEqual(order, []);
   page.editor.type('<p># Doc</p><p>Body more again</p>');
   assert.equal(states().at(-1).revision, before + 2);
 
-  // The closing flush: seal first, then the snapshot.
   const getState = page.editor.getState;
   page.editor.getState = () => (order.push('read'), getState());
   const closing = await page.native.answers.get('flush')({ seal: true });

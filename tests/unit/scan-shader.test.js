@@ -17,9 +17,9 @@ test('single paragraph scope uses calm minimum duration (slower vertical Y speed
 test('multi-block scopes weight keyframe offsets proportionally to block height', () => {
   const plan = sweepPlan(
     [
-      { top: 100, bottom: 136 }, // 36px (1 line)
-      { top: 172, bottom: 316 }, // 144px (4 lines)
-      { top: 352, bottom: 532 }, // 180px (5 lines)
+      { top: 100, bottom: 136 },
+      { top: 172, bottom: 316 },
+      { top: 352, bottom: 532 },
     ],
     100,
   );
@@ -82,7 +82,6 @@ test('scissorBand clips WebGL rendering to a bottom-up strip around the beam', (
   const band = scissorBand(300, 42, 976, 1);
   // beamFromBottom = 976 - 300 = 676; halfDev = 42 + 2 = 44 -> [632, 720]
   assert.deepEqual(band, { y: 632, height: 88 });
-  // Clamps cleanly at top and bottom edges of the canvas
   assert.deepEqual(scissorBand(10, 42, 500, 2), { y: 894, height: 106 });
   assert.deepEqual(scissorBand(-200, 42, 500, 1), { y: 500, height: 0 });
 });
@@ -94,7 +93,6 @@ test('revealDuration and revealDelay synchronize per-word reveals with beam posi
   assert.equal(revealDelay(100, 100, 500, 500), 0);
   assert.equal(revealDelay(300, 100, 500, 500), 250);
   assert.equal(revealDelay(500, 100, 500, 500), 500);
-  // Clamps outside [top, bottom]
   assert.equal(revealDelay(50, 100, 500, 500), 0);
   assert.equal(revealDelay(700, 100, 500, 500), 500);
 });

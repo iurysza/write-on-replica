@@ -57,7 +57,6 @@ EOF
   kill -0 "$pid" 2>/dev/null && { kill -KILL "$pid" 2>/dev/null || true; problems+=("it did not quit when asked"); }
 fi
 
-# The settings go back to what they were.
 if [ "$had_settings" = 1 ]; then
   defaults import "$ID" "$WORK/settings.plist"
 else

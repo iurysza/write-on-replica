@@ -9,17 +9,12 @@ const H = (blocks) => blocksToHtml(blocks);
 const at = (block, offset) => ({ block, offset });
 const caret = (block, offset) => ({ start: at(block, offset), end: at(block, offset), collapsed: true });
 const range = (start, end) => ({ start, end, collapsed: false });
-/** Where `needle` begins in a block, plus `into`. */
 const offsetOf = (blocks, needle, block = 0, into = 0) => textOf(blocks[block]).indexOf(needle) + into;
-/** A selection covering `needle` in one block. */
 const over = (blocks, needle, block = 0) => {
   const from = offsetOf(blocks, needle, block);
   return range(at(block, from), at(block, from + needle.length));
 };
-/** The document after the command has done what it plans to. */
 const done = (blocks, selection) => H(applyGhost(blocks, ghostPlan(blocks, selection)));
-
-// --- dimming ----------------------------------------------------------------------------------
 
 test('a selection is dimmed exactly as selected', () => {
   const blocks = B('<p>One two three four</p>');
@@ -60,8 +55,6 @@ test('there is nothing to dim with no selection, on a blank line, among spaces, 
   assert.equal(ghostPlan(blocks, range(at(0, 8), at(2, 0))), null, 'from the end of one paragraph to the start of another');
 });
 
-// --- reviving ---------------------------------------------------------------------------------
-
 test('a caret in ghosted text brings the whole stretch back', () => {
   const blocks = B('<p>One <span data-ghost>two three</span> four <span data-ghost>five</span></p>');
   const selection = caret(0, offsetOf(blocks, 'three', 0, 2));
@@ -71,7 +64,6 @@ test('a caret in ghosted text brings the whole stretch back', () => {
 
 test('a selection brings back every stretch it touches, each of them whole, and no other', () => {
   const blocks = B('<p><span data-ghost>One two</span> three <span data-ghost>four five</span> six <span data-ghost>seven</span></p>');
-  // From inside "two" to inside "four".
   assert.equal(done(blocks, range(at(0, 5), at(0, 16))), '<p>One two three four five six <span data-ghost>seven</span></p>');
 });
 

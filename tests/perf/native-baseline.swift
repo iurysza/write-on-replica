@@ -1,11 +1,3 @@
-// What the same typing costs in AppKit's own text view, for comparison with the page:
-// the time from a character being inserted to the view having laid out and drawn again
-// and handed the result to Core Animation, in documents of several sizes.
-//
-//   swift -O tests/perf/native-baseline.swift [words ...]
-//
-// Nothing is shown: the process is never activated and its window is off every display,
-// transparent and click-through. This is not the app; it is a yardstick.
 import AppKit
 
 final class HiddenWindow: NSWindow {

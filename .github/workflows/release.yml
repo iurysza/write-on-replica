@@ -5,8 +5,6 @@
 # CHANGELOG.md says of that version. When the repository's secrets hold the project's signing
 # identity, the app is signed with it, as on the Mac that made it; otherwise ad hoc.
 name: Release
-# Each run names its tag. A run by hand starts from main, so without this its title is only
-# "Release", and the list shows main where the tag should be.
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0}, run by hand', inputs.tag) || format('Release {0}', github.ref_name) }}
 
 on:

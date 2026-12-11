@@ -4,8 +4,6 @@ ui.set({ read: false });
 await document.fonts.ready;
 await t.wait(400);
 
-// The welcome piece with the tools on, and the pointer resting on a word that has
-// alternatives, so that its tint shows.
 const group = () => editor.elementFor('k33ps01').getClientRects()[0];
 await t.hover(group().left + 10, group().top + 18);
 await t.wait(200);

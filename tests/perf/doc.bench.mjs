@@ -1,7 +1,3 @@
-// How long the document's own work takes, away from any browser: the functions that run
-// on every keystroke, and the ones that run when a file is saved or opened.
-//   node tests/perf/doc.bench.mjs [words ...]
-// Times are per call, in thousandths of a millisecond (µs), the median of several rounds.
 import { performance } from 'node:perf_hooks';
 import { htmlToBlocks, blocksToHtml, serialize, parse } from '../../web/src/doc/format.ts';
 import { normalizeBlocks, textOf, lengthOf } from '../../web/src/doc/blocks.ts';
@@ -26,7 +22,6 @@ function make(words) {
   return { html: `<p># A piece</p><p><br></p>${lines.map((line) => `<p>${line}</p><p><br></p>`).join('')}`, groups, overflow: 'Kept aside.' };
 }
 
-/** Median time of one call of `fn`, in µs. */
 function time(fn, { rounds = 15, budgetMs = 40 } = {}) {
   let calls = 1;
   for (;;) {
@@ -64,12 +59,10 @@ for (const words of sizes.length ? sizes : [1000, 5000, 20000, 50000]) {
     blocks: blocks.length,
     groups: Object.keys(groups).length,
     'file KB': Math.round(file.length / 1024),
-    // every keystroke
     'normalize µs': Math.round(time(() => normalizeBlocks(edited(), groups))),
     'clone groups µs': Math.round(time(() => cloneGroups(groups))),
     'groups to JSON x2 µs': Math.round(time(() => JSON.stringify(groups) !== JSON.stringify(groups))),
     'count words µs': Math.round(time(() => { let w = 0, c = 0; for (const block of blocks) { w += countWords(textOf(block)); c += lengthOf(block); } return w + c; })),
-    // saving, the draft copy, opening
     'to html µs': Math.round(time(() => blocksToHtml(blocks))),
     'serialize µs': Math.round(time(() => serialize({ html: blocksToHtml(blocks), groups, overflow: state.overflow }))),
     'parse µs': Math.round(time(() => parse(file))),

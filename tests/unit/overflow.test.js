@@ -16,8 +16,6 @@ const over = (blocks, needle, block = 0) => {
 
 const THREE = '<p>First one.</p><p><br></p><p>Second one. It has two sentences.</p><p><br></p><p>Third one.</p>';
 
-// --- stashing ---------------------------------------------------------------------------------
-
 test('a selection leaves the page and becomes the first thing in an empty overflow', () => {
   const blocks = B(THREE);
   const made = stash(blocks, '', over(blocks, ' It has two sentences.', 2));
@@ -93,8 +91,6 @@ test('there is nothing to stash with no selection, on a blank line, or where no 
   assert.equal(stash(blocks, '', range(at(0, 8), at(2, 0))), null);
 });
 
-// --- taking text back out of the overflow --------------------------------------------------------
-
 const KEPT = 'First spare line.\n\nSecond spare line, a longer one.\n\nThird.';
 
 test('with nothing selected Ctrl+Return takes the paragraph the caret is in, and the rest closes up', () => {
@@ -125,8 +121,6 @@ test('there is nothing to take on a blank line or from a selection with no words
   assert.equal(takeFromOverflow(KEPT, 17, 19), null, 'only line breaks selected');
   assert.equal(takeFromOverflow('', 0, 0), null);
 });
-
-// --- putting it into the page ---------------------------------------------------------------------
 
 test('text goes into the page at the caret, like a paste', () => {
   const blocks = B(THREE);

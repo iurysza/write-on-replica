@@ -60,7 +60,6 @@ test('buildPaletteItems pulls dynamically from buildCatalog, keeps user commands
     assert.ok(!names.has(excluded), `${excluded} must be excluded from palette`);
   }
 
-  // Native commands stay enabled even if JS commands.can() would return false.
   const { items: withFalseCan } = makeFixture({ disabled: new Set(['new', 'settings', 'quit', 'close', 'minimize', 'bold']) });
   for (const cmd of ['new', 'settings', 'quit', 'close', 'minimize']) {
     assert.equal(withFalseCan.find((i) => i.command === cmd)?.enabled, true, `native command ${cmd} stays enabled`);
@@ -100,7 +99,6 @@ test('matchText ranks prefix > word-boundary prefix > contiguous substring > fuz
   assert.deepEqual(prefix.indices, [0, 1, 2, 3]);
   assert.deepEqual(boundary.indices, [5, 6, 7, 8]);
   assert.deepEqual(substring.indices, [2, 3, 4, 5]);
-  // Verify every returned index matches the query characters in order.
   assert.equal(fuzzy.indices.map((i) => 'Show all versions'[i].toLowerCase()).join(''), 'save');
 });
 
@@ -120,23 +118,19 @@ test('natural queries find expected top commands and highlight matched character
   assert.equal(top('overflow').command, 'overflow');
   assert.equal(top('settings').command, 'settings');
 
-  // "alts" matches Alternatives via fuzzy subsequence and highlights A, l, t, s.
   const alts = top('alts');
   assert.equal(alts.command, 'alternatives');
   assert.equal(alts.indices.map((i) => alts.label[i].toLowerCase()).join(''), 'alts');
 
-  // "font" matches font size commands via command id (camelCase boundary).
   const fontCmds = cmds('font');
   assert.ok(fontCmds.includes('view.fontLarger') && fontCmds.includes('view.fontSmaller') && fontCmds.includes('view.fontReset'));
 
-  // "md" finds Markdown source view and does NOT falsely match Cmd+B / Cmd+S shortcuts.
   const mdResults = filterPaletteItems(items, 'md');
   const mdSource = mdResults.find((i) => i.command === 'source');
   assert.ok(mdSource, 'md matches Markdown source view');
   assert.equal(mdSource.indices.map((i) => mdSource.label[i].toLowerCase()).join(''), 'md');
   assert.equal(mdResults.some((i) => i.command === 'bold' || i.command === 'save'), false, 'md does not match Cmd+B or Cmd+S');
 
-  // Multi-word query matches across words.
   assert.equal(top('vim toggle').command, 'vim.toggle');
   assert.equal(top('larger text').command, 'view.fontLarger');
 });
@@ -150,7 +144,6 @@ test('runnable commands appear before disabled ones, and empty query boosts MRU 
   assert.ok(empty.slice(0, firstDisabled).every((i) => i.enabled), 'all enabled commands come first');
   assert.ok(empty.slice(firstDisabled).every((i) => !i.enabled), 'all disabled commands are grouped at the bottom');
 
-  // Recency moves executed commands to the top on empty query.
   let recent = [];
   recent = recordRecent(recent, 'settings');
   recent = recordRecent(recent, 'read');
@@ -160,12 +153,10 @@ test('runnable commands appear before disabled ones, and empty query boosts MRU 
   const withRecent = filterPaletteItems(items, '', { recent });
   assert.deepEqual(withRecent.slice(0, 2).map((i) => i.command), ['settings', 'read']);
 
-  // Disabled commands stay at the bottom even if previously in recent.
   const withDisabledRecent = filterPaletteItems(items, '', { recent: ['use', 'read'] });
   assert.equal(withDisabledRecent[0].command, 'read');
   assert.ok(withDisabledRecent.findIndex((i) => i.command === 'use') >= firstDisabled);
 
-  // Even during search, runnable matches outrank disabled matches.
   const overflowSearch = filterPaletteItems(items, 'overflow');
   const useIdx = overflowSearch.findIndex((i) => i.command === 'use');
   const overflowIdx = overflowSearch.findIndex((i) => i.command === 'overflow');

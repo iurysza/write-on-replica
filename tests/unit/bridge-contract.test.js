@@ -19,7 +19,6 @@ test('bridge contract lists have unique sorted names', () => {
 });
 
 test('browser shim answers every PAGE_TO_SHELL bridge method without throwing unknown method', async () => {
-  // Verify safe read/no-op methods and that no method is missing from the shim map.
   const info = await native.call('app.info');
   assert.equal(info.inApp, false);
   const start = await native.call('doc.start');

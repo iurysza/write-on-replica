@@ -107,7 +107,6 @@ test('max-wait caps continuous typing delay so crash recovery stays fresh', asyn
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0], 'word9\n');
 
-  // After typing stops, debounce flushes the final word.
   await clock.advance(800);
   assert.equal(persisted.length, 2);
   assert.equal(persisted[1], 'word10\n');
@@ -136,14 +135,12 @@ test('a newer edit during an in-flight write keeps dirty true and triggers anoth
   await clock.advance(500);
   assert.deepEqual(persisted, ['first\n']);
 
-  // Edit arrives while first write is in flight.
   text = 'second\n';
   ctrl.markChanged();
   releaseWrite();
   await Promise.resolve();
   await Promise.resolve();
 
-  // First write finished, but document must stay dirty because `second` is newer!
   assert.equal(ctrl.dirty, true);
   await clock.advance(500);
   assert.deepEqual(persisted, ['first\n', 'second\n']);
@@ -176,21 +173,18 @@ test('file conflict / missing / failed keeps dirty true and deduplicates repeate
   assert.equal(ctrl.dirty, true);
   assert.deepEqual(notes, ['Changed outside.']);
 
-  // Second edit with the same failure status does not spam the note again.
   text = 'two\n';
   ctrl.markChanged();
   await clock.advance(200);
   assert.equal(ctrl.dirty, true);
   assert.deepEqual(notes, ['Changed outside.']);
 
-  // Different failure status DOES notify.
   nextOutcome = { status: 'missing', note: 'File deleted.' };
   text = 'three\n';
   ctrl.markChanged();
   await clock.advance(200);
   assert.deepEqual(notes, ['Changed outside.', 'File deleted.']);
 
-  // Manual save clears problem and dirty state.
   ctrl.applyManualSave(text, ctrl.revision);
   assert.equal(ctrl.dirty, false);
   assert.equal(ctrl.problem, null);
@@ -214,7 +208,6 @@ test('undoing back to the welcome text marks pristine and skips redundant writes
   });
   ctrl.reset({ kind: 'welcome', text: WELCOME });
 
-  // Edit then undo before debounce fires: no disk write needed.
   text = '# Welcome\n\nEdit.\n';
   ctrl.markChanged();
   text = WELCOME;
@@ -223,7 +216,6 @@ test('undoing back to the welcome text marks pristine and skips redundant writes
   assert.equal(persisted.length, 0);
   assert.equal(ctrl.dirty, false);
 
-  // Edit, let autosave write, then undo back to WELCOME: signals pristine=true so shell discards draft.
   text = '# Welcome\n\nEdit.\n';
   ctrl.markChanged();
   await clock.advance(200);
@@ -278,12 +270,10 @@ test('a stale in-flight write is ignored after reset() switches documents', asyn
   ctrl.markChanged();
   await clock.advance(200);
 
-  // Switch document while old write is still in flight.
   text = 'new doc\n';
   ctrl.reset({ kind: 'file', text: 'new doc\n' });
   assert.equal(ctrl.dirty, false);
 
-  // Old write fails — must NOT taint the newly opened document.
   finishOldWrite({ status: 'failed', note: 'stale failure' });
   await Promise.resolve();
   await Promise.resolve();
@@ -346,7 +336,6 @@ test('holdFile keeps auto-save off the backing file until manual Save resumes it
   const flush = ctrl.prepareFlush();
   assert.equal(flush.holdFile, true);
 
-  // Manual Save clears holdFile; subsequent edits auto-save normally.
   ctrl.applyManualSave(text, ctrl.revision);
   assert.equal(ctrl.dirty, false);
   text = 'resumed\n';
@@ -385,14 +374,12 @@ test('relaunching a held document starts dirty with holdFile, avoids duplicate n
   await clock.advance(200);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].holdFile, true);
-  assert.deepEqual(notes, []); // already shown on relaunch
+  assert.deepEqual(notes, []);
 
   ctrl.applyManualSave(text, ctrl.revision);
   assert.equal(ctrl.dirty, false);
   assert.equal(ctrl.problem, null);
 });
-
-// --- The pure machine: every transition of transitionAutosave ------------------------------------
 
 import { transitionAutosave, initialAutosaveState, checkAutosaveState, isAutosaveDirty } from '../../web/src/doc/autosave.ts';
 
@@ -495,7 +482,6 @@ test('machine: problem -> writing -> clean once the file takes the text again', 
   let s = run(opened(), { type: 'edit' }, { type: 'run', snapshot: snap('x\n') }).state;
   s = run(s, { type: 'persisted', write: s.write, outcome: { status: 'failed', note: 'disk' } }).state;
   assert.equal(s.kind, 'problem');
-  // The same text is written again because a problem stands, not skipped as clean.
   const retry = run(s, { type: 'run', snapshot: snap('x\n') });
   assert.equal(retry.state.kind, 'writing');
   const done = run(retry.state, { type: 'persisted', write: retry.state.write, outcome: { status: 'saved' } }).state;
@@ -528,7 +514,6 @@ test('machine (fix O1.1): a non-sealing flush during a write keeps the queued re
   assert.equal(flushed.state.rerun, true);
   assert.equal(flushed.result.changed, true);
   assert.equal(flushed.result.revision, 3);
-  // The shell never acknowledges (its 3 s timeout): the rerun still writes the text.
   const done = run(flushed.state, { type: 'persisted', write, outcome: { status: 'saved' } });
   assert.equal(done.state.kind, 'scheduled');
 });
@@ -537,7 +522,6 @@ test('machine (fix O1.2): an unacknowledged flush does not hide a later write’
   let s = run(opened(), { type: 'edit' }).state;
   s = run(s, { type: 'prepareFlush', snapshot: snap('x\n') }).state;
   assert.notEqual(s.flush, null);
-  // No doc.autosaved comes. The next write at the same revision must still settle the state.
   s = run(s, { type: 'run', snapshot: snap('x\n') }).state;
   const done = run(s, { type: 'persisted', write: s.write, outcome: { status: 'conflict', note: 'n' } });
   assert.equal(done.state.kind, 'problem');
@@ -553,7 +537,6 @@ test('machine: a write in flight before the flush does not overwrite the flush�
   assert.equal(isAutosaveDirty(s), false);
   const late = run(s, { type: 'persisted', write, outcome: { status: 'saved' } });
   assert.equal(isAutosaveDirty(late.state), false);
-  // Overlapped while the flush is still unacknowledged: the flush owns the outcome.
   let o = run(opened(), { type: 'edit' }, { type: 'run', snapshot: snap('x\n') }).state;
   const w2 = o.write;
   o = run(o, { type: 'prepareFlush', snapshot: snap('x\n') }).state;

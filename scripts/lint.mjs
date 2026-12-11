@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Zero-dependency static checks for Write On.
-// Enforces repository invariants caught in past reviews and sessions:
-//   - zero npm / SwiftPM external dependencies
-//   - valid JS syntax across web/src, tests/unit, tests/ui/support, scripts (.ts is checked by deno check + bun build)
-//   - pure JS module boundaries (doc/, keys/, ai/ stay free of DOM/feature imports)
-//   - no stray console.log in web/src
-//   - CSS theme/motion invariants (no hardcoded colors outside base.css, no transition: all, prefers-reduced-motion coverage, no undefined vars)
-//   - keyboard & overlay wiring (overlay/command registration before keys.listen/keys.load, isComposing guard on capture keydown)
-//   - web/index.html asset links exist
-//   - tests/ui/features.txt matches tests/ui/*.js with no leftover zz-*.js probes
-//   - Swift safety, FileStore ioQueue diskKnownText discipline, CLI read/review allowlist, trust boundaries, APFS case-insensitivity
-//   - repo hygiene (no stale com.thesimhons.writeon, no hardcoded /Users/ paths, valid doc links)
-//   - TypeScript check (scripts/typecheck.mjs) and anti-slop at zero findings (scripts/anti-slop.mjs)
 
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -44,7 +31,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-// Page source: TypeScript only (web/src is 100% TypeScript; see check 1b).
 const isSource = (f) => f.endsWith('.ts') && !f.endsWith('.d.ts');
 
 // 1b. web/src is 100% TypeScript: no JavaScript file may come back.
@@ -56,7 +42,6 @@ function rel(path) {
   return relative(ROOT, path);
 }
 
-// Strip comments and string literals before scanning JS for executable globals.
 function stripCommentsAndStrings(src) {
   return src
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -377,7 +362,6 @@ function stripCommentsAndStrings(src) {
   }
 }
 
-// 8. Repo hygiene: stale bundle ID, hardcoded home paths, broken Markdown links
 {
   const textRoots = ['Sources', 'web', 'scripts', 'docs', '.agents'];
   const rootFiles = ['README.md', 'AGENTS.md', 'Package.swift', 'package.json'];
@@ -424,7 +408,6 @@ function stripCommentsAndStrings(src) {
   }
 }
 
-// 9. Git hygiene: ensure third-party agent scaffolding is never tracked
 {
   try {
     const tracked = execFileSync('git', ['-C', ROOT, 'ls-files', '--', 'skills-lock.json', '.claude', '.pi'], {

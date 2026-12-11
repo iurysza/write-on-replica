@@ -1,12 +1,4 @@
 #!/bin/bash
-# Make the copy of the app that goes on a release: build/releases/<version>/Write_On-<version>.zip.
-#   scripts/package.sh
-# The app is built afresh in that folder, so the one in build/ can stay open; other versions'
-# folders are left as they are. A release is
-# of a commit, so nothing is packaged while the working copy has changes that are not
-# committed. The zip is then opened again and looked at, since it is what strangers will
-# run: the signature has to hold, both halves have to be there, and nothing of this Mac (its
-# name, the path of your home folder) may be in it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$ROOT/packaging/Info.plist")"
@@ -23,8 +15,6 @@ fi
 
 rm -rf "$OUT"
 WRITEON_APP="$OUT/Write_On.app" "$ROOT/scripts/build-app.sh" >/dev/null
-# The files and nothing else: no resource forks, extended attributes or access lists. The
-# app needs none of them, and any of them would put a __MACOSX folder in the zip.
 ditto -c -k --keepParent --norsrc --noextattr --noacl "$OUT/Write_On.app" "$ZIP"
 
 OPENED="$(mktemp -d)"

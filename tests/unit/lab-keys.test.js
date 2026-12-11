@@ -83,11 +83,8 @@ test('classifyLabMenuKey routes menu nav, toggle key, native pass-through and bl
   assert.deepEqual(classifyLabMenuKey('Ctrl+D', opts), { action: 'block' });
   assert.deepEqual(classifyLabMenuKey(null, opts), { action: 'pass' });
 
-  // Rebound lab key closes the menu too.
   assert.deepEqual(classifyLabMenuKey('Ctrl+L', { labKeys: ['Ctrl+L'], passKeys: [] }), { action: 'close' });
-  // Menu navigation still wins if someone binds lab to Ctrl+K.
   assert.deepEqual(classifyLabMenuKey('Ctrl+K', { labKeys: ['Ctrl+K'], passKeys: [] }), { action: 'row', delta: -1 });
-  // Left/Right toggle scope only when an eligible selection is present.
   assert.deepEqual(classifyLabMenuKey('Left', opts), { action: 'block' });
   assert.deepEqual(classifyLabMenuKey('Right', opts), { action: 'block' });
   assert.deepEqual(classifyLabMenuKey('Left', { ...opts, canToggleScope: true }), { action: 'scope', scope: 'selection' });

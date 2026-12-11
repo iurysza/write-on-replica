@@ -2,8 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ToneSession } from '../../web/src/doc/tone.ts';
 
-// Replays the tick sequences measured from the source clips. A variant is named by its
-// position here; the session only needs keys it can compare.
 function replay(session, start, steps) {
   let showing = start;
   let now = 0;
@@ -16,7 +14,6 @@ function replay(session, start, steps) {
 }
 
 test('hovering: the tick is low only on returning to the variant the burst began on', () => {
-  // Follow-up clip: pointer on the third variant, arrows out to the first and back.
   const tones = replay(new ToneSession({ idleMs: 1750 }), 2, [[0, 1], [545, 0], [555, 1], [628, 2]]);
   assert.deepEqual(tones, ['high', 'high', 'high', 'low']);
 });
@@ -27,14 +24,11 @@ test('hovering: landing on the first variant is not what makes the tick low', ()
 });
 
 test('hovering: a pause starts a new burst from wherever the text then stands', () => {
-  // Main clip, the heading: out and back quickly (low), then three presses with pauses of
-  // 2.7 s, 2.07 s and 3.3 s, each of which begins a new burst, so none is low.
   const tones = replay(new ToneSession({ idleMs: 1750 }), 0, [[0, 1], [1300, 2], [900, 0], [2700, 1], [2070, 2], [3300, 0]]);
   assert.deepEqual(tones, ['high', 'high', 'low', 'high', 'high', 'high']);
 });
 
 test('hovering: gaps of up to 1.45 s keep the burst alive', () => {
-  // Main clip, the word with eight variants: out to the fifth and back to the first.
   const tones = replay(new ToneSession({ idleMs: 1750 }), 0, [[0, 1], [600, 2], [650, 3], [1250, 4], [1450, 3], [460, 2], [700, 1], [530, 0]]);
   assert.deepEqual(tones, ['high', 'high', 'high', 'high', 'high', 'high', 'high', 'low']);
 });
@@ -48,8 +42,6 @@ test('ending a session makes the next change start a new one', () => {
 });
 
 test('the panel: home is the variant showing when the group was targeted, however long ago', () => {
-  // Main clip: the panel opens on the first of eight variants; the writer clicks the
-  // seventh, types an eighth, then arrows up through the list to the top.
   const session = new ToneSession({ idleMs: Infinity });
   session.begin(0, 0);
   const tones = replay(session, 0, [[2200, 6], [1800, 7], [4900, 6], [650, 5], [600, 4], [700, 3], [550, 2], [600, 1], [550, 0], [850, 1]]);
@@ -57,7 +49,6 @@ test('the panel: home is the variant showing when the group was targeted, howeve
 });
 
 test('the panel: removing a typed variant returns to home with a low tick', () => {
-  // Follow-up clip: type a letter (a new variant shows), delete it (the original returns).
   const session = new ToneSession({ idleMs: Infinity });
   session.begin('dominates', 0);
   assert.equal(session.change('dominates', 'O', 3000), 'high');
@@ -82,17 +73,15 @@ test('the session is an explicit inactive/active state', () => {
   assert.deepEqual(session.state, { kind: 'active', home: 'a', lastChange: 500 });
   session.rename('a', 'A');
   assert.deepEqual(session.state, { kind: 'active', home: 'A', lastChange: 500 });
-  session.rename('zzz', 'q'); // not home: nothing changes
+  session.rename('zzz', 'q');
   assert.equal(session.home, 'A');
-  // a pause longer than idleMs starts a new session from where the text stands
   assert.equal(session.change('b', 'A', 2000), 'high');
   assert.deepEqual(session.state, { kind: 'active', home: 'b', lastChange: 2000 });
   session.end();
   assert.deepEqual(session.state, { kind: 'inactive' });
   assert.equal(session.home, null);
-  session.rename('b', 'c'); // inactive: ignored
+  session.rename('b', 'c');
   assert.deepEqual(session.state, { kind: 'inactive' });
-  // a change while inactive begins a session at `from`
   assert.equal(session.change('x', 'x', 3000), 'low');
   assert.deepEqual(session.state, { kind: 'active', home: 'x', lastChange: 3000 });
 });

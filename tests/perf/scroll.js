@@ -14,7 +14,6 @@ await t.settle();
 await t.wait(300);
 
 const scroller = document.getElementById('scroll');
-/** How long `change` takes to reach the screen, by the page's clock, which ticks once a millisecond. */
 async function shown(change) {
   const from = performance.now();
   change();
@@ -24,7 +23,6 @@ async function shown(change) {
 
 for (const words of (window.__benchSizes ?? [20000, 50000])) {
   const made = pieces.make(words);
-  // The piece put in place several times over, each time from an empty page.
   const renders = [];
   for (let i = 0; i < 5; i++) {
     editor.setState({ html: '<p><br></p>', groups: {}, overflow: '' });
@@ -42,7 +40,6 @@ for (const words of (window.__benchSizes ?? [20000, 50000])) {
     render: pieces.spread(renders),
   };
 
-  // The wheel, turned a notch at a time from the top with the pointer over the text.
   scroller.scrollTop = 0;
   await t.settle();
   const box = scroller.getBoundingClientRect();
@@ -71,7 +68,6 @@ for (const words of (window.__benchSizes ?? [20000, 50000])) {
   row.scrolledPx = Math.round(scroller.scrollTop - from);
   t.assert(row.scrolledPx > N * 60, `the wheel moved the page: ${row.scrolledPx}px`);
 
-  // Far jumps: places the page has not drawn yet.
   const far = scroller.scrollHeight - scroller.clientHeight;
   const jumps = [];
   for (let i = 0; i < 20; i++) {

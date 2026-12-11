@@ -1,8 +1,4 @@
 #!/bin/bash
-# Take the README's pictures again: the welcome piece with the tools on, and the same with
-# the panel open on a word. Run out of sight, as a scenario is, at the scale of a 2x display.
-#   scripts/screenshots.sh
-# The pictures land in docs/images/. WRITEON_APP names the bundle, if not build/Write_On.app.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

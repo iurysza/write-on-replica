@@ -43,7 +43,6 @@ if (!existsSync(entry)) {
   process.exit(1);
 }
 
-/** The newest modification time among the files under `dir`. */
 function newest(dir) {
   let latest = 0;
   for (const item of readdirSync(dir, { withFileTypes: true })) {
@@ -97,7 +96,6 @@ if (watch) {
   console.log(`build-web: ${relative(ROOT, OUT)} ${kb} KB${minify ? ' (minified)' : ''} in ${ms.toFixed(0)} ms`);
 }
 
-/** Every module under `dir` that the page runs: .ts and .js, without type-only folders. */
 function sources(dir) {
   const found = [];
   for (const item of readdirSync(dir, { withFileTypes: true })) {
@@ -109,7 +107,6 @@ function sources(dir) {
   return found;
 }
 
-/** Runs Bun with `args`; resolves to its exit status and everything it printed. */
 function run(bunArgs) {
   return new Promise((done) => {
     const child = spawn(bun, bunArgs, { cwd: ROOT });

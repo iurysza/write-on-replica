@@ -21,7 +21,6 @@ test('a stylesheet asks for a font by its name in quotes, or by the general name
   assert.equal(familyOf('SF Mono'), 'ui-monospace');
   assert.equal(familyOf('New York'), 'ui-serif');
   assert.equal(familyOf('SF Pro'), 'system-ui');
-  // A name cannot end the quotes it is in, or say anything more to the stylesheet.
   assert.equal(familyOf('Odd"; color: red'), '"Odd\\"; color: red"');
   assert.equal(familyOf('Back\\slash'), '"Back\\\\slash"');
   assert.equal(familyOf(7), '"IBM Plex Mono"');

@@ -1,7 +1,4 @@
 #!/bin/bash
-# Run one measurement from tests/perf in the built app, out of sight, and print what it found.
-#   scripts/bench.sh <name> [options for the app, as for ui-test.sh]
-# Results land in build/results/bench/<name>/. WRITEON_APP names the bundle, if not build/Write_On.app.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

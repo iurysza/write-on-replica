@@ -50,7 +50,6 @@ def shapes():
         ("a signed web token", rb"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}", ["ey" + "JhbGciOiJIUzI1NiJ9." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0." + "c2lnbmF0dXJlLWhlcmU"]),
         ("a Bearer header with a token after it", rb"(?i)Bearer\s+(?=[A-Za-z0-9._~+/-]*[0-9])[A-Za-z0-9._~+/-]{24,}", ["Bearer " + mixed, "authorization: bearer " + mixed]),
         (
-            # Quoted or not: `export NAME=value`, a line of a .env file or of YAML, a header.
             "something long and mixed given to a name like a key's",
             rb"(?i)(?:api[_-]?key|secret(?:[_-][a-z]+)*|(?:access|private|auth|signing)[_-]?key|token|passw(?:or)?d)[\"']?\s*[:=]\s*[\"']?(?=[A-Za-z0-9._~+/=-]*[0-9])(?=[A-Za-z0-9._~+/=-]*[A-Za-z])[A-Za-z0-9._~+/=-]{24,}",
             ["api_" + "key = '" + mixed + "'", "export SERVICE_API_" + "KEY=" + mixed, "secret_access_" + "key: " + mixed, "x-api-" + "key: " + mixed, "PASS" + "WORD=" + mixed],
@@ -99,7 +98,6 @@ def where_from():
 def readable(content):
     """The content as text to look through, or None for a picture, a font and the like."""
     if content[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        # Text in two bytes to the letter, as some editors on other systems save it.
         return content.decode("utf-16", errors="replace").encode()
     return None if b"\0" in content[:8000] else content
 
@@ -111,7 +109,6 @@ def look(content, patterns, values):
         for what, pattern in patterns:
             for match in pattern.finditer(text):
                 found.append((what, text.count(b"\n", 0, match.start()) + 1))
-    # Nobody types a key into a picture, but its bytes are still compared.
     within = content if text is None else text
     for name, value in values.items():
         at = within.find(value)
@@ -156,7 +153,6 @@ def main(root):
                 place = f"{kind} {sha[:10]}"
             findings.append((what, place))
 
-    # The working copy: what is tracked as it now stands, and what `git add` would pick up.
     files = [name for name in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0") if name]
     read = 0
     for name in files:
@@ -164,7 +160,7 @@ def main(root):
             with open(name, "rb") as handle:
                 content = handle.read()
         except OSError:
-            continue  # deleted but not yet committed, or a link that leads nowhere
+            continue
         read += 1
         for what, line in look(content, patterns, values):
             findings.append((what, f"{os.fsdecode(name)}:{line} (working copy)"))
@@ -188,7 +184,7 @@ try:
     main(sys.argv[1])
 except SystemExit:
     raise
-except BaseException:  # git failing, a file that cannot be read: not the same as finding something
+except BaseException:
     traceback.print_exc()
     broken("it stopped before it had finished")
 PY

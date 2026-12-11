@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSound } from '../../web/src/fx/sound.ts';
 
-/** Stands in for an AudioContext: counts what is asked of it. */
 function fakeContext() {
   const asked = { made: 0, resumed: 0, suspended: 0 };
   const make = () => {
@@ -27,7 +26,6 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('preparing starts the sound once, before anything has to play', () => {
   const { asked, make } = fakeContext();
-  // (Put to rest soon after: left at its usual half minute, the timer would keep the test run waiting that long.)
   const sound = createSound({ context: make, restAfterMs: 20 });
   assert.equal(asked.made, 0, 'nothing is started until it is likely to be wanted');
   sound.prepare();
@@ -52,7 +50,7 @@ test('the sound is put to rest when none has played for a while, and woken by th
   sound.prepare();
   assert.equal(asked.resumed, 2, 'and woken');
   await wait(10);
-  sound.prepare(); // still wanted: the rest is put off
+  sound.prepare();
   await wait(15);
   assert.equal(asked.suspended, 1, 'not put to rest while it is being used');
   await wait(40);

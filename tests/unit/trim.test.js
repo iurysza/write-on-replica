@@ -5,8 +5,6 @@ import { countWords } from '../../web/src/doc/text.ts';
 
 const cutTexts = (original, result) => result.runs.map((r) => original.slice(r.start, r.end));
 
-// --- tokens -------------------------------------------------------------------------------
-
 test('tokens are words, runs of whitespace, and single marks', () => {
   assert.deepEqual(tokenize('say, which'), ['say', ',', ' ', 'which']);
   assert.deepEqual(tokenize('a  b'), ['a', '  ', 'b']);
@@ -24,8 +22,6 @@ test('tokens join back into the text', () => {
   const text = 'It’s (mostly) fine — really!  Trust me…';
   assert.equal(tokenize(text).join(''), text);
 });
-
-// --- alignment ----------------------------------------------------------------------------
 
 test('a clause removed from the middle is one cut, comma included', () => {
   const original = 'It is, in my view, a good idea.';
@@ -113,8 +109,6 @@ test('a reworded paragraph is refused', () => {
   assert.equal(alignDeletion('It is a good idea.', 'A good idea it is.'), null);
 });
 
-// Found in review: the model's whole word used to be taken for the capital, apostrophe and
-// all, and "Make the cuts" then lost its place in the paragraph and dropped the rest of it.
 test('a capital is the first letter’s and nothing else of the word is the model’s', () => {
   const straight = alignDeletion("Honestly, it's fine.", 'It’s fine.');
   assert.deepEqual(straight.caseFixes, [{ start: 10, end: 14, text: "It's", run: 0 }], 'the writer’s own apostrophe stays');
@@ -153,8 +147,6 @@ test('a case fix is only applied with the cut it belongs to', () => {
   assert.equal(applyCuts(original, [result.runs[0]], result.caseFixes), 'The plan works and really it lasts.');
 });
 
-// --- counting -----------------------------------------------------------------------------
-
 test('wordStats counts the text before and after the cuts', () => {
   const original = 'This is really quite a very good and honestly useful idea.';
   const result = alignDeletion(original, 'This is a good and useful idea.');
@@ -167,14 +159,6 @@ test('percentChange is the rounded change shown on the card', () => {
   assert.equal(percentChange(100, 100), 0);
   assert.equal(percentChange(0, 0), 0);
 });
-
-// --- a sentence at a time -----------------------------------------------------------------
-//
-// A trim is not asked for by amount. The model is shown the piece a sentence at a time and
-// says of each how much the piece needs it and what words it could lose; how much then goes
-// is counted here. (Asked to count for itself, the model the app was built against spent a
-// minute or more of thought on each level, and on a 500-word draft came back with a twelfth
-// cut where half was asked.)
 
 const SHORT = [
   { n: 1, text: 'So the first one opens.  It is, in my view, the longer of the two. A third ends it!' },
@@ -222,7 +206,6 @@ const PIECE = Array.from({ length: 10 }, (_, i) => ({
   text: `Paragraph ${i + 1} opens with really quite ten words in it by now. Paragraph ${i + 1} sentence two has ten words in it too.`,
 }));
 const NEEDS = [2, 3, 4, 5, 2, 3, 4, 5, 2, 3];
-/** What the model is taken to have said of PIECE, as the parser hands it on. */
 const said = (paragraphs = PIECE, needs = NEEDS) =>
   trimUnits(paragraphs).map((unit) => {
     const opens = unit.text.includes('really quite ');
@@ -230,14 +213,12 @@ const said = (paragraphs = PIECE, needs = NEEDS) =>
     return { s: unit.s, n: unit.n, start: unit.start, end: unit.end, need: opens ? 5 : needs[unit.n - 1], ...cuts };
   });
 const TOTAL = PIECE.reduce((sum, p) => sum + countWords(p.text), 0);
-/** The piece with the chosen cuts made, a paragraph to a line. */
 const after = (paragraphs, items) =>
   paragraphs.map((p) => {
     const item = items.find((made) => made.n === p.n);
     return item ? applyCuts(p.text, item.runs, item.caseFixes) : p.text;
   });
 const wordsLeft = (paragraphs, items) => after(paragraphs, items).reduce((sum, text) => sum + countWords(text), 0);
-/** The paragraphs whose second sentence has gone. */
 const gone = (items) => after(PIECE, items).flatMap((text, i) => (text.includes('sentence two') ? [] : [i + 1]));
 const tightened = (items) => after(PIECE, items).flatMap((text, i) => (text.includes('really quite') ? [] : [i + 1]));
 
@@ -256,11 +237,9 @@ test('a light trim takes only what sentences could lose, spread through the piec
 });
 
 test('when that is not enough, sentences go: the ones the piece needs least first', () => {
-  // All the padding is 20 words. A fifth is 44: 24 more, from the three sentences needed least.
   const fifth = chooseCuts(PIECE, said(), { percent: 20 });
   assert.deepEqual(tightened(fifth), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'all the padding goes first');
   assert.ok(gone(fifth).length === 2 && gone(fifth).every((n) => NEEDS[n - 1] === 2), `then sentences the piece needs least: ${gone(fifth)}`);
-  // 30% is 66: the three needed least, and some of those needed a little more.
   const third = chooseCuts(PIECE, said(), { percent: 30 });
   assert.deepEqual(gone(third).filter((n) => NEEDS[n - 1] === 2), [1, 5, 9], 'all of the least needed');
   assert.ok(gone(third).some((n) => NEEDS[n - 1] === 3) && gone(third).every((n) => NEEDS[n - 1] <= 3), `and then the next: ${gone(third)}`);
@@ -274,13 +253,10 @@ test('what is cut comes to what was asked for, to within a sentence', () => {
 });
 
 test('the amount can be reckoned on more words than were offered', () => {
-  // Headings are not offered, but their words count on the card: a tenth of 300 is 30.
   const cut = TOTAL - wordsLeft(PIECE, chooseCuts(PIECE, said(), { percent: 10, of: 300 }));
   assert.ok(Math.abs(cut - 30) <= 6, `${cut}`);
 });
 
-// Found with the real model: of the welcome piece's fifteen sentences it once said the piece
-// did not work without eight, and "Cut in half" came to 29%, the same as "Even sharper".
 test('a sentence the piece does not work without goes last, and only to make up the amount', () => {
   const most = chooseCuts(PIECE, said(), { percent: 45 });
   assert.deepEqual(gone(most), [1, 2, 3, 5, 6, 7, 9, 10], 'at 45% everything else has gone, and that is enough');
@@ -314,7 +290,6 @@ test('a capital goes with the cut that calls for it, and with no other', () => {
   ];
   const [item] = chooseCuts(two, found, { percent: 50 });
   assert.equal(applyCuts(two[0].text, item.runs, item.caseFixes), 'It holds. It stays up.');
-  // Keep the first cut and the first sentence keeps its small letter.
   assert.equal(applyCuts(two[0].text, item.runs.slice(1), item.caseFixes), 'Really, it holds. It stays up.');
 });
 
@@ -331,8 +306,6 @@ test('a whole paragraph can go, but never the whole piece', () => {
   assert.equal(after(lines, all).filter((text) => text !== '').length, 1, 'asked for all of it, one line is left');
 });
 
-// --- found in review ----------------------------------------------------------------------
-
 /** A piece of one paragraph from sentences of the given lengths, and what is said of each: [words, need]. */
 const sized = (...sentences) => {
   const text = sentences.map(([words], i) => `Words ${Array.from({ length: words - 2 }, () => 'word').join(' ')} s${i + 1}.`).join(' ');
@@ -344,13 +317,10 @@ const sized = (...sentences) => {
 };
 
 test('no sentence goes while one the piece needs less still stands', () => {
-  // A tenth of these 100 words is 10. The sentence the piece is better without is 25 words,
-  // too many to come near; the 8-word one would, but the piece would be poorer without it.
   const { paragraphs, found, gone } = sized([30, 5], [25, 1], [37, 5], [8, 4]);
   assert.deepEqual(gone(chooseCuts(paragraphs, found, { percent: 10 })), [2], 'so the 25 words go, and the 8 stay');
   assert.deepEqual(gone(chooseCuts(paragraphs, found, { percent: 20, after: [10] })), [2]);
   assert.deepEqual(gone(chooseCuts(paragraphs, found, { percent: 30, after: [10, 20] })), [2, 4], 'the 8 go once nothing needed less is left, and 33 is nearer 30 than 25 is');
-  // The same with the amount the other way about: the least needed is small, and is not passed over.
   const other = sized([30, 5], [8, 1], [37, 5], [25, 4]);
   assert.deepEqual(other.gone(chooseCuts(other.paragraphs, other.found, { percent: 20 })), [2], 'a fifth is 20: the 8 go, and the 25, though nearer, are needed more');
 });
@@ -361,8 +331,6 @@ test('a level that would come to nothing takes the least there is to take', () =
 });
 
 test('each level holds what the lighter ones took', () => {
-  // Six sentences alike, every other one little needed: taken alone, a fifth would not pick
-  // the sentence a tenth picks.
   const { paragraphs, found, gone } = sized([10, 2], [10, 5], [10, 2], [10, 5], [10, 2], [10, 5]);
   const tenth = gone(chooseCuts(paragraphs, found, { percent: 10 }));
   const third = gone(chooseCuts(paragraphs, found, { percent: 30, after: [10, 20] }));
@@ -370,8 +338,6 @@ test('each level holds what the lighter ones took', () => {
   assert.deepEqual([tenth.length, third.length, half.length], [1, 2, 3], 'one sentence of six, then two, then three');
   assert.ok(tenth.every((s) => third.includes(s)) && third.every((s) => half.includes(s)), `${tenth} | ${third} | ${half}`);
   assert.deepEqual(half, [1, 3, 5], 'and none the piece does not work without, while there are others to take');
-  // And through the fixture above, with padding in play: each level's text is the level
-  // before's with more gone.
   const chain = [10, 20, 30, 50].map((percent, i, all) => after(PIECE, chooseCuts(PIECE, said(), { percent, after: all.slice(0, i) })));
   for (let i = 1; i < chain.length; i++) {
     chain[i].forEach((text, k) => assert.ok(text === '' || alignDeletion(chain[i - 1][k], text), `paragraph ${k + 1} at level ${i + 1} is what it was at level ${i} with more deleted`));
@@ -388,11 +354,9 @@ test('a sentence that may not go, because it is all there is, can still lose its
 });
 
 test('only a trim to half takes a sentence the piece does not work without, and then only one that is wanted whole', () => {
-  // 60 words, all said to be needed. The lighter levels take nothing; half takes three.
   const all = sized([10, 5], [10, 5], [10, 5], [10, 5], [10, 5], [10, 5]);
   for (const percent of [10, 20, 30]) assert.deepEqual(all.gone(chooseCuts(all.paragraphs, all.found, { percent })), [], `${percent}%`);
   assert.deepEqual(all.gone(chooseCuts(all.paragraphs, all.found, { percent: 50, after: [10, 20, 30] })), [2, 4, 6]);
-  // 100 words: 8 to be had from a sentence needed less, the rest said to be needed.
   const some = sized([40, 5], [8, 2], [40, 5], [12, 5]);
   assert.deepEqual(some.gone(chooseCuts(some.paragraphs, some.found, { percent: 30 })), [2], 'short of 30%, and the 12 words are not taken to make it up');
   assert.deepEqual(some.gone(chooseCuts(some.paragraphs, some.found, { percent: 50 })), [2, 4], 'for half they are; the sentences of 40 are more than is still wanted, and stay');
@@ -400,17 +364,13 @@ test('only a trim to half takes a sentence the piece does not work without, and 
 
 test('with nothing said, nothing is chosen', () => {
   assert.deepEqual(chooseCuts(PIECE, [], { percent: 50 }), []);
-  // Sentences the model does not speak of are not the app's to cut.
   assert.deepEqual(chooseCuts(PIECE, said().slice(0, 1).map((item) => ({ ...item, runs: [], caseFixes: [], need: 5 })), { percent: 0 }), []);
 });
 
-// While the answer is still arriving nothing can be counted. What shows meanwhile is chosen
-// sentence by sentence, so that a passage once faded is not unfaded by what arrives after it.
 test('before the whole answer is in, each sentence is judged by itself', () => {
   const whole = chooseCuts(PIECE, said(), { depth: 2 });
   assert.deepEqual(tightened(whole), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual(gone(whole), [1, 5, 9], 'to a depth of 2: the padding, and the sentences needed least');
-  // Each cut as the paragraph and the stretch of it, and the sentence it lies in.
   const units = trimUnits(PIECE);
   const cuts = (items) => items.flatMap((item) => item.runs.map((run) => ({ at: `${item.n}:${run.start}-${run.end}`, s: units.find((unit) => unit.n === item.n && run.start >= unit.start && run.end <= unit.end).s })));
   for (const arrived of [1, 2, 7, 13]) {

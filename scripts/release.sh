@@ -45,7 +45,6 @@ case "$LEVEL" in
 esac
 ! git rev-parse -q --verify "refs/tags/v$NEXT" >/dev/null || fail "v$NEXT is tagged already"
 
-# The two numbers in Info.plist, and what is under "Unreleased" made the new version's.
 python3 -I - "$PLIST" CHANGELOG.md "$NEXT" "$((BUILD + 1))" "$(date +%Y-%m-%d)" <<'EOF'
 import re, sys
 plist, changelog, version, build, day = sys.argv[1:]

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sampleState } from '../../web/src/sample.ts';
 
-// The sample is hand-written HTML in the file format, so a small regex reader is enough here.
 function groupElements(html) {
   const found = [];
   const re = /<(p|span) data-vid="([0-9a-z]{7})">([\s\S]*?)<\/\1>/g;
