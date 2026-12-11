@@ -11,7 +11,6 @@ import Security
 /// The new copy goes in on the way out, when the app quits as Quit would have it quit
 /// (AppDelegate). The app is then opened again, with the documents that were open.
 final class Updates {
-    /// A version as Semantic Versioning writes one: major, minor and patch.
     struct Version: Comparable, CustomStringConvertible {
         let numbers: [Int]
 
@@ -25,55 +24,43 @@ final class Updates {
         var description: String { numbers.map(String.init).joined(separator: ".") }
     }
 
-    /// The latest release, as GitHub describes it.
     struct Release {
         let version: Version
         let zip: URL
-        /// What the release notes say changed, one line to each change.
         let notes: [String]
     }
 
-    /// A later version, downloaded and checked, waiting in a folder of its own.
     struct Staged {
         let app: URL
         let folder: URL
     }
 
     enum Outcome {
-        /// Nothing later: GitHub's latest release is this version, or an earlier one.
         case current(Version)
-        /// A later version, the one that was to be skipped. Nothing was downloaded.
         case skipped(Version)
         case ready(Release, Staged)
         case failed(String, detail: String)
         case canceled
     }
 
-    /// What updating goes by in the copy that runs. A scripted run may say otherwise.
     struct Copy {
         var bundle: URL
         var version: Version?
-        /// Where the build came from, as scripts/build-app.sh wrote it down (WriteOnSource).
         var source: String?
         var adHoc: Bool
         var requirement: SecRequirement?
     }
 
     var copy: Copy
-    /// Where the app asks for the latest release.
     var feed: URL?
     private(set) var busy = false
-    /// A scripted run never opens the app again: it notes what it would have opened.
     private(set) var reopened: [String: Any]?
     private let scripted: Bool
     private let session: URLSession
     private var running: Task<Void, Never>?
 
-    /// The most a zip may be. A release's is under 2 MB.
     static let largest = 100_000_000
 
-    /// - Parameter scripted: a UI test run. It asks for updates where WRITEON_UPDATES_URL says,
-    ///   only on this Mac, and does not open the app again.
     init(scripted: Bool, bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) {
         self.scripted = scripted
         let info = bundle.infoDictionary ?? [:]
@@ -94,7 +81,6 @@ final class Updates {
         session = URLSession(configuration: configuration, delegate: Redirects(allowed: { [scripted] in Self.allowed($0, scripted: scripted) }), delegateQueue: nil)
     }
 
-    /// Why this copy cannot update itself, as a person would be told it; nil if it can.
     func whyNot() -> String? {
         guard let version = copy.version, copy.source == "v\(version)" else {
             let built = copy.source.map { " (\($0.hasPrefix("v") ? String($0.dropFirst()) : $0))" } ?? ""
@@ -115,19 +101,12 @@ final class Updates {
         return nil
     }
 
-    // MARK: Checking
-
-    /// Asks for the latest release and, if it is later, downloads and checks it, unless it is
-    /// the version `skipping` names. `note` says what is under way as it changes; `done` gets
-    /// the outcome. Both on the main thread, where a window may be shown: the check itself
-    /// runs on another.
     func check(skipping: Version? = nil, note: @escaping @MainActor (String) -> Void, then done: @escaping @MainActor (Outcome) -> Void) {
         guard !busy else { return }
         busy = true
         running = Task { @MainActor [weak self] in
             guard let self else { return }
             var outcome = await self.checking(skipping: skipping, note)
-            // Called off after the last check point: what was staged goes, and nothing is offered.
             if Task.isCancelled, case .ready(_, let staged) = outcome {
                 self.discard(staged)
                 outcome = .canceled
@@ -158,7 +137,6 @@ final class Updates {
         }
     }
 
-    /// What GitHub says of the latest release.
     private func latest(from feed: URL) async throws -> Release {
         guard Self.allowed(feed, scripted: scripted) else { throw Failure(offLimits(feed)) }
         var request = URLRequest(url: feed)
@@ -204,8 +182,6 @@ final class Updates {
             let size = (try? files.attributesOfItem(atPath: zip.path)[.size] as? Int) ?? 0
             guard size <= Self.largest else { throw Failure("The update was not installed.", detail: "Its zip is \(size / 1_000_000) MB, which is far more than a release of Write On.") }
             let unpacked = folder.appendingPathComponent("unpacked", isDirectory: true)
-            // Cancel holds in every phase, unpacking and checking too: a cancelled check never
-            // comes back ready (Finding 18 / B3).
             try Task.checkCancellation()
             try await Self.unzip(zip, into: unpacked)
             try Task.checkCancellation()
@@ -224,7 +200,6 @@ final class Updates {
         }
     }
 
-    /// The app in the zip is the release's version, a later one, and signed as this copy is.
     private func verify(_ app: URL, as release: Release) async throws {
         let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
         let version = (info["CFBundleShortVersionString"] as? String).flatMap(Version.init)
@@ -233,7 +208,6 @@ final class Updates {
         }
         guard let requirement = copy.requirement else { throw Failure("The update was not installed.", detail: "This copy cannot read its own signature.") }
         try Task.checkCancellation()
-        // Off the main thread: every file of the app is read.
         let problem = await Task.detached(operation: { Self.problem(signing: app, against: requirement) }).value
         try Task.checkCancellation()
         if let problem {
@@ -241,10 +215,6 @@ final class Updates {
         }
     }
 
-    // MARK: Installing
-
-    /// Puts the new copy in this one's place. It replaces the whole of this copy at once, or
-    /// nothing of it.
     func install(_ staged: Staged) throws {
         defer { discard(staged) }
         _ = try FileManager.default.replaceItemAt(copy.bundle, withItemAt: staged.app)
@@ -256,7 +226,6 @@ final class Updates {
         try? FileManager.default.removeItem(at: staged.folder)
     }
 
-    /// Opens the app again, with `files`, once this process has ended. A scripted run notes it.
     func reopen(with files: [URL]) {
         guard !scripted else {
             reopened = ["app": copy.bundle.path, "files": files.map(\.lastPathComponent)]
@@ -268,7 +237,6 @@ final class Updates {
         try? helper.run()
     }
 
-    /// Waits up to a minute for the app to end, then opens it, with the files it was given.
     private static let reopening = """
         pid=$1 app=$2
         shift 2
@@ -281,8 +249,6 @@ final class Updates {
         exec /usr/bin/open -a "$app" "$@"
         """
 
-    // MARK: Pieces
-
     private struct Failure: Error {
         let message: String
         let detail: String
@@ -292,7 +258,6 @@ final class Updates {
         }
     }
 
-    /// Runs a request, and puts a failure to reach GitHub as a person would read it.
     private func reach<T>(_ request: () async throws -> T) async throws -> T {
         do {
             return try await request()
@@ -301,7 +266,6 @@ final class Updates {
         }
     }
 
-    /// An answer other than 200, as a failure.
     private static func refusal(_ response: URLResponse, of what: String) -> Failure? {
         guard let http = response as? HTTPURLResponse else { return Failure("GitHub did not \(what).") }
         guard http.statusCode != 200 else { return nil }
@@ -313,13 +277,10 @@ final class Updates {
         scripted ? AIClient.offLimits : "Write On asks for updates only over https, and \(url.host ?? "this address") is not."
     }
 
-    /// Where a request may go: in a scripted run only this Mac, otherwise only https.
     static func allowed(_ url: URL, scripted: Bool) -> Bool {
         scripted ? AIClient.isOnThisMac(url) : url.scheme?.lowercased() == "https"
     }
 
-    /// GitHub sends a download on to where it is kept. A redirect is followed only where a
-    /// request could go in the first place.
     private final class Redirects: NSObject, URLSessionTaskDelegate {
         let allowed: (URL) -> Bool
         init(allowed: @escaping (URL) -> Bool) {
@@ -330,7 +291,6 @@ final class Updates {
         }
     }
 
-    /// The release notes' "What changed", one line to each change.
     static func notes(from body: String?) -> [String] {
         var inChanges = false
         var found: [String] = []
@@ -344,7 +304,6 @@ final class Updates {
         return found
     }
 
-    /// Unpacks with ditto. Cancelling the check stops ditto at once.
     private static func unzip(_ zip: URL, into folder: URL) async throws {
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -362,7 +321,6 @@ final class Updates {
         }
     }
 
-    /// This process's signature: its designated requirement, and whether it is ad hoc.
     private static func ownSignature() -> (requirement: SecRequirement?, adHoc: Bool) {
         var running: SecCode?
         var code: SecStaticCode?
@@ -377,8 +335,6 @@ final class Updates {
         return (requirement, flags & SecCodeSignatureFlags.adhoc.rawValue != 0)
     }
 
-    /// What is wrong with the signature of the app at `url`, for a copy that holds to
-    /// `requirement`: nil if nothing is. Every half, every file and every link is checked.
     static func problem(signing url: URL, against requirement: SecRequirement) -> String? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return "it has no signature" }
@@ -387,7 +343,6 @@ final class Updates {
         let status = SecStaticCodeCheckValidityWithErrors(code, flags, requirement, &error)
         guard status != errSecSuccess else { return nil }
         _ = error?.takeRetainedValue()
-        // Security's own words for the status, as codesign gives them.
         return SecCopyErrorMessageString(status, nil) as String? ?? "status \(status)"
     }
 }

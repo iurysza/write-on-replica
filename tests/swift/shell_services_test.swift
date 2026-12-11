@@ -19,8 +19,6 @@ func expectEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String, li
     if actual != expected { failures.append("line \(line): \(message): expected \(expected), got \(actual)") }
 }
 
-// MARK: - M28 UpdateMachine
-
 func machine(at events: [UpdateEvent]) -> UpdateMachine {
     var m = UpdateMachine()
     for event in events { _ = m.apply(event) }
@@ -76,7 +74,6 @@ func testUpdateDeclineAndAbort() {
 }
 
 func testUpdateBlocksOverlap() {
-    // B14: an automatic check cannot start while a manual offer is up, nor the other way.
     for busy in [
         machine(at: [.startCheck(byItself: false)]),
         machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "3.0.0")]),
@@ -114,8 +111,6 @@ func testUpdateImpossibleTransitions() {
         }
     }
 }
-
-// MARK: - M29/M30 RequestDeduplicator
 
 typealias Dedup = RequestDeduplicator<String>
 
@@ -187,8 +182,6 @@ func testDedupEviction() {
     expect(isWait(inflight.begin(method: "review.comment", id: "long", now: t0)), "completed entries are evicted before one in flight")
 }
 
-// MARK: - M14 Credentials and the login-shell cache
-
 final class FailingSecret: SecretStore {
     var value: String?
     var fails = false
@@ -257,8 +250,6 @@ func testLoginShellFailures() {
     expectEqual(ok?["WRITEON_MODEL"], "m", "a shell that succeeds reads its variables")
 }
 
-// MARK: - M29 ControlServer socket lock (Finding 19 / B6)
-
 func connects(_ path: String) -> Bool {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return false }
@@ -306,7 +297,6 @@ func testSocketLock() {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
-/// Two requests with one id to a live server: the handler runs once, both get its answer.
 func testServerDedup() {
     let dir = "/tmp/wo-dedup-\(getpid())"
     try? FileManager.default.removeItem(atPath: dir)
@@ -365,10 +355,6 @@ func testServerDedup() {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
-/// Runs a blocking call off the main thread while the main run loop turns (the server's
-/// handler runs on main).
-// MARK: - M31 settings generation
-
 func testSettingsGeneration() {
     let settings = AppSettings(defaults: nil)
     expectEqual(settings.generation, 0, "no change yet")
@@ -386,8 +372,6 @@ func testSettingsGeneration() {
     expectEqual(SettingsGeneration.keepable(["_generation": 4, "vim": true]).keys.sorted(), ["vim"], "keepable drops the generation")
 }
 
-// MARK: - M32 keybindings cache
-
 func testKeyBindingsCacheFirstRead() {
     var cache = KeyBindingsCache()
     let first = cache.read(disk: "{}")
@@ -403,7 +387,6 @@ func testKeyBindingsCacheFirstRead() {
 }
 
 func testKeyBindingsCacheWindowBReadsExternalEdit() {
-    // Window A read the file; it is edited on disk; window B opens and reads first (B7).
     var cache = KeyBindingsCache()
     _ = cache.read(disk: "{\"keys\":{}}")
     let b = cache.read(disk: "{\"keys\":{\"italic\":[\"F6\"]}}")
@@ -434,8 +417,6 @@ func testKeyBindingsReadAndDetectChange() {
     expect(!keys.syncFromDisk().changed, "the sync after it finds nothing new, but A was told already")
     expect(!keys.hasChanged, "nothing is pending")
 }
-
-// MARK: - M33 Shortcuts banner
 
 let sampleConflict = ShortcutsConflict(mode: "global", command: "lab", chord: "Ctrl+Shift+R", conflicts: [KeyBindingConflict(command: "read", label: "Read Mode", key: "Ctrl+Shift+R")])
 
@@ -485,8 +466,6 @@ func testBannerInvalidJSONClearsConflict() {
     expectEqual(m, .notice("kept"), "a file that reads leaves other notices alone")
 }
 
-// MARK: - M34 Shortcuts search & By Key lookup
-
 func testShortcutsFilterStateTransitions() {
     var f = ShortcutsFilterState.none
     expect(!f.isCapturingKey, "starts disarmed")
@@ -504,14 +483,12 @@ func testShortcutsFilterStateTransitions() {
     expectEqual(f.apply(.setText("")), [], "clearing text returns to none")
     expectEqual(f, .none, "none after empty text")
 
-    // Arm By Key from text filter clears search field and stops row recording.
     _ = f.apply(.setText("read"))
     expectEqual(f.apply(.toggleByKey), [.stopRowRecording, .clearSearchField], "toggleByKey from text clears search and stops recording")
     expectEqual(f, .byKey(chord: nil, armed: true), "armed waiting for chord")
     expect(f.isCapturingKey, "capturing key")
     expect(!f.hasActiveFilter, "no chord captured yet")
 
-    // Pressing keys stays armed for repeat lookups.
     expectEqual(f.apply(.capturedChord("Cmd+B")), [], "capture Cmd+B")
     expectEqual(f, .byKey(chord: "Cmd+B", armed: true), "chord set and stays armed")
     expect(f.hasActiveFilter, "captured chord is an active filter")
@@ -520,7 +497,6 @@ func testShortcutsFilterStateTransitions() {
     expectEqual(f.apply(.capturedChord("")), [], "empty chord ignored")
     expectEqual(f, .byKey(chord: "Cmd+W", armed: true), "empty chord leaves state unchanged")
 
-    // Disarming keeps captured chord; re-arming preserves chord and stops row recording.
     expectEqual(f.apply(.disarmByKey), [], "disarm keeps chord")
     expectEqual(f, .byKey(chord: "Cmd+W", armed: false), "disarmed with chord kept")
     expect(!f.isCapturingKey && f.hasActiveFilter, "disarmed but chord filter still active")
@@ -529,18 +505,15 @@ func testShortcutsFilterStateTransitions() {
     expectEqual(f.apply(.toggleByKey), [.stopRowRecording], "toggleByKey re-arms")
     expectEqual(f, .byKey(chord: "Cmd+W", armed: true), "re-armed with chord kept")
 
-    // Disarming with no chord normalizes to .none.
     f = .none
     expectEqual(f.apply(.toggleByKey), [.stopRowRecording], "arm from none")
     expectEqual(f.apply(.disarmByKey), [], "disarm with no chord")
     expectEqual(f, .none, "disarming with nil chord normalizes to .none")
 
-    // Clicking By Key again while armed with nil chord also normalizes to .none.
     _ = f.apply(.toggleByKey)
     expectEqual(f.apply(.toggleByKey), [], "second click disarms")
     expectEqual(f, .none, "back to .none")
 
-    // Typing while armed disarms and switches to text search.
     _ = f.apply(.toggleByKey)
     _ = f.apply(.capturedChord("Cmd+K"))
     expectEqual(f.apply(.setText("lab")), [], "typing disarms By Key")
@@ -548,7 +521,6 @@ func testShortcutsFilterStateTransitions() {
     expectEqual(f.apply(.clearFilter), [.clearSearchField], "clearFilter clears text search")
     expectEqual(f, .none, "cleared to none")
 
-    // Clear filter from armed By Key resets cleanly to .none.
     _ = f.apply(.toggleByKey)
     _ = f.apply(.capturedChord("Ctrl+/"))
     expectEqual(f.apply(.clearFilter), [], "clearFilter from byKey")
@@ -556,7 +528,6 @@ func testShortcutsFilterStateTransitions() {
 }
 
 func testShortcutsEscapePriorityLadder() {
-    // Full ladder: (1) recording -> (2) By Key -> (3) active filter -> (4) conflict -> (5) close.
     var banner = ShortcutsBannerState.recording(mode: "global", command: "bold")
     var filter = ShortcutsFilterState.byKey(chord: "Cmd+B", armed: false)
     expectEqual(
@@ -567,7 +538,6 @@ func testShortcutsEscapePriorityLadder() {
     expectEqual(banner, .idle, "recording ended")
     expectEqual(filter, .byKey(chord: "Cmd+B", armed: false), "filter stays intact after cancelling recording")
 
-    // (2) By Key armed -> (3) chord filter -> (4) conflict -> (5) pass through.
     banner = .conflict(sampleConflict)
     filter = .byKey(chord: "Cmd+B", armed: true)
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .disarmedByKey, "priority 2: disarms By Key")
@@ -583,7 +553,6 @@ func testShortcutsEscapePriorityLadder() {
 
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .passThrough, "priority 5: closes Settings")
 
-    // Text filter + conflict: Escape clears text filter (and requests search field clear), then conflict, then closes.
     banner = .conflict(sampleConflict)
     filter = .text("read")
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .clearedFilter(clearSearchField: true), "text filter clears before conflict")
@@ -591,14 +560,12 @@ func testShortcutsEscapePriorityLadder() {
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .cancelledConflict(mode: "global", command: "lab"), "then conflict")
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .passThrough, "then closes")
 
-    // Armed By Key with no chord skips step 3 and goes straight to step 4 / step 5.
     banner = .idle
     filter = .byKey(chord: nil, armed: true)
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .disarmedByKey, "disarms armed empty By Key")
     expectEqual(filter, .none, "normalized to none")
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .passThrough, "next Escape closes Settings")
 
-    // Broken JSON still lets active filter clear on Escape, then closes Settings (never swallowed by invalidJSON).
     banner = .invalidJSON("broken")
     filter = .text("bold")
     expectEqual(ShortcutsEscape.handle(banner: &banner, filter: &filter), .clearedFilter(clearSearchField: true), "clears search even with invalid JSON")
@@ -631,7 +598,6 @@ func testShortcutsMatchingAndFiltering() {
     expectEqual(ids(.text("command+w")), ["close"], "matches alias via canonical parser")
     expectEqual(ids(.text("zzznomatch")), [], "no match returns empty")
 
-    // By Key exact chord lookup including multi-binding rows.
     expectEqual(ids(.byKey(chord: nil, armed: true)), ["bold", "ghost", "close", "text.untab", "lab.walk"], "armed with no chord shows all")
     expectEqual(ids(.byKey(chord: "Cmd+B", armed: true)), ["bold"], "By Key Cmd+B matches multi-binding Bold")
     expectEqual(ids(.byKey(chord: "Ctrl+B", armed: true)), ["bold"], "By Key Ctrl+B also matches multi-binding Bold")
@@ -640,7 +606,6 @@ func testShortcutsMatchingAndFiltering() {
     expectEqual(ids(.byKey(chord: "Shift+Tab", armed: true)), ["text.untab"], "By Key Shift+Tab matches Outdent")
     expectEqual(ids(.byKey(chord: "Cmd+W", armed: true)), ["close"], "By Key Cmd+W matches Close")
 
-    // Empty state copy.
     expectEqual(KeyBindingsRules.emptyMessage(catalogEmpty: true, filter: .none), "Loading commands…", "loading message when catalog empty")
     expectEqual(KeyBindingsRules.emptyMessage(catalogEmpty: false, filter: .text("nope")), "No matching shortcuts.", "text empty state")
     expectEqual(KeyBindingsRules.emptyMessage(catalogEmpty: false, filter: .byKey(chord: "Cmd+Shift+9", armed: true)), "No command bound to ⇧⌘9.", "unbound chord empty state")

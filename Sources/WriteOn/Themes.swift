@@ -11,7 +11,6 @@ struct Theme: Equatable {
     struct RGB: Equatable {
         let red: Double, green: Double, blue: Double
 
-        /// `#rrggbb` or `#rgb`.
         init?(hex: Any?) {
             guard let text = (hex as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), text.hasPrefix("#") else { return nil }
             var digits = Array(text.dropFirst())
@@ -30,7 +29,6 @@ struct Theme: Equatable {
 
         var parts: [Double] { [red, green, blue] }
 
-        /// This color with `amount` (0 to 1) of `over` on it.
         func mixed(with over: RGB, _ amount: Double) -> RGB {
             RGB(red + (over.red - red) * amount, green + (over.green - green) * amount, blue + (over.blue - blue) * amount)
         }
@@ -57,7 +55,6 @@ struct Theme: Equatable {
         var hex: String { String(format: "#%02x%02x%02x", Int(red.rounded()), Int(green.rounded()), Int(blue.rounded())) }
     }
 
-    /// The name of its file, without `.json`: what the settings keep.
     let id: String
     let name: String
     let kind: Kind
@@ -71,8 +68,6 @@ struct Theme: Equatable {
     static let required = ["bg", "text", "accent", "sentence-dot", "paragraph-dot", "lab"]
     static let optional = ["panel", "popover", "popover-edge", "edge", "dim-icon", "dim-text", "faint", "faint-lit", "tip", "lab-label", "lab-dash", "hover", "paragraph-bar", "ring"]
 
-    /// The app's own colors, for when its file cannot be read: the ground the window had
-    /// before there were themes.
     static let usual = Theme(id: usualID, name: "Write On", kind: .dark, colors: [
         "bg": RGB(5, 10, 28), "text": RGB(245, 209, 192), "accent": RGB(129, 124, 212),
         "sentence-dot": RGB(194, 154, 190), "paragraph-dot": RGB(200, 141, 108), "lab": RGB(200, 16, 66),
@@ -80,7 +75,6 @@ struct Theme: Equatable {
 
     var ground: RGB { colors["bg"] ?? Theme.usual.colors["bg"]! }
     var text: RGB { colors["text"] ?? Theme.usual.colors["text"]! }
-    /// The colors a theme is known by in a list: its ground, and what is written and drawn on it.
     var dots: [RGB] { ["accent", "sentence-dot", "paragraph-dot", "text"].compactMap { colors[$0] } }
 
     /// A theme, from what a file holds; nil if the file is not one (as `themeFrom` in web/src/theme.js).
@@ -138,8 +132,6 @@ struct Theme: Equatable {
         return ((1 - (1 - thin) * share) * 1000).rounded() / 1000
     }
 
-    /// Every theme in the page's `themes` folder, the app's own first and then by name,
-    /// the dark ones and the light ones each together. A file that is not a theme is left out.
     static func all(in webRoot: URL?) -> [Theme] {
         let folder = webRoot?.appendingPathComponent("themes", isDirectory: true)
         let files = folder.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) } ?? []
@@ -157,7 +149,6 @@ struct Theme: Equatable {
     }
 }
 
-/// Which of the two chosen themes the app is in.
 enum ThemeMode: String, CaseIterable {
     case light, dark, system
 
@@ -170,24 +161,18 @@ enum ThemeMode: String, CaseIterable {
     }
 }
 
-/// How a window looks: the theme it is in, and whether what is behind it shows through.
 struct WindowLook: Equatable {
     var theme = Theme.usual
     var translucent = false
-    /// 0 to 100.
     var strength = AppSettings.usualTranslucency
 
-    /// How solid the ground is, 0 to 1: wholly, unless the window is translucent.
     var ground: Double { translucent ? theme.ground(at: strength) : 1 }
     var appearance: NSAppearance? { NSAppearance(named: theme.kind == .dark ? .darkAqua : .aqua) }
 
-    /// What the page is told (web/src/features/theme.js).
     var told: [String: Any] { ["theme": theme.id, "translucent": translucent, "translucency": strength] }
 }
 
 extension AppSettings {
-    /// The theme chosen for the light look or the dark, among those there are: the usual
-    /// one of that kind if the chosen one is gone, and the app's own if there is none.
     func theme(_ kind: Theme.Kind, among themes: [Theme]) -> Theme {
         let chosen = kind == .dark ? themeDark : themeLight
         let usual = kind == .dark ? Theme.usualID : Theme.usualLightID
@@ -197,7 +182,6 @@ extension AppSettings {
             ?? Theme.usual
     }
 
-    /// Which of the two the app is in, the system being in its dark look or not.
     func kind(systemIsDark: Bool) -> Theme.Kind {
         switch themeMode {
         case .light: return .light

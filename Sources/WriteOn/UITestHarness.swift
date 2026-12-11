@@ -1,8 +1,6 @@
 import AppKit
 import WebKit
 
-/// Options for a scripted UI run:
-/// `--ui-test <scenario.js> --out <dir> [--size WxH] [--zoom N] [--timeout S] [--ai mock] [--setting name=value]…`
 struct UITestOptions {
     let scenario: URL
     let output: URL
@@ -10,16 +8,10 @@ struct UITestOptions {
     var zoom: Double = 1
     var timeout: TimeInterval = 60
     var aiMock = false
-    /// `--ai live`: the run asks the real AI service, with the real key.
     var aiLive = false
-    /// `--ai-idle <seconds>`: how long the AI client waits on a silent stream, in place of its minute.
     var aiIdle: TimeInterval?
-    /// Interface settings the run starts with, as if left that way by an earlier launch.
     var settings: [String: Any] = [:]
-    /// Where the run keeps what the app keeps between launches (its drafts). Its own
-    /// folder unless it is given another's, to start where that run left off.
     var state: URL
-    /// Allow more than one real window in a scripted run (for multi-window scenarios).
     var multiWindow = false
 
     static func parse(_ arguments: [String]) -> UITestOptions? {
@@ -70,33 +62,25 @@ final class UITestHarness {
     private var eventNumber = 0
     private var finished = false
     private var rendersAtZoom = false
-    /// Times the run came to the front or took the keyboard. It never should; a run that
-    /// did has failed, whatever its scenario says.
     private var activations = 0
     private var keyGrabs = 0
-    /// The app's saved settings as the run found them. It is to leave them as they were.
     private let savedSettings = UITestHarness.savedSettingsNow()
 
     private static func savedSettingsNow() -> NSDictionary {
         (Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]) as NSDictionary
     }
 
-    /// The kinds of Mac the app's executable is built for, by the names `lipo` gives them.
     private static var builtFor: [String] {
         let names = [NSBundleExecutableArchitectureARM64: "arm64", NSBundleExecutableArchitectureX86_64: "x86_64"]
         return (Bundle.main.executableArchitectures ?? []).compactMap { names[$0.intValue] }.sorted()
     }
 
     private var nativeMenus = 0
-    /// Optional second headless document window opened by a scenario (test.secondWindow).
     private var extraWindow: DocumentWindowController?
-    // The scripted AI provider (`--ai mock`): what to answer next, and what was asked.
     private var aiScript: [String: Any] = [:]
     private var aiRequests: [[String: Any]] = []
     private var aiCanceled: Set<String> = []
-    /// Answers that wait for `test.ai { release: true }`.
     private var aiHeld: [() -> Void] = []
-    /// Optional semaphore holding `FileStore.ioQueue` for deterministic overlap scenarios.
     private var ioHold: DispatchSemaphore?
 
     init(options: UITestOptions, controller: DocumentWindowController, app: AppDelegate, answers: ScriptedAsking) {
@@ -108,8 +92,6 @@ final class UITestHarness {
 
     func start() {
         try? FileManager.default.createDirectory(at: options.output, withIntermediateDirectories: true)
-        // The run is set up never to come to the front. If it is brought there anyway, it
-        // steps back at once, so the keyboard returns to whatever had it, and the run fails.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.activations += 1
             NSApp.hide(nil)
@@ -167,8 +149,6 @@ final class UITestHarness {
             finish(ok: false, failures: ["cannot read the scenario: \(error.localizedDescription)"], logs: [])
         }
     }
-
-    // MARK: Bridge handlers
 
     private func registerHandlers() {
         let bridge = controller.bridge
@@ -253,8 +233,6 @@ final class UITestHarness {
         registerUpdates()
         registerAskShell()
         if options.aiLive { registerLoginShell() }
-        // What the run looks like from outside, for the scenario that checks it stays out
-        // of the way. These are the real states, not the ones simulated for the page.
         bridge.on("test.environment", sync: { [weak self] _ in
             guard let self else { return nil }
             let window = self.controller.window
@@ -273,35 +251,24 @@ final class UITestHarness {
                 "alpha": Double(window.alphaValue),
                 "ignoresMouse": window.ignoresMouseEvents,
                 "ownPasteboard": self.controller.pasteboard.name != NSPasteboard.general.name,
-                // The home folder the run sees, and where it would keep files under ~/Library.
-                // scripts/ui-test.sh gives each run a home of its own. (Saved settings are not
-                // files to the app: macOS keeps them for it, by its identifier, home or no home.)
                 "home": NSHomeDirectory(),
                 "support": FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path ?? NSNull(),
-                // The kinds of Mac the app is built for.
                 "architectures": Self.builtFor,
-                // Where the build came from, as git named it, and its commit (scripts/build-app.sh),
-                // and the version line About shows.
                 "source": info["WriteOnSource"] as? String ?? NSNull(),
                 "commit": info["WriteOnCommit"] as? String ?? NSNull(),
                 "about": "Version \(shown) (\(build))",
-                // The name macOS gives the app: in the app switcher and the Dock, and in Finder.
                 "name": NSRunningApplication.current.localizedName ?? NSNull(),
                 "finderName": FileManager.default.displayName(atPath: Bundle.main.bundlePath),
-                // And the short name, which the menu bar and About give.
                 "shortName": Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? NSNull(),
             ] as [String: Any]
         })
         bridge.on("test.done", sync: { [weak self] params in
             let failures = params["failures"] as? [String] ?? []
             let logs = params["logs"] as? [String] ?? []
-            // Answer the page first, then leave.
             DispatchQueue.main.async { self?.finish(ok: params["ok"] as? Bool ?? false, failures: failures, logs: logs) }
             return nil
         })
     }
-
-    // MARK: Settings
 
     /// test.settings { keychainFails?, key?, forget?, address?, format?, model?, pick?, sound?, textSize?, updates?, test?, environment?, picture? } -> what the
     /// Settings window shows afterward. Each change is made the way a person makes it: the
@@ -318,7 +285,6 @@ final class UITestHarness {
                 panel.refresh()
                 panel.showModels()
             }
-            // { keychainFails: true } has saving and forgetting a key fail, as a locked keychain would.
             if let fails = params["keychainFails"] as? Bool, let memory = self.app.credentials.saved as? MemorySecret {
                 memory.failure = fails ? .saveFailed(-25308) : nil
             }
@@ -332,7 +298,6 @@ final class UITestHarness {
                 send(panel.addressField)
             }
             if let format = params["format"] as? String {
-                // "auto" is the first choice; the others go by the name of the way.
                 let index = format == "auto" ? 0 : panel.formatPopup.indexOfItem(withRepresentedObject: format)
                 guard index >= 0 else { return reply(.failure(Bridge.Failure("test.settings knows no format called \(format)"))) }
                 panel.formatPopup.selectItem(at: index)
@@ -342,7 +307,6 @@ final class UITestHarness {
                 panel.modelField.stringValue = model
                 send(panel.modelField)
             }
-            // A model chosen from the list, as a person chooses one.
             if let pick = params["pick"] as? String { panel.modelField.selectItem(withObjectValue: pick) }
             if let sound = params["sound"] as? Bool {
                 panel.soundSwitch.state = sound ? .on : .off
@@ -360,15 +324,12 @@ final class UITestHarness {
                 guard let section = SettingsWindowController.Section(rawValue: name) else { return reply(.failure(Bridge.Failure("test.settings knows no section called \(name)"))) }
                 panel.show(section: section)
             }
-            // A font from the list in Settings, by the name it is listed under.
             if let font = params["font"] as? String {
                 let index = panel.fontPopup.indexOfItem(withRepresentedObject: font)
                 guard index >= 0 else { return reply(.failure(Bridge.Failure("test.settings lists no font called \(font)"))) }
                 panel.fontPopup.selectItem(at: index)
                 send(panel.fontPopup)
             }
-            // "Other…", and then in the chooser: what is typed in its field, the row taken,
-            // and Choose or Cancel.
             if params["otherFont"] as? Bool == true {
                 panel.fontPopup.selectItem(withTitle: "Other…")
                 send(panel.fontPopup)
@@ -377,8 +338,6 @@ final class UITestHarness {
                 panel.fontChooser.searchField.stringValue = typed
                 send(panel.fontChooser.searchField)
             }
-            // The keyboard in the chooser's field, as a person's keys reach it: through the
-            // field's own editor. `fontKeys` is typed, `fontReturn` is the Return key.
             if params["fontKeys"] != nil || params["fontReturn"] as? Bool == true {
                 let chooser = panel.fontChooser
                 chooser.window.makeFirstResponder(chooser.searchField)
@@ -401,7 +360,6 @@ final class UITestHarness {
             if params["fontChoose"] as? Bool == true { send(panel.fontChooser.chooseButton) }
             if params["fontCancel"] as? Bool == true { send(panel.fontChooser.cancelButton) }
             if params["revealKeys"] as? Bool == true { send(panel.revealButton) }
-            // The look the system is in, said by the run instead of asked of the Mac.
             if let dark = params["systemDark"] as? Bool { self.app.systemLookOverride = dark }
             if let mode = params["themeMode"] as? String {
                 guard let index = ThemeMode.allCases.firstIndex(where: { $0.rawValue == mode }) else { return reply(.failure(Bridge.Failure("test.settings knows no theme mode called \(mode)"))) }
@@ -413,7 +371,6 @@ final class UITestHarness {
                 panel.themeListControl.selectedSegment = list == "light" ? 0 : 1
                 send(panel.themeListControl)
             }
-            // A theme in the grid, clicked where it is drawn.
             if let theme = params["theme"] as? String {
                 let grid = panel.themeGrid
                 guard let index = grid.themes.firstIndex(where: { $0.id == theme }) else { return reply(.failure(Bridge.Failure("the grid shows no theme called \(theme)"))) }
@@ -424,7 +381,6 @@ final class UITestHarness {
                     grid.mouseDown(with: click)
                 }
             }
-            // An arrow or Home or End, the grid having the keyboard.
             if let key = params["themeKey"] as? String {
                 let keys: [String: Int] = ["left": NSLeftArrowFunctionKey, "right": NSRightArrowFunctionKey, "up": NSUpArrowFunctionKey, "down": NSDownArrowFunctionKey, "home": NSHomeFunctionKey, "end": NSEndFunctionKey]
                 guard let code = keys[key], let scalar = UnicodeScalar(code) else { return reply(.failure(Bridge.Failure("test.settings knows no key called \(key)"))) }
@@ -442,7 +398,6 @@ final class UITestHarness {
                 panel.strengthSlider.integerValue = strength
                 send(panel.strengthSlider)
             }
-            // Keys editor controls in Settings ▸ Shortcuts (Global app shortcuts only).
             let keysEditor = panel.shortcutsEditor
             if let scopeName = params["keysScope"] as? String {
                 guard scopeName == KeyBindingsRules.globalMode else {
@@ -553,7 +508,6 @@ final class UITestHarness {
                 panel.showModels()
             }
             if params["test"] as? Bool == true { send(panel.testButton) }
-            // The notes are filled in when the lookups and the test have come back.
             func answer() {
                 guard panel.pending == 0 else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: answer) }
                 let size = (params["size"] as? [NSNumber]).flatMap { $0.count == 2 ? NSSize(width: $0[0].doubleValue, height: $0[1].doubleValue) : nil }
@@ -659,8 +613,6 @@ final class UITestHarness {
         }
     }
 
-    // MARK: Updates
-
     /// test.updates { feed?, source?, adHoc?, automatic?, later? } -> { feed, whyNot, busy, reopened, bundle, version, source, signed, checkedAt, skipped }:
     /// what Check for Updates goes by, having first, if they are given, said where it asks
     /// (only this Mac, in a run) and what it takes this copy to be; whether it is at work;
@@ -695,8 +647,6 @@ final class UITestHarness {
             ] as [String: Any]
         })
     }
-
-    // MARK: The login shell
 
     /// test.loginShell -> { hasKey, hasAddress, ms }: whether the person's login shell has the
     /// key, as the app would find out when started from Finder. Never the key itself.
@@ -737,10 +687,6 @@ final class UITestHarness {
         }
     }
 
-    // MARK: The menu bar
-
-    /// A scripted run is never in front, so its menus are never on screen. A scenario reads
-    /// them and picks from them here, by the titles on the way: ["File", "Open Recent"].
     private func registerMenus() {
         let bridge = controller.bridge
         // test.menu { path } -> { items }: the menu there as it would open now.
@@ -777,9 +723,6 @@ final class UITestHarness {
 
     private func allows(_ item: NSMenuItem, target: NSObject) -> Bool {
         if let asks = target as? NSMenuItemValidation { return asks.validateMenuItem(item) }
-        // The web view is asked only what the app answers for itself: Undo and Redo. WebKit's
-        // own answers for the rest reach into the system (asked about the spelling items, it
-        // makes the spelling panels, whose places AppKit then saves in the app's settings).
         let ours = [#selector(EditorWebView.undo(_:)), #selector(EditorWebView.redo(_:))]
         if target === controller.webView, let action = item.action, ours.contains(action) {
             return controller.webView.validateUserInterfaceItem(item)
@@ -823,8 +766,6 @@ final class UITestHarness {
         ]
     }
 
-    /// Files, and the questions that go with them. A scenario's files live in the run's own
-    /// folder and are named without it.
     private func registerFiles() {
         let bridge = controller.bridge
         let folder = options.output
@@ -1049,7 +990,6 @@ final class UITestHarness {
                 "edited": self.controller.window.isDocumentEdited,
                 "hasDraft": self.controller.hasDraft,
                 "problem": self.controller.autosaveProblem ?? NSNull(),
-                // How far the page and the disk are (M3): the newest revision told of, and on disk.
                 "revision": self.controller.latestPageRevision,
                 "persistedRevision": self.controller.persistedRevision,
                 "title": self.controller.window.title,
@@ -1057,9 +997,7 @@ final class UITestHarness {
                 "recents": self.app.store.recents.map { $0.lastPathComponent },
                 "session": session,
                 "openWindows": openWindows,
-                // Windows closed with writes still queued, kept alive until those land (Finding 11).
                 "closingWindows": closingWindows,
-                // The kinds of file the app tells the system it opens, and how it ranks itself for them.
                 "opens": (Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []).map { type in
                     ["types": type["LSItemContentTypes"] ?? [String](), "role": type["CFBundleTypeRole"] ?? "", "rank": type["LSHandlerRank"] ?? ""]
                 },
@@ -1111,13 +1049,11 @@ final class UITestHarness {
                 "text": (try? String(contentsOf: target, encoding: .utf8)) ?? NSNull(),
             ] as [String: Any]
         })
-        // As Finder hands files over.
         bridge.on("test.openFiles", sync: { [weak self] params in
             guard let self, let names = params["names"] as? [String] else { throw Bridge.Failure("test.openFiles needs names") }
             self.app.application(NSApp, open: names.map { folder.appendingPathComponent($0) })
             return nil
         })
-        // Removes a file in the run's output folder (to test files deleted underneath).
         bridge.on("test.removeFile", sync: { params in
             guard let name = params["name"] as? String, !name.contains("/") else {
                 throw Bridge.Failure("test.removeFile needs a plain file name")
@@ -1125,7 +1061,6 @@ final class UITestHarness {
             try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             return nil
         })
-        // Writes a draft JSON file directly into the run's state/Drafts folder (e.g. old v1 format).
         bridge.on("test.writeDraft", sync: { [weak self] params in
             guard let self, let id = params["id"] as? String, !id.contains("/"),
                   let text = params["text"] as? String
@@ -1143,7 +1078,6 @@ final class UITestHarness {
             try data.write(to: draftsDir.appendingPathComponent(id).appendingPathExtension("json"), options: .atomic)
             return nil
         })
-        // Toggles real multi-window creation mid-scenario (e.g. so menubar.js can test File ▸ Close on a real window).
         bridge.on("test.multiWindow", sync: { [weak self] params in
             guard let self, let enabled = params["enabled"] as? Bool else {
                 throw Bridge.Failure("test.multiWindow needs enabled: true | false")
@@ -1151,7 +1085,6 @@ final class UITestHarness {
             self.app.allowsMultiWindow = enabled
             return nil
         })
-        // Pauses or resumes FileStore.ioQueue so a scenario can deterministically hold a write in flight.
         bridge.on("test.holdIO", sync: { [weak self] params in
             guard let self, let hold = params["hold"] as? Bool else {
                 throw Bridge.Failure("test.holdIO needs hold: true | false")
@@ -1169,7 +1102,6 @@ final class UITestHarness {
             }
             return nil
         })
-        // Triggers real AppDelegate lifecycle events (focus loss, Mac sleep) for flush tests.
         bridge.on("test.appEvent", sync: { [weak self] params in
             guard let self, let name = params["name"] as? String else { throw Bridge.Failure("test.appEvent needs a name") }
             let note = Notification(name: Notification.Name(name))
@@ -1180,7 +1112,6 @@ final class UITestHarness {
             }
             return nil
         })
-        // Drives secondary windows in `--multi-window` scenarios.
         bridge.on("test.window") { [weak self] params, reply in
             guard let self, let action = params["action"] as? String else {
                 return reply(.failure(Bridge.Failure("test.window needs an action")))
@@ -1232,7 +1163,6 @@ final class UITestHarness {
             let stay = params["stayTerminating"] as? Bool ?? false
             self.app.flushForQuit(restoreRunningAfter: !stay) { reply(.success(["quits": true] as [String: Any])) }
         }
-        // What the page would be given if it had to start over now.
         bridge.on("test.restart", sync: { [weak self] _ in
             self?.controller.takeStart()
         })
@@ -1272,11 +1202,9 @@ final class UITestHarness {
             return ["requests": self.aiRequests, "canceled": Array(self.aiCanceled)] as [String: Any]
         })
         scriptAI(on: controller)
-        // Every other window a scripted run opens asks the same scripted provider.
         app.onControllerMade = { [weak self] made in self?.scriptAI(on: made) }
     }
 
-    /// Answers `ai.start` and `ai.cancel` from `target`'s page with the scripted provider.
     private func scriptAI(on target: DocumentWindowController) {
         target.bridge.on("ai.start", sync: { [weak self] params in
             guard let self, let id = params["id"] as? String else { throw Bridge.Failure("ai.start needs an id") }
@@ -1316,7 +1244,6 @@ final class UITestHarness {
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
         if options.zoom != 1, !rendersAtZoom {
-            // Without the scale override the best available is the 1x page drawn larger.
             configuration.snapshotWidth = NSNumber(value: Double(webView.bounds.width) * options.zoom)
         }
         webView.takeSnapshot(with: configuration) { [weak self] image, error in
@@ -1337,11 +1264,6 @@ final class UITestHarness {
         }
     }
 
-    /// A snapshot is of the page alone, and in a translucent window the page has no ground.
-    /// So that such a picture can be judged, the theme's ground is put under it as thin as
-    /// the window has it, over a stand-in for what is behind the window: white, grey and
-    /// black bands, the lightest and darkest there could be. The blur itself is the
-    /// system's, and is not in the picture.
     private func underlaid(_ page: NSImage) -> NSImage {
         let look = controller.look
         guard look.translucent else { return page }
@@ -1367,7 +1289,6 @@ final class UITestHarness {
             guard let image = image?.cgImage(forProposedRect: nil, context: nil, hints: nil), image.width > 0, image.height > 0 else {
                 return reply(.failure(Bridge.Failure("cannot read pixels: \(error?.localizedDescription ?? "no image")")))
             }
-            // Drawn into the image's own color space, so the values are those a snapshot file holds.
             let width = image.width, height = image.height
             var bytes = [UInt8](repeating: 0, count: width * height * 4)
             let space = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
@@ -1403,10 +1324,6 @@ final class UITestHarness {
         }
     }
 
-    // MARK: Measuring
-
-    /// Runs `done` when the web process has drawn the page as it now is and this process
-    /// has taken that drawing in: the last step that is WebKit's before the window server.
     private func afterPresentation(_ done: @escaping () -> Void) {
         let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
         guard controller.webView.responds(to: selector) else { return DispatchQueue.main.async(execute: done) }
@@ -1444,7 +1361,6 @@ final class UITestHarness {
         return found
     }
 
-    /// When this process started, as nearly as it can tell.
     static let launched: Date = {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
@@ -1453,8 +1369,6 @@ final class UITestHarness {
         let began = info.kp_proc.p_starttime
         return Date(timeIntervalSince1970: Double(began.tv_sec) + Double(began.tv_usec) / 1_000_000)
     }()
-
-    // MARK: Native input
 
     private func modifiers(_ params: [String: Any]) -> NSEvent.ModifierFlags {
         var flags: NSEvent.ModifierFlags = []
@@ -1553,7 +1467,6 @@ final class UITestHarness {
             ignoring = ignoring.uppercased()
         }
         if control, key.isLetter, let scalar = key.charactersIgnoringModifiers.lowercased().unicodeScalars.first {
-            // Control turns a letter into its control character, as the keyboard does.
             characters = String(UnicodeScalar(UInt8(scalar.value & 0x1f)))
         }
 
@@ -1600,15 +1513,11 @@ final class UITestHarness {
         }
     }
 
-    // MARK: Finish
-
     private func finish(ok: Bool, failures: [String], logs: [String]) {
         guard !finished else { return }
         finished = true
         ioHold?.signal()
         ioHold = nil
-        // Whatever the scenario found, a run that came to the front or took the keyboard
-        // has disturbed someone, and that is a failure of the run.
         var intrusions: [String] = []
         if NSApp.keyWindow != nil { keyGrabs += 1 }
         if activations > 0 || NSApp.isActive { intrusions.append("the run came to the front (\(max(activations, 1)) time(s)); it must stay in the background") }
@@ -1642,7 +1551,7 @@ final class UITestHarness {
             second.window.close()
             extraWindow = nil
         }
-        controller.pasteboard.releaseGlobally() // the run's own, made for it
+        controller.pasteboard.releaseGlobally()
         app.stopControlServer()
         exit(passed ? 0 : 1)
     }
@@ -1703,17 +1612,11 @@ private struct KeyMap {
     }
 }
 
-/// Answers the shell's questions in a scripted run, as its scenario said to (`test.dialogs`),
-/// and keeps a list of what was asked. Nothing is ever shown. An answer is used for the
-/// next question of its kind; a question with no answer waiting is called off.
 final class ScriptedAsking: Asking {
     private let folder: URL
     private(set) var asked: [[String: Any]] = [] {
-        // Panels and alerts are AppKit's, which is to be used on the main thread only. A
-        // question asked from anywhere else would bring the real app down.
         didSet { if !Thread.isMainThread { offMain.append(asked.last?["kind"] as? String ?? "?") } }
     }
-    /// The kinds of the questions asked off the main thread. The run fails if there are any.
     private(set) var offMain: [String] = []
     var answers: [[String: Any]] = []
 
@@ -1721,7 +1624,6 @@ final class ScriptedAsking: Asking {
         self.folder = folder
     }
 
-    /// How long the answer just taken is to be in coming: `after` milliseconds, if it said so.
     private var wait: TimeInterval = 0
 
     private func take(_ kind: String) -> Any? {
@@ -1732,7 +1634,6 @@ final class ScriptedAsking: Asking {
         return value
     }
 
-    // A person takes a moment to answer, and so does this: never before the question returns.
     private func later(_ reply: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: reply)
     }

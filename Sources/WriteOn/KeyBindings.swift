@@ -10,24 +10,15 @@ final class KeyBindings {
     static let fileName = "keybindings.json"
 
     let fileURL: URL
-    /// The key each command shows in the menu bar, as the page wrote it ("Cmd+Shift+S"); "" for none.
     private(set) var menu: [String: String] = [:]
-    /// What in the file could not be used, as sentences.
     private(set) var problems: [String] = []
-    /// The runtime command catalog sent by the page (from web/src/keys/defaults.js and keymap).
     private(set) var catalog: [KeyBindingEntry] = []
-    /// Non-nil when keybindings.json on disk is not valid JSON (so the editor refuses to overwrite it).
     private(set) var invalidJson: String?
-    /// A file to start from, with every default in it. The page writes it, since it knows them.
     private var template: String?
-    /// The file's text as the pages were last given it, and its revision (M32).
     private var cache = KeyBindingsCache()
-    /// Goes up every time the text the pages are given changes (Finding 16 / B7).
     var revision: Int { cache.revision }
     private var reported: [String] = []
 
-    /// - Parameter directory: where a scripted run keeps the file. Left out, it is in the
-    ///   app's place in Application Support, beside the drafts.
     init(directory: URL? = nil) {
         if let directory {
             fileURL = directory.appendingPathComponent(Self.fileName)
@@ -49,22 +40,16 @@ final class KeyBindings {
 
     private var onDisk: String? { Self.readTextPreservingBOM(at: fileURL) }
 
-    /// The file's text for the page; nil if there is no file.
     func read() -> String? { readAndDetectChange().text }
 
-    /// The file's text for a page that asks for it (`keys.get`), and whether it is not what
-    /// the other pages were given: then they are to be told too (Finding 16 / B7). The first
-    /// read of the run is no change.
     func readAndDetectChange() -> KeyBindingsCache.Outcome {
         let outcome = cache.read(disk: onDisk)
         if outcome.changed { reResolveLocally(from: outcome.text) }
         return outcome
     }
 
-    /// Whether the file is no longer what the page was given.
     var hasChanged: Bool { cache.differs(from: onDisk) }
 
-    /// Takes what a page made of the file. Returns the problems that have not been told yet, if any.
     func resolved(_ params: [String: Any]) -> [String] {
         menu = (params["menu"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
         problems = params["problems"] as? [String] ?? []
@@ -73,31 +58,22 @@ final class KeyBindings {
         if let rawCatalog = params["catalog"] as? [[String: Any]] {
             catalog = rawCatalog.compactMap(KeyBindingEntry.init(from:))
         }
-        // The page reads plain JSON; the shell, which writes the file, also refuses one that is
-        // not an object. Either verdict keeps the file from being written.
         invalidJson = params["invalidJson"] as? String ?? Self.unreadable(cache.handed)
         guard dialogProblems != reported else { return [] }
         reported = dialogProblems
         return dialogProblems
     }
 
-    /// Whether any known command currently has an override or ignored entry in keybindings.json.
     var hasCustomBindings: Bool {
         catalog.contains { $0.custom || $0.inFile || $0.problem != nil }
     }
 
-    /// Re-reads `keybindings.json` from disk synchronously if it changed since last read,
-    /// updating `catalog`, `menu` and `invalidJson` before any conflict check or write.
-    /// Returns `(true, text)` when the file differed from what was last handed out.
     func syncFromDisk() -> (changed: Bool, text: String?) {
         let outcome = cache.sync(disk: onDisk)
         if outcome.changed { reResolveLocally(from: outcome.text) }
         return (outcome.changed, outcome.text)
     }
 
-    /// Sets `command` in `mode` to `newKeys` (replacing any conflicting entries), writes
-    /// `keybindings.json` atomically while preserving comments and unknown entries, updates
-    /// the in-memory catalog and menu map, and returns the written text.
     func applySet(mode: String, command: String, keys newKeys: [String], replacing conflicts: [KeyBindingConflict]) throws -> String {
         let currentDisk = onDisk
         if cache.sync(disk: currentDisk).changed {
@@ -107,7 +83,6 @@ final class KeyBindings {
             throw JSONCEditor.Failure(message: invalidJson)
         }
         var updated = currentDisk
-        // Group conflicts by command so multiple conflicting keys on one command are removed together.
         var conflictsByCommand: [String: [KeyBindingConflict]] = [:]
         for conflict in conflicts { conflictsByCommand[conflict.command, default: []].append(conflict) }
         for otherCommand in conflictsByCommand.keys.sorted() {
@@ -137,7 +112,6 @@ final class KeyBindings {
         return finalText
     }
 
-    /// Clears `command` in `mode` (sets to `[]`, or removes override if default is already `[]`).
     func applyClear(mode: String, command: String) throws -> String? {
         if KeyBindingsRules.requiresKey(mode: mode, command: command) {
             let label = catalog.first { $0.mode == mode && $0.command == command }?.label ?? command
@@ -161,7 +135,6 @@ final class KeyBindings {
         return updated
     }
 
-    /// Resets `command` in `mode` back to its default keys by removing its entry from keybindings.json.
     func applyReset(mode: String, command: String) throws -> String? {
         let currentDisk = onDisk
         if cache.sync(disk: currentDisk).changed {
@@ -176,8 +149,6 @@ final class KeyBindings {
         return updated
     }
 
-    /// Resets all known Global app shortcuts back to defaults, preserving comments,
-    /// unknown entries, and any hand-edited mode entries in keybindings.json.
     func applyResetAll() throws -> String? {
         let currentDisk = onDisk
         if cache.sync(disk: currentDisk).changed {
@@ -196,7 +167,6 @@ final class KeyBindings {
         return updated
     }
 
-    /// Writes `text` atomically to `keybindings.json` and updates local state synchronously.
     private func write(_ text: String) throws {
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: fileURL, options: .atomic)
@@ -204,8 +174,6 @@ final class KeyBindings {
         reResolveLocally(from: text)
     }
 
-    /// Re-resolves `catalog` and `menu` locally from `text` (used right after an edit and
-    /// when reloading from disk with zero document windows open).
     func reResolveLocally(from text: String?) {
         do {
             let overrides = try JSONCEditor.readOverrides(text)
@@ -270,7 +238,6 @@ final class KeyBindings {
                     catalog[i].problem = rowProblems[cmd]
                 }
             }
-            // Update menu equivalents for global commands (single press a menu can display, Command preferred).
             var nextMenu = menu
             for entry in catalog where entry.mode == KeyBindingsRules.globalMode {
                 let single = entry.keys.filter(KeyBindingsRules.canShowInMenu)
@@ -283,7 +250,6 @@ final class KeyBindings {
         }
     }
 
-    /// Why the shell cannot edit `text`, or nil when it can.
     static func unreadable(_ text: String?) -> String? {
         do {
             _ = try JSONCEditor.readOverrides(text)
@@ -297,7 +263,6 @@ final class KeyBindings {
         "The file is not JSON, so none of it is used: \(error.localizedDescription)"
     }
 
-    /// Makes the file if there is none: every command with its default keys, commented out.
     func make() throws {
         guard !FileManager.default.fileExists(atPath: fileURL.path) else { return }
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -314,8 +279,6 @@ final class KeyBindings {
         return keys
     }()
 
-    /// A key as a menu item takes it. Nil for one the menu bar cannot have: several presses
-    /// in a row, or a plain character, which would be taken from the typing.
     static func equivalent(_ keys: String) -> (key: String, modifiers: NSEvent.ModifierFlags)? {
         guard !keys.isEmpty, !keys.contains(" ") else { return nil }
         var parts = keys == "+" || keys.hasSuffix("++") ? keys.dropLast().split(separator: "+").map(String.init) + ["+"] : keys.split(separator: "+").map(String.init)

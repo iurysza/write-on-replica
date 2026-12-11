@@ -1,11 +1,9 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Documents on disk: reading and writing them, the list of recent ones, and the drafts.
 final class FileStore {
     static let fileExtension = "md"
     static let markdown = UTType(filenameExtension: fileExtension, conformingTo: .plainText) ?? .plainText
-    /// The endings a Markdown file may have.
     static let markdownExtensions = ["md", "markdown"]
 
     /// What the Open panel lets be chosen: Markdown and plain text. What a Markdown file is
@@ -18,8 +16,6 @@ final class FileStore {
     }
 
     private static let ioKey = DispatchSpecificKey<Void>()
-    /// Serial queue for autosave disk I/O so typing never blocks on writes, and explicit
-    /// saves or flushes strictly follow any in-flight autosave.
     let ioQueue: DispatchQueue = {
         let queue = DispatchQueue(label: "dev.iurysouza.writeon.filestore", qos: .utility)
         queue.setSpecific(key: FileStore.ioKey, value: ())
@@ -29,13 +25,9 @@ final class FileStore {
     private let stateDirectory: URL
     private let draftsDirectory: URL
     private var sessionURL: URL { stateDirectory.appendingPathComponent("session.json") }
-    /// Whether recent documents are the system's list (the Apple menu, the Dock) or one
-    /// kept here, for a scripted run that must leave the system's alone.
     private let usesSystemRecents: Bool
     private var ownRecents: [URL] = []
 
-    /// - Parameter stateDirectory: where a scripted run keeps its drafts and session. Left
-    ///   out, they go in the app's place in Application Support.
     init(stateDirectory: URL? = nil) {
         if let stateDirectory {
             self.stateDirectory = stateDirectory
@@ -50,7 +42,6 @@ final class FileStore {
         }
     }
 
-    /// Runs `work` on the serial I/O queue, re-entering directly if already on it.
     func onIO<T>(_ work: () throws -> T) rethrows -> T {
         if DispatchQueue.getSpecific(key: Self.ioKey) != nil {
             return try work()
@@ -58,10 +49,6 @@ final class FileStore {
         return try ioQueue.sync(execute: work)
     }
 
-    // MARK: Documents
-
-    /// The file as text. UTF-8 is what the app writes; a file in another encoding that
-    /// declares itself is read as it is, and anything else as Latin-1 rather than refused.
     func read(_ url: URL) throws -> String {
         try onIO {
             let data = try Data(contentsOf: url)
@@ -72,9 +59,6 @@ final class FileStore {
         }
     }
 
-    /// Writes `text` to `url`, whole or not at all. A file already there keeps everything
-    /// but its text: who may read it, what Finder has attached to it (its tags, for one),
-    /// and, where `url` is a link, the link, which goes on pointing at the file written.
     func write(_ text: String, to url: URL) throws {
         try onIO {
             let data = Data(text.utf8)
@@ -93,9 +77,6 @@ final class FileStore {
         }
     }
 
-    /// Auto-saves `text` back to `url` only if the file still exists and has not been
-    /// changed underneath. On any problem (deleted, changed outside, read-only, volume gone)
-    /// keeps `fallback` in the app's own Drafts folder so no text is ever lost.
     func autosave(_ text: String, to url: URL, expecting knownText: String?, fallback: Draft) -> FileAutosaveOutcome {
         onIO {
             let target = url.resolvingSymlinksInPath()
@@ -126,8 +107,6 @@ final class FileStore {
         }
     }
 
-    // MARK: Recent documents
-
     var recents: [URL] {
         usesSystemRecents ? NSDocumentController.shared.recentDocumentURLs : ownRecents
     }
@@ -149,13 +128,10 @@ final class FileStore {
         }
     }
 
-    // MARK: Drafts
-
     private func draftURL(_ id: String) -> URL {
         draftsDirectory.appendingPathComponent(id).appendingPathExtension("json")
     }
 
-    /// Keeps `draft`, replacing the one kept before under the same id.
     func keep(_ draft: Draft) {
         onIO {
             var record: [String: Any] = ["version": 1, "name": draft.name, "text": draft.text, "closed": draft.closed]
@@ -196,7 +172,6 @@ final class FileStore {
         }
     }
 
-    /// Every draft there is, oldest first. What cannot be read is passed over and left.
     func drafts() -> [Draft] {
         onIO {
             let keys: [URLResourceKey] = [.contentModificationDateKey]
@@ -208,12 +183,9 @@ final class FileStore {
         }
     }
 
-    /// Drafts the person closed on purpose, newest first, for Open Recent ▸ Drafts.
     func closedDrafts() -> [Draft] {
         drafts().filter { $0.closed }.sorted { $0.updatedAt > $1.updatedAt }
     }
-
-    // MARK: Session
 
     /// Writes session.json. `wait: false` queues it behind the writes already on the I/O queue
     /// instead of holding the main thread for them (a window closing while a slow write runs).
@@ -256,27 +228,19 @@ final class FileStore {
     }
 }
 
-// MARK: - Asking
-
 protocol Asking: AnyObject {
-    /// - Parameter suggested: a file name, with its extension.
     func whereToSave(suggested: String, in directory: URL?, for window: NSWindow?, then reply: @escaping (URL?) -> Void)
     func whatToOpen(for window: NSWindow?, then reply: @escaping ([URL]) -> Void)
-    /// The file `name` is no longer as this window last read or wrote it. Write over it?
     func whetherToReplace(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void)
     /// The page of `name` has not handed over its last edits while the window closes.
     /// Close without them (true), or keep waiting (false)?
     func whetherToCloseUnresponsive(_ name: String, for window: NSWindow?, then reply: @escaping (Bool) -> Void)
     func tell(_ message: String, detail: String, for window: NSWindow?)
-    /// Tells the person something that is not a warning.
     func inform(_ message: String, detail: String, for window: NSWindow?)
-    /// Says what is under way, with a way to call it off. nil puts the note away.
     func working(_ note: String?, cancel: (() -> Void)?)
-    /// A later version is downloaded and checked. Install it? Installing it is quitting.
     func whetherToUpdate(to version: String, from current: String, notes: [String], then reply: @escaping (Bool) -> Void)
 }
 
-/// The standard panels and alerts, as sheets on the window they concern.
 final class Panels: Asking {
     func whereToSave(suggested: String, in directory: URL?, for window: NSWindow?, then reply: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
@@ -293,7 +257,6 @@ final class Panels: Asking {
         panel.allowedContentTypes = FileStore.openableTypes()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        // Not a sheet: what is chosen may well open in a window of its own.
         panel.begin { reply($0 == .OK ? panel.urls : []) }
     }
 
@@ -382,10 +345,7 @@ final class Panels: Asking {
     }
 }
 
-/// A small window that says what is under way, with a spinner, and Cancel to call it off.
 private final class WorkingPanel: NSPanel {
-    /// Where the panel is: hidden, at work (Cancel armed), or calling off (Cancel spent).
-    /// Once Cancel is clicked, later notes neither re-enable it nor re-arm it (Finding 18 / B3).
     enum Phase: Equatable {
         case hidden
         case working
@@ -426,14 +386,12 @@ private final class WorkingPanel: NSPanel {
             self.cancel = cancel
             button.isEnabled = true
         case .cancelling:
-            // Already called off: the note says so, and Cancel stays spent.
             break
         }
         if !isVisible { center() }
         makeKeyAndOrderFront(nil)
     }
 
-    /// The work is over: the next check starts clean.
     func finish() {
         phase = .hidden
         cancel = nil

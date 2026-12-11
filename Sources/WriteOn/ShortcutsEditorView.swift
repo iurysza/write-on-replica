@@ -1,17 +1,10 @@
 import AppKit
 
-/// The Settings window itself: routes every keyDown and key equivalent to the active
-/// shortcut recorder or By Key lookup capture while listening, so pressing Cmd+W, Cmd+Q,
-/// Cmd+C, Tab or Escape never closes the window, fires a menu item, or moves focus away.
 final class SettingsWindow: NSWindow {
     weak var activeRecorder: KeyRecorderControl?
-    /// Captures all keyDown / key equivalents while "By Key" shortcut lookup is armed.
     var keyCaptureHandler: ((NSEvent) -> Void)?
-    /// Handles Cmd+F when neither recording nor capturing By Key (focuses Shortcuts search).
     var onFind: (() -> Bool)?
-    /// Handles Escape when not recording (disarm By Key, clear filter, cancel conflict, or close).
     var onEscape: (() -> Bool)?
-    /// Called when the window resigns key (cancels recording and disarms By Key).
     var onResignKey: (() -> Void)?
 
     var isCapturingKey: Bool {
@@ -76,11 +69,6 @@ final class SettingsWindow: NSWindow {
     }
 }
 
-// MARK: - KeyRecorderControl
-
-/// A focusable shortcut pill: shows a command's current key(s), enters recording mode on
-/// click or Space/Return, captures the next key press, clears on Backspace/Delete, and
-/// moves between rows on Up/Down arrows.
 final class KeyRecorderControl: NSView {
     let mode: String
     let command: String
@@ -276,7 +264,6 @@ final class KeyRecorderControl: NSView {
         attr.draw(at: origin)
     }
 
-    // VoiceOver accessibility
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityLabel() -> String? { commandLabel }
@@ -288,13 +275,6 @@ final class KeyRecorderControl: NSView {
     }
 }
 
-// MARK: - ShortcutsEditorView
-
-/// The Global app shortcuts editor inside Settings ▸ Shortcuts: Reset All button, live
-/// search and By Key lookup filter bar, inline conflict/refusal banner, and grouped Global
-/// command rows built dynamically from the runtime catalog (defaults.js + keymap). Vim
-/// motions are fixed ("Vim is Vim") and not edited here; existing keybindings.json mode
-/// overrides remain backwards-compatible.
 final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
     final class CommandRow {
         var entry: KeyBindingEntry
@@ -339,16 +319,10 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
     private(set) var catalog: [KeyBindingEntry] = []
     private(set) var rows: [CommandRow] = []
     private var groupSections: [GroupSection] = []
-    /// What the editor is in the middle of: the one source of truth for the recorder, the
-    /// conflict, the notice and a broken file (M33, Finding 23 / B10).
     private(set) var bannerState: ShortcutsBannerState = .idle
-    /// Search / By Key lookup filter state (M34).
     private(set) var filterState: ShortcutsFilterState = .none
-    /// Non-nil while keybindings.json is not JSON: nothing is written then.
     var invalidJson: String? { bannerState.invalidJSON }
-    /// The key that waits for Replace or Cancel.
     var pendingConflict: ShortcutsConflict? { bannerState.conflict }
-    /// What the banner says; "" when it is hidden.
     var noticeMessage: String {
         switch bannerState {
         case .idle, .recording: return ""
@@ -441,7 +415,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
             resetAllButton.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
         ])
 
-        // Filter bar directly under App Shortcuts / Reset All: native NSSearchField + key badge + By Key toggle.
         searchField.placeholderString = "Search shortcuts"
         searchField.sendsSearchStringImmediately = true
         searchField.target = self
@@ -474,7 +447,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         filterBar.detachesHiddenViews = true
         filterBar.translatesAutoresizingMaskIntoConstraints = false
 
-        // Inline conflict / refusal / invalid-JSON banner (hidden when idle).
         noticeLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         noticeLabel.textColor = .labelColor
         noticeLabel.isSelectable = false
@@ -514,7 +486,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
             bannerButtons.bottomAnchor.constraint(lessThanOrEqualTo: banner.bottomAnchor, constant: -7),
         ])
 
-        // Command list inside rounded card ground.
         listStack.orientation = .vertical
         listStack.alignment = .leading
         listStack.spacing = 0
@@ -561,18 +532,14 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         ])
     }
 
-    // MARK: Public state updates
-
     func update(catalog: [KeyBindingEntry], invalidJson: String?) {
         self.catalog = catalog
-        // A broken file clears a recording or a conflict; a mended one clears its notice (B10).
         send(.setInvalidJSON(invalidJson))
         let scoped = catalog.filter { $0.mode == scope }
         resetAllButton.isEnabled = invalidJson == nil && scoped.contains { $0.custom || $0.inFile || $0.problem != nil }
 
         let signature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
         if signature == renderedSignature && !rows.isEmpty {
-            // Update in place so focus and scroll position stay undisturbed.
             var layoutDirty = false
             for (row, entry) in zip(rows, scoped) {
                 let prevProblem = row.entry.problem
@@ -637,9 +604,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         return recording.command
     }
 
-    /// Escape in Settings ▸ Shortcuts:
-    /// (1) cancel active row recording -> (2) disarm By Key -> (3) clear active search/key filter ->
-    /// (4) cancel conflict banner -> (5) return false so Settings closes.
     func handleEscape() -> Bool {
         let bannerBefore = bannerState
         let filterBefore = filterState
@@ -665,7 +629,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         return true
     }
 
-    /// Moves the banner machine on, carries out what it asks for and shows the result.
     @discardableResult
     private func send(_ event: ShortcutsBannerEvent) -> [ShortcutsBannerEffect] {
         let before = bannerState
@@ -684,7 +647,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         return effects
     }
 
-    /// Moves the filter/By-Key machine on, carries out its effects and refreshes row visibility.
     @discardableResult
     private func sendFilter(_ event: ShortcutsFilterEvent) -> [ShortcutsFilterEffect] {
         let before = filterState
@@ -746,8 +708,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         onLayoutChanged?()
         window?.contentView?.layoutSubtreeIfNeeded()
     }
-
-    // MARK: Actions
 
     @objc func searchChanged(_ sender: Any?) {
         applySearchFieldText()
@@ -861,10 +821,7 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         triggerReset(row.entry)
     }
 
-    // MARK: Recording & Validation
-
     private func handleStartRecording(_ recorder: KeyRecorderControl) {
-        // Starting a row recording disarms By Key lookup automatically.
         disarmByKey()
         // A broken file takes no keys: look at it again first, and if it is still broken the
         // recorder stops at once and the banner says why.
@@ -919,7 +876,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         }
     }
 
-    /// Refuses a conflict if replacing would leave Quit, Close, Settings or Minimize with no key.
     private func mustKeepConflictMessage(for chord: String, mode: String, conflicts: [KeyBindingConflict]) -> String? {
         var removedByCommand: [String: Set<String>] = [:]
         for c in conflicts { removedByCommand[c.command, default: []].insert(c.key) }
@@ -938,7 +894,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
     private func promptConflict(mode: String, command: String, chord: String, conflicts: [KeyBindingConflict]) {
         send(.recordConflict(ShortcutsConflict(mode: mode, command: command, chord: chord, conflicts: conflicts)))
         guard pendingConflict != nil else { return }
-        // Cancel is the safe default button so pressing Return never overwrites another command's key.
         window?.makeFirstResponder(conflictCancelButton)
     }
 
@@ -979,16 +934,12 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         }
     }
 
-    // MARK: Banner
-
     static func conflictMessage(_ conflict: ShortcutsConflict) -> String {
         let names = Array(NSOrderedSet(array: conflict.conflicts.map(\.label))).compactMap { $0 as? String }
         let joined = names.map { "“\($0)”" }.joined(separator: ", ")
         return "\(KeyBindingsRules.display(conflict.chord)) is already used by \(joined). Replace it?"
     }
 
-    /// Shows the banner as `bannerState` says: hidden, a conflict with Replace and Cancel, or
-    /// a notice with Dismiss.
     private func render() {
         let message = noticeMessage
         let isConflict = pendingConflict != nil
@@ -1010,8 +961,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         window?.contentView?.layoutSubtreeIfNeeded()
         banner.scrollToVisible(banner.bounds.insetBy(dx: 0, dy: -12))
     }
-
-    // MARK: Row construction & filtering
 
     private func rebuildRows() {
         stopRecording()
@@ -1256,8 +1205,6 @@ final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
         return button
     }
 }
-
-// MARK: - Supporting surface views
 
 private final class ShortcutsSearchField: NSSearchField {
     var onWillFocus: (() -> Void)?

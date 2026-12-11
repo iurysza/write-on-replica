@@ -22,8 +22,6 @@ let fileB = URL(fileURLWithPath: "/tmp/writeon-tests/b.md")
 func untitled() -> DocumentState { DocumentState(identity: .untitled(hasDraft: false)) }
 func onFile(_ url: URL = fileA) -> DocumentState { DocumentState(identity: .file(url)) }
 
-// MARK: - M3 identity and derived state
-
 func testDerivedState() {
     let blank = untitled()
     expect(blank.isPristine, "a blank untitled window is pristine")
@@ -51,8 +49,6 @@ func testDerivedState() {
     }
 }
 
-// MARK: - F2 / F20: closing and closed windows are never pristine
-
 func testPristineRequiresOpen() {
     var s = untitled()
     let effects = s.apply(.closeRequested)
@@ -67,8 +63,6 @@ func testPristineRequiresOpen() {
     expect(!s.isPristine, "a closed window is not pristine (F2)")
     expectEqual(s.apply(.cliStarted), [.reject], "a closed window takes no CLI request (F20)")
 }
-
-// MARK: - F6: revision ordering
 
 func testRevisionOrdering() {
     var s = onFile()
@@ -89,7 +83,6 @@ func testRevisionOrdering() {
     expectEqual(s.persistence, .clean(revision: 2), "a caught-up write is clean")
     expectEqual(s.persistedRevision, 2, "persisted revision advances")
 
-    // A stale completion after a newer write changes nothing.
     s.apply(.heard(revision: 3, dirty: true))
     s.apply(.writeQueued(revision: 3, closing: false))
     let stale = s.writeGeneration
@@ -98,7 +91,6 @@ func testRevisionOrdering() {
     expectEqual(s.autosaveProblem, nil, "a stale failure is ignored")
     expectEqual(s.pendingWrites, 1, "one write still out")
 
-    // Revisions never go backward.
     s.apply(.heard(revision: 1, dirty: true))
     expectEqual(s.latestPageRevision, 3, "an older doc.state does not lower the revision")
 }
@@ -112,7 +104,6 @@ func testSaveFailedAndPartialCatchUp() {
     expectEqual(s.pendingWrites, 0, "a failed save is no longer pending")
     expectEqual(s.persistence, .pending(revision: 1), "a failed save leaves the edit pending")
 
-    // A failed save on a window closed with writes queued still lets it go.
     var c = untitled()
     c.apply(.heard(revision: 1, dirty: true))
     c.apply(.writeQueued(revision: 1, closing: false))
@@ -122,7 +113,6 @@ func testSaveFailedAndPartialCatchUp() {
     expectEqual(c.lifecycle, .closedPendingWrite, "kept alive for the write")
     expectEqual(c.apply(.saveFailed(generation: c.writeGeneration)), [.release], "the failed save drains it")
 
-    // Partial catch-up: a draft write of revision 2 while the page is at 3.
     var u = untitled()
     u.apply(.heard(revision: 3, dirty: true))
     u.apply(.writeQueued(revision: 2, closing: false))
@@ -198,8 +188,6 @@ func testLoaded() {
     s.apply(.loaded(.recovered(formerURL: fileB, unexpected: false), .pending(revision: 0)))
     expect(s.dirty && s.hasDraft, "a recovered draft loads dirty")
 }
-
-// MARK: - F1 / F7: close never drops a late flush answer
 
 func testCloseHappyPath() {
     var s = untitled()
@@ -295,8 +283,6 @@ func testCloseWaiters() {
     expectEqual(open.apply(.closeWaiterAdded), [], "an open window has no close to wait on")
 }
 
-// MARK: - F11: the controller outlives its queued writes
-
 func testClosedPendingWrite() {
     var s = untitled()
     s.apply(.heard(revision: 1, dirty: true))
@@ -333,8 +319,6 @@ func testWriteDuringClose() {
     expectEqual(s.autosaveProblem, nil, "an ordinary write landing during close does not change state")
     expectEqual(s.pendingWrites, 0, "but it is counted back")
 }
-
-// MARK: - M5
 
 func testAppLaunch() {
     var app = AppLifecycle.initial
@@ -391,8 +375,6 @@ func testAppQuitDrainsCLI() {
     expectEqual(running.apply(.quitFlushFinished(mayTerminate: true)), [], "no flush to finish while running")
     expectEqual(running.apply(.drainTimedOut), [], "no drain while running")
 }
-
-// MARK: - M4 / F13
 
 func draft(_ id: String, _ text: String, path: URL? = nil, closed: Bool = false, held: Bool = false) -> Draft {
     Draft(id: id, text: text, name: id, path: path?.path, closed: closed, held: held)

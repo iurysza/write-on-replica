@@ -6,26 +6,17 @@ import Foundation
 // Shortcuts search/key-lookup filter (M34). Foundation only, so they are unit-tested
 // without AppKit (tests/swift/shell_services_test.swift).
 
-// MARK: - M28 Check for Updates
-
-/// Where Check for Updates is. Everything but `idle` is busy: no second check, by hand or by
-/// itself, starts while one runs, while an offer is up, or while an update waits to go in
-/// (Finding 23 / B14).
 enum UpdateState: Equatable {
     case idle
     case checking(byItself: Bool)
-    /// The Install offer is up; the update is downloaded, checked and staged.
     case offering(version: String, byItself: Bool)
-    /// Install and Relaunch was chosen: the update waits for the app to quit.
     case staged(version: String)
-    /// The app is quitting and the update is going in.
     case installing(version: String)
 }
 
 enum UpdateEvent: Equatable {
     case startCheck(byItself: Bool)
     case checkFinishedReady(version: String)
-    /// Nothing to offer: up to date, skipped, failed or cancelled.
     case checkFinishedNoUpdate
     case cancelCheck
     case offerAccepted
@@ -33,7 +24,6 @@ enum UpdateEvent: Equatable {
     case beginInstall
     case installFailed
     case installSucceeded
-    /// Quitting for the install did not happen (refused, or the app runs on).
     case terminateAborted
 }
 
@@ -51,15 +41,12 @@ struct UpdateMachine: Equatable {
 
     var isBusy: Bool { state != .idle }
 
-    /// Moves to the next state and says what to do. An event that does not fit the state
-    /// changes nothing and asks for nothing.
     mutating func apply(_ event: UpdateEvent) -> [UpdateEffect] {
         switch (state, event) {
         case (.idle, .startCheck(let byItself)):
             state = .checking(byItself: byItself)
             return [.runCheck]
         case (.checking, .cancelCheck):
-            // The check ends by itself, as cancelled, with checkFinishedNoUpdate.
             return [.cancelTask]
         case (.checking(let byItself), .checkFinishedReady(let version)):
             state = .offering(version: version, byItself: byItself)
@@ -80,7 +67,6 @@ struct UpdateMachine: Equatable {
             state = .idle
             return [.discardStaged]
         case (.installing, .installFailed), (.installing, .installSucceeded):
-            // Installing removes the staged folder either way.
             state = .idle
             return []
         default:
@@ -89,21 +75,12 @@ struct UpdateMachine: Equatable {
     }
 }
 
-// MARK: - M29/M30 request deduplication
-
-/// What the control server does with a request, by its id (Finding 23 / B13).
 enum DedupDecision<Payload> {
-    /// First time: run the handler. The id is now in flight.
     case execute
-    /// The same request is running: answer this one when it does.
     case waitInFlight
-    /// The same request already ran: give its answer again without running it.
     case replay(Payload)
 }
 
-/// A bounded memory of mutating CLI requests by request id, so a retry after a CLI timeout
-/// gets the first answer instead of applying the mutation twice. Read-only methods are never
-/// remembered.
 struct RequestDeduplicator<Payload> {
     enum Entry {
         case inFlight(since: Date)
@@ -114,7 +91,6 @@ struct RequestDeduplicator<Payload> {
         ["review.comment", "review.suggest", "review.batch", "review.resolve", "review.delete", "review.clear"]
     }
 
-    /// Error codes that mean nothing was applied, so a retry may run again.
     static var transientCodes: Set<String> {
         ["not_ready", "shutting_down", "timeout", "no_window", "unknown_window", "bridge_error"]
     }
@@ -124,7 +100,6 @@ struct RequestDeduplicator<Payload> {
     let capacity: Int
     let ttl: TimeInterval
     private(set) var entries: [String: Entry] = [:]
-    /// Keys, oldest first.
     private(set) var order: [String] = []
 
     init(capacity: Int = 128, ttl: TimeInterval = 60) {
@@ -151,8 +126,6 @@ struct RequestDeduplicator<Payload> {
         }
     }
 
-    /// The handler answered. A transient failure (`cacheable == false`) forgets the id so a
-    /// retry runs again; anything else is kept to be replayed.
     mutating func complete(method: String, id: String, payload: Payload, cacheable: Bool = true, now: Date = Date()) {
         guard Self.dedups(method), !id.isEmpty else { return }
         let key = Self.key(method, id)
@@ -183,8 +156,6 @@ struct RequestDeduplicator<Payload> {
         order.removeAll { $0 == key }
     }
 
-    /// Drops entries older than the TTL, then the oldest completed ones over capacity. One in
-    /// flight is only dropped once it is past the TTL.
     private mutating func evict(now: Date?) {
         if let now {
             for key in order {
@@ -205,10 +176,6 @@ struct RequestDeduplicator<Payload> {
     }
 }
 
-// MARK: - M14 login-shell cache
-
-/// What the app knows of the login shell's variables. A failed or timed-out read leaves it
-/// `unread`, so the next lookup asks again (Finding 23 / B15).
 enum ShellEnvState: Equatable {
     case unread
     case loaded([String: String])
@@ -219,8 +186,6 @@ struct ShellEnvCache: Equatable {
 
     var needsRead: Bool { state == .unread }
 
-    /// Takes the result of a read (nil: it failed or timed out) and gives what to use now.
-    /// Once loaded, the result is ignored and the loaded values are kept.
     mutating func applyRead(_ result: [String: String]?) -> [String: String] {
         if case .loaded(let env) = state { return env }
         guard let result else { return [:] }
@@ -229,24 +194,16 @@ struct ShellEnvCache: Equatable {
     }
 }
 
-// MARK: - M31 settings fan-out generation
-
-/// A count of the interface settings' changes, carried on every `settings.changed` broadcast
-/// as `_generation` so a page can drop one that arrives after a newer one. It is never
-/// stored, and never part of `settings.get` (tests/ui/remembered.js).
 struct SettingsGeneration: Equatable {
     static let key = "_generation"
     private(set) var value = 0
 
-    /// One more change was made.
     mutating func advance() { value += 1 }
 
-    /// What a page sent to be kept, without the generation it may have echoed back.
     static func keepable(_ changes: [String: Any]) -> [String: Any] {
         changes.filter { $0.key != key }
     }
 
-    /// A broadcast with the generation it belongs to.
     static func stamped(_ changed: [String: Any], _ generation: Int) -> [String: Any] {
         var payload = changed
         payload[key] = generation
@@ -254,12 +211,6 @@ struct SettingsGeneration: Equatable {
     }
 }
 
-// MARK: - M32 keybindings cache
-
-/// What the pages were last given of `keybindings.json`, and a revision that goes up every
-/// time that changes: a read that finds the file changed, a sync, or an edit from Settings.
-/// A read by one window that finds the file changed says so, so every other window can be
-/// told too (Finding 16 / B7).
 struct KeyBindingsCache: Equatable {
     enum Outcome: Equatable {
         case unchanged(text: String?, revision: Int)
@@ -287,8 +238,6 @@ struct KeyBindingsCache: Equatable {
 
     func differs(from disk: String?) -> Bool { disk != handed }
 
-    /// A page asks for the file (`keys.get`). The first read of the run is no change to tell
-    /// anyone of; a later one that finds the file changed is.
     mutating func read(disk: String?) -> Outcome {
         guard hasReadOnce else {
             hasReadOnce = true
@@ -299,7 +248,6 @@ struct KeyBindingsCache: Equatable {
         return sync(disk: disk)
     }
 
-    /// The shell looks at the file again (coming back to the app, before an edit).
     mutating func sync(disk: String?) -> Outcome {
         guard differs(from: disk) else { return .unchanged(text: disk, revision: revision) }
         hasReadOnce = true
@@ -308,7 +256,6 @@ struct KeyBindingsCache: Equatable {
         return .diskChanged(text: disk, revision: revision)
     }
 
-    /// Settings wrote the file.
     mutating func wrote(_ text: String) {
         hasReadOnce = true
         handed = text
@@ -316,16 +263,12 @@ struct KeyBindingsCache: Equatable {
     }
 }
 
-// MARK: - M33 shortcut recorder & conflict banner
-
-/// Another command in the same mode that already uses a recorded key (or conflicts as a prefix).
 struct KeyBindingConflict: Equatable {
     let command: String
     let label: String
     let key: String
 }
 
-/// A key recorded for `command` that others already use: Replace or Cancel.
 struct ShortcutsConflict: Equatable {
     let mode: String
     let command: String
@@ -333,9 +276,6 @@ struct ShortcutsConflict: Equatable {
     let conflicts: [KeyBindingConflict]
 }
 
-/// The one thing Settings ▸ Shortcuts is in the middle of. A broken file outranks
-/// everything: it clears a recording or a conflict, and Escape is not taken for a
-/// conflict that is no longer shown (Finding 23 / B10).
 enum ShortcutsBannerState: Equatable {
     case idle
     case recording(mode: String, command: String)
@@ -358,7 +298,6 @@ enum ShortcutsBannerState: Equatable {
         return nil
     }
 
-    /// Moves to the next state and says what to do.
     mutating func apply(_ event: ShortcutsBannerEvent) -> [ShortcutsBannerEffect] {
         switch (self, event) {
         case (.invalidJSON, .setInvalidJSON(nil)):
@@ -371,10 +310,8 @@ enum ShortcutsBannerState: Equatable {
         case (_, .setInvalidJSON(nil)):
             return []
         case (.invalidJSON, .startRecording(let mode, let command)):
-            // Nothing can be written to a broken file: the recorder stops at once.
             return [.stopRecorder(mode: mode, command: command)]
         case (.invalidJSON, _):
-            // Only a file that reads again ends this.
             return []
         case (.recording(let mode, let command), .startRecording(let nextMode, let nextCommand)):
             self = .recording(mode: nextMode, command: nextCommand)
@@ -406,7 +343,6 @@ enum ShortcutsBannerState: Equatable {
             self = .idle
             return [.focusCommand(mode: conflict.mode, command: conflict.command)]
         case (_, .escapePressed):
-            // Not taken: Settings closes.
             return []
         }
     }
@@ -419,7 +355,6 @@ enum ShortcutsBannerEvent: Equatable {
     case showNotice(String)
     case applySucceeded
     case dismissBanner
-    /// What the file's state is now: a message when it is not JSON, nil when it reads.
     case setInvalidJSON(String?)
     case escapePressed
 }
@@ -429,18 +364,13 @@ enum ShortcutsBannerEffect: Equatable {
     case focusCommand(mode: String, command: String)
 }
 
-// MARK: - M34 shortcuts search & By Key lookup
-
 /// Filter and key-capture state for Settings ▸ Shortcuts.
 ///
 /// Invariant: `.byKey(chord: nil, armed: false)` is never produced (normalized to `.none`),
 /// and text search and By Key capture are mutually exclusive by construction.
 enum ShortcutsFilterState: Equatable {
-    /// No filter active; By Key capture is off.
     case none
-    /// Filtering by typed search query (raw string preserved for the search field).
     case text(String)
-    /// Filtering by a captured canonical chord (e.g. "Cmd+B") and/or armed waiting for a keypress.
     case byKey(chord: String?, armed: Bool)
 
     var isCapturingKey: Bool {
@@ -469,7 +399,6 @@ enum ShortcutsFilterState: Equatable {
         }
     }
 
-    /// Moves to the next filter state and returns side effects for the view.
     mutating func apply(_ event: ShortcutsFilterEvent) -> [ShortcutsFilterEffect] {
         switch (self, event) {
         case (_, .setText(let raw)):
@@ -523,9 +452,6 @@ enum ShortcutsFilterEffect: Equatable {
     case clearSearchField
 }
 
-/// Ordered Escape priority in Settings ▸ Shortcuts:
-/// (1) cancel active row recording -> (2) disarm By Key capture -> (3) clear active search/key filter ->
-/// (4) cancel conflict banner -> (5) pass through so Settings window closes.
 enum ShortcutsEscapeOutcome: Equatable {
     case cancelledRecording(mode: String, command: String)
     case disarmedByKey

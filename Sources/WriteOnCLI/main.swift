@@ -134,8 +134,6 @@ struct SocketClient {
     }
 }
 
-// MARK: - Formatting helpers
-
 func printJSON(_ object: Any, toStderr: Bool = false) {
     let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys]
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: options),
@@ -162,8 +160,6 @@ func clip(_ text: String, max: Int = 44) -> String {
     if flat.count <= max { return flat }
     return String(flat.prefix(max - 1)) + "…"
 }
-
-// MARK: - Usage & Help
 
 let mainHelp = """
 writeon — read-and-review CLI for Write On
@@ -230,8 +226,6 @@ Examples:
   echo '[{"general":true,"body":"Ready for a final pass."}]' | writeon review batch --json
 """
 
-// MARK: - Argument parser
-
 struct ParsedFlags {
     var values: [String: String] = [:]
     var bools: Set<String> = []
@@ -295,8 +289,6 @@ func parseIntFlag(_ value: String?, name: String) throws -> Int? {
     }
     return parsed
 }
-
-// MARK: - Command execution
 
 func extractLeadingGlobalFlags(_ rawArgs: [String]) throws -> (socket: String?, requestID: String?, json: Bool, rest: [String]) {
     var socket: String?

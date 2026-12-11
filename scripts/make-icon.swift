@@ -11,7 +11,6 @@ import AppKit
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let output = CommandLine.arguments.count > 1 ? URL(fileURLWithPath: CommandLine.arguments[1]) : root.appendingPathComponent("packaging/AppIcon.icns")
 
-// The app's palette (design spec 4.1).
 let ground = (top: NSColor(srgbRed: 13 / 255, green: 20 / 255, blue: 46 / 255, alpha: 1), bottom: NSColor(srgbRed: 5 / 255, green: 10 / 255, blue: 28 / 255, alpha: 1))
 let ink = NSColor(srgbRed: 245 / 255, green: 209 / 255, blue: 192 / 255, alpha: 1)
 let accent = NSColor(srgbRed: 129 / 255, green: 124 / 255, blue: 212 / 255, alpha: 1)
@@ -35,7 +34,6 @@ func draw(side: Int) -> NSBitmapImageRep {
     plate.fill()
     context.restoreGState()
     NSGradient(starting: ground.bottom, ending: ground.top)!.draw(in: plate, angle: 90)
-    // A hairline of light along the top edge, as the system's own icons have.
     context.saveGState()
     plate.addClip()
     NSColor.white.withAlphaComponent(0.07).setStroke()
@@ -44,14 +42,12 @@ func draw(side: Int) -> NSBitmapImageRep {
     rim.stroke()
     context.restoreGState()
 
-    // The letter.
     let font = NSFont.monospacedSystemFont(ofSize: 470, weight: .bold)
     let letter = NSAttributedString(string: "W", attributes: [.font: font, .foregroundColor: ink])
     let size = letter.size()
     let baseline: CGFloat = 430
     letter.draw(at: NSPoint(x: 512 - size.width / 2, y: baseline + font.descender))
 
-    // The underline, a pen stroke: a little uneven, thinner where it starts.
     let (left, right, line): (CGFloat, CGFloat, CGFloat) = (512 - size.width / 2 + 6, 512 + size.width / 2 - 6, baseline - 62)
     let stroke = NSBezierPath()
     stroke.move(to: NSPoint(x: left, y: line - 3))
@@ -61,7 +57,6 @@ func draw(side: Int) -> NSBitmapImageRep {
     accent.setStroke()
     stroke.stroke()
 
-    // The dots: the one showing is filled, the others are open.
     let (radius, gap, row): (CGFloat, CGFloat, CGFloat) = (27, 92, line - 86)
     for index in 0..<3 {
         let center = NSPoint(x: 512 + CGFloat(index - 1) * gap, y: row)

@@ -22,8 +22,6 @@ struct MainMenu {
 
     private static let prefix = "command."
 
-    /// Gives every item that is a command the key it has now: `keys` is command to key, as
-    /// the page writes one ("Cmd+Shift+S"), or "" for none. A command it does not name is left alone.
     static func show(_ keys: [String: String], in menu: NSMenu?) {
         for item in menu?.items ?? [] {
             if let submenu = item.submenu { show(keys, in: submenu) }
@@ -53,8 +51,6 @@ struct MainMenu {
         return main
     }
 
-    // MARK: Menus
-
     private func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Write On")
         menu.addItem(item("About Write On", #selector(AppDelegate.showAbout(_:))))
@@ -79,7 +75,6 @@ struct MainMenu {
         let menu = NSMenu(title: "File")
         menu.addItem(named("new", item("New", #selector(AppDelegate.newDocument(_:)), "n")))
         menu.addItem(named("open", item("Open…", #selector(AppDelegate.openDocument(_:)), "o")))
-        // Filled in each time it opens, from the recent documents there are then.
         let recent = NSMenu(title: Self.openRecentTitle)
         recent.delegate = app
         menu.addItem(submenu(recent))
@@ -104,7 +99,6 @@ struct MainMenu {
         menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
 
-        // The standard checking and correcting, all of it off until it is turned on here.
         let spelling = NSMenu(title: "Spelling and Grammar")
         spelling.addItem(item("Show Spelling and Grammar", #selector(NSText.showGuessPanel(_:)), ":"))
         spelling.addItem(item("Check Document Now", #selector(NSText.checkSpelling(_:)), ";"))
@@ -195,8 +189,6 @@ struct MainMenu {
         return menu
     }
 
-    // MARK: Items
-
     private func submenu(_ menu: NSMenu) -> NSMenuItem {
         let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         item.submenu = menu
@@ -209,14 +201,12 @@ struct MainMenu {
         return item
     }
 
-    /// An item that has the page run one of its commands, in the document in front.
     private func command(_ title: String, _ name: String, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = []) -> NSMenuItem {
         let item = named(name, forDocument(item(title, #selector(AppDelegate.pageCommand(_:)), key, modifiers)))
         item.representedObject = name
         return item
     }
 
-    /// Says which command an item is, so that it shows the key the command has (`show`).
     private func named(_ name: String, _ item: NSMenuItem) -> NSMenuItem {
         item.identifier = NSUserInterfaceItemIdentifier(Self.prefix + name)
         return item

@@ -13,8 +13,6 @@ final class EditorWindow: NSWindow {
     override var isKeyWindow: Bool { simulatesKeyState || super.isKeyWindow }
     override var isMainWindow: Bool { simulatesKeyState || super.isMainWindow }
 
-    /// A scripted run's window never really takes the keyboard, so nothing typed by the
-    /// person at the Mac can land in it and nothing is taken from them.
     override var canBecomeKey: Bool { !simulatesKeyState && super.canBecomeKey }
     override var canBecomeMain: Bool { !simulatesKeyState && super.canBecomeMain }
 
@@ -24,17 +22,11 @@ final class EditorWindow: NSWindow {
 }
 
 final class EditorWebView: WKWebView {
-    /// A scripted run cannot dismiss a native menu, so the harness turns them off.
     var suppressesNativeMenus = false
-    /// Called when a native menu was asked for while they are turned off. WebKit then
-    /// waits for a menu that never shows and drops every later mouse event, so the
-    /// harness treats it as a mistake in the scenario.
     var onSuppressedMenu: (() -> Void)?
 
     private var document: DocumentWindowController? { window?.delegate as? DocumentWindowController }
 
-    // Edit ▸ Undo and Redo. The history is the document's own, kept in the page. WebKit's
-    // knows only the last plain keystrokes, so it is neither asked nor used.
     @objc func undo(_ sender: Any?) {
         document?.command("undo")
     }
@@ -61,29 +53,18 @@ final class EditorWebView: WKWebView {
     }
 }
 
-/// What a window opens with.
 enum DocumentStart {
-    /// The piece that shows what the app does, the first time it is opened.
     case welcome
     case blank
     case file(URL, text: String)
-    /// An untitled document kept in the app's own folder, restored cleanly.
     case draft(Draft)
-    /// A file-backed document whose saved versions could not be read on open, restored with
-    /// its held edits while the file on disk remains untouched until manual Save.
     case held(URL, draft: Draft, onDisk: String)
-    /// Unsaved work from before a crash (`unexpected`), or a file copy that could not be
-    /// written back.
     case recovered(Draft, unexpected: Bool = true)
 }
 
-/// One window, one document. Owns the web view that hosts the page, and knows which file
-/// the document is, whether it has changes that file does not, and what to do about them.
 final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
-    /// The page size the source clips were recorded at; the default for a new window.
     static let referencePageSize = NSSize(width: 1548, height: 976)
     static let minimumPageSize = NSSize(width: 720, height: 480)
-    /// Where a scripted run keeps its window: nowhere a display can be.
     static let offscreenOrigin = NSPoint(x: -30000, y: -30000)
 
     let window: EditorWindow
@@ -92,60 +73,37 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private let assets: AssetSchemeHandler
 
     private(set) var pageIsReady = false
-    /// When the page said it was ready, for measuring how long opening takes.
     private(set) var readyAt: Date?
     var onPageReady: (() -> Void)?
     var onPageLog: ((_ level: String, _ message: String) -> Void)?
     var onClosed: ((DocumentWindowController) -> Void)?
-    /// The window is closed and its last queued write is on disk: it may be let go.
     var onWriteDrained: ((DocumentWindowController) -> Void)?
 
-    /// Open… was chosen in this window.
     var onOpenRequest: ((DocumentWindowController) -> Void)?
-    /// The page has worked out the keys: which the menu bar shows, and what it could not use.
     var onKeysResolved: ((_ untold: [String], DocumentWindowController) -> Void)?
-    /// This page read keybindings.json and found it changed since the other pages were given
-    /// it: they are to be told (Finding 16 / B7).
     var onKeysDiskChanged: ((_ text: String?, DocumentWindowController) -> Void)?
-    /// The revision of keybindings.json this page was last given (`KeyBindings.revision`).
     private(set) var keysRevision = 0
-    /// The theme the window is in and whether it is translucent (`apply(look:)`).
     private(set) var look: WindowLook
-    /// What is behind the window, blurred: under the page, and out of sight unless the
-    /// window is translucent.
     let blur = NSVisualEffectView()
-    /// The theme's ground over the blur, as solid as the look says.
     let tint = NSView()
-    /// The size of the text was changed in this window: the others are to follow.
     var onTextSize: ((DocumentWindowController) -> Void)?
-    /// The width of the writing column was changed in this window: the others are to follow.
     var onTextWidth: ((DocumentWindowController) -> Void)?
     var onUISize: ((DocumentWindowController) -> Void)?
-    /// Vim wrapped-line navigation was changed in this window: the others are to follow.
     var onVimVisualLines: ((DocumentWindowController) -> Void)?
-    /// Vim, sound or read mode was changed in this window: the others are to follow.
     var onSettingChanged: ((_ changed: [String: Bool], DocumentWindowController) -> Void)?
     /// A key in this window asked for something that is the shell's to do: "new", "close", "settings", "minimize", "quit".
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
-    /// The window's identity in the session changed (opened a file, saved to a file, or gained/lost a draft).
     var onSessionChanged: (() -> Void)?
-    /// The window became main (or was brought front): the app's "frontmost" for the CLI (B12).
     var onBecameMain: ((DocumentWindowController) -> Void)?
 
     /// Under which this document's draft or fallback copy is kept.
     private(set) var id: String
     /// Short stable handle used by the local control socket and `writeon` CLI (e.g. "w1").
     let controlID: String
-    /// What the document is, how far the disk has caught up, and where the window is
-    /// between open and closed (M3, DocumentLifecycle.swift). The single source of truth:
-    /// everything below is read from it.
     private var docState: DocumentState
     var fileURL: URL? { docState.fileURL }
     private var formerURL: URL? { docState.formerURL }
-    /// Whether this window has changes not yet persisted to its backing destination (or a
-    /// backing file that could not be written).
     var dirty: Bool { docState.dirty }
-    /// Whether this window currently has a draft in the app's Drafts folder.
     var hasDraft: Bool { docState.hasDraft }
     /// Non-nil when auto-saving to `fileURL` hit a problem ("held", "conflict", "missing", "failed").
     var autosaveProblem: String? { docState.autosaveProblem }
@@ -162,9 +120,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         let title = window.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? "Untitled" : title
     }
-    /// The first heading, as a name for a document that has no file yet.
     private var heading = ""
-    /// Which of the page's switches are on (read mode and the like), for the menu's ticks.
     private var flags: [String: Bool] = [:]
     /// Whether there is anything to undo or redo, for the menu.
     private var able: [String: Bool] = [:]
@@ -175,15 +131,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private var diskKnownText: [URL: String] = [:]
     private var start: DocumentStart
     private var startTaken = false
-    /// Flushes (quit, focus loss) waiting for this window's close to be on disk.
     private var closeFlushWaiters: [() -> Void] = []
-    /// What the page handed over for the closing write.
     private var closeFlushPayload: [String: Any]?
-    /// The 3 s caps on the close's CLI drain and its sealed flush.
     private var cliDrainTimer: DispatchWorkItem?
     private var closeFlushTimer: DispatchWorkItem?
-    /// A question about this document is waiting for its answer. One at a time: a second
-    /// panel would only queue up behind the first.
     private(set) var isAsking = false
 
     private let scripted: Bool
@@ -192,18 +143,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private let keys: KeyBindings
     private let asking: Asking
     private let ai: AIClient
-    /// Where Copy puts text. A scripted run has a pasteboard of its own, so it never
-    /// replaces what the person at this Mac has copied.
     let pasteboard: NSPasteboard
     /// The pages a scripted run was asked to open in the browser. It opens none of them,
     /// and keeps the list for its scenario to read.
     private(set) var askedToOpen: [URL] = []
 
-    /// - Parameters:
-    ///   - settings: where the page's interface choices are kept.
-    ///   - pageSize: content size in points; defaults to the reference size, fitted to the screen.
-    ///   - scripted: a UI test run. Keeps `pageSize` exactly, and makes the page behave as
-    ///     visible and focused even when the Mac is locked.
     init(
         webRoot: URL, settings: AppSettings, store: FileStore, keys: KeyBindings, asking: Asking, ai: AIClient,
         start: DocumentStart = .blank, pageSize: NSSize? = nil, scripted: Bool = false, look: WindowLook = WindowLook(),
@@ -245,7 +189,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
                 store.keep(reopened)
             }
         case .recovered(let draft, let unexpected):
-            // Still unsaved to its file, kept under the same id until saved or let go.
             id = draft.id
             let former = draft.path.map { URL(fileURLWithPath: $0) }
             docState = DocumentState(identity: .recovered(formerURL: former, unexpected: unexpected), persistence: .pending(revision: 0))
@@ -264,8 +207,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         let configuration = WKWebViewConfiguration()
         assets = AssetSchemeHandler(root: webRoot)
         configuration.setURLSchemeHandler(assets, forURLScheme: AssetSchemeHandler.scheme)
-        // The page keeps nothing in the browser's own stores (its settings go through the
-        // shell), so WebKit is given none to keep on disk.
         configuration.websiteDataStore = .nonPersistent()
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.addUserScript(
@@ -301,7 +242,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: Bridge.name)
         registerBridgeHandlers()
 
-        // The title bar blends into the page: same color, no title, traffic lights kept.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -310,18 +250,12 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         window.allowsFrameBeyondScreen = exactSize
         window.simulatesKeyState = scripted
         if scripted {
-            // Out of the way of whoever is using the Mac: off every display, and even
-            // there not visible, not clickable, not in Mission Control or the window cycle.
-            // The page still lays out and paints, because WebKit has been told above not
-            // to wait for the window to be seen.
             window.alphaValue = 0
             window.ignoresMouseEvents = true
             window.hasShadow = false
             window.isExcludedFromWindowsMenu = true
             window.collectionBehavior = [.transient, .ignoresCycle, .stationary]
         }
-        // The page lies over the theme's ground, and that over the blur. Unless the window
-        // is translucent the page paints its own ground and neither is seen.
         let content = NSView(frame: NSRect(origin: .zero, size: size))
         blur.blendingMode = .behindWindow
         blur.material = .underWindowBackground
@@ -332,7 +266,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             content.addSubview(view)
         }
         window.contentView = content
-        // The page keeps to the room under the title bar, whether or not the blur runs up behind the bar.
         let room = window.contentLayoutGuide as? NSLayoutGuide
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: room?.topAnchor ?? content.topAnchor), webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
@@ -346,7 +279,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         window.delegate = self
         window.center()
         if scripted {
-            // Headless: parked far outside every display, as WebKit's own test runner does.
             window.setFrameOrigin(Self.offscreenOrigin)
         }
 
@@ -356,18 +288,12 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         webView.load(URLRequest(url: AssetSchemeHandler.indexURL))
     }
 
-    /// Puts the window in `look`: its ground and its title bar in the theme's color, the
-    /// system's own parts (the window's buttons, a menu, a sheet) in the theme's light or
-    /// dark, and what is behind the window showing through or not. The page is told by
-    /// whoever calls (`settings.changed`).
     func apply(look next: WindowLook) {
         look = next
         let ground = next.theme.ground
         window.appearance = next.appearance
-        // The blur runs up behind the title bar, so that the bar is not a strip apart.
         let through = next.translucent
         if through != window.styleMask.contains(.fullSizeContentView) {
-            // The page keeps its size: only what is behind the title bar changes.
             let frame = window.frame
             if through { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
             window.setFrame(frame, display: false)
@@ -393,9 +319,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         if through { window.invalidateShadow() }
     }
 
-    /// A window asked for before its page had anything to show is put up when it has.
     private var waitsToShow = false
-    /// The longest a window waits for its page before being put up without it.
     private static let longestWaitToShow: TimeInterval = 1
 
     func show() {
@@ -408,8 +332,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         } else if pageIsReady || window.isVisible {
             present()
         } else {
-            // A new window arrives with its page in it, not as an empty frame that fills in
-            // a moment later. The page is usually ready in a tenth of a second.
             waitsToShow = true
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWaitToShow) { [weak self] in self?.presentIfWaiting() }
         }
@@ -434,8 +356,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         )
     }
 
-    // MARK: Bridge
-
     private func registerBridgeHandlers() {
         bridge.on("app.info", sync: { _ in
             [
@@ -452,8 +372,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             return nil
         })
         bridge.on("settings.get", sync: { [weak self] _ in
-            // With what is kept, the look the window is in: which theme that comes to is
-            // the shell's to say (it knows the system's light and dark).
             guard let self else { return [:] }
             return self.settings.interface.merging(self.look.told) { _, told in told }
         })
@@ -477,8 +395,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             guard self.pasteboard.setString(text, forType: .string) else { throw Bridge.Failure("the text could not be copied") }
             return nil
         })
-        // The one page the document sends anyone to is X's compose window, so that is the
-        // one page the shell will open, whatever it is asked for.
         bridge.on("browser.open", sync: { [weak self] params in
             guard let self, let text = params["url"] as? String, let url = URL(string: text),
                   url.scheme == "https", url.host == "x.com", url.path == "/intent/post"
@@ -506,7 +422,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         })
         bridge.on("doc.autosave") { [weak self] params, reply in
             guard let self, let text = params["text"] as? String else { return reply(.success(["status": "failed"] as [String: Any])) }
-            // Once a window is closing, its close-flush owns the final write (with closed=true).
             guard self.isOpen else { return reply(.success(["status": "superseded"] as [String: Any])) }
             let name = params["name"] as? String ?? self.heading
             let empty = params["empty"] as? Bool ?? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -517,7 +432,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
                 reply(.success(outcome))
             }
         }
-        // The AI is asked from here, where the key is, and its answer is passed back in pieces.
         bridge.on("ai.start", sync: { [weak self] params in
             guard let self else { return nil }
             try self.ai.start(params, for: self.controlID) { [weak self] event, payload in
@@ -529,12 +443,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             if let self, let id = params["id"] as? String { self.ai.cancel(id, for: self.controlID) }
             return nil
         })
-        // The name of the model in force, for the page to say what it is waiting for.
         bridge.on("ai.model") { [weak self] _, reply in
             guard let self else { return reply(.success(nil)) }
             self.ai.model { name in reply(.success(["model": name])) }
         }
-        // The person's own keys: the file's text for the page to read, and what it made of it.
         bridge.on("keys.get", sync: { [weak self] _ in
             guard let self else { return ["text": NSNull()] as [String: Any] }
             let outcome = self.keys.readAndDetectChange()
@@ -567,9 +479,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         })
     }
 
-    /// Captures a cropped sRGB RGBA snapshot of the visible editor column for the Lab scan
-    /// shader to sample directly on the GPU without PNG or base64 overhead. Works in both
-    /// opaque and translucent windows (preserving alpha in translucent mode).
     private func captureScanSnapshot(_ params: [String: Any], reply: @escaping Bridge.Reply) {
         let bounds = webView.bounds
         let raw = CGRect(
@@ -625,7 +534,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Forwards uncaught page errors to the shell so they show up in the terminal and Console.
     private static let pageLogScript = """
     (() => {
       const post = (level, message) => {
@@ -643,16 +551,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     })();
     """
 
-    // MARK: Navigation
-
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        // The web view shows the app's own page and goes nowhere else. Nor is a link handed
-        // on to the browser: the page has none, and the one page the app does open there is
-        // asked for by name and checked (`browser.open`).
         let url = navigationAction.request.url
         let ours = url?.scheme == AssetSchemeHandler.scheme && url?.host == AssetSchemeHandler.host
         decisionHandler(ours ? .allow : .cancel)
@@ -664,7 +567,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        // No second window, and nothing opened in its place.
         nil
     }
 
@@ -683,7 +585,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         pageIsReady = false
         ai.cancelAll(for: controlID)
-        // A closing window is not brought back: its close goes on without the page.
         if docState.isClosing {
             Self.report("the page process ended while closing")
             send(.pageTerminated)
@@ -693,7 +594,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         webView.load(URLRequest(url: AssetSchemeHandler.indexURL))
     }
 
-    /// Hands a page to the browser. A scripted run only notes that it was asked.
     @discardableResult
     private func sendToBrowser(_ url: URL) -> Bool {
         guard !scripted else {
@@ -703,19 +603,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         return NSWorkspace.shared.open(url)
     }
 
-    // MARK: Document
-
-    /// What the document goes by: its file's name, or its first heading, or "Untitled".
     var displayName: String {
         if let fileURL { return fileURL.deletingPathExtension().lastPathComponent }
         return heading.isEmpty ? "Untitled" : heading
     }
 
-    /// A live window nobody has written in: where a file or draft may open in place of what
-    /// is there. Never a closing or closed window (Findings 2 and 20).
     var isPristine: Bool { docState.isPristine }
 
-    /// Whether recovered work came from a crash, for the page's note (Finding 13).
     private var recoveredUnexpectedly: Bool {
         if case .recovered(_, let unexpected) = docState.identity { return unexpected }
         return false
@@ -755,7 +649,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Puts a file in this window, in place of a document nobody has written in.
     func load(_ url: URL, text: String) {
         let standardized = url.standardizedFileURL
         guard !send(.loaded(.file(standardized), .clean(revision: docState.latestPageRevision))).contains(.reject) else { return }
@@ -769,8 +662,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         onSessionChanged?()
     }
 
-    /// Puts a draft (from Open Recent ▸ Drafts) in this window, in place of a pristine page.
-    /// A draft opened by hand never came from a crash (Finding 13).
     func loadDraft(_ draft: Draft) {
         let former = draft.path.map { URL(fileURLWithPath: $0) }
         let identity: DocumentIdentity = former != nil ? .recovered(formerURL: former, unexpected: false) : .untitled(hasDraft: true)
@@ -793,8 +684,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         onSessionChanged?()
     }
 
-    /// Puts a held file-backed draft (from Open Recent ▸ Drafts) in this window, keeping the
-    /// backing file untouched until saved by hand.
     func loadHeld(_ url: URL, draft: Draft, onDisk: String) {
         let standardized = url.standardizedFileURL
         guard !send(.loaded(.file(standardized), .held(revision: docState.latestPageRevision))).contains(.reject) else { return }
@@ -824,15 +713,12 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         send(.heard(revision: rev, dirty: pageDirty))
     }
 
-    /// The window shows what the document is called and whether it has changes not yet
-    /// persisted to its destination: in the Window menu, Mission Control, and close dot.
     private func reflect() {
         window.title = displayName
         window.representedURL = fileURL
         window.isDocumentEdited = dirty
     }
 
-    /// Feeds `event` to the document's machine and carries out what it says.
     @discardableResult
     private func send(_ event: DocumentEvent) -> [DocumentEffect] {
         let effects = docState.apply(event)
@@ -877,9 +763,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Marks this document's untitled draft closed, so it is not opened again at launch
-    /// (Finding 12). The store is held by the queued work, so the write lands even if the
-    /// window and its controller are gone by then, and before any later quit flush finishes.
     private func markDraftClosed() {
         guard fileURL == nil else { return }
         let store = self.store
@@ -891,9 +774,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Auto-saves `text` asynchronously on the store's serial I/O queue, never prompting.
-    /// The queued work holds this controller, so a write is never skipped because its window
-    /// closed in the meantime (Finding 11).
     private func performAutosave(
         text: String, name: String, empty: Bool, pristine: Bool, holdFile: Bool = false, closing: Bool, revision: Int? = nil,
         then done: @escaping ([String: Any]) -> Void
@@ -905,7 +785,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         let currentName = displayName
         let currentID = id
 
-        /// Back on the main thread: tells the machine, and the page what came of it.
         let finish = { [self] (outcome: WriteOutcome, reply: [String: Any]) in
             let current = gen == docState.writeGeneration && !(docState.isClosing && !closing) && !(docState.isClosed && !closing)
             let hadDraft = hasDraft
@@ -919,7 +798,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             let targetURL = url.standardizedFileURL
             let fallback = Draft(id: currentID, text: text, name: currentName, path: targetURL.path, closed: effectiveClosing, held: holdFile)
             if holdFile {
-                // File opened with unreadable version data: keep disk bytes untouched until manual Save.
                 store.ioQueue.async { [self] in
                     store.keep(fallback)
                     DispatchQueue.main.async {
@@ -963,7 +841,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             return
         }
 
-        // Untitled or recovered document: kept in the app's Drafts folder; empty/pristine discarded.
         let formerPath = formerURL?.path
         store.ioQueue.async { [self] in
             if empty || pristine {
@@ -976,8 +853,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Runs `done` once this window's close is on disk, or at once (after the I/O queue) if
-    /// the window is open or the close is already carried out.
     func whenCloseFlushed(then done: @escaping () -> Void) {
         if isOpen || docState.closeState?.completing == true {
             store.ioQueue.async { DispatchQueue.main.async(execute: done) }
@@ -1011,7 +886,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         let params: [String: Any] = closing ? ["closing": true, "seal": seal] : [:]
         bridge.ask("flush", params) { [weak self] result in
             guard let self else { return finish() }
-            // The window began closing meanwhile: its close owns the last write.
             if !closing && !self.isOpen {
                 self.whenCloseFlushed(then: finish)
                 return
@@ -1026,7 +900,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             let changed = payload["changed"] as? Bool ?? true
             let rev = payload["revision"] as? Int
             if self.fileURL != nil && !changed && !self.dirty && self.autosaveProblem == nil {
-                // Unmodified file-backed document: leave the file untouched on disk.
                 self.store.ioQueue.async { DispatchQueue.main.async(execute: finish) }
                 return
             }
@@ -1045,10 +918,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    // MARK: Close
-
-    /// Asks the page for its last text, sealed, for the close. The answer is never dropped,
-    /// however late (Finding 1); after 3 s the machine decides whether to ask the person.
     private func startCloseFlush() {
         closeFlushPayload = nil
         guard pageIsReady else {
@@ -1063,8 +932,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         closeFlushTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: timer)
         bridge.ask("flush", ["closing": true, "seal": true]) { [self] result in
-            // A failed answer is no answer: it never says there is nothing to write. The
-            // timer decides, as for a page that never answers.
             guard case .success(let value) = result else { return }
             let payload = value as? [String: Any]
             closeFlushPayload = payload
@@ -1072,7 +939,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    /// Whether the page's close answer has anything to write: not for a file nobody changed.
     private func closeNeedsWrite(_ payload: [String: Any]?) -> Bool {
         guard let payload, payload["text"] is String else { return false }
         let changed = payload["changed"] as? Bool ?? true
@@ -1080,9 +946,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         return true
     }
 
-    /// Queues the closing write (its draft kept as closed). The queued work holds this
-    /// controller, so the close may go ahead at once: the write lands after the window is
-    /// gone, and the controller is let go only then (Finding 11).
     private func writeCloseFinal() {
         guard let payload = closeFlushPayload, let text = payload["text"] as? String else {
             send(.closeWriteDone)
@@ -1098,14 +961,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         send(.closeWriteDone)
     }
 
-    // MARK: CLI requests
-
-    /// A CLI request on this window starts. False when the window is closing or closed.
     func beginControlRequest() -> Bool {
         send(.cliStarted).contains(.accept)
     }
 
-    /// A CLI request on this window finished. A close waiting on it goes on.
     func endControlRequest() {
         let effects = docState.apply(.cliFinished)
         if !effects.isEmpty { cliDrainTimer?.cancel() }
@@ -1113,7 +972,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         perform(effects)
     }
 
-    /// Writes the document to its file, asking where first if it has none or `saveAs` is set.
     private func save(_ text: String, saveAs: Bool, then done: @escaping (Bool) -> Void) {
         if let fileURL, !saveAs {
             let url = fileURL.standardizedFileURL
@@ -1191,30 +1049,22 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
     }
 
-    // MARK: Menu
-
-    /// Has the page run one of its commands, as its shortcut would.
     func command(_ name: String) {
         bridge.emit("menu.command", ["name": name])
     }
 
-    /// Has the page read the person's keys again: the file has changed.
     func keysChanged(_ text: String?) {
         keysRevision = keys.revision
         bridge.emit("keys.changed", ["text": text ?? NSNull()] as [String: Any])
     }
 
-    /// Whether the page has said `name` ("undo", "redo") can be done just now.
     func can(_ name: String) -> Bool {
         able[name] ?? false
     }
 
-    /// Whether the page's switch `name` ("read", "overflow") is on; nil if it is not a switch.
     func isOn(_ name: String) -> Bool? {
         flags[name]
     }
-
-    // MARK: Window
 
     func windowDidBecomeMain(_ notification: Notification) {
         onBecameMain?(self)
@@ -1225,7 +1075,6 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         guard !docState.isClosing else { return false }
         send(.closeRequested)
         if docState.closeState?.drainingCLI == true {
-            // CLI requests on this window finish first, but never hold the close for long.
             cliDrainTimer?.cancel()
             let timer = DispatchWorkItem { [weak self] in self?.send(.cliDrainTimedOut) }
             cliDrainTimer = timer

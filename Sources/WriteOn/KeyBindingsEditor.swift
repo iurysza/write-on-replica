@@ -1,7 +1,5 @@
 import AppKit
 
-/// One command row in Settings ▸ Shortcuts, sent from the page's runtime catalog (defaults.js
-/// and the active keymap) so Swift never keeps a copy of the command list.
 struct KeyBindingEntry: Equatable {
     let mode: String
     let group: String
@@ -53,15 +51,9 @@ struct KeyBindingEntry: Equatable {
     }
 }
 
-// KeyBindingConflict is in ShellServiceMachines.swift, beside the banner machine (M33).
-
-/// Rules for Settings ▸ Shortcuts: reserved macOS / menu keys, commands that must keep a key,
-/// conflict detection, canonical chord parsing, `NSEvent` -> chord conversion, and macOS
-/// keycap display formatting.
 enum KeyBindingsRules {
     static let globalMode = "global"
 
-    /// Core app/window commands that can never end up without a shortcut.
     static let mustKeepKey: Set<String> = ["quit", "close", "settings", "minimize"]
 
     static let mustKeepShortLabels: [String: String] = [
@@ -75,8 +67,6 @@ enum KeyBindingsRules {
         mode == globalMode && mustKeepKey.contains(command)
     }
 
-    /// Standard macOS app/window shortcuts owned by their own command only: refused on any
-    /// other command or mode (no Replace offered).
     private static let commandOwnedReserved: [String: (command: String, owner: String, shortLabel: String)] = [
         "Cmd+Q": ("quit", "Write On ▸ Quit Write On", "Quit"),
         "Cmd+W": ("close", "File ▸ Close", "Close"),
@@ -98,14 +88,12 @@ enum KeyBindingsRules {
         return nil
     }
 
-    /// Read-guard message when a hand edit leaves Quit, Close, Settings or Minimize with no key.
     static func readGuardMustKeepReason(mode: String, command: String) -> String? {
         guard requiresKey(mode: mode, command: command) else { return nil }
         let name = mustKeepShortLabels[command] ?? command
         return "\(name) must keep a shortcut. Ignored in keybindings.json; default kept."
     }
 
-    /// Whether macOS menus can display `key` (single press with Ctrl/Cmd/Alt, or a function key).
     static func canShowInMenu(_ key: String) -> Bool {
         guard !key.isEmpty, !key.contains(" ") else { return false }
         if hasHeavyModifier(key) || isFunctionKey(key) { return true }
@@ -115,7 +103,6 @@ enum KeyBindingsRules {
         return false
     }
 
-    /// Keys owned by fixed menu items in MainMenu.swift or by macOS itself.
     private static let reserved: [String: String] = [
         "Cmd+X": "Edit ▸ Cut",
         "Cmd+C": "Edit ▸ Copy",
@@ -270,7 +257,6 @@ enum KeyBindingsRules {
         return chord == "F\(num)"
     }
 
-    /// Why `chord` cannot be bound to `command` in `mode`, or nil if it is allowed.
     static func reservedReason(for chord: String, mode: String = globalMode, command: String? = nil, yields: Bool = false) -> String? {
         if let owner = reserved[chord] {
             return "\(chord) is reserved by \(owner)."
@@ -290,7 +276,6 @@ enum KeyBindingsRules {
         return nil
     }
 
-    /// Commands in `mode` (other than `command`) that already hold `chord` or conflict as a prefix.
     static func findConflicts(chord: String, mode: String, command: String, in catalog: [KeyBindingEntry]) -> [KeyBindingConflict] {
         var found: [KeyBindingConflict] = []
         for entry in catalog where entry.mode == mode && entry.command != command {
@@ -370,7 +355,6 @@ enum KeyBindingsRules {
         return nil
     }
 
-    /// Formats one canonical chord or multi-key sequence using macOS symbols (`⌃⇧R`, `⇧⌘S`, `g g`).
     static func display(_ keys: String) -> String {
         guard !keys.isEmpty else { return "" }
         return keys.split(separator: " ").map { displayChord(String($0)) }.joined(separator: " ")
@@ -392,14 +376,11 @@ enum KeyBindingsRules {
         return out
     }
 
-    /// Formats all keys of a command for display in the recorder pill (`⌃B  ⌘B`, or `None`).
     static func displayList(_ keys: [String]) -> String {
         guard !keys.isEmpty else { return "None" }
         return keys.map(display).joined(separator: "  ")
     }
 
-    /// Case-insensitive text search across label, group, command ID, and bound shortcuts in
-    /// either canonical (`Cmd+B`, `Ctrl+/`, `Shift+Tab`) or macOS symbol (`⌘B`, `⌃/`, `⇧⇥`) form.
     static func matchesSearch(_ entry: KeyBindingEntry, query: String) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
@@ -417,13 +398,11 @@ enum KeyBindingsRules {
         return false
     }
 
-    /// Exact chord match for By Key lookup (matches any binding on a multi-binding row).
     static func matchesChord(_ entry: KeyBindingEntry, chord: String) -> Bool {
         guard !chord.isEmpty else { return true }
         return entry.keys.contains(chord)
     }
 
-    /// Filters catalog entries according to the active `ShortcutsFilterState`.
     static func filterEntries(_ entries: [KeyBindingEntry], with filter: ShortcutsFilterState) -> [KeyBindingEntry] {
         switch filter {
         case .none:
@@ -438,7 +417,6 @@ enum KeyBindingsRules {
         }
     }
 
-    /// Empty-state copy for Settings ▸ Shortcuts when no rows are shown.
     static func emptyMessage(catalogEmpty: Bool, filter: ShortcutsFilterState) -> String {
         if catalogEmpty { return "Loading commands…" }
         switch filter {
@@ -453,11 +431,6 @@ enum KeyBindingsRules {
     }
 }
 
-// MARK: - Surgical JSONC editor
-
-/// Edits `keybindings.json` in place without losing comments, trailing commas, unknown
-/// commands, unknown modes or extra top-level properties. This is the sole writer of
-/// `keybindings.json`.
 enum JSONCEditor {
     struct Failure: LocalizedError {
         let message: String
@@ -907,7 +880,6 @@ enum JSONCEditor {
         "[" + keys.map(jsonString).joined(separator: ", ") + "]"
     }
 
-    /// Sets `command` in `mode` to `keys` (or `[]` for none), keeping comments and other entries.
     static func setBinding(_ text: String?, mode: String, command: String, keys: [String]) throws -> String {
         let path = pathForMode(mode)
         var current = try ensureObjectPath(in: text ?? "", path: path)
@@ -930,7 +902,6 @@ enum JSONCEditor {
         return insertEntry(into: current, obj: obj, key: command, valueText: valueText)
     }
 
-    /// Removes `command` from `mode`, preserving comments and unknown entries.
     static func removeBinding(_ text: String?, mode: String, command: String) throws -> String? {
         guard let text else { return nil }
         guard let root = try parse(text) else { return text }
@@ -960,8 +931,6 @@ enum JSONCEditor {
         return removeEntry(from: text, obj: parent, index: idx)
     }
 
-    /// Removes all known commands (by mode) while preserving comments, unknown commands,
-    /// unknown modes and unknown top-level entries.
     static func resetAllBindings(_ text: String?, knownByMode: [String: [String]]) throws -> String? {
         guard let text else { return nil }
         guard let root = try parse(text) else { return text }
@@ -976,8 +945,6 @@ enum JSONCEditor {
         return current
     }
 
-    /// Reads the raw overrides in `text` (`mode -> command -> keys`) for local re-resolution
-    /// when no document window is open, or throws if `text` is invalid JSONC.
     static func readOverrides(_ text: String?) throws -> [String: [String: [String]]] {
         guard let text, let root = try parse(text) else { return [:] }
         guard case .object(_, _, let rootEntries) = root else {
@@ -1023,7 +990,6 @@ enum JSONCEditor {
         return result
     }
 
-    /// Whether `command` is explicitly present in `mode` inside `text`.
     static func hasExplicitOverride(_ text: String?, mode: String, command: String) -> Bool {
         guard let text, let tree = try? parse(text), let obj = findObject(tree, path: pathForMode(mode)) else { return false }
         return obj.entries.contains { $0.key == command }

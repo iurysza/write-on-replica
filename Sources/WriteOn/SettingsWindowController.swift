@@ -1,18 +1,6 @@
 import AppKit
 
-/// The Settings window (design spec 7.1): a list of sections on the left and, on the right,
-/// the settings of the one that is chosen, in cards. General has the sounds and whether the
-/// app checks for updates by itself (6.14); Appearance has the theme (light, dark or as the
-/// system is, and which colors each of the two is in), the font and the size of the text,
-/// and whether the window is translucent; AI has the key for the service, its address, the way it is spoken to, the model to
-/// ask and a button that tries them together; Shortcuts has Vim mode and says where the
-/// person's own keys are kept. What is changed here is used at once.
-///
-/// It is AppKit, not SwiftUI: a scripted run works these very controls without the window
-/// ever being shown, and takes its picture with `cacheDisplay`, which draws AppKit views
-/// as they are and makes little of a hosted SwiftUI view that is not on a screen.
 final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxDelegate, NSWindowDelegate {
-    /// The sections, in the order the list has them.
     enum Section: String, CaseIterable {
         case general, appearance, ai, shortcuts
 
@@ -25,7 +13,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             }
         }
 
-        /// The picture beside the name (an SF Symbol), and the color of the tile it is on.
         var symbol: String {
             switch self {
             case .general: return "gearshape.fill"
@@ -48,38 +35,25 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private let settings: AppSettings
     private let credentials: Credentials
     private let client: AIClient
-    /// The sound was turned on or off: open windows are to follow.
     private let onSound: (Bool) -> Void
-    /// Vim mode was turned on or off: open windows are to follow.
     private let onVim: (Bool) -> Void
-    /// The size of the text was chosen here: open windows are to follow.
     var onTextSize: ((Int) -> Void)?
-    /// The width of the writing column was chosen here: open windows are to follow.
     var onTextWidth: ((AppSettings.TextWidth) -> Void)?
-    /// The UI chrome font size was chosen here: open windows are to follow.
     var onUISize: ((AppSettings.UISize) -> Void)?
     var onScanStrength: ((AppSettings.ScanStrength) -> Void)?
     var onScanSpeed: ((AppSettings.ScanSpeed) -> Void)?
     var onScanStyle: ((AppSettings.ScanStyle) -> Void)?
-    /// Vim wrapped-line navigation was turned on or off: open windows are to follow.
     var onVimVisualLines: ((Bool) -> Void)?
-    /// The font of the text was chosen here: open windows are to follow.
     var onFont: ((String) -> Void)?
-    /// The mode, a theme or the window's translucency was chosen here: open windows are to follow.
     var onLook: (() -> Void)?
-    /// Whether the system is in its dark look, for "Match system".
     var systemIsDark: () -> Bool = { true }
-    /// The themes there are to choose from.
     var themes: [Theme] = [] {
         didSet { showThemes() }
     }
-    /// Where the person's own keys are kept. It is given after the window is made, and the
-    /// path is shown as soon as it is.
     var keysFile: (() -> URL)? {
         didSet { showKeysFile() }
     }
     var onRevealKeys: (() -> Void)?
-    /// Runtime command catalog (from defaults.js + keymap) and any invalid-JSON notice.
     var keysCatalog: (() -> ([KeyBindingEntry], String?))? {
         didSet { refreshKeys() }
     }
@@ -89,45 +63,31 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     var onClearKey: ((_ mode: String, _ command: String) -> String?)?
     var onResetKey: ((_ mode: String, _ command: String) -> String?)?
     var onResetAllKeys: (() -> String?)?
-    /// Why this copy cannot update itself, if it cannot (Updates).
     private let whyNoUpdates: () -> String?
 
-    // The controls. A scripted run works them without the window ever being shown.
     let keyField = NSSecureTextField()
     let keyNote = NSTextField(wrappingLabelWithString: "")
     let forgetButton = NSButton(title: "Remove Key", target: nil, action: nil)
     let addressField = NSTextField()
-    /// The way the service is spoken to. The first choice leaves it to the address (or the
-    /// environment), and says which way that comes to.
     let formatPopup = NSPopUpButton()
-    /// A model can be typed, or picked from what the service says it has (`showModels`).
     let modelField = NSComboBox()
     let testButton = NSButton(title: "Test", target: nil, action: nil)
     let testNote = NSTextField(wrappingLabelWithString: "")
-    /// The font of the text of the piece: the short list, the one chosen if it is not on
-    /// the list, and "Other…", which asks `fontChooser`.
     let fontPopup = NSPopUpButton()
     let fontNote = NSTextField(wrappingLabelWithString: "")
     let fontChooser = FontChooser()
-    /// The size of the text of the piece, in px.
     let textSizePopup = NSPopUpButton()
-    /// The width of the writing column.
     let textWidthPopup = NSPopUpButton()
-    /// Small, Default or Large UI chrome font size.
     let uiSizeControl = NSSegmentedControl(labels: AppSettings.UISize.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
-    /// Light, Dark or Match system.
     let themeModeControl = NSSegmentedControl(labels: ThemeMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let scanStrengthControl = NSSegmentedControl(labels: AppSettings.ScanStrength.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let scanSpeedControl = NSSegmentedControl(labels: AppSettings.ScanSpeed.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     let scanStyleControl = NSSegmentedControl(labels: AppSettings.ScanStyle.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
-    /// Which of the two lists of themes the grid shows: the light ones or the dark ones.
     let themeListControl = NSSegmentedControl(labels: ["Light", "Dark"], trackingMode: .selectOne, target: nil, action: nil)
     let themeGrid = ThemeGrid()
     let themeNote = NSTextField(wrappingLabelWithString: "")
-    /// Whether the window lets what is behind it show through, and how strongly.
     let translucentSwitch = NSSwitch()
     let strengthSlider = NSSlider(value: Double(AppSettings.usualTranslucency), minValue: 0, maxValue: 100, target: nil, action: nil)
-    /// The list the grid is showing. It starts on the one the app is in.
     private(set) var listed: Theme.Kind?
     let soundSwitch = NSSwitch()
     let vimSwitch = NSSwitch()
@@ -144,12 +104,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     private let scrollView = NSScrollView()
     private var pages: [Section: NSView] = [:]
     private var pageBottoms: [Section: NSLayoutConstraint] = [:]
-    /// The section whose settings are showing.
     private(set) var section = Section.general
 
     private(set) var window: SettingsWindow?
     var isShown: Bool { window?.isVisible ?? false }
-    /// Lookups and tests still on their way. (A scripted run waits for none before it reads the notes.)
     private(set) var pending = 0
     /// How many lookups have been started: only the last one's answer is shown.
     private var lookups = 0
@@ -233,7 +191,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Ensures the window and its views exist without showing it on screen (for scripted runs).
     @discardableResult
     func ensureWindow() -> SettingsWindow {
         if let window { return window }
@@ -258,15 +215,11 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         shortcutsEditor.disarmByKey()
     }
 
-    /// The window's contents as a picture, without the window being shown: how a scripted
-    /// run gets to look at the layout. `dark` says which of the system's two looks to draw
-    /// it in (left out, the one in force), and `size` how large the window is to be.
     func picture(dark: Bool? = nil, size: NSSize? = nil) -> Data? {
         let window = window ?? makeWindow()
         self.window = window
         guard let view = window.contentView else { return nil }
         let was = view.frame.size
-        // In the theme chosen for the dark look or the light one, whichever the app is in.
         if let dark { wear(settings.theme(dark ? .dark : .light, among: themes)) }
         if let size { window.setContentSize(NSSize(width: max(size.width, window.contentMinSize.width), height: max(size.height, window.contentMinSize.height))) }
         defer {
@@ -279,13 +232,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return bitmap.representation(using: .png, properties: [:])
     }
 
-    /// The font chooser as a picture, in the same way.
     func chooserPicture(dark: Bool? = nil) -> Data? {
         fontChooser.picture(dark: dark)
     }
 
-    /// The words of the showing section that do not fit where they are: none, in a layout
-    /// that is sound. (For a scripted run, which cannot look.)
     func clipped() -> [String] {
         guard let page = pages[section] else { return [] }
         window?.contentView?.layoutSubtreeIfNeeded()
@@ -304,7 +254,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return found
     }
 
-    /// Shows what is in force now.
     func refresh() {
         addressField.stringValue = settings.aiAddress ?? ""
         modelField.stringValue = settings.aiModel ?? ""
@@ -327,7 +276,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showKey()
     }
 
-    /// Refreshes the Keys editor rows from the current runtime catalog and file state.
     func refreshKeys() {
         let (catalog, invalidJson) = keysCatalog?() ?? ([], nil)
         shortcutsEditor.update(catalog: catalog, invalidJson: invalidJson)
@@ -347,7 +295,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let address = credentials.address() ?? AIClient.defaultAddress
             let model = credentials.model() ?? AIClient.defaultModel
-            // Which key goes depends on where: one under LunaRoute's name is LunaRoute's.
             let found = AIWire.web(chosen ?? address).map { AIClient.key(for: $0, from: credentials) }
             let source = found?.key?.source
             let taken = AIClient.wire(for: chosen ?? address, chosen: nil, from: credentials)
@@ -370,9 +317,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         }
     }
 
-    /// Fills the model list with what the service in force has that can answer the app.
-    /// Asked when Settings opens and when the key, the address or the way of speaking
-    /// changes; with no key or no answer, the list is empty and the field is typed in.
     func showModels() {
         pending += 1
         listings += 1
@@ -386,20 +330,16 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         }
     }
 
-    // MARK: Actions
-
     @objc func saveKey(_ sender: Any?) {
         let typed = keyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
         do {
             try credentials.save(typed)
         } catch {
-            // The key saved before stays; the one typed stays in the field to try again (B9).
             lookups += 1
             keyNote.stringValue = "Could not save key to Keychain: \(error.localizedDescription)"
             return
         }
-        // Saved, and not left on show.
         keyField.stringValue = ""
         showKey()
         showModels()
@@ -421,7 +361,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let before = settings.aiAddress
         settings.aiAddress = addressField.stringValue
         addressField.stringValue = settings.aiAddress ?? ""
-        // Which key goes with it may have changed.
         showKey()
         if settings.aiAddress != before { showModels() }
     }
@@ -455,17 +394,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onVimVisualLines?(on)
     }
 
-    /// Shows whether Vim mode is on. It can be changed from a document window too.
     func showVim() {
         vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
     }
 
-    /// Shows whether sounds play. It can be changed from a document window too.
     func showSound() {
         soundSwitch.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
     }
 
-    /// Shows whether Vim moves by wrapped visual lines.
     func showVimVisualLines() {
         vimVisualLinesSwitch.state = settings.vimVisualLines ? .on : .off
     }
@@ -476,7 +412,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onTextSize?(size)
     }
 
-    /// Shows the size the text has now. It can be changed from the View menu too.
     func showTextSize() {
         textSizePopup.selectItem(withTag: settings.textSize)
     }
@@ -490,7 +425,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onTextWidth?(width)
     }
 
-    /// Shows the width the writing column has now.
     func showTextWidth() {
         textWidthPopup.selectItem(at: textWidthPopup.indexOfItem(withRepresentedObject: settings.textWidth.rawValue))
     }
@@ -504,7 +438,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onUISize?(size)
     }
 
-    /// Shows the UI font size preset now in force.
     func showUISize() {
         uiSizeControl.selectedSegment = AppSettings.UISize.allCases.firstIndex(of: settings.uiSize) ?? 1
     }
@@ -518,7 +451,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onScanStrength?(strength)
     }
 
-    /// Shows the Lab scan beam strength preset now in force.
     func showScanStrength() {
         scanStrengthControl.selectedSegment = AppSettings.ScanStrength.allCases.firstIndex(of: settings.scanStrength) ?? 1
     }
@@ -532,7 +464,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onScanSpeed?(speed)
     }
 
-    /// Shows the Lab scan beam speed preset now in force.
     func showScanSpeed() {
         scanSpeedControl.selectedSegment = AppSettings.ScanSpeed.allCases.firstIndex(of: settings.scanSpeed) ?? 1
     }
@@ -546,12 +477,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onScanStyle?(style)
     }
 
-    /// Shows the Lab scan beam shader style now in force.
     func showScanStyle() {
         scanStyleControl.selectedSegment = AppSettings.ScanStyle.allCases.firstIndex(of: settings.scanStyle) ?? 0
     }
-
-    // MARK: The font
 
     /// The fonts on this Mac, by family, in the order of the alphabet. The ones the system
     /// keeps to itself (their names begin with a full stop) are left out.
@@ -559,17 +487,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
-    /// Whether text can be set in the font called `name` on this Mac. (The page finds out
-    /// for itself, by measuring: web/src/features/font.js.)
     static func isHere(_ name: String) -> Bool {
         if let listed = AppSettings.fonts.first(where: { $0.name == name }), listed.alwaysHere { return true }
         if installedFonts().contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return true }
-        // macOS has some fonts it does not list until they are asked for (Iowan Old Style is one).
         return !(NSFontManager.shared.availableMembers(ofFontFamily: name) ?? []).isEmpty
     }
 
-    /// The font called `name` for showing its own name in: the family, or for those macOS
-    /// has under no family name, the system's font of that kind.
     static func sample(_ name: String, size: CGFloat) -> NSFont {
         let usual = NSFont.systemFont(ofSize: size)
         switch name {
@@ -580,8 +503,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         }
     }
 
-    /// Shows the font the text has now: the short list, each name in its own letters, then
-    /// the chosen one if it is not on the list, then "Other…".
     func showFont() {
         let chosen = settings.font
         let here = Self.isHere(chosen)
@@ -614,14 +535,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
 
     @objc func saveFont(_ sender: Any?) {
         guard let name = fontPopup.selectedItem?.representedObject as? String else {
-            // "Other…": the choice is the chooser's to make. Until it is, nothing has changed.
             showFont()
             return startChoosing()
         }
         choose(font: name)
     }
 
-    /// Sets the text in the font called `name`, and has every window follow.
     private func choose(font name: String) {
         endChoosing()
         guard name != settings.font else { return showFont() }
@@ -630,8 +549,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onFont?(settings.font)
     }
 
-    /// Readies the chooser with every font on this Mac, and puts it up over the window if
-    /// the window is there to be seen. (A scripted run works the chooser where it is.)
     private func startChoosing() {
         fontChooser.start(with: Self.installedFonts(), chosen: settings.font)
         guard let window, window.isVisible, fontChooser.window.sheetParent == nil else { return }
@@ -643,13 +560,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         parent.endSheet(fontChooser.window)
     }
 
-    // MARK: The theme
-
-    /// The theme the app is in.
     private var inForce: Theme { settings.theme(settings.kind(systemIsDark: systemIsDark()), among: themes) }
 
-    /// Draws the window in `theme`: its ground and cards in the theme's colors, and the
-    /// system's controls in the theme's light or dark.
     private func wear(_ theme: Theme) {
         SettingsLook.theme = theme
         let appearance = NSAppearance(named: theme.kind == .dark ? .darkAqua : .aqua)
@@ -663,7 +575,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         window?.contentView.map(redraw)
     }
 
-    /// Shows the mode, the two themes that are chosen and the window's translucency.
     func showThemes() {
         let mode = settings.themeMode
         themeModeControl.selectedSegment = ThemeMode.allCases.firstIndex(of: mode) ?? 1
@@ -673,7 +584,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         themeGrid.themes = themes.filter { $0.kind == list }
         themeGrid.chosen = settings.theme(list, among: themes).id
         let light = settings.theme(.light, among: themes).name, dark = settings.theme(.dark, among: themes).name
-        // A theme that is kept but whose file is gone, or is no longer a theme: said, not passed over.
         let gone = [(Theme.Kind.light, settings.themeLight), (.dark, settings.themeDark)]
             .filter { kind, id in !themes.contains { $0.id == id && $0.kind == kind } }.map { $0.1 }
         let missing = gone.isEmpty ? "" : " \(gone.joined(separator: " and ")) cannot be read, so the app’s own \(gone.count == 1 ? "is" : "are") used."
@@ -688,7 +598,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let modes = ThemeMode.allCases
         guard modes.indices.contains(themeModeControl.selectedSegment) else { return }
         settings.themeMode = modes[themeModeControl.selectedSegment]
-        // The list follows to the look the app is now in.
         listed = nil
         showThemes()
         onLook?()
@@ -699,7 +608,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         showThemes()
     }
 
-    /// A theme was picked in the grid: it is the one for the look its list is of.
     private func choose(theme: Theme) {
         if theme.kind == .dark { settings.themeDark = theme.id } else { settings.themeLight = theme.id }
         showThemes()
@@ -736,8 +644,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return found
     }
 
-    // MARK: Shortcuts
-
     private func showKeysFile() {
         keysPath.stringValue = keysFile.map { ($0().path as NSString).abbreviatingWithTildeInPath } ?? ""
     }
@@ -746,7 +652,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onRevealKeys?()
     }
 
-    /// What Test connection has to say, under its row. Nothing to say takes no room.
     private func say(_ report: String) {
         testNote.stringValue = report
         testNote.isHidden = report.isEmpty
@@ -756,7 +661,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         settings.checksForUpdates = updatesSwitch.state == .on
     }
 
-    /// Whether the app checks by itself, and when; or, for a copy that cannot update itself, why.
     private func showUpdates() {
         let why = whyNoUpdates()
         updatesSwitch.isEnabled = why == nil
@@ -766,7 +670,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     }
 
     @objc func test(_ sender: Any?) {
-        // Whatever is in the fields is what gets tried, as if Return had been pressed in each.
         saveKey(nil)
         saveAddress(nil)
         saveFormat(nil)
@@ -783,14 +686,12 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         }
     }
 
-    /// A model picked from the list is kept at once, as one typed and entered is.
     func comboBoxSelectionDidChange(_ notification: Notification) {
         guard let picked = modelField.objectValueOfSelectedItem as? String else { return }
         modelField.stringValue = picked
         saveModel(nil)
     }
 
-    /// Leaving a field keeps what was typed in it, as Return does.
     func controlTextDidEndEditing(_ notification: Notification) {
         guard let field = notification.object as? NSTextField else { return }
         if field === keyField { saveKey(nil) }
@@ -798,9 +699,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         if field === modelField { saveModel(nil) }
     }
 
-    // MARK: Window
-
-    /// Shows the settings of `section`.
     func show(section next: Section) {
         let changed = section != next
         if section == .shortcuts && next != .shortcuts {
@@ -834,7 +732,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
                 }
             }
         }
-        // Tab goes through the controls that are showing, and no others.
         window?.recalculateKeyViewLoop()
     }
 
@@ -850,8 +747,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return note
     }
 
-    /// One setting: its name, a line about it in a quieter color under the name, the
-    /// control on the right, and under all of that whatever else it has to say.
     private func row(_ title: String, note: NSTextField? = nil, control: NSView? = nil, below: [NSView] = []) -> NSView {
         let name = NSTextField(wrappingLabelWithString: title)
         name.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -863,7 +758,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         words.setContentHuggingPriority(.defaultLow, for: .horizontal)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for label in [name] + (note.map { [$0] } ?? []) { label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
-        // The words on the left, as wide as there is room for; the control against the right edge.
         let line = NSView()
         words.translatesAutoresizingMaskIntoConstraints = false
         line.addSubview(words)
@@ -886,7 +780,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             ])
             control.setContentHuggingPriority(.required, for: .horizontal)
             control.setContentCompressionResistancePriority(.required, for: .horizontal)
-            // VoiceOver reads the name with the control, and a click on a name is not needed to reach it.
             control.setAccessibilityLabel(title)
             if let note, control is NSSwitch || control is NSPopUpButton { control.setAccessibilityHelp(note.stringValue) }
         } else {
@@ -903,7 +796,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         return whole
     }
 
-    /// A card: rows on a rounded ground, a hairline between one and the next, under a heading.
     private func card(_ title: String, _ rows: [NSView]) -> NSView {
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
@@ -1070,7 +962,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         ])
         let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 520), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         window.title = "Settings"
-        // The list runs up beside the window's buttons, and the section's name stands for a title.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -1099,11 +990,6 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     }
 }
 
-// MARK: - The parts of the window
-
-/// The ground of the Settings window: the window's own color, a shade apart behind the
-/// list of sections, and a hairline between the two. Drawn, so that it follows the system's
-/// light and dark looks, and so that a picture of the window has it.
 private final class SettingsGround: NSView {
     var sidebarWidth: CGFloat = 0
     override var isFlipped: Bool { true }
@@ -1118,31 +1004,20 @@ private final class SettingsGround: NSView {
     }
 }
 
-/// The colors of the Settings window, by name. Each is the ground of the theme in force
-/// with so much of its text mixed in, so the window is in whatever theme the app is in.
-/// The words and the controls are the system's, in the theme's light or dark.
 enum SettingsLook {
-    /// The theme the window is drawn in (`SettingsWindowController.wear`).
     static var theme = Theme.usual
 
     private static func ground(with amount: Double) -> NSColor { theme.ground.mixed(with: theme.text, amount).color() }
 
     static var ground: NSColor { ground(with: 0) }
-    /// Behind the list of sections.
     static var sidebar: NSColor { ground(with: 0.035) }
-    /// A card, and a theme in the grid.
     static var card: NSColor { ground(with: 0.05) }
-    /// Round a card, between its rows, and between the list and the settings.
     static var edge: NSColor { ground(with: 0.12) }
-    /// The chosen section, the chosen theme, and a shortcut pill.
     static var chosen: NSColor { ground(with: 0.11) }
-    /// Round a shortcut pill on a card.
     static var pillEdge: NSColor { ground(with: 0.18) }
-    /// Round each dot of a theme, so one the color of the card still shows.
     static var dotEdge: NSColor { ground(with: 0.3) }
 }
 
-/// The rounded ground of a card.
 private final class SettingsCard: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
@@ -1154,7 +1029,6 @@ private final class SettingsCard: NSView {
     }
 }
 
-/// The line between two rows of a card.
 private final class SettingsHairline: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 1) }
 
@@ -1164,14 +1038,10 @@ private final class SettingsHairline: NSView {
     }
 }
 
-/// A view whose top is where its contents begin, for the scrolling side of the window.
 private final class SettingsFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// The list of sections: for each a small colored tile with its picture, and its name. The
-/// chosen one has a quiet ground. A click chooses; so do the up and down arrows when the
-/// list has the keyboard (Tab reaches it), and then the chosen row has a ring.
 final class SettingsSidebar: NSView {
     var onSelect: ((SettingsWindowController.Section) -> Void)?
     var selected = SettingsWindowController.Section.general {
@@ -1243,7 +1113,6 @@ final class SettingsSidebar: NSView {
         }
     }
 
-    // VoiceOver: a list of the sections, one of them chosen.
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .tabGroup }
     override func accessibilityLabel() -> String? { "Sections" }
@@ -1260,11 +1129,6 @@ final class SettingsSidebar: NSView {
     }
 }
 
-// MARK: - The themes
-
-/// The themes of one kind, two to a row: for each its colors as dots, and its name. The
-/// chosen one has an edge and a tick. A click chooses; so do the arrows when the grid has
-/// the keyboard (Tab reaches it), and then the chosen one has a ring.
 final class ThemeGrid: NSView {
     var onChoose: ((Theme) -> Void)?
     var themes: [Theme] = [] {
@@ -1274,7 +1138,6 @@ final class ThemeGrid: NSView {
             needsDisplay = true
         }
     }
-    /// The file name of the chosen theme.
     var chosen = "" {
         didSet {
             needsDisplay = true
@@ -1306,12 +1169,10 @@ final class ThemeGrid: NSView {
         )
     }
 
-    /// Where a theme's name is written, in its tile: after the dots, short of the tick.
     private func nameRoom(in tile: NSRect) -> NSRect {
         NSRect(x: tile.minX + 66, y: tile.minY, width: tile.width - 66 - 30, height: tile.height)
     }
 
-    /// The names that do not fit: none, in a layout that is sound.
     func clipped() -> [String] {
         layoutSubtreeIfNeeded()
         return themes.enumerated().compactMap { index, theme in
@@ -1336,7 +1197,6 @@ final class ThemeGrid: NSView {
                 ring.lineWidth = 2
                 ring.stroke()
             }
-            // Its ground, and on it what is written and drawn: one dot each, the next over the edge of the last.
             for (place, color) in ([theme.ground] + theme.dots).enumerated() {
                 let dot = NSBezierPath(ovalIn: NSRect(x: tile.minX + 12 + CGFloat(place) * 9, y: tile.midY - 7, width: 14, height: 14))
                 color.color().setFill()
@@ -1388,7 +1248,6 @@ final class ThemeGrid: NSView {
         }
     }
 
-    // VoiceOver: a list of the themes, one of them chosen.
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .radioGroup }
     override func accessibilityValue() -> Any? { themes.first { $0.id == chosen }?.name }
@@ -1404,11 +1263,6 @@ final class ThemeGrid: NSView {
     }
 }
 
-// MARK: - Any font on this Mac
-
-/// "Other…": every font on this Mac, by family, with a field that narrows the list as it is
-/// typed in. Each is shown with a few words in its own letters. Return or a double click
-/// chooses, Escape does not.
 final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     var onChoose: ((String) -> Void)?
     var onClose: (() -> Void)?
@@ -1419,9 +1273,7 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private let none = NSTextField(labelWithString: "No matching fonts.")
     private var all: [String] = []
-    /// The fonts the list is showing: those with what was typed in their names.
     private(set) var listed: [String] = []
-    /// What was in the field when the list was last made.
     private var searchedFor = ""
 
     private(set) lazy var window: NSWindow = makeWindow()
@@ -1453,7 +1305,6 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         table.setAccessibilityLabel("Fonts")
     }
 
-    /// Starts afresh with `fonts`, nothing typed, and `chosen` picked out if it is among them.
     func start(with fonts: [String], chosen: String) {
         all = fonts
         searchField.stringValue = ""
@@ -1470,7 +1321,6 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         let typed = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         listed = typed.isEmpty ? all : all.filter { $0.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         table.reloadData()
-        // What was typed may leave one font: Return then takes it.
         if !typed.isEmpty, !listed.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false) }
         none.isHidden = !listed.isEmpty
         chooseButton.isEnabled = table.selectedRow >= 0
@@ -1530,7 +1380,6 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         let step: Int
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
-            // What was typed last may not have been looked for yet.
             if searchedFor != searchField.stringValue { show() }
             guard table.selectedRow >= 0 else { return false }
             choose(nil)
@@ -1546,7 +1395,6 @@ final class FontChooser: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         return true
     }
 
-    /// The chooser as a picture, without its being shown.
     func picture(dark: Bool? = nil) -> Data? {
         guard let view = window.contentView else { return nil }
         let look = window.appearance
