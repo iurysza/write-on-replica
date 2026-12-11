@@ -100,7 +100,7 @@ test('M9: checkPanelState rejects states that cannot be', () => {
 // --- M8: AI alternatives ---------------------------------------------------------------------------
 
 const alts = (state, events) => run(transitionAIAlts, checkAIAltsState, state, events);
-const start = (id = 1) => ({ type: 'start', id, vid: 'g1', returning: false, context: 'ctx' });
+const start = (id = 1) => ({ type: 'start', id, vid: 'g1', context: 'ctx' });
 
 test('M8: streaming shows suggestions one at a time, then commits them as a batch', () => {
   let { state, effects } = alts(IDLE, [start(), { type: 'accept', id: 1, texts: ['a', 'b'], count: 5 }]);
@@ -112,7 +112,7 @@ test('M8: streaming shows suggestions one at a time, then commits them as a batc
   assert.equal(state.kind, 'streaming', 'not over until the answer ends');
   ({ state, effects } = alts(state, [{ type: 'done', id: 1 }, { type: 'step', id: 1 }]));
   assert.equal(state, IDLE);
-  assert.deepEqual(effects, [{ type: 'commit', vid: 'g1', texts: ['a', 'b'], returning: false }]);
+  assert.deepEqual(effects, [{ type: 'commit', vid: 'g1', texts: ['a', 'b'] }]);
 });
 
 test('M8: once all that was asked for is in, the stream is called off and the rest still shows', () => {

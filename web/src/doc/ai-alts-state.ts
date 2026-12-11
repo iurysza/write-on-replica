@@ -1,12 +1,11 @@
 // AI alternatives as an explicit machine (M8).
 //
 //   { kind: 'idle' }
-//   { kind: 'streaming', id, vid, returning, context, waiting, shown, ended }
+//   { kind: 'streaming', id, vid, context, waiting, shown, ended }
 //   { kind: 'sealed' }                                  the window is closing: no more asks
 //
 // id        the request's own number, so a late event from an older request is told apart
 // vid       the group asked about
-// returning the command came from the text in a mode where typing is not writing
 // context   the target's paragraph with the target itself left out (see contextFor): while
 //           it streams, an edit around the target makes the suggestions stale (B4)
 // waiting   suggestions accepted but not shown yet
@@ -16,7 +15,7 @@
 // Effects:
 //   { type: 'cancel' }                     call the stream off
 //   { type: 'show', text }                 show one suggestion in the panel
-//   { type: 'commit', vid, texts, returning } put the batch in the document
+//   { type: 'commit', vid, texts }         put the batch in the document
 //   { type: 'fail', message }              tell the panel it did not work
 //   { type: 'callOff' }                    tell the panel its asking is over (context changed)
 
@@ -63,7 +62,7 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
       const effects: AIAltsEffect[] = state.kind === 'streaming' ? [{ type: 'cancel' }] : [];
 
       return {
-        state: { kind: 'streaming', id: event.id, vid: event.vid, returning: Boolean(event.returning), context: event.context, waiting: [], shown: [], ended: null },
+        state: { kind: 'streaming', id: event.id, vid: event.vid, context: event.context, waiting: [], shown: [], ended: null },
         effects,
       };
     }
@@ -109,7 +108,7 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
 
       if (state.shown.length === 0) return { state: IDLE, effects: [{ type: 'fail', message: NOTHING_NEW }] };
 
-      return { state: IDLE, effects: [{ type: 'commit', vid: state.vid, texts: state.shown, returning: state.returning }] };
+      return { state: IDLE, effects: [{ type: 'commit', vid: state.vid, texts: state.shown }] };
     }
 
     case 'edited':

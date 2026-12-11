@@ -36,8 +36,11 @@ await t.until(async () => (await provider()).requests.length === 1, 3000, 'the r
   t.assert(said.includes('The [[quick brown]] fox'), 'the request marks exactly that range');
 }
 await t.snap('asking');
-await t.until(() => !ui.get('panel'), 5000, 'the batch to come in and the panel to close');
+await t.until(() => editor.groups[vid]?.variants.length === 6 && asking() === null, 5000, 'the batch to come in');
+t.assert(ui.get('panel') && panel.target() === vid, 'the panel stays open once AI suggestions finish');
 t.equal(editor.groups[vid].variants, ['quick brown', 'fast red', 'nimble', 'swift tawny', 'speedy', 'brisk'], 'the suggestions are its variants');
+await t.key('a', { ctrl: true, shift: true });
+await t.until(() => !ui.get('panel'), 1500, 'Ctrl+Shift+A toggles the panel closed');
 t.equal([document.activeElement === editor.root, keys.mode, document.getElementById('vim-mode').textContent], [true, 'normal', 'NORMAL'], 'the keyboard is the text’s, in normal mode');
 await t.settle();
 t.equal([editor.selection().collapsed, editor.selection().start, alternatives.careted(), tints()], [true, { block: 0, offset: 4 }, vid, 1], 'with the caret on the group, tinted');
@@ -58,7 +61,10 @@ await answer(lines('hound', 'mutt', 'pup', 'cur', 'pooch'));
 await t.key('$');
 await t.key('b');
 await t.key('g', { ctrl: true, shift: true });
-await t.until(() => !ui.get('panel') && Object.keys(editor.groups).length === 1, 5000, 'the suggestions for the word under the caret');
+await t.until(() => Object.keys(editor.groups).length === 1 && Object.values(editor.groups)[0].variants.length === 6 && asking() === null, 5000, 'the suggestions for the word under the caret');
+t.assert(ui.get('panel'), 'the panel stays open after generating word suggestions in normal mode');
+await t.key('Escape');
+await t.until(() => !ui.get('panel'), 1500, 'Esc closes the panel back to normal mode');
 {
   const [dog] = Object.keys(editor.groups);
   t.equal(editor.groups[dog].variants, ['dog', 'hound', 'mutt', 'pup', 'cur', 'pooch'], 'with no selection it is the word under the caret');

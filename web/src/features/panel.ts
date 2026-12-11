@@ -252,8 +252,8 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     for (const tab of tabs) tab.classList.toggle('active', tab.dataset.scope === model.scope);
     const id = CSS.escape(vid);
     focusStyle.textContent = [
-      `#editor p { color: rgba(var(--text-rgb), 0.36); }`,
-      `#editor p:has([data-vid="${id}"]) { color: rgba(var(--text-rgb), 0.66); }`,
+      `#editor p, #editor p[data-h], #editor p[data-quote] { color: rgba(var(--text-rgb), 0.36); }`,
+      `#editor p:has([data-vid="${id}"]), #editor p[data-h]:has([data-vid="${id}"]), #editor p[data-quote]:has([data-vid="${id}"]) { color: rgba(var(--text-rgb), 0.66); }`,
       `#editor [data-vid="${id}"] { color: var(--text); }`,
     ].join('\n');
   }
@@ -461,7 +461,37 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     else close();
   }
 
+  /** Cycles Word -> Sentence -> Paragraph (or backwards on Shift+Tab) around the current spot. */
+  function stepScope(delta: 1 | -1): void {
+    const model = group();
+    const spot = state.kind === 'closed' ? null : state.spot;
+
+    if (!model || !spot) return;
+    const at = SCOPES.indexOf(model.scope);
+
+    if (at < 0) return;
+
+    for (let step = 1; step < SCOPES.length; step++) {
+      const next = SCOPES[(at + delta * step + SCOPES.length) % SCOPES.length];
+
+      if (alternatives.targetAt(spot, next)) {
+        rescope(next);
+
+        return;
+      }
+    }
+  }
+
   // --- the writer's hands ---------------------------------------------------------------------
+
+  root.addEventListener('keydown', (event) => {
+    if (state.kind === 'closed' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      stepScope(event.shiftKey ? -1 : 1);
+    }
+  });
 
   list.addEventListener('focusin', (event) => {
     const row = closestTo(event.target, '.row');
@@ -586,7 +616,15 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (patch.read === true) close();
   });
 
-  commands.register('alternatives', open);
+  commands.register('alternatives', () => {
+    if (state.kind !== 'closed') {
+      close();
+
+      return;
+    }
+
+    open();
+  });
 
   return {
     open,

@@ -321,6 +321,19 @@ await t.click(...t.pointOfText('second'));
   t.equal(Object.values(editor.groups).filter((g) => g.variants.length === 1).length, 1, 'only the current target is a group of one');
   await press('Word');
   t.equal(editor.groups[panel.target()].scope, 'word', 'and Word goes back to a word');
+  // Tab and Shift+Tab inside the focused panel cycle Word -> Sentence -> Paragraph -> Word.
+  await t.key('Tab');
+  t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['sentence', true], 'Tab moves from Word to Sentence while keeping focus in the panel');
+  await t.key('Tab');
+  t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['paragraph', true], 'Tab moves from Sentence to Paragraph');
+  await t.key('Tab');
+  t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['word', true], 'Tab wraps from Paragraph back to Word');
+  await t.key('Tab', { shift: true });
+  t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['paragraph', true], 'Shift+Tab cycles backwards to Paragraph');
+  await t.key('Tab', { shift: true });
+  t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['sentence', true], 'Shift+Tab cycles backwards to Sentence');
+  await t.key('Tab', { shift: true });
+  t.equal(editor.groups[panel.target()].scope, 'word', 'Shift+Tab cycles back to Word');
   // A long row wraps inside the panel instead of running out of it.
   await press('Paragraph');
   const long = rows()[0].getBoundingClientRect();
@@ -403,6 +416,12 @@ await t.click(...t.pointOfText('second'));
   await t.settle();
   await t.key('a', { ctrl: true, shift: true });
   await t.until(() => ui.get('panel'), 1500, 'the panel to open again');
+  // Pressing the Alternatives shortcut again toggles the side pane closed.
+  await t.key('a', { ctrl: true, shift: true });
+  await t.until(() => !ui.get('panel'), 1500, 'Ctrl+Shift+A toggles the panel closed');
+  t.equal(document.activeElement, editor.root, 'focus returns to the editor on toggle close');
+  await t.key('a', { ctrl: true, shift: true });
+  await t.until(() => ui.get('panel'), 1500, 'Ctrl+Shift+A toggles the panel open again');
 }
 
 // --- closing ------------------------------------------------------------------------------------

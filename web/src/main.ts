@@ -121,7 +121,7 @@ const overlays = createOverlays();
 const menu = createContextMenu({ editor, ui, alternatives, commands, keys, overlays });
 const cards = createCards({ editor, keys, ui, overlays });
 const ai = createAIClient(native);
-const aiAlternatives = initAIAlternatives({ editor, panel, alternatives, ai, commands, keys });
+const aiAlternatives = initAIAlternatives({ editor, panel, alternatives, ai, commands });
 
 initTab({ editor, ui, keys, commands, alternatives });
 

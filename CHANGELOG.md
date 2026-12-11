@@ -6,6 +6,10 @@ release that brings it.
 
 ## Unreleased
 
+- Improved **Alternatives** side-pane keyboard ergonomics:
+  - Pressing the **Alternatives** shortcut (`Ctrl+Shift+A`) again while the side pane is open now toggles it closed.
+  - Generating **AI Alternatives** (`Ctrl+Shift+G`) no longer auto-closes the side pane when suggestions finish streaming in Vim Normal or Visual mode.
+  - Pressing `Tab` / `Shift+Tab` while the Alternatives side pane is focused now cycles cleanly across **Word**, **Sentence**, and **Paragraph** scopes.
 - Added **Command-Only Rich Formatting (Stage 1)** so `#editor` stays free of raw Markdown syntax clutter while `.md` files on disk and the **M↓ Markdown** export emit clean standard Markdown:
   - Disabled typing auto-triggers (`# ` heading promotion and `**word**` / `*word*` auto-emphasis) so literal typed Markdown characters stay plain prose unless invoked via a command, and escaped literal syntax (`# `, `> `, `- `, `1. `, ```` ``` ````, `` `code` ``, `**bold**`, `*italic*`) on `.md` save so reopening preserves them as plain text.
   - Extended the flat `<p>` document model with inline `code` marks (`<code>`) and `code`, `quote`, `ul`, and `ol` block kinds alongside headings and paragraphs, with `toggleHeading` / `toggleBlockKind` helpers, smart Return continuation and empty-line exit, and Backspace-at-offset-0 demotion while keeping 1:1 character offsets for Alternatives, Ghosting, Review, Lab, and Vim.

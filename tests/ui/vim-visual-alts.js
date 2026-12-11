@@ -373,9 +373,9 @@ await t.settle();
   t.assert(ui.get('panel'), 'the panel is open');
   {
     const tab = document.querySelector('#panel .tab[data-scope="sentence"]');
-    t.equal([await kept(tab, 'Tab'), await kept(tab, 'Tab', { shift: true })], [false, false], 'on a tab of the panel, Tab and Shift+Tab are left to the browser');
-    const row = document.querySelector('#panel .row .text');
-    t.equal([await kept(row, 'Tab'), await kept(row, 'Tab', { shift: true })], [false, false], 'and in a row of it');
+    t.equal([await kept(tab, 'Tab'), await kept(tab, 'Tab', { shift: true })], [true, true], 'on a tab of the panel, Tab and Shift+Tab cycle panel scope');
+    t.equal(await kept(document.querySelector('#panel .row .text'), 'Tab'), true, 'in a panel row, Tab cycles scope forward');
+    t.equal(await kept(document.querySelector('#panel .row .text'), 'Tab', { shift: true }), true, 'and Shift+Tab cycles scope back');
   }
   await t.key('Escape');
   if (ui.get('panel')) await t.key('Escape');

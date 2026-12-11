@@ -32,7 +32,6 @@ export type AIAltsState =
       kind: 'streaming';
       id: number;
       vid: string;
-      returning: boolean;
       context: string | null;
       waiting: string[];
       shown: string[];
@@ -43,7 +42,7 @@ export type AIAltsState =
 export type AIAltsEffect =
   | { type: 'cancel' }
   | { type: 'show'; text: string }
-  | { type: 'commit'; vid: string; texts: string[]; returning: boolean }
+  | { type: 'commit'; vid: string; texts: string[] }
   | { type: 'fail'; message: string }
   | { type: 'callOff' };
 
@@ -274,7 +273,7 @@ export type FileViewEvent =
 // --- M8: AI alternatives events (web/src/doc/ai-alts-state.ts) -------------------------------
 
 export type AIAltsEvent =
-  | { type: 'start'; id: number; vid: string; returning?: boolean; context: string | null }
+  | { type: 'start'; id: number; vid: string; context: string | null }
   | { type: 'accept'; id: number; texts: string[]; count: number }
   | { type: 'done'; id: number }
   | { type: 'error'; id: number; message: string }

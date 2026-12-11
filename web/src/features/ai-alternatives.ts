@@ -18,7 +18,6 @@ import type { Editor } from '../editor/editor.ts';
 import type { AIAltsEffect, AIAltsEvent, AIAltsState } from '../types/machines.ts';
 import type { Alternatives } from './alternatives.ts';
 import type { Panel } from './panel.ts';
-import type { Keys } from './shortcuts.ts';
 
 export interface AIAlternativesOptions {
   editor: Editor;
@@ -26,7 +25,6 @@ export interface AIAlternativesOptions {
   alternatives: Pick<Alternatives, 'addMany'>;
   ai: Pick<AIClient, 'start'>;
   commands: Commands;
-  keys: Pick<Keys, 'typing'>;
 }
 
 export interface AIAlternatives {
@@ -48,15 +46,11 @@ interface LiveAsk {
 const MIN_DANCE_MS = 750;
 const BETWEEN_MS = 140; // from one suggestion's arrival to the next
 
-export function initAIAlternatives({ editor, panel, alternatives, ai, commands, keys }: AIAlternativesOptions): AIAlternatives {
+export function initAIAlternatives({ editor, panel, alternatives, ai, commands }: AIAlternativesOptions): AIAlternatives {
   // Where the asking is (doc/ai-alts-state.ts): idle, streaming one request, or sealed.
   let state: AIAltsState = IDLE;
   let live: LiveAsk | null = null;
   let serial = 0;
-  // The command was asked for from the text in a mode where typing is not writing (Vim's
-  // normal or visual mode): when the batch is in, the panel closes and the caret is back on
-  // the group, so that Tab goes through what came.
-  let returning = false;
 
   function dispatch(event: AIAltsEvent): void {
     const result = transitionAIAlts(state, event);
@@ -97,15 +91,6 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
         const { vid, texts } = effect;
         panel.ai.finish(() => alternatives.addMany(vid, texts, { ai: true }));
 
-        if (effect.returning && panel.target() === vid) {
-          panel.close();
-
-          if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-            const mark = document.querySelector(`#decor .mark[data-vid="${CSS.escape(vid)}"]`);
-            mark?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
-          }
-        }
-
         break;
       }
 
@@ -133,8 +118,7 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
     const id = ++serial;
     const mine: LiveAsk = { id, stream: null, timer: 0, began: performance.now() };
     live = mine;
-    dispatch({ type: 'start', id, vid, returning, context: contextFor(editor.blocks, vid) });
-    returning = false;
+    dispatch({ type: 'start', id, vid, context: contextFor(editor.blocks, vid) });
 
     const take = (found: string[]): void => {
       const texts: string[] = [];
@@ -202,14 +186,12 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
   }
 
   // The command opens the panel on the selection or word, or stays on the target it has,
-  // and asks at once.
+  // and asks at once. The panel stays open once suggestions finish so the writer can review them.
   commands.register('ai-alternatives', () => {
-    const fromText = !keys.typing && document.activeElement === editor.root;
+    const ready = document.activeElement === editor.root ? panel.open() || panel.isOpen() : panel.isOpen() || panel.open();
 
-    if (!(panel.open() || panel.isOpen())) return;
-    returning = fromText;
-
-    if (!panel.ai.begin()) returning = false;
+    if (!ready) return;
+    panel.ai.begin();
   });
 
   return { stop, seal, state: () => state };
