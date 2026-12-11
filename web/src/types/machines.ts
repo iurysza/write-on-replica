@@ -174,9 +174,12 @@ export type VimModeEvent =
 // --- M1: Auto-save (web/src/doc/autosave.ts) -------------------------------------------------
 
 export type AutosaveKind = 'clean' | 'scheduled' | 'writing' | 'problem' | 'sealed';
+
 export type AutosaveTimer = 'debounce' | 'maxWait';
+
 /** What the window was showing when the document was reset (`held` arrives as `file`). */
 export type AutosaveStartKind = 'welcome' | 'blank' | 'file' | 'draft' | 'recovered';
+
 /** Every status a write can end in, from the shell (`doc.autosave`) or the machine itself. */
 export type AutosaveStatus = 'saved' | 'kept' | 'clean' | 'held' | 'missing' | 'conflict' | 'failed' | 'superseded';
 

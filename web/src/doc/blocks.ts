@@ -48,19 +48,25 @@ const sameMarks = (a: Marks, b: Marks): boolean => a.vid === b.vid && FLAGS.ever
 
 function run(text: string, marks: Marks = {}): Run {
   const made: Run = { text };
+
   if (marks.vid) made.vid = marks.vid;
+
   for (const flag of FLAGS) if (marks[flag]) made[flag] = true;
+
   return made;
 }
 
 function mergeRuns(runs: readonly Run[]): Run[] {
   const merged: Run[] = [];
+
   for (const piece of runs) {
     if (!piece.text) continue;
     const last = merged[merged.length - 1];
+
     if (last && sameMarks(last, piece)) last.text += piece.text;
     else merged.push({ ...piece });
   }
+
   return merged;
 }
 
@@ -68,16 +74,20 @@ function splitRuns(runs: readonly Run[], offset: number): [Run[], Run[]] {
   const left: Run[] = [];
   const right: Run[] = [];
   let at = 0;
+
   for (const piece of runs) {
     const end = at + piece.text.length;
+
     if (end <= offset) left.push(piece);
     else if (at >= offset) right.push(piece);
     else {
       left.push({ ...piece, text: piece.text.slice(0, offset - at) });
       right.push({ ...piece, text: piece.text.slice(offset - at) });
     }
+
     at = end;
   }
+
   return [left, right];
 }
 
@@ -87,9 +97,12 @@ function splitRuns(runs: readonly Run[], offset: number): [Run[], Run[]] {
 function withRuns(like: BlockShape, runs: readonly Run[]): Block {
   const merged = mergeRuns(runs);
   let block: Block;
+
   if (like.kind === 'h') block = { kind: 'h', level: like.level, runs: merged };
   else block = merged.length ? { kind: 'p', runs: merged } : { kind: 'blank', runs: [] };
+
   if (like.vid) block.vid = like.vid;
+
   return block;
 }
 
@@ -105,34 +118,46 @@ export function marksAt(block: Block, offset: number): Marks {
   let at = 0;
   let left: Run | undefined;
   let right: Run | undefined;
+
   for (const piece of block.runs) {
     const end = at + piece.text.length;
+
     if (at < offset && offset < end) return marksOf(piece);
+
     if (end === offset) left = piece;
+
     if (at === offset) right = piece;
     at = end;
   }
+
   const marks: Marks = {};
+
   if (left && right) {
     if (left.vid && left.vid === right.vid) marks.vid = left.vid;
+
     for (const flag of FLAGS) if (left[flag] && right[flag]) marks[flag] = true;
   }
+
   return marks;
 }
 
 /** True when `offset` is at the edge of a marked run, where typing must be placed by hand. */
 export function atMarkedEdge(block: Block, offset: number): boolean {
   let at = 0;
+
   for (const piece of block.runs) {
     const end = at + piece.text.length;
+
     if ((offset === at || offset === end) && (piece.vid || FLAGS.some((flag) => piece[flag]))) return true;
     at = end;
   }
+
   return false;
 }
 
 function marksOf(piece: Run): Marks {
   const { text, ...marks } = run('', piece);
+
   return marks;
 }
 
@@ -141,10 +166,13 @@ function marksOf(piece: Run): Marks {
 /** Return. The text after the caret moves to a new plain paragraph below. */
 export function splitBlock(blocks: Block[], pos: Pos): BlockEdit {
   const block = blocks[pos.block];
+
   if (pos.offset === 0 && block.kind !== 'blank') {
     return { blocks: replaceBlocks(blocks, pos.block, 0, { kind: 'blank', runs: [] }), caret: { block: pos.block + 1, offset: 0 } };
   }
+
   const [left, right] = splitRuns(block.runs, pos.offset);
+
   return {
     blocks: replaceBlocks(blocks, pos.block, 1, withRuns(block, left), plain(right)),
     caret: { block: pos.block + 1, offset: 0 },
@@ -154,15 +182,21 @@ export function splitBlock(blocks: Block[], pos: Pos): BlockEdit {
 /** Backspace at the start of block `index`. Null if there is nothing to do. */
 export function mergeBackward(blocks: Block[], index: number): BlockEdit | null {
   const block = blocks[index];
+
   if (block.kind === 'h') {
     const demoted = withRuns({ kind: 'p', vid: block.vid }, block.runs);
+
     return { blocks: replaceBlocks(blocks, index, 1, demoted), caret: { block: index, offset: 0 } };
   }
+
   if (index === 0) return null;
   const previous = blocks[index - 1];
+
   if (previous.kind === 'blank') return { blocks: replaceBlocks(blocks, index - 1, 1), caret: { block: index - 1, offset: 0 } };
   const caret = { block: index - 1, offset: lengthOf(previous) };
+
   if (block.kind === 'blank') return { blocks: replaceBlocks(blocks, index, 1), caret };
+
   return { blocks: replaceBlocks(blocks, index - 1, 2, withRuns(previous, [...previous.runs, ...block.runs])), caret };
 }
 
@@ -170,10 +204,14 @@ export function mergeBackward(blocks: Block[], index: number): BlockEdit | null 
 export function mergeForward(blocks: Block[], index: number): BlockEdit | null {
   const block = blocks[index];
   const next = blocks[index + 1];
+
   if (!next) return null;
+
   if (block.kind === 'blank') return { blocks: replaceBlocks(blocks, index, 1), caret: { block: index, offset: 0 } };
   const caret = { block: index, offset: lengthOf(block) };
+
   if (next.kind === 'blank') return { blocks: replaceBlocks(blocks, index + 1, 1), caret };
+
   return { blocks: replaceBlocks(blocks, index, 2, withRuns(block, [...block.runs, ...next.runs])), caret };
 }
 
@@ -185,9 +223,11 @@ export function deleteRange(blocks: Block[], start: Pos, end: Pos): BlockEdit {
   const [, right] = splitRuns(last.runs, end.offset);
   const runs = [...left, ...right];
   let joined: Block;
+
   if (start.block === end.block) joined = withRuns(first, runs);
   else if (mergeRuns(runs).length === 0) joined = { kind: 'blank', runs: [] };
   else joined = withRuns(start.offset === 0 ? last : first, runs); // a block deleted from its start does not pass on its kind
+
   return { blocks: replaceBlocks(blocks, start.block, end.block - start.block + 1, joined), caret: { ...start } };
 }
 
@@ -200,14 +240,18 @@ export function insertText(blocks: Block[], pos: Pos, text: string): BlockEdit {
 
   if (lines.length === 1) {
     const typed = withRuns(block.kind === 'blank' ? { kind: 'p', vid: block.vid } : block, [...left, run(lines[0], marks), ...right]);
+
     return { blocks: replaceBlocks(blocks, pos.block, 1, typed), caret: { block: pos.block, offset: pos.offset + lines[0].length } };
   }
+
   const lastLine = lines[lines.length - 1];
+
   const made = [
     withRuns(block.kind === 'blank' ? { kind: 'p', vid: block.vid } : block, [...left, run(lines[0], marks)]),
     ...lines.slice(1, -1).map((line) => plain([run(line)])),
     plain([run(lastLine), ...right]),
   ];
+
   return {
     blocks: replaceBlocks(blocks, pos.block, 1, ...made),
     caret: { block: pos.block + lines.length - 1, offset: lastLine.length },
@@ -217,21 +261,25 @@ export function insertText(blocks: Block[], pos: Pos, text: string): BlockEdit {
 /** The text between two positions, one line per block. */
 export function extractText(blocks: Block[], start: Pos, end: Pos): string {
   const lines: string[] = [];
+
   for (let i = start.block; i <= end.block; i++) {
     const text = textOf(blocks[i]);
     lines.push(text.slice(i === start.block ? start.offset : 0, i === end.block ? end.offset : text.length));
   }
+
   return lines.join('\n');
 }
 
 /** The text between two positions as runs, one list per block, with bold and italic only. */
 export function extractRuns(blocks: Block[], start: Pos, end: Pos): Run[][] {
   const lines: Run[][] = [];
+
   for (let i = start.block; i <= end.block; i++) {
     const [, rest] = splitRuns(blocks[i].runs, i === start.block ? start.offset : 0);
     const [inside] = splitRuns(rest, (i === end.block ? end.offset : lengthOf(blocks[i])) - (i === start.block ? start.offset : 0));
     lines.push(mergeRuns(inside.map((piece) => run(piece.text, { bold: piece.bold, italic: piece.italic }))));
   }
+
   return lines;
 }
 
@@ -243,6 +291,7 @@ export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly 
   lines.forEach((line, k) => {
     const block = pos.block + k;
     let offset = k === 0 ? pos.offset : 0;
+
     for (const piece of line) {
       const from = { block, offset };
       const to = { block, offset: offset + piece.text.length };
@@ -250,6 +299,7 @@ export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly 
       offset = to.offset;
     }
   });
+
   return { blocks: made, caret: typed.caret };
 }
 
@@ -257,15 +307,18 @@ export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly 
 
 function mapRange(blocks: Block[], start: Pos, end: Pos, change: (piece: Run) => Run): Block[] {
   const out = [...blocks];
+
   for (let i = start.block; i <= end.block; i++) {
     const block = blocks[i];
     const from = i === start.block ? start.offset : 0;
     const to = i === end.block ? end.offset : lengthOf(block);
+
     if (to <= from) continue;
     const [before, rest] = splitRuns(block.runs, from);
     const [inside, after] = splitRuns(rest, to - from);
     out[i] = withRuns(block, [...before, ...inside.map(change), ...after]);
   }
+
   return out;
 }
 
@@ -289,26 +342,33 @@ export function setMark(blocks: Block[], start: Pos, end: Pos, mark: EmphasisMar
 export function markPlan(blocks: Block[], selection: Range | null | undefined, mark: EmphasisMark): MarkPlan | null {
   if (!selection) return null;
   let { start, end } = selection;
+
   if (start.block === end.block && start.offset === end.offset) {
     const word = wordAt(textOf(blocks[start.block]), start.offset);
+
     if (!word) return null;
     end = { block: start.block, offset: word.end };
     start = { block: start.block, offset: word.start };
   }
+
   if (!/\S/.test(extractText(blocks, start, end))) return null;
   let all = true;
+
   for (let i = start.block; i <= end.block && all; i++) {
     const from = i === start.block ? start.offset : 0;
     const to = i === end.block ? end.offset : lengthOf(blocks[i]);
     let at = 0;
+
     for (const piece of blocks[i].runs) {
       const pieceEnd = at + piece.text.length;
       // A space looks the same either way, so only the characters that are not spaces count.
       const inside = piece.text.slice(Math.max(from, at) - at, Math.min(to, pieceEnd) - at);
+
       if (!piece[mark] && /\S/.test(inside)) all = false;
       at = pieceEnd;
     }
   }
+
   return { start: { ...start }, end: { ...end }, on: !all };
 }
 
@@ -327,18 +387,23 @@ const TYPED: ReadonlyArray<{ mark: EmphasisMark; size: number; pattern: RegExp }
  */
 export function typedEmphasis(blocks: Block[], pos: Pos): BlockEdit | null {
   const block = blocks[pos.block];
+
   if (!block || block.kind === 'blank') return null;
   const before = textOf(block).slice(0, pos.offset);
+
   for (const { mark, size, pattern } of TYPED) {
     const found = pattern.exec(before);
+
     if (!found) continue;
     const open = found.index + found[1].length;
     const close = pos.offset - size;
     const marked = setMark(blocks, { block: pos.block, offset: open + size }, { block: pos.block, offset: close }, mark, true);
     const text = textOf(marked[pos.block]);
     const marker = (i: number): boolean => (i >= open && i < open + size) || (i >= close && i < pos.offset);
+
     return { blocks: rewriteBlock(marked, pos.block, (i) => (marker(i) ? '' : text[i])), caret: { block: pos.block, offset: pos.offset - 2 * size } };
   }
+
   return null;
 }
 
@@ -352,13 +417,18 @@ export function typedEmphasis(blocks: Block[], pos: Pos): BlockEdit | null {
 export function rewriteBlock(blocks: Block[], index: number, write: (offset: number) => string): Block[] {
   const block = blocks[index];
   let at = 0;
+
   const runs = block.runs.map((piece) => {
     let text = '';
+
     for (let i = 0; i < piece.text.length; i++) text += write(at + i);
     at += piece.text.length;
+
     return run(text, piece);
   });
+
   const made = withRuns(block, runs);
+
   // Nothing left: a plain blank line, whatever the block was.
   return replaceBlocks(blocks, index, 1, made.runs.length ? made : { kind: 'blank', runs: [] });
 }
@@ -375,6 +445,7 @@ export function setBlockGroup(blocks: Block[], index: number, vid: string): Bloc
   const block = blocks[index];
   const made = withRuns(block, block.runs.map((piece) => run(piece.text, { ...piece, vid: undefined })));
   made.vid = vid;
+
   return replaceBlocks(blocks, index, 1, made);
 }
 
@@ -382,9 +453,12 @@ export function setBlockGroup(blocks: Block[], index: number, vid: string): Bloc
 export function clearGroup(blocks: Block[], vid: string): Block[] {
   return blocks.map((block) => {
     const marked = block.vid === vid || block.runs.some((piece) => piece.vid === vid);
+
     if (!marked) return block;
     const cleared = withRuns(block, block.runs.map((piece) => (piece.vid === vid ? run(piece.text, { ...piece, vid: undefined }) : piece)));
+
     if (block.vid === vid) delete cleared.vid;
+
     return cleared;
   });
 }
@@ -393,19 +467,24 @@ export function clearGroup(blocks: Block[], vid: string): Block[] {
 export function locateGroup(blocks: Block[], vid: string): GroupPlace | null {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
+
     if (block.vid === vid) return { block: i, start: 0, end: lengthOf(block), whole: true };
     let at = 0;
     let start = -1;
+
     for (const piece of block.runs) {
       if (piece.vid === vid) {
         if (start < 0) start = at;
       } else if (start >= 0) {
         return { block: i, start, end: at, whole: false };
       }
+
       at += piece.text.length;
     }
+
     if (start >= 0) return { block: i, start, end: at, whole: false };
   }
+
   return null;
 }
 
@@ -415,21 +494,26 @@ export function expandToGroups(block: Block, start: number, end: number): TextSp
   let to = end;
   let at = 0;
   const spans = new Map<string, TextSpan>();
+
   for (const piece of block.runs) {
     const pieceEnd = at + piece.text.length;
+
     if (piece.vid) {
       const span = spans.get(piece.vid) ?? { start: at, end: pieceEnd };
       span.end = pieceEnd;
       spans.set(piece.vid, span);
     }
+
     at = pieceEnd;
   }
+
   for (const span of spans.values()) {
     if (span.start < to && span.end > from) {
       from = Math.min(from, span.start);
       to = Math.max(to, span.end);
     }
   }
+
   return { start: from, end: to };
 }
 
@@ -439,14 +523,17 @@ export function expandToGroups(block: Block, start: number, end: number): TextSp
  */
 export function setGroupText(blocks: Block[], vid: string, text: string): Block[] {
   const where = locateGroup(blocks, vid);
+
   if (!where) return blocks;
   const block = blocks[where.block];
   // The new text takes the bold and italic of the group's first character.
   const style = (first: Run | undefined): Marks => ({ bold: first?.bold, italic: first?.italic });
+
   if (where.whole) return replaceBlocks(blocks, where.block, 1, withRuns(block, [run(text, style(block.runs[0]))]));
   const [before, rest] = splitRuns(block.runs, where.start);
   const [inside, after] = splitRuns(rest, where.end - where.start);
   const ghost = inside.every((piece) => piece.ghost);
+
   return replaceBlocks(blocks, where.block, 1, withRuns(block, [...before, run(text, { vid, ghost, ...style(inside[0]) }), ...after]));
 }
 
@@ -467,6 +554,7 @@ export function showVariant(
   { agreeArticle = false }: { agreeArticle?: boolean } = {},
 ): { blocks: Block[]; end: Pos | null } {
   const where = locateGroup(blocks, vid);
+
   if (!where) return { blocks, end: null };
   let shown = setGroupText(blocks, vid, text);
   let start = where.start;
@@ -476,10 +564,12 @@ export function showVariant(
     const before = textOf(block).slice(0, start);
     const found = ARTICLE.exec(before);
     const agreed = found ? fixArticle(before, text) : before;
+
     if (found && agreed !== before) {
       const from = found.index + found[1].length;
       const [left, rest] = splitRuns(block.runs, from);
       const [old, right] = splitRuns(rest, found[2].length);
+
       if (!old.some((piece) => piece.vid)) {
         const article = run(agreed.slice(from, agreed.length - 1), marksOf(old[0]));
         shown = replaceBlocks(shown, where.block, 1, withRuns(block, [...left, article, ...right]));
@@ -487,6 +577,7 @@ export function showVariant(
       }
     }
   }
+
   return { blocks: shown, end: { block: where.block, offset: start + text.length } };
 }
 
@@ -501,8 +592,11 @@ export function showVariant(
  */
 export function carryCaret(position: Pos, was: GroupPlace, end: Pos, grew: number): Pos {
   if (position.block !== was.block) return position;
+
   if (was.whole || (position.offset >= was.start && position.offset <= was.end)) return end;
+
   if (position.offset > was.end) return { block: position.block, offset: position.offset + grew };
+
   return position;
 }
 
@@ -511,10 +605,13 @@ export function carryCaret(position: Pos, was: GroupPlace, end: Pos, grew: numbe
 function promoteHeading(block: Block): Block {
   if (block.kind !== 'p') return block;
   const marker = /^(#{1,6}) /.exec(textOf(block));
+
   if (!marker) return block;
   const [, rest] = splitRuns(block.runs, marker[0].length);
   const heading: Block = { kind: 'h', level: marker[1].length, runs: mergeRuns(rest) };
+
   if (block.vid) heading.vid = block.vid;
+
   return heading;
 }
 
@@ -524,11 +621,14 @@ const settled = new WeakSet<Block>();
 
 function sameBlock(a: Block, b: Block): boolean {
   if (a.kind !== b.kind || a.level !== b.level || a.vid !== b.vid || a.runs.length !== b.runs.length) return false;
+
   for (let i = 0; i < a.runs.length; i++) {
     const one = a.runs[i];
     const other = b.runs[i];
+
     if (one.text !== other.text || !sameMarks(one, other)) return false;
   }
+
   return true;
 }
 
@@ -555,43 +655,58 @@ export function normalizeBlocks(blocks: Block[], groups: Groups): { blocks: Bloc
       out.push(original);
       continue;
     }
+
     let block = promoteHeading(original);
     let blockVid = block.vid;
+
     if (blockVid) {
       const group = groups[blockVid];
+
       if (!group || group.scope !== 'paragraph' || seen.has(blockVid) || block.runs.length === 0) blockVid = undefined;
     }
 
     let previousVid: string | undefined;
+
     const runs = block.runs.map((piece) => {
       let vid = piece.vid;
+
       if (vid) {
         const group = groups[vid];
         const continues = previousVid === vid;
+
         if (blockVid || !group || group.scope === 'paragraph' || (seen.has(vid) && !continues)) vid = undefined;
       }
+
       previousVid = vid;
+
       if (vid) seen.set(vid, (seen.get(vid) ?? '') + piece.text);
+
       return vid === piece.vid ? piece : run(piece.text, { ...piece, vid: undefined });
     });
 
     const cleaned = withRuns(block.kind === 'blank' ? { kind: 'p' } : block, runs);
     delete cleaned.vid;
+
     if (blockVid) {
       cleaned.vid = blockVid;
       seen.set(blockVid, textOf(cleaned));
     }
+
     const kept = sameBlock(cleaned, original) ? original : cleaned;
+
     if (!kept.vid && !kept.runs.some((piece) => piece.vid)) settled.add(kept);
     out.push(kept);
   }
 
   const kept: Groups = {};
+
   for (const [vid, text] of seen) {
     const group = tidyGroup(groups[vid]);
     setVariantText(group, group.active, text);
     kept[vid] = tidyGroup(group);
   }
+
   if (out.length === 0) out.push({ kind: 'blank', runs: [] });
+
   return { blocks: out, groups: kept };
 }

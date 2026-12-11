@@ -51,8 +51,11 @@ const SEPARATOR = /[\s.\-:/+,()]/;
 /** Whether `entry` from `buildCatalog` belongs in the Command Palette. */
 export function isPaletteCommand(entry: CatalogItem | null | undefined): entry is CatalogItem {
   if (!entry || entry.mode !== GLOBAL) return false;
+
   if (EXCLUDED_COMMANDS.has(entry.command)) return false;
+
   if (entry.command.startsWith('vim.') && entry.command !== 'vim.toggle') return false;
+
   return true;
 }
 
@@ -67,8 +70,10 @@ export function buildPaletteItems({ catalog, can = () => true, keyLabel = null, 
 
   for (const entry of catalog) {
     if (!isPaletteCommand(entry)) continue;
+
     if (seen.has(entry.command)) continue;
     const enabled = entry.native ? true : Boolean(can(entry.command));
+
     // Contextual Lab pass actions only appear while their pass is active.
     if (entry.command.startsWith('lab.') && !enabled) continue;
     seen.add(entry.command);
@@ -89,6 +94,7 @@ export function buildPaletteItems({ catalog, can = () => true, keyLabel = null, 
   for (const entry of extra) {
     if (!entry || seen.has(entry.command)) continue;
     const enabled = Boolean(can(entry.command));
+
     if (!enabled) continue;
     seen.add(entry.command);
     const allKeys: Chord[] = Array.isArray(entry.keys) ? [...entry.keys] : entry.keys ? [entry.keys] : [];
@@ -111,13 +117,17 @@ function isBoundary(raw: string, pos: number): boolean {
   if (pos <= 0) return true;
   const prev = raw[pos - 1];
   const curr = raw[pos];
+
   if (SEPARATOR.test(prev)) return true;
+
   return prev >= 'a' && prev <= 'z' && curr >= 'A' && curr <= 'Z';
 }
 
 function rangeIndices(start: number, length: number): number[] {
   const out: number[] = [];
+
   for (let i = 0; i < length; i += 1) out.push(start + i);
+
   return out;
 }
 
@@ -128,13 +138,16 @@ function rangeIndices(start: number, length: number): number[] {
 function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatch | null {
   const m = compact.length;
   const n = lower.length;
+
   if (m === 0 || m > n) return null;
 
   // Quick existence check before allocating DP tables.
   let qi = 0;
+
   for (let j = 0; j < n && qi < m; j += 1) {
     if (lower[j] === compact[qi]) qi += 1;
   }
+
   if (qi < m) return null;
 
   const NEG = -1e9;
@@ -144,6 +157,7 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
   for (let j = 0; j < n; j += 1) {
     if (lower[j] !== compact[0]) continue;
     let s = 10 - j * 0.5;
+
     if (j === 0) s += 24;
     else if (isBoundary(raw, j)) s += 18;
     dp[0][j] = s;
@@ -151,21 +165,26 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
 
   for (let i = 1; i < m; i += 1) {
     const ch = compact[i];
+
     for (let j = i; j < n; j += 1) {
       if (lower[j] !== ch) continue;
       const bonus = 10 + (isBoundary(raw, j) ? 18 : 0);
       let best = NEG;
       let bestK = -1;
+
       for (let k = i - 1; k < j; k += 1) {
         const prior = dp[i - 1][k];
+
         if (prior <= NEG / 2) continue;
         const step = k === j - 1 ? 22 : -(j - k - 1) * 2;
         const candidate = prior + bonus + step;
+
         if (candidate > best) {
           best = candidate;
           bestK = k;
         }
       }
+
       dp[i][j] = best;
       prev[i][j] = bestK;
     }
@@ -173,20 +192,24 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
 
   let bestEnd = -1;
   let bestScore = NEG;
+
   for (let j = m - 1; j < n; j += 1) {
     if (dp[m - 1][j] > bestScore) {
       bestScore = dp[m - 1][j];
       bestEnd = j;
     }
   }
+
   if (bestEnd < 0 || bestScore <= NEG / 2) return null;
 
   const indices: number[] = new Array(m);
   let cur = bestEnd;
+
   for (let i = m - 1; i >= 0; i -= 1) {
     indices[i] = cur;
     cur = prev[i][cur];
   }
+
   return {
     tier: 1,
     score: 1000 + Math.round(bestScore) - Math.min(100, n - m),
@@ -201,9 +224,11 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
 export function matchText(text: unknown, query: string | null | undefined, { allowSubstring = true, allowFuzzy = true }: MatchTextOptions = {}): TextMatch | null {
   if (typeof text !== 'string' || !text) return null;
   const q = (query ?? '').trim().toLowerCase();
+
   if (!q) return { tier: 0, score: 0, indices: [] };
 
   const lower = text.toLowerCase();
+
   if (lower.startsWith(q)) {
     return {
       tier: 4,
@@ -214,9 +239,12 @@ export function matchText(text: unknown, query: string | null | undefined, { all
 
   // Word-boundary prefix (earliest boundary match wins).
   let searchFrom = 0;
+
   while (searchFrom <= lower.length - q.length) {
     const pos = lower.indexOf(q, searchFrom);
+
     if (pos < 0) break;
+
     if (isBoundary(text, pos)) {
       return {
         tier: 3,
@@ -224,11 +252,13 @@ export function matchText(text: unknown, query: string | null | undefined, { all
         indices: rangeIndices(pos, q.length),
       };
     }
+
     searchFrom = pos + 1;
   }
 
   if (allowSubstring) {
     const pos = lower.indexOf(q);
+
     if (pos >= 0) {
       return {
         tier: 2,
@@ -240,6 +270,7 @@ export function matchText(text: unknown, query: string | null | undefined, { all
 
   if (allowFuzzy) {
     const compact = q.replace(/\s+/g, '');
+
     return fuzzySubsequence(text, lower, compact);
   }
 
@@ -248,14 +279,17 @@ export function matchText(text: unknown, query: string | null | undefined, { all
 
 function matchKeyList(allKeys: readonly Chord[] | null | undefined, query: string): TextMatch | null {
   let best: TextMatch | null = null;
+
   for (const key of allKeys ?? []) {
     for (const form of [key, formatKeyBadge(key)]) {
       if (!form) continue;
       // Only prefix / word-boundary matches on keys so "md" never falsely matches "Cmd+B".
       const hit = matchText(form, query, { allowSubstring: false, allowFuzzy: false });
+
       if (hit && (!best || hit.score > best.score)) best = hit;
     }
   }
+
   return best;
 }
 
@@ -266,12 +300,17 @@ function scoreSingleQuery(item: Searchable, q: string): ItemScore | null {
   const keyHit = matchKeyList(item.allKeys, q);
 
   const candidates: number[] = [];
+
   if (labelHit) candidates.push(labelHit.score);
+
   if (commandHit) candidates.push(commandHit.score - 120);
+
   if (keyHit) candidates.push(keyHit.score - 60);
+
   if (groupHit) candidates.push(groupHit.score - 260);
 
   if (!candidates.length) return null;
+
   return {
     score: Math.max(...candidates),
     indices: labelHit ? labelHit.indices : [],
@@ -281,22 +320,30 @@ function scoreSingleQuery(item: Searchable, q: string): ItemScore | null {
 /** Scores one palette item against `query` (including multi-word token queries). */
 export function scoreItem(item: Searchable, query: string | null | undefined): ItemScore | null {
   const q = (query ?? '').trim();
+
   if (!q) return { score: 0, indices: [] };
 
   const direct = scoreSingleQuery(item, q);
   const tokens = q.split(/\s+/);
+
   if (tokens.length === 1) return direct;
 
   let total = 0;
   const labelIndexSet = new Set<number>();
+
   for (const token of tokens) {
     const hit = scoreSingleQuery(item, token);
+
     if (!hit) return direct;
     total += hit.score;
+
     for (const idx of hit.indices) labelIndexSet.add(idx);
   }
+
   const tokenScore = Math.round(total / tokens.length) - 180;
+
   if (direct && direct.score >= tokenScore) return direct;
+
   return {
     score: tokenScore,
     indices: [...labelIndexSet].sort((a, b) => a - b),
@@ -316,19 +363,24 @@ export function filterPaletteItems(items: readonly PaletteItem[], query: string 
     return [...items]
       .sort((a, b) => {
         if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+
         if (a.enabled) {
           const ra = recentRank.get(a.command) ?? Infinity;
           const rb = recentRank.get(b.command) ?? Infinity;
+
           if (ra !== rb) return ra - rb;
         }
+
         return (a.order ?? 0) - (b.order ?? 0);
       })
       .map((item) => ({ ...item, indices: [] }));
   }
 
   const matched: Array<RankedPaletteItem & { _score: number }> = [];
+
   for (const item of items) {
     const hit = scoreItem(item, q);
+
     if (!hit) continue;
     const rank = recentRank.get(item.command);
     const recencyBonus = rank !== undefined ? (recent.length - rank) * 3 : 0;
@@ -341,7 +393,9 @@ export function filterPaletteItems(items: readonly PaletteItem[], query: string 
 
   matched.sort((a, b) => {
     if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+
     if (b._score !== a._score) return b._score - a._score;
+
     return (a.order ?? 0) - (b.order ?? 0);
   });
 
@@ -351,5 +405,6 @@ export function filterPaletteItems(items: readonly PaletteItem[], query: string 
 /** Records a command at the head of the session MRU list. */
 export function recordRecent(recent: readonly string[], command: string | null | undefined, limit = 8): string[] {
   if (!command) return [...recent];
+
   return [command, ...recent.filter((name) => name !== command)].slice(0, limit);
 }

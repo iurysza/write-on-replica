@@ -5,16 +5,20 @@
 export function seededRandom(seed: string): () => number {
   // FNV-1a to spread the seed, then mulberry32.
   let h = 0x811c9dc5;
+
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
+
   let a = h >>> 0;
+
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
@@ -45,6 +49,7 @@ export interface WobbleOptions {
 
 export function wobblePath({ x0, x1, y, seed, amp = 0.3, period = 100, tilt = 0.4, step = 6, vertical = false }: WobbleOptions): string {
   const length = x1 - x0;
+
   if (!(length > 0)) return '';
   const random = seededRandom(String(seed));
 
@@ -59,12 +64,15 @@ export function wobblePath({ x0, x1, y, seed, amp = 0.3, period = 100, tilt = 0.
   const at = (x: number): number => {
     const along = x - x0;
     const wave = mainAmp * Math.sin((along / mainLen) * Math.PI * 2 + mainPhase) + fineAmp * Math.sin((along / fineLen) * Math.PI * 2 + finePhase);
+
     return y + wave + slope * (along / length - 0.5);
   };
 
   const point = (x: number): string => (vertical ? `${round(at(x))} ${round(x)}` : `${round(x)} ${round(at(x))}`);
   const count = Math.max(1, Math.round(length / step));
   let d = `M${point(x0)}`;
+
   for (let i = 1; i <= count; i++) d += ` L${point(i === count ? x1 : x0 + (length * i) / count)}`;
+
   return d;
 }

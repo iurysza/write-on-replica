@@ -10,6 +10,8 @@ export const isId = (value: unknown): value is string => typeof value === 'strin
 
 export function newId(random: () => number = Math.random): string {
   let id = '';
+
   for (let i = 0; i < 7; i++) id += Math.floor(random() * 36).toString(36);
+
   return id;
 }

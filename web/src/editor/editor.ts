@@ -105,6 +105,7 @@ export interface EditorEvents {
 }
 
 export type EditorEventName = keyof EditorEvents;
+
 export type EditorListener<K extends EditorEventName> = (detail: EditorEvents[K]) => void;
 
 /** The editing surface every feature works through. */
@@ -165,9 +166,11 @@ function readRuns(json: string, text: string): Run[][] | null {
   try {
     const parsed: unknown = JSON.parse(json);
     const lines: unknown = parsed !== null && typeof parsed === 'object' && 'lines' in parsed ? parsed.lines : undefined;
+
     const isRun = (run: unknown): run is Run => {
       if (run === null || typeof run !== 'object' || !('text' in run)) return false;
       const { text: said } = run;
+
       return (
         typeof said === 'string' &&
         said !== '' &&
@@ -175,13 +178,16 @@ function readRuns(json: string, text: string): Run[][] | null {
         Object.entries(run).every(([key, value]) => key === 'text' || ((key === 'bold' || key === 'italic') && value === true))
       );
     };
+
     const isLine = (line: unknown): line is Run[] => Array.isArray(line) && line.every(isRun);
     const isLines = (value: unknown): value is Run[][] => Array.isArray(value) && value.length > 0 && value.every(isLine);
+
     // The text beside them must be the same, or they belong to an older copy.
     if (isLines(lines) && lines.map((line) => line.map((run) => run.text).join('')).join('\n') === text) return lines;
   } catch {
     // not ours
   }
+
   return null;
 }
 
@@ -205,12 +211,14 @@ export function createEditor(root: HTMLElement): Editor {
 
   const emit = <K extends EditorEventName>(name: K, detail: EditorEvents[K]): void => {
     const set: Set<EditorListener<K>> = listeners[name];
+
     for (const listener of set) listener(detail);
   };
 
   /** The <p> at `index`, as the page shows it. */
   const blockAt = (index: number): HTMLElement | null => {
     const el = root.children[index];
+
     return el instanceof HTMLElement ? el : null;
   };
 
@@ -219,31 +227,42 @@ export function createEditor(root: HTMLElement): Editor {
   /** Makes the DOM show `next`, touching only the paragraphs that differ. */
   function render(next: Block[]): void {
     const nextKeys = next.map(blockKey);
+
     if (root.children.length !== keys.length) {
       root.replaceChildren(...next.map(createBlockElement));
       keys = nextKeys;
+
       return;
     }
+
     const most = Math.min(keys.length, nextKeys.length);
     let head = 0;
+
     while (head < most && keys[head] === nextKeys[head]) head += 1;
     let tail = 0;
+
     while (tail < most - head && keys[keys.length - 1 - tail] === nextKeys[nextKeys.length - 1 - tail]) tail += 1;
 
     const removing = keys.length - head - tail;
     const adding = nextKeys.length - head - tail;
     const shared = Math.min(removing, adding);
+
     for (let i = 0; i < shared; i++) {
       const el = blockAt(head + i);
       const block = next[head + i];
+
       if (el && block) updateBlockElement(el, block);
     }
+
     for (let i = shared; i < removing; i++) root.children[head + shared]?.remove();
     const anchor = root.children[head + shared] ?? null;
+
     for (let i = shared; i < adding; i++) {
       const block = next[head + i];
+
       if (block) root.insertBefore(createBlockElement(block), anchor);
     }
+
     keys = nextKeys;
   }
 
@@ -269,28 +288,36 @@ export function createEditor(root: HTMLElement): Editor {
     fn(draft);
     const tidy = doc.normalizeBlocks(draft.blocks, draft.groups);
     const blocksChanged = !sameKeys(tidy.blocks.map(blockKey), keys);
+
     const nextReviews =
       draft.reviews !== reviews
         ? tidyReviews(draft.reviews)
         : blocksChanged && reviews.length > 0
           ? remapReviews(reviews, before.blocks, tidy.blocks)
           : reviews;
+
     const reviewsChanged = nextReviews !== reviews && JSON.stringify(nextReviews) !== JSON.stringify(reviews);
+
     const same =
       draft.overflow === overflow &&
       !blocksChanged &&
       JSON.stringify(tidy.groups) === JSON.stringify(groups) &&
       !reviewsChanged;
+
     if (!same) {
       if (record) history.record(before, { coalesceKey, meta: meta ?? { label } });
       blocks = tidy.blocks;
       groups = tidy.groups;
       overflow = draft.overflow;
       reviews = nextReviews;
+
       if (blocksChanged) render(blocks);
     }
+
     if (draft.selection) select(draft.selection.start, draft.selection.end ?? draft.selection.start);
+
     if (!same) emit('change', { label, record });
+
     return !same;
   }
 
@@ -300,11 +327,13 @@ export function createEditor(root: HTMLElement): Editor {
       'type',
       (draft) => {
         let at = range.start;
+
         if (!samePosition(range.start, range.end)) {
           const cut = doc.deleteRange(draft.blocks, range.start, range.end);
           draft.blocks = cut.blocks;
           at = cut.caret;
         }
+
         const typed = doc.insertText(draft.blocks, at, text);
         draft.blocks = typed.blocks;
         draft.selection = { start: typed.caret };
@@ -319,11 +348,14 @@ export function createEditor(root: HTMLElement): Editor {
    */
   function typedMarkdown(): void {
     const selection = readSelection(root);
+
     if (!selection?.collapsed) return;
     const { block, offset } = selection.start;
     const typedIn = blocks[block];
+
     if (!typedIn || doc.textOf(typedIn)[offset - 1] !== '*') return;
     const made = doc.typedEmphasis(blocks, selection.start);
+
     if (!made) return;
     change('emphasis', (draft) => {
       draft.blocks = made.blocks;
@@ -345,6 +377,7 @@ export function createEditor(root: HTMLElement): Editor {
 
   function step(label: string, result: BlockEdit | null): boolean {
     if (!result) return false;
+
     return change(label, (draft) => {
       draft.blocks = result.blocks;
       draft.selection = { start: result.caret };
@@ -360,13 +393,17 @@ export function createEditor(root: HTMLElement): Editor {
     const structureIntact = root.children.length === blocks.length && root.querySelector(':scope > :not(p)') === null;
     const selection = readSelection(root);
     let next: Block[];
+
     if (structureIntact) {
       next = [...blocks];
       const touched = new Set([before.selection?.start.block, before.selection?.end.block, selection?.start.block, selection?.end.block]);
+
       for (const index of touched) {
         if (index === undefined || !Number.isInteger(index) || index < 0 || index >= next.length) continue;
         const p = blockAt(index);
+
         if (!p) continue;
+
         if (p.childNodes.length > 1) p.normalize();
         const read = readBlock(p);
         next[index] = read;
@@ -375,45 +412,57 @@ export function createEditor(root: HTMLElement): Editor {
     } else {
       // Something restructured the page (it should not happen). Read everything.
       next = [];
+
       for (const node of root.childNodes) {
         if (node instanceof HTMLElement) next.push(readBlock(node));
         else if (node instanceof CharacterData && node.data.trim()) next.push({ kind: 'p', runs: [{ text: node.data }] });
       }
+
       keys = [];
     }
 
     const tidy = doc.normalizeBlocks(next, groups);
+
     // A paragraph that just became a heading lost its marker; move the caret back by as much.
     if (selection) {
       for (const end of selection.collapsed ? [selection.start] : [selection.start, selection.end]) {
         const was = next[end.block];
         const now = tidy.blocks[end.block];
+
         if (was && now && was.kind !== 'h' && now.kind === 'h') end.offset = Math.max(0, end.offset - (doc.lengthOf(was) - doc.lengthOf(now)));
       }
     }
+
     const nextKeys = tidy.blocks.map(blockKey);
     const rerender = !sameKeys(nextKeys, keys); // the DOM does not yet show the tidied document
     const changed = !sameKeys(nextKeys, before.blocks.map(blockKey)) || JSON.stringify(tidy.groups) !== JSON.stringify(before.groups);
 
     blocks = tidy.blocks;
     groups = tidy.groups;
+
     if (changed && reviews.length > 0) reviews = remapReviews(reviews, before.blocks, tidy.blocks);
+
     if (rerender) {
       render(blocks);
+
       if (selection) select(selection.start, selection.end);
     }
+
     if (changed) {
       history.record(before, { coalesceKey: key, meta: { label: key ?? 'edit' } });
       emit('change', { label: key ?? 'edit' });
+
       if (key === 'type') typedMarkdown();
     }
   }
 
   function targetRange(event: InputEvent): { start: Pos; end: Pos } | null {
     const [range] = event.getTargetRanges?.() ?? [];
+
     if (!range) return null;
     const start = positionOf(root, range.startContainer, range.startOffset);
     const end = positionOf(root, range.endContainer, range.endOffset);
+
     return start && end ? { start, end } : null;
   }
 
@@ -423,69 +472,94 @@ export function createEditor(root: HTMLElement): Editor {
     // the page). Nothing is typed into the page unless the page has the keyboard.
     if (document.activeElement !== root) {
       event.preventDefault();
+
       return;
     }
+
     const type = event.inputType;
+
     if (editSession.kind === 'composing' || event.isComposing) {
       // An input method owns the text until it commits, unless keys are commands here.
       if (!canType() && insertsText(type)) event.preventDefault();
+
       return;
     }
+
     // Keys are commands (Vim normal or visual): nothing the keyboard sends writes, whatever
     // way it arrives (a dead key, a character palette, dictation).
     if (!canType() && insertsText(type)) {
       runSession({ type: 'beforeInput', before: null, key: null, inserts: true, canType: false }, event);
+
       return;
     }
+
     if (type === 'historyUndo' || type === 'historyRedo') {
       event.preventDefault();
+
       if (type === 'historyUndo') undo();
       else redo();
+
       return;
     }
+
     if (REFUSED.test(type)) {
       event.preventDefault();
+
       return;
     }
+
     const selection = readSelection(root);
+
     if (!selection) return;
 
     if (type === 'insertParagraph' || type === 'insertLineBreak') {
       event.preventDefault();
       change('return', (draft) => {
         let at = selection.start;
+
         if (!selection.collapsed) {
           const cut = doc.deleteRange(draft.blocks, selection.start, selection.end);
           draft.blocks = cut.blocks;
           at = cut.caret;
         }
+
         const split = doc.splitBlock(draft.blocks, at);
         draft.blocks = split.blocks;
         draft.selection = { start: split.caret };
       });
+
       return;
     }
 
     if (type.startsWith('insert')) {
       const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? null;
       const pasted = type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromYank' || type === 'insertFromPasteAsQuotation';
+
       if (text === null) {
         if (pasted) event.preventDefault();
         else runSession({ type: 'beforeInput', before: snapshot(), key: 'type', inserts: true, canType: true });
+
         return;
       }
+
       const range = targetRange(event) ?? selection;
+
       const simple =
         !pasted &&
         samePosition(range.start, range.end) &&
         !/[\r\n]/.test(text) &&
         !doc.atMarkedEdge(blocks[range.start.block] ?? { kind: 'blank', runs: [] }, range.start.offset);
+
       if (simple) {
         runSession({ type: 'beforeInput', before: snapshot(), key: 'type', inserts: true, canType: true });
+
         return;
       }
+
       event.preventDefault();
+
       if (text && replace(range, text, pasted ? null : 'type') && !pasted) typedMarkdown();
+
       return;
     }
 
@@ -493,20 +567,28 @@ export function createEditor(root: HTMLElement): Editor {
       if (selection.collapsed && BACKWARD.has(type) && selection.start.offset === 0) {
         event.preventDefault();
         step('join', doc.mergeBackward(blocks, selection.start.block));
+
         return;
       }
+
       const startBlock = blocks[selection.start.block];
+
       if (selection.collapsed && FORWARD.has(type) && startBlock && selection.start.offset === doc.lengthOf(startBlock)) {
         event.preventDefault();
         step('join', doc.mergeForward(blocks, selection.start.block));
+
         return;
       }
+
       const range = targetRange(event) ?? selection;
+
       if (range.start.block !== range.end.block) {
         event.preventDefault();
         remove(range);
+
         return;
       }
+
       runSession({ type: 'beforeInput', before: snapshot(), key: 'delete', inserts: false, canType: true });
     }
   }
@@ -515,12 +597,15 @@ export function createEditor(root: HTMLElement): Editor {
 
   function onCopy(event: ClipboardEvent): void {
     const selection = readSelection(root);
+
     if (!selection || selection.collapsed) return;
     event.preventDefault();
     const clipboard = event.clipboardData;
+
     if (!clipboard) return;
     clipboard.setData('text/plain', doc.extractText(blocks, selection.start, selection.end));
     clipboard.setData(RUNS_TYPE, JSON.stringify({ lines: doc.extractRuns(blocks, selection.start, selection.end) }));
+
     if (event.type === 'cut') remove(selection, 'cut');
   }
 
@@ -528,20 +613,26 @@ export function createEditor(root: HTMLElement): Editor {
     event.preventDefault();
     const selection = readSelection(root);
     const text = event.clipboardData?.getData('text/plain') ?? '';
+
     if (!selection || !text) return;
     // From Write On, bold and italic come too. From anywhere else, only the text.
     const lines = readRuns(event.clipboardData?.getData(RUNS_TYPE) ?? '', text.replace(/\r\n?/g, '\n'));
+
     if (!lines) {
       replace(selection, text, null);
+
       return;
     }
+
     change('type', (draft) => {
       let at = selection.start;
+
       if (!selection.collapsed) {
         const cut = doc.deleteRange(draft.blocks, selection.start, selection.end);
         draft.blocks = cut.blocks;
         at = cut.caret;
       }
+
       const placed = doc.insertRuns(draft.blocks, at, lines);
       draft.blocks = placed.blocks;
       draft.selection = { start: placed.caret };
@@ -554,17 +645,21 @@ export function createEditor(root: HTMLElement): Editor {
     const at = positionFromPoint(root, event.clientX, event.clientY);
     const source = dragged;
     dragged = null;
+
     if (!text || !at) return;
     const inside = (range: { start: Pos; end: Pos }, pos: Pos): boolean => !precedes(pos, range.start) && !precedes(range.end, pos);
+
     if (source && (inside(source, at) || samePosition(at, source.end))) return; // dropped on itself
     change('drop', (draft) => {
       let target = at;
       // Text moved within the page keeps its bold and italic, as a cut and paste does.
       const runs = source ? doc.extractRuns(draft.blocks, source.start, source.end) : null;
+
       if (source) {
         // Moving text within the page: take it out first, and shift the target if it sat after it.
         const cut = doc.deleteRange(draft.blocks, source.start, source.end);
         draft.blocks = cut.blocks;
+
         if (precedes(source.end, at) || samePosition(source.end, at)) {
           const sameLine = at.block === source.end.block;
           target = {
@@ -573,6 +668,7 @@ export function createEditor(root: HTMLElement): Editor {
           };
         }
       }
+
       const placed = runs ? doc.insertRuns(draft.blocks, target, runs) : doc.insertText(draft.blocks, target, text);
       draft.blocks = placed.blocks;
       draft.selection = { start: placed.caret };
@@ -587,12 +683,15 @@ export function createEditor(root: HTMLElement): Editor {
     blocks = state.blocks;
     groups = state.groups;
     overflow = state.overflow;
+
     if (reviews.length > 0) {
       let nextReviews = remapReviews(reviews, prevBlocks, blocks);
+
       if (meta?.reviewApply) {
         const { id, prevStatus, prevAnchor } = meta.reviewApply;
         nextReviews = nextReviews.map((item): ReviewItem => {
           if (item.id !== id) return item;
+
           if (direction === 'undo') {
             return {
               ...item,
@@ -600,15 +699,20 @@ export function createEditor(root: HTMLElement): Editor {
               ...(prevAnchor ? { anchor: { ...prevAnchor } } : {}),
             };
           }
+
           if (direction === 'redo') {
             return { ...item, status: 'applied' };
           }
+
           return item;
         });
       }
+
       reviews = nextReviews;
     }
+
     render(blocks);
+
     if (state.selection) select(state.selection.start, state.selection.end);
   }
 
@@ -623,8 +727,10 @@ export function createEditor(root: HTMLElement): Editor {
 
   function travel(direction: HistoryDirection): boolean {
     let moved = false;
+
     for (;;) {
       const entry = direction === 'undo' ? history.undo(snapshot()) : history.redo(snapshot());
+
       if (!entry) return moved;
       moved = true;
       emit('travel', { direction, meta: entry.meta }); // the page still shows what is about to change
@@ -634,9 +740,11 @@ export function createEditor(root: HTMLElement): Editor {
       const claim = { taken: !entry.meta?.mark };
       emit('history', { direction, meta: entry.meta, claim });
       emit('change', { label: direction });
+
       if (claim.taken) return true;
     }
   }
+
   const undo = () => travel('undo');
   const redo = () => travel('redo');
 
@@ -646,6 +754,7 @@ export function createEditor(root: HTMLElement): Editor {
   function runSession(event: Parameters<typeof transitionEditSession>[1], domEvent: Event | null = null): void {
     const result = transitionEditSession(editSession, event);
     editSession = result.state;
+
     for (const effect of result.effects) {
       if (effect.type === 'cancel') domEvent?.preventDefault();
       else if (effect.type === 'sync') syncFromDom({ before: effect.before, key: effect.key });
@@ -654,6 +763,7 @@ export function createEditor(root: HTMLElement): Editor {
         const selection = readSelection(root);
         keys = [];
         render(blocks);
+
         if (selection) select(selection.start, selection.end);
       }
     }
@@ -703,7 +813,9 @@ export function createEditor(root: HTMLElement): Editor {
     /** The document as it is saved. */
     getState: (): DocState => {
       const state: DocState = { html: blocksToHtml(blocks), groups: cloneGroups(groups), overflow };
+
       if (reviews.length > 0) state.reviews = cloneReviews(reviews);
+
       return state;
     },
 
@@ -717,6 +829,7 @@ export function createEditor(root: HTMLElement): Editor {
       history.clear();
       editSession = transitionEditSession(editSession, { type: 'reset' }).state;
       render(blocks);
+
       if (caret) select(caret);
       emit('change', { label: 'load' });
     },
@@ -759,6 +872,7 @@ export function createEditor(root: HTMLElement): Editor {
     blockElement: (index: number) => blockAt(index),
     elementFor: (vid: string) => {
       const el = root.querySelector(`[data-vid="${CSS.escape(vid)}"]`);
+
       return el instanceof HTMLElement ? el : null;
     },
     rangeFor: (block: number, start: number, end: number) => rangeFor(root, block, start, end),
@@ -767,6 +881,7 @@ export function createEditor(root: HTMLElement): Editor {
     on<K extends EditorEventName>(name: K, listener: EditorListener<K>): () => boolean {
       const set: Set<EditorListener<K>> = listeners[name];
       set.add(listener);
+
       return () => set.delete(listener);
     },
   };

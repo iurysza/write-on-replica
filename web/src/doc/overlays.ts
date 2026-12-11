@@ -30,16 +30,21 @@ export function transitionOverlay(
   event: OverlayEvent | null | undefined,
 ): { state: OverlayState; effects: OverlayEffect[] } {
   const current = state ?? NONE;
+
   // A missing or unknown event leaves the overlay as it is (the default branch).
   switch (event?.type) {
     case 'open': {
       const next: ActiveOverlay | null | undefined = event.overlay;
+
       if (!next || !KINDS.includes(next.kind)) return { state: current, effects: [] };
       const effects: OverlayEffect[] = [{ type: 'closeMenu' }];
+
       // Another kind is open: it closes first. (One card for another just swaps the card.)
       if (current.kind !== 'none' && current.kind !== next.kind) effects.push({ type: 'close', overlay: current });
+
       return { state: same(current, next) ? current : { ...next }, effects };
     }
+
     case 'closed':
       return { state: current.kind === event.kind ? NONE : current, effects: [] };
     case undefined:
@@ -47,6 +52,7 @@ export function transitionOverlay(
     default: {
       // Exhaustive over the typed events; a malformed one at run time changes nothing.
       const _exhaustive: never = event;
+
       return { state: current, effects: [] };
     }
   }
@@ -64,6 +70,7 @@ export function createOverlays() {
   function step(event: OverlayEvent) {
     const result = transitionOverlay(state, event);
     state = result.state;
+
     for (const effect of result.effects) {
       if (effect.type === 'closeMenu') closeMenu();
       else if (effect.type === 'close') closers.get(effect.overlay.kind)?.(effect.overlay);

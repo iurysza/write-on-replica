@@ -60,28 +60,37 @@ export function createKeymap() {
 
   function build(): void {
     tables = new Map();
+
     for (const mode of new Set([...defaults.keys(), ...own.keys()])) {
       const mine = own.get(mode) ?? new Map<string, Chord[]>();
       const byKeys = new Map<Chord, string>();
+
       const claim = (command: string, keys: Chord[]) => {
         for (const key of keys) if (!byKeys.has(key)) byKeys.set(key, command);
       };
+
       for (const [command, keys] of mine) claim(command, keys);
+
       for (const [command, keys] of defaults.get(mode) ?? []) if (!mine.has(command)) claim(command, keys);
       const byCommand = new Map<string, Chord[]>();
       const starts = new Map<Chord, Set<string>>(); // prefix -> Set(command)
+
       for (const [key, command] of byKeys) {
         byCommand.set(command, [...(byCommand.get(command) ?? []), key]);
         const presses = key.split(' ');
+
         for (let n = 1; n < presses.length; n += 1) {
           const prefix = presses.slice(0, n).join(' ');
           let commands = starts.get(prefix);
+
           if (!commands) starts.set(prefix, (commands = new Set()));
           commands.add(command);
         }
       }
+
       tables.set(mode, { byKeys, byCommand, starts });
     }
+
     prefix = { kind: 'idle' };
   }
 
@@ -95,7 +104,9 @@ export function createKeymap() {
      */
     addDefaults(mode: string, bindings: Bindings): void {
       let table = defaults.get(mode);
+
       if (!table) defaults.set(mode, (table = new Map()));
+
       for (const [command, keys] of Object.entries(bindings)) table.set(command, [keys].flat().map(parseKeys));
       build();
     },
@@ -113,21 +124,25 @@ export function createKeymap() {
       fileEntries = new Map();
       rowProblems = new Map();
       const named = (mode: string, command: string): boolean => [...defaults.values()].some((table) => table.has(command)) || known(command) || (defaults.get(mode)?.has(command) ?? false);
+
       const take = (mode: string, bindings: unknown, where: string): void => {
         if (!isObject(bindings)) return void problems.push(`${where} has to be a list of commands and their keys, in { }.`);
         const table = new Map<string, Chord[]>();
         const taken = new Map<Chord, string>();
         const inModeFile = new Set<string>();
         const modeRowProblems = new Map<string, string>();
+
         for (const [command, value] of Object.entries(bindings)) {
           if (!named(mode, command)) {
             problems.push(`${where}: there is no command "${command}".`);
             continue;
           }
+
           inModeFile.add(command);
           const written: unknown[] = value === null ? [] : [value].flat();
           const parsed: Chord[] = [];
           const syntaxErrors: string[] = [];
+
           for (const one of written) {
             try {
               parsed.push(parseKeys(one));
@@ -136,57 +151,77 @@ export function createKeymap() {
               syntaxErrors.push(`${where}, "${command}": ${msg}.`);
             }
           }
+
           let reservedHit: { chord: string; owner: string } | null = null;
+
           for (const key of parsed) {
             for (const chord of key.split(' ')) {
               const owned = RESERVED_OWNER[chord];
+
               if (owned && !(mode === GLOBAL && command === owned.command)) {
                 reservedHit = { chord, owner: owned.label };
                 break;
               }
             }
+
             if (reservedHit) break;
           }
+
           for (const err of syntaxErrors) problems.push(err);
+
           if (reservedHit) {
             const msg = `${reservedHit.chord} is reserved for ${reservedHit.owner}. Ignored in keybindings.json; default kept.`;
             modeRowProblems.set(command, msg);
             guardProblems.push(`${where}, "${command}": ${msg}`);
             continue;
           }
+
           const keys: Chord[] = [];
+
           for (const key of parsed) {
             if (taken.has(key)) problems.push(`${where}: ${key} is given to "${taken.get(key)}" and to "${command}". The first has it.`);
             else if (!keys.includes(key)) keys.push(key);
+
             if (!taken.has(key)) taken.set(key, command);
           }
+
           if (mode === GLOBAL && MUST_KEEP_KEY[command] && !keys.length) {
             const msg = `${MUST_KEEP_KEY[command]} must keep a shortcut. Ignored in keybindings.json; default kept.`;
             modeRowProblems.set(command, msg);
             guardProblems.push(`${where}, "${command}": ${msg}`);
             continue;
           }
+
           // With nothing usable written for it, the command keeps the keys it had.
           if (keys.length || !written.length) table.set(command, keys);
         }
+
         own.set(mode, table);
         fileEntries.set(mode, inModeFile);
+
         if (modeRowProblems.size) rowProblems.set(mode, modeRowProblems);
       };
+
       if (!isObject(config)) problems.push('The file has to be one { } with "keys" in it.');
       else {
         for (const name of Object.keys(config)) if (name !== 'keys' && name !== 'modes') problems.push(`"${name}" is not something the file can say: it has "keys" and "modes".`);
+
         if ('keys' in config) take(GLOBAL, config.keys, '"keys"');
+
         if ('modes' in config) {
           if (!isObject(config.modes)) problems.push('"modes" has to be a list of modes, in { }.');
           else for (const [mode, bindings] of Object.entries(config.modes)) take(mode, bindings, `"modes", "${mode}"`);
         }
       }
+
       build();
+
       for (const [mode, { byKeys, starts }] of tables) {
         for (const start of starts.keys()) if (byKeys.has(start) && own.get(mode)?.size) problems.push(`${mode}: ${start} is a key of its own ("${byKeys.get(start)}") and the start of a longer one, which it keeps from being reached.`);
       }
+
       lastDialogProblems = [...problems];
+
       return [...problems, ...guardProblems];
     },
 
@@ -197,14 +232,18 @@ export function createKeymap() {
     feed(mode: string, chord: Chord): FeedResult {
       const tries = prefix.kind === 'prefix' && prefix.mode === mode ? [`${prefix.chord} ${chord}`, chord] : [chord];
       prefix = { kind: 'idle' };
+
       for (const keys of tries) {
         // has() just said so: the table holds a command for these keys.
         for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return { command: byKeys.get(keys) as string };
+
         if (places(mode).some(({ starts }) => starts.has(keys))) {
           prefix = { kind: 'prefix', chord: keys, mode };
+
           return { pending: keys };
         }
       }
+
       return null;
     },
 
@@ -222,15 +261,18 @@ export function createKeymap() {
     commandFor(mode: string, keys: Chord): string | null {
       // has() just said so: the table holds a command for these keys.
       for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return byKeys.get(keys) as string;
+
       return null;
     },
 
     /** Commands in `mode` (or global) whose binding starts with `prefix`. */
     completions(mode: string, prefix: Chord): string[] {
       const found = new Set<string>();
+
       for (const { starts } of places(mode)) {
         for (const command of starts.get(prefix) ?? []) found.add(command);
       }
+
       return [...found];
     },
 

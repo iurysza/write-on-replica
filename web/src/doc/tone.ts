@@ -46,15 +46,18 @@ export class ToneSession<K = unknown> {
   /** Records that the showing variant went from `from` to `to`. */
   change(from: K, to: K, now: number = Date.now()): Tone {
     const state = this.#state;
+
     if (state.kind !== 'active' || now - state.lastChange > this.#idleMs) this.begin(from, now);
     const home = this.#state.kind === 'active' ? this.#state.home : from;
     this.#state = { kind: 'active', home, lastChange: now };
+
     return to === home ? 'low' : 'high';
   }
 
   /** The home variant's text was edited; it is still home. */
   rename(from: K, to: K): void {
     const state = this.#state;
+
     if (state.kind === 'active' && state.home === from) this.#state = { ...state, home: to };
   }
 

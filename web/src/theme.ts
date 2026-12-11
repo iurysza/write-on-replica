@@ -8,6 +8,7 @@
 
 /** The theme the app comes in, and the one it is in unless another is chosen. Its colors are those of styles/base.css. */
 export const USUAL = 'write-on';
+
 /** The light theme the app is in when a light one is asked for and none has been chosen. */
 export const USUAL_LIGHT = 'write-on-light';
 
@@ -16,6 +17,7 @@ export type RGB = readonly [number, number, number];
 
 /** The colors every theme gives. */
 export const REQUIRED = ['bg', 'text', 'accent', 'sentence-dot', 'paragraph-dot', 'lab'] as const;
+
 export type RequiredColor = (typeof REQUIRED)[number];
 
 /**
@@ -38,10 +40,14 @@ export const DERIVED = {
   'paragraph-bar': ['paragraph-dot', 0.6],
   ring: ['text', 0.42],
 } as const satisfies Record<string, readonly [RequiredColor, number]>;
+
 export type DerivedColor = keyof typeof DERIVED;
+
 export type ColorName = RequiredColor | DerivedColor;
+
 /** Every color of a theme, by name. */
 export type ThemeColors = Record<ColorName, RGB>;
+
 export type ThemeKind = 'light' | 'dark';
 
 /** A theme as the app holds it: every color there is as three numbers. */
@@ -70,13 +76,18 @@ export function rgbOf(hex: unknown): RGB | null {
   if (typeof hex !== 'string') return null;
   const text = hex.trim().toLowerCase();
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(text);
+
   if (short) {
     const [, r = '', g = '', b = ''] = short;
+
     return [parseInt(r + r, 16), parseInt(g + g, 16), parseInt(b + b, 16)];
   }
+
   const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(text);
+
   if (!long) return null;
   const [, r = '', g = '', b = ''] = long;
+
   return [parseInt(r, 16), parseInt(g, 16), parseInt(b, 16)];
 }
 
@@ -91,8 +102,10 @@ export const mix = (under: RGB, over: RGB, amount: number): RGB => rgbMap(under,
 export function luminance(rgb: RGB): number {
   const [r, g, b] = rgbMap(rgb, (part) => {
     const share = part / 255;
+
     return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
   });
+
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -102,6 +115,7 @@ export function contrast(one: RGB, other: RGB): number {
   const second = luminance(other);
   const light = Math.max(first, second);
   const dark = Math.min(first, second);
+
   return (light + 0.05) / (dark + 0.05);
 }
 
@@ -114,30 +128,39 @@ export function themeFrom(raw: unknown, id = '', why: (reason: string) => void =
   const held = new Map<string, unknown>(Object.entries(raw));
   const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
   const name = text(held.get('name'));
+
   if (!name) return why('it has no name'), null;
   const kind = held.get('kind');
+
   if (kind !== 'light' && kind !== 'dark') return why('its kind is neither "light" nor "dark"'), null;
   const rawColors = held.get('colors');
   const given: Array<[string, unknown]> = rawColors && typeof rawColors === 'object' ? Object.entries(rawColors) : [];
   const colors: Partial<Record<ColorName, RGB>> = {};
+
   for (const [key, value] of given) {
     if (!isColorName(key)) return why(`it names a color the app has none of: ${key}`), null;
     const rgb = rgbOf(value);
+
     if (!rgb) return why(`${key} is not a color like #1a2b3c`), null;
     colors[key] = rgb;
   }
+
   for (const key of REQUIRED) if (!colors[key]) return why(`it does not give ${key}`), null;
   const { bg, text: ink, accent, lab } = colors;
   const sentenceDot = colors['sentence-dot'];
   const paragraphDot = colors['paragraph-dot'];
+
   // Checked just above; restated so the compiler sees each is there.
   if (!bg || !ink || !accent || !lab || !sentenceDot || !paragraphDot) return null;
   const base: Record<RequiredColor, RGB> = { bg, text: ink, accent, 'sentence-dot': sentenceDot, 'paragraph-dot': paragraphDot, lab };
+
   // A color the file leaves out is the ground with some of a required color mixed in.
   const derive = (key: DerivedColor): RGB => {
     const [from, amount] = DERIVED[key];
+
     return colors[key] ?? rgbMap(mix(bg, base[from], amount), Math.round);
   };
+
   const all: ThemeColors = {
     ...base,
     panel: derive('panel'), popover: derive('popover'), 'popover-edge': derive('popover-edge'), edge: derive('edge'),
@@ -145,6 +168,7 @@ export function themeFrom(raw: unknown, id = '', why: (reason: string) => void =
     tip: derive('tip'), 'lab-label': derive('lab-label'), 'lab-dash': derive('lab-dash'), hover: derive('hover'),
     'paragraph-bar': derive('paragraph-bar'), ring: derive('ring'),
   };
+
   return { id, name, kind, source: text(held.get('source')) ?? '', license: text(held.get('license')) ?? '', colors: all };
 }
 
@@ -157,6 +181,7 @@ export type ThemeProperties = Record<(typeof PROPERTIES)[number], string>;
 export function propertiesOf(theme: Theme): ThemeProperties {
   const { colors, kind } = theme;
   const dark = kind === 'dark';
+
   return {
     '--bg': hexOf(colors.bg),
     '--text-rgb': list(colors.text),
@@ -196,6 +221,7 @@ export const PROPERTIES = [
 
 /** The least the text may stand out from its ground, whatever is behind a translucent window. */
 export const READABLE = 4.5;
+
 /** However much a theme could spare, a window keeps this much of its own color. */
 export const LEAST_GROUND = 0.5;
 
@@ -210,16 +236,22 @@ export function groundAt(theme: Theme, strength: number): number {
   const behind: RGB = theme.kind === 'dark' ? [255, 255, 255] : [0, 0, 0];
   const readable = (alpha: number): boolean => contrast(text, mix(behind, bg, alpha)) >= Math.min(READABLE, contrast(text, bg));
   let thin = LEAST_GROUND;
+
   if (!readable(thin)) {
     let solid = 1;
+
     for (let step = 0; step < 24; step += 1) {
       const middle = (thin + solid) / 2;
+
       if (readable(middle)) solid = middle;
       else thin = middle;
     }
+
     thin = solid;
   }
+
   const share = Math.min(100, Math.max(0, Number.isFinite(strength) ? strength : 0)) / 100;
+
   return Math.round((1 - (1 - thin) * share) * 1000) / 1000;
 }
 
@@ -242,6 +274,7 @@ export function readings(theme: Theme): Reading[] {
   const selection = on(c.accent, STRENGTH.selection);
   const wash = on(c.lab, STRENGTH.labWash);
   const row = (ground: RGB): RGB => on(c.text, STRENGTH.row, ground);
+
   const table: Array<[string, number, number]> = [
     ['the text on the page', contrast(c.text, c.bg), 4.5],
     ['selected text on the selection', contrast(c.text, selection), 4.5],
@@ -266,14 +299,19 @@ export function readings(theme: Theme): Reading[] {
     ['the quiet text of the panel', contrast(c['dim-text'], c.panel), 3],
     ['the Lab’s label', contrast(c['lab-label'], c.bg), 3],
   ];
+
   return table.map(([what, ratio, least]) => ({ what, ratio, least }));
 }
 
 /** The mode Settings names: which of the two chosen themes the app is in. */
 export const MODES = ['light', 'dark', 'system'] as const;
+
 export type ThemeMode = (typeof MODES)[number];
+
 export const modeFrom = (kept: unknown): ThemeMode => MODES.find((mode) => mode === kept) ?? 'dark';
+
 /** The name of a theme's file, from what was kept: lower-case letters, digits and hyphens. */
 export const idFrom = (kept: unknown, usual: string): string => (typeof kept === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(kept) ? kept : usual);
+
 /** How strong the translucency is, 0 to 100, from what was kept. */
 export const strengthFrom = (kept: unknown): number => (typeof kept === 'number' && Number.isFinite(kept) ? Math.round(Math.min(100, Math.max(0, kept))) : 50);

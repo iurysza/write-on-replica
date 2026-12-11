@@ -66,10 +66,12 @@ export interface ChooseCutsOptions {
 }
 
 type Fate = 'tight' | 'gone';
+
 interface Candidate {
   item: FoundSentence;
   to: Fate;
 }
+
 interface Step {
   to: Fate;
   cost: number;
@@ -84,6 +86,7 @@ export function tokenize(text: string): string[] {
 
 const isSpace = (token: string): boolean => /^\s+$/.test(token);
 const isWord = (token: string): boolean => /^[\p{L}\p{N}\p{M}]/u.test(token);
+
 // Models often answer with straight quotes; that is not a change of wording.
 const plainQuotes = (token: string): string => token.replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
 
@@ -92,9 +95,11 @@ function compare(original: string, answer: string): 'same' | 'case' | null {
   if (isSpace(original) && isSpace(answer)) return 'same';
   const a = plainQuotes(original);
   const b = plainQuotes(answer);
+
   if (a === b) return 'same';
   const [first, ...rest] = a;
   const [other, ...others] = b;
+
   return rest.join('') === others.join('') && first.toLowerCase() === other.toLowerCase() ? 'case' : null;
 }
 
@@ -105,6 +110,7 @@ function compare(original: string, answer: string): 'same' | 'case' | null {
  */
 function recase(word: string, answer: string): string {
   const [, ...rest] = word;
+
   return [...answer][0] + rest.join('');
 }
 
@@ -122,6 +128,7 @@ function recase(word: string, answer: string): string {
 export function alignDeletion(original: string, trimmed: string): Deletion | null {
   const source = tokenize(original);
   const answer = tokenize(trimmed.trim());
+
   if (answer.length === 0) return null;
 
   // Match the answer's tokens against the original's, left to right. If the answer is a
@@ -130,17 +137,21 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
   const recased = new Map<number, string>(); // token index -> text in the answer
   let j = 0;
   let cutJustBefore = false; // was the nearest earlier non-space token deleted?
+
   for (let i = 0; i < source.length; i++) {
     const kind = j < answer.length ? compare(source[i], answer[j]) : null;
     const keep: boolean = kind === 'same' || (kind === 'case' && cutJustBefore);
+
     if (keep) {
       if (kind === 'case') recased.set(i, recase(source[i], answer[j]));
       j += 1;
     } else {
       deleted[i] = true;
     }
+
     if (!isSpace(source[i])) cutJustBefore = !keep;
   }
+
   if (j < answer.length) return null;
 
   // Where one kept mark or space sits between two cuts and the second cut ends with the
@@ -149,7 +160,9 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
   for (let i = 1; i < source.length - 1; i++) {
     if (deleted[i] || !deleted[i - 1] || !deleted[i + 1] || isWord(source[i])) continue;
     let end = i + 1;
+
     while (end + 1 < source.length && deleted[end + 1]) end += 1;
+
     if (compare(source[i], source[end]) === 'same' && !isWord(source[end])) {
       deleted[i] = true;
       deleted[end] = false;
@@ -158,6 +171,7 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
 
   const offsets: number[] = [];
   let at = 0;
+
   for (const token of source) {
     offsets.push(at);
     at += token.length;
@@ -165,22 +179,29 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
 
   const runs: DeletedRun[] = [];
   const runOfToken: number[] = new Array(source.length).fill(-1);
+
   for (let i = 0; i < source.length; i++) {
     if (!deleted[i]) continue;
     const last = runs[runs.length - 1];
+
     if (last && last.end === offsets[i]) last.end += source[i].length;
     else runs.push({ index: runs.length, start: offsets[i], end: offsets[i] + source[i].length });
     runOfToken[i] = runs.length - 1;
   }
 
   const caseFixes: CaseFix[] = [];
+
   for (const [i, text] of recased) {
     let before = i - 1;
+
     while (before >= 0 && runOfToken[before] < 0) before -= 1;
+
     if (before < 0) return null; // a capital changed with no cut to explain it
     caseFixes.push({ start: offsets[i], end: offsets[i] + source[i].length, text, run: runOfToken[before] });
   }
+
   caseFixes.sort((a, b) => a.start - b.start);
+
   return { runs, caseFixes };
 }
 
@@ -198,30 +219,40 @@ export function applyCuts(text: string, runs: readonly DeletedRun[], caseFixes: 
   const keep = (from: number, to: number): string => {
     let piece = '';
     let at = from;
+
     for (const fix of fixes) {
       if (fix.start < from || fix.end > to) continue;
       piece += text.slice(at, fix.start) + fix.text;
       at = fix.end;
     }
+
     return piece + text.slice(at, to);
   };
 
   let result = '';
   let at = 0;
+
   for (const cut of cuts) {
     result = join(result, keep(at, cut.start), at > 0);
     at = cut.end;
   }
+
   result = join(result, keep(at, text.length), at > 0);
+
   return result;
 }
 
 function join(left: string, right: string, acrossCut: boolean): string {
   if (!acrossCut) return left + right;
+
   if (left === '') return right.trimStart();
+
   if (right === '') return left.trimEnd();
+
   if (/\s$/.test(left) && /^\s/.test(right)) return left + right.trimStart();
+
   if (/\s$/.test(left) && /^[,.;:!?]/.test(right)) return left.trimEnd() + right;
+
   return left + right;
 }
 
@@ -233,6 +264,7 @@ export function wordStats(text: string, runs: readonly DeletedRun[], caseFixes: 
 /** The whole-number percentage shown on the Lab card: 535 to 480 is -10. */
 export function percentChange(before: number, after: number): number {
   if (!before) return 0;
+
   return Math.round(((after - before) / before) * 100) || 0;
 }
 
@@ -251,9 +283,11 @@ export function percentChange(before: number, after: number): number {
  */
 export function trimUnits(paragraphs: readonly OfferedText[]): TrimUnit[] {
   const units: TrimUnit[] = [];
+
   for (const { n, text } of paragraphs) {
     for (const { start, end } of sentences(text)) units.push({ s: units.length + 1, n, start, end, text: text.slice(start, end) });
   }
+
   return units;
 }
 
@@ -264,7 +298,9 @@ export function trimUnits(paragraphs: readonly OfferedText[]): TrimUnit[] {
  */
 export function sentenceCuts(unit: Pick<TrimUnit, 'start' | 'text'>, shorter: string): SentenceCuts | null {
   const made = alignDeletion(unit.text, shorter);
+
   if (!made) return null;
+
   return {
     runs: made.runs.map((run) => ({ start: unit.start + run.start, end: unit.start + run.end })),
     caseFixes: made.caseFixes.map((fix) => ({ start: unit.start + fix.start, end: unit.start + fix.end, text: fix.text, run: fix.run })),
@@ -318,6 +354,7 @@ export function chooseCuts(
   // What each sentence comes to as it is, and with what it could lose gone.
   const whole = new Map<number, number>();
   const tight = new Map<number, number>();
+
   for (const item of said) {
     // `said` holds only sentences whose paragraph is in `texts`.
     const text = texts.get(item.n)!.slice(item.start, item.end);
@@ -329,10 +366,12 @@ export function chooseCuts(
   const state = new Map<number, Fate>(); // sentence -> 'tight' or 'gone'
   // Every sentence in `said` has its counts in `whole` and `tight`.
   const now = (item: FoundSentence): number => (state.get(item.s) === 'gone' ? 0 : state.get(item.s) === 'tight' ? tight.get(item.s)! : whole.get(item.s)!);
+
   const stages: Candidate[][] = [
     said.filter((item) => item.need === 1 || item.runs.length > 0).map((item): Candidate => ({ item, to: item.need === 1 ? 'gone' : 'tight' })),
     ...[2, 3, 4, 5].map((need) => said.filter((item) => item.need === need).map((item): Candidate => ({ item, to: 'gone' }))),
   ];
+
   const SPARED = 4; // the stages before the last: after them come the sentences the piece is said to need
   const HALF = 50; // the percentage from which those may go
   const EVEN = 1e-9; // so that an amount met exactly is met, whatever the arithmetic left over
@@ -345,10 +384,13 @@ export function chooseCuts(
    */
   const step = ({ item, to }: Candidate): Step | null => {
     let how: Fate = to;
+
     if (how === 'gone' && cut + now(item) >= offered) how = 'tight';
     const cost = now(item) - (how === 'gone' ? 0 : tight.get(item.s)!);
+
     return cost > 0 ? { to: how, cost } : null;
   };
+
   const take = (item: FoundSentence, { to, cost }: Step): void => {
     state.set(item.s, to);
     cut += cost;
@@ -360,6 +402,7 @@ export function chooseCuts(
       if (cut >= wanted) return;
       const open = stage.filter((candidate) => step(candidate));
       const all = open.reduce((sum, candidate) => sum + (step(candidate)?.cost ?? 0), 0);
+
       if (all === 0) continue;
       const share = Math.min(1, (wanted - cut) / all);
       // Each sentence in turn adds its share to what is owed, and goes when that comes to
@@ -367,29 +410,38 @@ export function chooseCuts(
       // A sentence the piece does not work without goes only when all of it is owed.
       const part = stage === stages[SPARED] ? 1 : 0.5;
       let owed = 0;
+
       for (const candidate of open) {
         const made = step(candidate); // again: what has gone since may have changed it
+
         if (!made) continue;
         owed += made.cost * share;
+
         if (owed + EVEN < made.cost * part) continue;
         take(candidate.item, made);
         owed -= made.cost;
       }
+
       if (share < 1) return; // the stage it ran out in
     }
   };
 
   if (depth) takeUpTo(Infinity, Math.min(depth, SPARED));
+
   for (const part of depth ? [] : [...after, percent].sort((a, b) => a - b)) {
     const wanted = Math.round(((of ?? offered) * part) / 100);
+
     if (wanted <= 0) continue;
     takeUpTo(wanted, part >= HALF ? stages.length : SPARED);
+
     if (cut > 0) continue;
+
     // Nothing came near enough: the least there is, in the first stage that has anything.
     for (const stage of stages.slice(0, SPARED)) {
       const open = stage
         .map((candidate) => ({ candidate, made: step(candidate) }))
         .filter((entry): entry is { candidate: Candidate; made: Step } => entry.made !== null);
+
       if (open.length === 0) continue;
       const least = open.reduce((best, one) => (one.made.cost < best.made.cost ? one : best));
       take(least.candidate.item, least.made);
@@ -398,18 +450,25 @@ export function chooseCuts(
   }
 
   const byParagraph = new Map<number, ParagraphCuts>();
+
   for (const item of said) {
     const how = state.get(item.s);
+
     if (!how) continue;
     const made: ParagraphCuts = byParagraph.get(item.n) ?? { n: item.n, runs: [], caseFixes: [] };
     byParagraph.set(item.n, made);
+
     if (how === 'gone') {
       made.runs.push({ index: made.runs.length, start: item.start, end: item.end });
       continue;
     }
+
     const first = made.runs.length;
+
     for (const run of item.runs) made.runs.push({ index: made.runs.length, start: run.start, end: run.end });
+
     for (const fix of item.caseFixes) made.caseFixes.push({ ...fix, run: first + fix.run });
   }
+
   return paragraphs.map((paragraph) => byParagraph.get(paragraph.n)).filter((made): made is ParagraphCuts => Boolean(made));
 }

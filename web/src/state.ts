@@ -17,7 +17,9 @@ export interface UIFlags {
 }
 
 export type UIFlag = keyof UIFlags;
+
 export type UIPatch = Partial<UIFlags>;
+
 /** Called with the flags as they are now and the change that is being told. */
 export type UIListener = (flags: UIFlags, patch: UIPatch) => void;
 
@@ -34,7 +36,9 @@ const flags: UIFlags = {
   vim: false,
   vimVisualLines: false,
 };
+
 const listeners = new Set<UIListener>();
+
 // Changes waiting to be told. A listener that sets a flag (review turning Overflow off) does
 // not tell the others in the middle of the round: its change is told after it, and every
 // listener is given the flags as they are when it is called, never an older copy (S5).
@@ -43,15 +47,18 @@ let delivering = false;
 
 function paint(): void {
   if (typeof document === 'undefined') return;
+
   for (const [name, on] of Object.entries(flags)) document.body.classList.toggle(`is-${name}`, Boolean(on));
 }
 
 function deliver(): void {
   if (delivering) return;
   delivering = true;
+
   try {
     while (queue.length) {
       const patch = queue.shift() as UIPatch; // the loop runs only while there is one
+
       for (const listener of [...listeners]) listener({ ...flags }, patch);
     }
   } finally {
@@ -65,13 +72,16 @@ export const ui = {
 
   set(patch: UIPatch): void {
     let changed = false;
+
     for (const name of Object.keys(patch) as UIFlag[]) {
       const value = patch[name];
+
       if (flags[name] === value) continue;
       // Callers may pass any value; it is stored as given, as it always was.
       flags[name] = value as boolean;
       changed = true;
     }
+
     if (!changed) return;
     paint();
     queue.push(patch);
@@ -84,6 +94,7 @@ export const ui = {
 
   on(listener: UIListener): () => boolean {
     listeners.add(listener);
+
     return () => listeners.delete(listener);
   },
 

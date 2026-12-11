@@ -4,7 +4,9 @@
 // Works in both opaque and translucent windows (sampling transparent RGBA glyphs + masking #editor).
 
 export const SCAN_SPEEDS = ['slow', 'usual', 'fast'] as const;
+
 export type ScanSpeed = (typeof SCAN_SPEEDS)[number];
+
 export const SCAN_SPEED_CONFIG: Record<ScanSpeed, { pxPerSec: number; minMs: number; maxMs: number }> = {
   slow: { pxPerSec: 160, minMs: 1850, maxMs: 6500 },
   usual: { pxPerSec: 260, minMs: 1250, maxMs: 4500 },
@@ -17,7 +19,9 @@ export function scanSpeedFrom(raw: unknown): ScanSpeed {
 }
 
 export const SCAN_STRENGTHS = ['subtle', 'usual', 'vivid'] as const;
+
 export type ScanStrength = (typeof SCAN_STRENGTHS)[number];
+
 export const SCAN_STRENGTH_SCALE: Record<ScanStrength, number> = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
 const SCAN_STRIP_HALF: Record<ScanStrength, number> = { subtle: 28, usual: 42, vivid: 56 };
 
@@ -27,12 +31,15 @@ export function scanStrengthFrom(raw: unknown): ScanStrength {
 }
 
 export const SCAN_STYLES = ['beam', 'liquid', 'prism'] as const;
+
 export type ScanStyle = (typeof SCAN_STYLES)[number];
+
 const SCAN_STYLE_INDEX: Record<ScanStyle, number> = { beam: 0, liquid: 1, prism: 2 };
 
 /** A scan shader style the app knows, from a saved value (AppSettings.ScanStyle agrees). */
 export function scanStyleFrom(raw: unknown): ScanStyle {
   if (raw === 'aurora') return 'liquid';
+
   return SCAN_STYLES.find((style) => style === raw) ?? 'beam';
 }
 
@@ -80,6 +87,7 @@ type RGB = [number, number, number];
 type UniformName =
   | 'time' | 'lab' | 'accent' | 'light' | 'translucent' | 'strength' | 'style'
   | 'beamY' | 'stripHalf' | 'canvasH' | 'snap' | 'hasSnap' | 'snapMix' | 'texel';
+
 type Uniforms = Record<UniformName, WebGLUniformLocation | null>;
 
 /**
@@ -92,6 +100,7 @@ export function scissorBand(beamLocalY: number, stripHalf: number, canvasHeightC
   const halfDev = Math.ceil(stripHalf * dpr) + 2;
   const y = Math.min(bufH, Math.max(0, Math.floor(beamFromBottom - halfDev)));
   const top = Math.min(bufH, Math.max(0, Math.ceil(beamFromBottom + halfDev)));
+
   return { y, height: Math.max(0, top - y) };
 }
 
@@ -110,6 +119,7 @@ export function revealDuration(totalHeight: number): number {
 export function revealDelay(spanTop: number, top: number, bottom: number, duration: number): number {
   const span = Math.max(1, bottom - top);
   const progress = Math.max(0, Math.min(1, (spanTop - top) / span));
+
   return Math.round(progress * duration);
 }
 
@@ -135,6 +145,7 @@ export function sweepPlan(boxes: readonly SweepBox[] | null | undefined, origin 
       { offset: endOffset, transform: `translateY(${box.bottom - origin}px)` },
     );
   });
+
   return { frames, duration, totalHeight };
 }
 
@@ -325,21 +336,27 @@ void main() {
 function parseRgbVar(name: string, fallback: RGB): RGB {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const [r, g, b, ...rest] = raw.split(',').map((part) => Number(part.trim()));
+
   if (r !== undefined && g !== undefined && b !== undefined && rest.length === 0 && [r, g, b].every(Number.isFinite)) {
     return [r / 255, g / 255, b / 255];
   }
+
   return fallback;
 }
 
 function compile(gl: WebGLRenderingContext, type: GLenum, source: string): WebGLShader | null {
   const shader = gl.createShader(type);
+
   if (!shader) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
+
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
     gl.deleteShader(shader);
+
     return null;
   }
+
   return shader;
 }
 
@@ -359,6 +376,7 @@ export function createScanShader(
   if (!(canvasArg instanceof HTMLCanvasElement) || !scanArg || !pageArg) {
     return { start() {}, stop() {}, setStrength() {}, setStyle() {}, setSnapshot() {}, clearSnapshot() {}, setCapturing() {} };
   }
+
   const canvas = canvasArg;
   const scan = scanArg;
   const page = pageArg;
@@ -384,6 +402,7 @@ export function createScanShader(
 
   function makeTexture(gl: WebGLRenderingContext, width: number, height: number, bytes: Uint8Array): WebGLTexture | null {
     const tex = gl.createTexture();
+
     if (!tex) return null;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -392,6 +411,7 @@ export function createScanShader(
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+
     return tex;
   }
 
@@ -399,9 +419,11 @@ export function createScanShader(
     if (program) return true;
     const context = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true });
     gl = context;
+
     if (!context) return false;
     const vs = compile(context, context.VERTEX_SHADER, VERTEX_SHADER);
     const fs = compile(context, context.FRAGMENT_SHADER, FRAGMENT_SHADER);
+
     if (!vs || !fs) return false;
     const made = context.createProgram();
     program = made;
@@ -410,11 +432,14 @@ export function createScanShader(
     context.linkProgram(made);
     context.deleteShader(vs);
     context.deleteShader(fs);
+
     if (!context.getProgramParameter(made, context.LINK_STATUS)) {
       context.deleteProgram(made);
       program = null;
+
       return false;
     }
+
     const linked = made;
     const g = context;
     const buffer = g.createBuffer();
@@ -441,6 +466,7 @@ export function createScanShader(
       snapMix: at('u_snapMix'),
       texel: at('u_texel'),
     };
+
     return true;
   }
 
@@ -473,24 +499,31 @@ export function createScanShader(
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
+
     gl.viewport(0, 0, width, height);
+
     return dpr;
   }
 
   function draw(now: number): void {
     raf = 0;
+
     if (!gl || !program || !uniforms || !active) return;
     const dpr = resize();
     const canvasRect = canvas.getBoundingClientRect();
     const canvasH = canvasRect.height;
+
     if (canvasH < 2 || canvasRect.width < 2) {
       raf = requestAnimationFrame(draw);
+
       return;
     }
+
     const beamCenterY = scan.getBoundingClientRect().top + 0.75;
     const beamLocalY = beamCenterY - canvasRect.top;
     const activeRect = snapTex ? snapRect : null;
@@ -514,6 +547,7 @@ export function createScanShader(
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     const band = scissorBand(beamLocalY, stripHalf, canvasH, dpr);
+
     if (band.height > 0) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(0, band.y, canvas.width, band.height);
@@ -550,21 +584,28 @@ export function createScanShader(
     clearEditorMask();
     canvas.classList.remove('has-snapshot');
     scan.classList.remove('has-snapshot');
+
     if (active) placeFallback();
   }
 
   function setSnapshot(snapshot: ScanSnapshot | null | undefined, { immediate = false }: { immediate?: boolean } = {}): void {
     if (!snapshot?.bytes || !snapshot.width || !snapshot.height || !snapshot.rect) {
       clearSnapshot();
+
       return;
     }
+
     if (!init() || !gl) return;
+
     if (snapTex) gl.deleteTexture(snapTex);
     snapTex = makeTexture(gl, snapshot.width, snapshot.height, snapshot.bytes);
+
     if (!snapTex) {
       clearSnapshot();
+
       return;
     }
+
     const rect = snapshot.rect;
     snapRect = rect;
     isTranslucent = document.documentElement.classList.contains('is-translucent') ? 1 : 0;
@@ -580,6 +621,7 @@ export function createScanShader(
 
   function start(): void {
     stop();
+
     if (!init()) return;
     active = true;
     labRgb = parseRgbVar('--lab-rgb', labRgb);
@@ -594,12 +636,15 @@ export function createScanShader(
 
   function stop(): void {
     active = false;
+
     if (raf) {
       cancelAnimationFrame(raf);
       raf = 0;
     }
+
     clearSnapshot();
     canvas.classList.remove('is-on', 'is-capturing');
+
     if (gl) {
       gl.disable(gl.SCISSOR_TEST);
       gl.clearColor(0, 0, 0, 0);

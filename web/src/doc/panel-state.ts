@@ -25,7 +25,9 @@
 import type { PanelEffect, PanelEvent, PanelState } from '../types/machines.ts';
 
 type Browsing = Extract<PanelState, { kind: 'browsing' }>;
+
 type Open = Exclude<PanelState, { kind: 'closed' }>;
+
 type PanelStep = { state: PanelState; effects: PanelEffect[] };
 
 export const CLOSED: PanelState = Object.freeze({ kind: 'closed' } as const);
@@ -39,6 +41,7 @@ function browsing(from: Open, patch: Partial<Browsing> = {}): Browsing {
 export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep {
   const asking = state.kind === 'asking';
   const offAI: PanelEffect[] = asking ? [{ type: 'cancelAI' }] : [];
+
   switch (event.type) {
     case 'take':
       return {
@@ -58,6 +61,7 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
       return state.kind === 'browsing' ? none({ ...state, draft: Boolean(event.draft) }) : none(state);
     case 'ask':
       if (state.kind !== 'browsing') return none(state);
+
       return { state: { kind: 'asking', vid: state.vid, heldId: state.heldId, spot: state.spot, arrived: [], before: state.before }, effects: [{ type: 'ask', vid: state.vid }] };
     case 'arrive':
       return state.kind === 'asking' ? none({ ...state, arrived: [...state.arrived, event.text] }) : none(state);
@@ -76,11 +80,14 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
       // whether the empty row is still there after the step (a row step taken back has
       // taken it away).
       if (state.kind === 'asking') return { state: browsing(state, { draft: event.draft ?? true }), effects: offAI };
+
       if (state.kind === 'browsing' && event.draft !== undefined) return none({ ...state, draft: event.draft });
+
       return none(state);
     default: {
       // Exhaustive over the typed events; a malformed one at run time changes nothing.
       const _exhaustive: never = event;
+
       return none(state);
     }
   }
@@ -93,12 +100,17 @@ export function checkPanelState(state: PanelState | null | undefined): void {
       return;
     case 'browsing':
       if (typeof state.vid !== 'string') throw new Error('panel: browsing needs a target');
+
       if (typeof state.draft !== 'boolean') throw new Error('panel: browsing needs draft');
+
       return;
     case 'asking':
       if (typeof state.vid !== 'string') throw new Error('panel: asking needs a target');
+
       if (!Array.isArray(state.arrived)) throw new Error('panel: asking needs arrived');
+
       if ('draft' in state) throw new Error('panel: asking has no draft flag; its row is the empty row');
+
       return;
     case undefined:
       // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.

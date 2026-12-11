@@ -25,6 +25,7 @@ import type { Block } from '../types/doc.ts';
 import type { AIAltsEffect, AIAltsEvent, AIAltsState } from '../types/machines.ts';
 
 type Streaming = Extract<AIAltsState, { kind: 'streaming' }>;
+
 type AIAltsStep = { state: AIAltsState; effects: AIAltsEffect[] };
 
 export const IDLE: AIAltsState = Object.freeze({ kind: 'idle' } as const);
@@ -41,11 +42,13 @@ const HOLE = '\u0000';
  */
 export function contextFor(blocks: Block[], vid: string): string | null {
   const where = locateGroup(blocks, vid);
+
   if (!where) return null;
   const text = textOf(blocks[where.block]);
   // Showing another variant may turn an "a" just before the group into "an" (showVariant's
   // agreeArticle): that is the target's doing, not an edit around it.
   const lead = text.slice(0, where.start).replace(/(^|[^\p{L}\p{N}])(?:a|an)(\s+)$/iu, '$1a$2');
+
   return `${where.block}${HOLE}${lead}${HOLE}${text.slice(where.end)}`;
 }
 
@@ -57,55 +60,73 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
     case 'start': {
       if (state.kind === 'sealed') return { state, effects: [] };
       const effects: AIAltsEffect[] = state.kind === 'streaming' ? [{ type: 'cancel' }] : [];
+
       return {
         state: { kind: 'streaming', id: event.id, vid: event.vid, returning: Boolean(event.returning), context: event.context, waiting: [], shown: [], ended: null },
         effects,
       };
     }
+
     case 'accept': {
       // Lines that came and passed the filter. Once all that was asked for is here, the
       // stream is called off: some models go on until they run out of room.
       if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       const waiting = [...state.waiting, ...event.texts];
+
       if (state.shown.length + waiting.length >= event.count) {
         return { state: streaming(state, { waiting, ended: { kind: 'ok' } }), effects: [{ type: 'cancel' }] };
       }
+
       return { state: streaming(state, { waiting }), effects: [] };
     }
+
     case 'done':
       if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
+
       return { state: streaming(state, { ended: { kind: 'ok' } }), effects: [] };
     case 'error': {
       if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       // The line that was still coming is not whole, and is left out; what came whole stands.
       const some = state.shown.length + state.waiting.length > 0;
+
       return { state: streaming(state, { ended: some ? { kind: 'ok' } : { kind: 'error', message: event.message } }), effects: [] };
     }
+
     case 'step': {
       // One suggestion at a time; when the answer is over and all are shown, the outcome.
       if (!isFor(state, event.id)) return { state, effects: [] };
+
       if (state.waiting.length) {
         const [text, ...rest] = state.waiting;
+
         return { state: streaming(state, { waiting: rest, shown: [...state.shown, text] }), effects: [{ type: 'show', text }] };
       }
+
       if (!state.ended) return { state, effects: [] };
+
       if (state.ended.kind === 'error') return { state: IDLE, effects: [{ type: 'fail', message: state.ended.message }] };
+
       if (state.shown.length === 0) return { state: IDLE, effects: [{ type: 'fail', message: NOTHING_NEW }] };
+
       return { state: IDLE, effects: [{ type: 'commit', vid: state.vid, texts: state.shown, returning: state.returning }] };
     }
+
     case 'edited':
       // The document changed while streaming. `context` is what is around the target now,
       // null if the target is gone: anything but what it was asked in calls it off (B4).
       if (state.kind !== 'streaming' || event.context === state.context) return { state, effects: [] };
+
       return { state: IDLE, effects: [{ type: 'cancel' }, { type: 'callOff' }] };
     case 'stop':
       if (state.kind !== 'streaming') return { state, effects: [] };
+
       return { state: IDLE, effects: [{ type: 'cancel' }] };
     case 'seal':
       return { state: SEALED, effects: state.kind === 'streaming' ? [{ type: 'cancel' }] : [] };
     default: {
       // Exhaustive over the typed events; a malformed one at run time changes nothing.
       const _exhaustive: never = event;
+
       return { state, effects: [] };
     }
   }
@@ -119,7 +140,9 @@ export function checkAIAltsState(state: AIAltsState | null | undefined): void {
       return;
     case 'streaming':
       if (typeof state.vid !== 'string' || !Array.isArray(state.waiting) || !Array.isArray(state.shown)) throw new Error('ai alts: streaming needs vid, waiting and shown');
+
       if (state.ended !== null && state.ended.kind !== 'ok' && state.ended.kind !== 'error') throw new Error('ai alts: bad ended');
+
       return;
     case undefined:
       // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.

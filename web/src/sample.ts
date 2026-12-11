@@ -6,8 +6,10 @@ import type { DocState } from './types/doc.ts';
 
 const GHOST_A =
   'Not sure a line belongs? Select it and ghost it. It stays where it is, dimmed, until you revive it or cut it. Anything you want nearby but not in the piece goes in Overflow.';
+
 const GHOST_B =
   'Unsure about a line? Ghost it. It dims and stays put, and you can revive it whenever you like. Writing you want close by, but not in the piece, lives in Overflow.';
+
 const GHOST_C =
   'If a line might not belong, ghost it instead of deleting it. It fades and waits. Park everything else in Overflow.';
 

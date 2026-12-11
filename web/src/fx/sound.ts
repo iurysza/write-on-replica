@@ -11,6 +11,7 @@ const RATE = 48000;
 type Build = (audio: BaseAudioContext, out: AudioNode, at: number) => void;
 
 export type SoundName = 'tick-high' | 'tick-low' | 'boom' | 'thump';
+
 export type TickTone = 'high' | 'low';
 
 /**
@@ -44,7 +45,9 @@ export interface SoundFX {
 function noise(audio: BaseAudioContext, seconds: number): AudioBufferSourceNode {
   const buffer = audio.createBuffer(1, Math.ceil(seconds * audio.sampleRate), audio.sampleRate);
   const samples = buffer.getChannelData(0);
+
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
   return new AudioBufferSourceNode(audio, { buffer });
 }
 
@@ -52,6 +55,7 @@ function noise(audio: BaseAudioContext, seconds: number): AudioBufferSourceNode 
 function band(audio: BaseAudioContext, source: AudioNode, from: number, to: number): AudioNode {
   const above = new BiquadFilterNode(audio, { type: 'highpass', frequency: from, Q: 0.707 });
   const below = new BiquadFilterNode(audio, { type: 'lowpass', frequency: to, Q: 0.707 });
+
   return source.connect(above).connect(below);
 }
 
@@ -141,15 +145,18 @@ export function createSound({ enabled = () => true, context = () => new AudioCon
   function prepare(): SoundContext | null {
     if (!enabled()) return null;
     const live = (audio ??= context());
+
     // A context made before any click starts out suspended; one being rendered offline cannot be resumed.
     if (live.state === 'suspended') live.resume?.().catch(() => {});
     clearTimeout(resting);
     resting = setTimeout(() => audio?.suspend?.().catch(() => {}), restAfterMs);
+
     return live;
   }
 
   function play(name: SoundName): void {
     const live = prepare();
+
     if (!live || !canPlay(live)) return;
     SOUNDS[name].build(live, live.destination, live.currentTime);
   }
@@ -164,9 +171,11 @@ export function createSound({ enabled = () => true, context = () => new AudioCon
     /** One sound as samples at 48 kHz, for measuring. */
     async render(name: string): Promise<Float32Array> {
       const sound = isSoundName(name) ? SOUNDS[name] : null;
+
       if (!sound) throw new Error(`unknown sound: ${name}`);
       const offline = new OfflineAudioContext(1, Math.ceil(sound.seconds * RATE), RATE);
       sound.build(offline, offline.destination, 0);
+
       return (await offline.startRendering()).getChannelData(0);
     },
   };

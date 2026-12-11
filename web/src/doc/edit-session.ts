@@ -33,7 +33,9 @@ const IDLE: EditSessionState = { kind: 'idle' };
  */
 export function insertsText(inputType: unknown): boolean {
   if (typeof inputType !== 'string' || !inputType.startsWith('insert')) return false;
+
   if (inputType === 'insertParagraph' || inputType === 'insertLineBreak') return false;
+
   return !inputType.startsWith('insertFrom') || inputType === 'insertFromComposition';
 }
 
@@ -41,13 +43,17 @@ export function transitionEditSession(state: EditSessionState, event: EditSessio
   switch (event.type) {
     case 'beforeInput':
       if (state.kind === 'composing') return { state, effects: [] };
+
       if (event.inserts && event.canType === false) return { state, effects: [{ type: 'cancel' }] };
+
       return { state: { kind: 'native', before: event.before, key: event.key }, effects: [] };
     case 'input':
       if (state.kind === 'composing') return { state, effects: [] };
+
       return { state: IDLE, effects: [{ type: 'sync', before: state.kind === 'native' ? state.before : null, key: state.kind === 'native' ? state.key : null }] };
     case 'compositionStart':
       if (state.kind === 'composing') return { state, effects: [] };
+
       return {
         state: { kind: 'composing', before: state.kind === 'native' ? state.before : event.before, key: state.kind === 'native' ? state.key : 'type' },
         effects: [],
@@ -55,9 +61,12 @@ export function transitionEditSession(state: EditSessionState, event: EditSessio
     case 'compositionEnd': {
       const before = state.kind === 'idle' ? null : state.before;
       const key = state.kind === 'idle' ? null : state.key;
+
       if (event.canType === false) return { state: IDLE, effects: [{ type: 'revert' }] };
+
       return { state: IDLE, effects: [{ type: 'sync', before, key }] };
     }
+
     case 'reset':
       return { state: IDLE, effects: [] };
     default:

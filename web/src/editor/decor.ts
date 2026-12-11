@@ -116,26 +116,35 @@ const SVG = 'http://www.w3.org/2000/svg';
 const DOT_PITCH = 5; // a 3px dot and 2px of air
 const DOT_SIZE = 3; // across, for the filled dot and for a ring with its line
 const RING_LINE = 0.5; // one pixel of the display the clips were made on
+
 // `lead` and `trail` are the lengths over which a stroke fades in and out, like a pen
 // touching down and lifting off.
 const WORD = { line: 3.8, dots: 7.9, lead: 6, trail: 7 };
 const SENTENCE = { line: 9.8, dots: 9.05, gap: 2.2, lead: 18, trail: 2 };
 const PARAGRAPH = { left: 19.1, above: 18.2, below: 3.85, dots: 5.65, dotsDown: 0.6, lead: 7, trail: 7 };
+
 type WordShape = typeof WORD;
+
 type SentenceShape = typeof SENTENCE;
+
 type ParagraphShape = typeof PARAGRAPH;
+
 // The tint under a hovered group: how far it reaches past the text at each end, above and
 // below the baseline, and the lengths over which its ends fade.
 const TINT = {
   word: { before: 1, after: 0.5, above: 20.45, below: 9.3, lead: 8, trail: 8 },
   sentence: { before: 0, after: -1, above: 20.55, below: 13, lead: 13, trail: 12 },
 };
+
 type TintShape = typeof TINT.word;
+
 type Tint = { word: TintShape; sentence: TintShape };
 
 function el<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, name);
+
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+
   return node;
 }
 
@@ -150,6 +159,7 @@ function dotGrid(origin: DOMRect, ratio: number): Grid {
   const size = whole(DOT_SIZE);
   const line = Math.max(RING_LINE, 1 / ratio);
   const seat = (center: number, from: number): number => Math.round((from + center - size / 2) * ratio) / ratio + size / 2 - from;
+
   return {
     line,
     filled: size / 2,
@@ -177,15 +187,18 @@ function measureAscent(source: Element): number {
   document.body.append(host);
   const ascent = probe.getBoundingClientRect().top - text.getBoundingClientRect().top;
   host.remove();
+
   return ascent;
 }
 
 /** One box per line of text, top to bottom, from the boxes the browser reports. */
 function lineBoxes(rects: Iterable<DOMRect>): Box[] {
   const lines: Box[] = [];
+
   for (const rect of rects) {
     if (rect.width <= 0 && rect.height <= 0) continue;
     const line = lines.find((l) => Math.abs(l.top - rect.top) < rect.height / 2);
+
     if (line) {
       line.left = Math.min(line.left, rect.left);
       line.right = Math.max(line.right, rect.right);
@@ -194,6 +207,7 @@ function lineBoxes(rects: Iterable<DOMRect>): Box[] {
       lines.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
     }
   }
+
   return lines.sort((a, b) => a.top - b.top);
 }
 
@@ -212,15 +226,19 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   let sentence: SentenceShape = SENTENCE;
   let paragraph: ParagraphShape = PARAGRAPH;
   let tint: Tint = TINT;
+
   // Every value of a shape is a length: each is multiplied by the scale, and the keys stay.
   const scaled = <T extends Record<string, number>>(shape: T): T => {
     const out = { ...shape };
+
     for (const name in shape) {
       const value: number = shape[name];
       Object.assign(out, { [name]: value * scale });
     }
+
     return out;
   };
+
   // The marks as they stand, by group: { key, node }. A mark is drawn again only when its
   // key changes, which is everything its shape depends on. Most keystrokes move nothing.
   const drawn = new Map<string, { key: string; node: SVGGElement }>();
@@ -254,17 +272,21 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   const barOf = (event: Event): HTMLElement | null => {
     const target = event.target;
     const bar = target instanceof Element ? target.closest('.review-bar') : null;
+
     return bar instanceof HTMLElement ? bar : null;
   };
+
   reviewLayer.addEventListener('mousedown', (event) => {
     if (barOf(event)) event.preventDefault();
   });
   reviewLayer.addEventListener('click', (event) => {
     const id = barOf(event)?.dataset.reviewId;
+
     if (id) reviewClickHandler?.(id);
   });
   reviewLayer.addEventListener('mouseover', (event) => {
     const id = barOf(event)?.dataset.reviewId;
+
     if (id) reviewHoverHandler?.(id);
   });
   reviewLayer.addEventListener('mouseout', (event) => {
@@ -281,9 +303,11 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     const line = element.tagName === 'P' ? element : element.closest('p');
     const key = line?.hasAttribute('data-h') ? 'heading' : 'text';
     const known = ascents.get(key);
+
     if (known !== undefined) return known;
     const ascent = measureAscent(element);
     ascents.set(key, ascent);
+
     return ascent;
   }
 
@@ -293,6 +317,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     { from, to, across, seed, lead, trail, vertical = false, amp = 0.3 }: { from: number; to: number; across: number; seed: string; lead: number; trail: number; vertical?: boolean; amp?: number },
   ): void {
     const length = to - from;
+
     if (!(length > 0.5)) return;
     const d = wobblePath({ x0: from, x1: to, y: across, seed, amp, vertical });
     const id = `decor-fade-${(serial += 1)}`;
@@ -301,9 +326,11 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     const start = Math.min(lead, length * 0.3) / length;
     const end = 1 - Math.min(trail, length * 0.15) / length;
     const stops: Array<[number, number]> = [[0, 0], [start, 1], [end, 1], [1, 0]];
+
     for (const [offset, opacity] of stops) {
       gradient.append(el('stop', { offset, 'stop-color': 'currentColor', 'stop-opacity': opacity }));
     }
+
     group.append(gradient, el('path', { class: 'line', d, stroke: `url(#${id})` }));
   }
 
@@ -322,6 +349,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     });
     // Dots sit in 5px cells, the row of cells centered under the last line of the word.
     const last = lines[lines.length - 1];
+
     if (!last) return;
     const first = (last.left + last.right) / 2 - (count * DOT_PITCH) / 2 + DOT_SIZE / 2;
     dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + word.dots]);
@@ -343,6 +371,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       });
     });
     const last = lines[lines.length - 1];
+
     if (!last) return;
     const first = last.right - reserved + DOT_SIZE / 2;
     dots(group, model, count, grid, (index) => [first + index * DOT_PITCH, last.top + ascent + sentence.dots]);
@@ -351,6 +380,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   const drawParagraph: Draw = (group, model, vid, lines, ascent, grid, count) => {
     const firstLine = lines[0];
     const lastLine = lines[lines.length - 1];
+
     if (!firstLine || !lastLine) return;
     const x = lines.reduce((left, line) => Math.min(left, line.left), Infinity) - paragraph.left;
     const top = firstLine.top + ascent - paragraph.above;
@@ -369,6 +399,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     if (target.tagName !== 'P') return target.getClientRects();
     probe ??= document.createRange();
     probe.selectNodeContents(target);
+
     return probe.getClientRects();
   }
 
@@ -376,17 +407,21 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   function layoutOf(target: HTMLElement, model: VariantGroup, origin: DOMRect): Layout | null {
     const block = target.tagName === 'P';
     const lines = lineBoxes(rectsOf(target)).map((line) => ({ left: line.left - origin.left, right: line.right - origin.left, top: line.top - origin.top }));
+
     if (lines.length === 0) return null;
     const scope: MarkScope = block ? 'paragraph' : model.scope === 'sentence' ? 'sentence' : 'word';
+
     return { target, scope, lines, ascent: ascentOf(target) };
   }
 
   function mark(vid: string, model: VariantGroup, { scope, lines, ascent }: Layout, grid: Grid): SVGGElement {
     const group = el('g', { class: `mark ${scope}`, 'data-vid': vid, 'data-scope': scope });
     const count = dotsFor(vid, model);
+
     if (scope === 'paragraph') drawParagraph(group, model, vid, lines, ascent, grid, count);
     else if (scope === 'sentence') drawSentence(group, model, vid, lines, ascent, grid, count);
     else drawWord(group, model, vid, lines, ascent, grid, count);
+
     return group;
   }
 
@@ -394,14 +429,18 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   function tintBoxes({ target, scope, lines, ascent }: Layout, origin: DOMRect): TintBox[] {
     if (scope === 'paragraph') {
       const box = target.getBoundingClientRect();
+
       return [{ name: 'paragraph', left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top, lead: 0, trail: 0 }];
     }
+
     // One piece per line; only the outer ends of the whole run fade.
     const shape = tint[scope];
+
     return lines.map((line, index): TintBox => {
       const first = index === 0;
       const last = index === lines.length - 1;
       const baseline = line.top + ascent;
+
       return {
         name: scope,
         left: line.left - (first ? shape.before : 0),
@@ -418,10 +457,12 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     const div = document.createElement('div');
     div.className = `tint ${box.name}`;
     Object.assign(div.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px` });
+
     if (box.name !== 'paragraph') {
       div.style.setProperty('--lead', `${box.lead}px`);
       div.style.setProperty('--trail', `${box.trail}px`);
     }
+
     return div;
   }
 
@@ -431,21 +472,26 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   /** Computes highlight boxes for a single anchored review item, relative to `origin`. */
   function reviewBoxes(item: ReviewItem, origin: DOMRect): ReviewBox[] {
     const anchor = item.anchor;
+
     if (!anchor || anchor.detached) return [];
     const block = editor.blocks[anchor.block];
+
     if (!block) return [];
     const target = editor.blockElement(anchor.block);
+
     if (!target) return [];
 
     if (item.scope === 'paragraph') {
       const lines = lineBoxes(rectsOf(target));
       const firstLine = lines[0];
       const lastLine = lines[lines.length - 1];
+
       if (!firstLine || !lastLine) return [];
       const blockRect = target.getBoundingClientRect();
       const top = firstLine.top - origin.top - 2;
       const bottom = lastLine.bottom - origin.top + 2;
       const height = Math.max(8, bottom - top);
+
       return [
         {
           role: 'hl',
@@ -479,7 +525,9 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     if (anchor.end <= anchor.start) return [];
     const range = editor.rangeFor(anchor.block, anchor.start, anchor.end);
     const lines = lineBoxes(range.getClientRects());
+
     if (!lines.length) return [];
+
     return lines.map((line): ReviewBox => ({
       role: 'hl',
       scope: 'inline',
@@ -497,12 +545,16 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
 
   function reviewPiece(box: ReviewBox): HTMLDivElement {
     const div = document.createElement('div');
+
     const classes = [
       box.role === 'bar' ? 'review-bar' : `review-hl ${box.scope}`,
       box.kind === 'suggestion' ? 'is-suggestion' : 'is-comment',
     ];
+
     if (box.active) classes.push('is-active');
+
     if (box.hovered) classes.push('is-hovered');
+
     if (box.resolved) classes.push('is-resolved');
     div.className = classes.join(' ');
     div.dataset.reviewId = box.id;
@@ -512,23 +564,28 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       width: `${box.width}px`,
       height: `${box.height}px`,
     });
+
     return div;
   }
 
   function drawReviews(origin: DOMRect): void {
     const items = editor.reviews ?? [];
     const boxes: ReviewBox[] = [];
+
     for (const item of items) {
       if (item.scope === 'document' || !item.anchor || item.anchor.detached) continue;
+
       if (item.status !== 'open' && item.id !== reviewActiveId) continue;
       boxes.push(...reviewBoxes(item, origin));
     }
+
     const nextKey = boxes
       .map(
         (b) =>
           `${b.role}|${b.scope}|${b.id}|${b.kind}|${b.active ? 1 : 0}|${b.hovered ? 1 : 0}|${b.resolved ? 1 : 0}|${fixed(b.left)}|${fixed(b.top)}|${fixed(b.width)}|${fixed(b.height)}`,
       )
       .join(';');
+
     if (nextKey !== reviewKey) {
       reviewKey = nextKey;
       reviewLayer.replaceChildren(...boxes.map(reviewPiece));
@@ -557,6 +614,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     const origin = svg.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
     const grid = dotGrid(origin, ratio);
+
     if (svg.style.getPropertyValue('--ring-line') !== String(grid.line)) svg.style.setProperty('--ring-line', String(grid.line));
     // Where the dots are seated depends on where the page lies on the display's pixels.
     const part = (value: number): string => fixed((((value * ratio) % 1) + 1) % 1);
@@ -564,28 +622,36 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
 
     // One pass over the page finds the element of every group.
     const targets = new Map<string, HTMLElement>();
+
     for (const element of editor.root.querySelectorAll<HTMLElement>('[data-vid]')) {
       const vid = element.dataset.vid;
+
       if (vid !== undefined && !targets.has(vid)) targets.set(vid, element);
     }
 
     const present = new Set<string>();
     const tinted: TintBox[] = [];
+
     for (const [vid, model] of Object.entries(editor.groups)) {
       const target = targets.get(vid);
       const layout = target && layoutOf(target, model, origin);
+
       if (!layout) continue;
       present.add(vid);
       const key = `${scale}|${layout.scope}|${dotsFor(vid, model)}|${model.active}|${fixed(layout.ascent)}|${seating}|${layout.lines.map((line) => `${fixed(line.left)},${fixed(line.right)},${fixed(line.top)}`).join(';')}`;
       const was = drawn.get(vid);
+
       if (!was || was.key !== key) {
         const node = mark(vid, model, layout, grid);
+
         if (was) was.node.replaceWith(node);
         else svg.append(node);
         drawn.set(vid, { key, node });
       }
+
       if (vid === hovered || vid === careted) tinted.push(...tintBoxes(layout, origin));
     }
+
     for (const [vid, was] of drawn) {
       if (present.has(vid)) continue;
       was.node.remove();
@@ -593,6 +659,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     }
 
     const key = tinted.map((box) => `${box.name}|${fixed(box.left)}|${fixed(box.right)}|${fixed(box.top)}|${fixed(box.bottom)}|${box.lead}|${box.trail}`).join(';');
+
     if (key !== tintKey) {
       tintKey = key;
       tintLayer.replaceChildren(...tinted.map(tintPiece));
@@ -623,6 +690,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   (function watchPixels(): void {
     matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => { schedule(); watchPixels(); }, { once: true });
   })();
+
   schedule();
 
   return {
@@ -634,10 +702,12 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
      */
     lines(vid: string): DecorLine[] {
       const target = editor.elementFor(vid);
+
       if (!target) return [];
       const style = getComputedStyle(target);
       const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       const boxes = lineBoxes(rectsOf(target));
+
       return boxes.map((box): DecorLine => (boxes.length === 1 ? { ...box, font, text: target.textContent } : { ...box, font }));
     },
 
@@ -699,13 +769,16 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       if (!id) return;
       draw();
       const item = (editor.reviews ?? []).find((entry) => entry.id === id);
+
       if (!item || item.scope === 'document' || !item.anchor || item.anchor.detached) return;
       const origin = svg.getBoundingClientRect();
       const boxes = reviewBoxes(item, origin).filter((box) => box.role === 'hl');
+
       if (!boxes.length) return;
       const reduce = reducedMotion();
       const duration = mode === 'arrive' ? (reduce ? 180 : 260) : reduce ? 180 : 280;
       const easing = reduce ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)';
+
       if (mode === 'arrive' && !reduce) {
         for (const node of reviewLayer.querySelectorAll(`[data-review-id="${CSS.escape(id)}"]`)) {
           node.animate([{ opacity: 0, transform: 'scaleY(0.92)' }, { opacity: 1, transform: 'scaleY(1)' }], {
@@ -714,6 +787,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
           });
         }
       }
+
       spawnOverlayRects(
         boxes,
         'review-pulse',
@@ -726,9 +800,11 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     flashAppliedRange({ block, start, end, scope = 'inline' }: AppliedRange = {}) {
       if (block === undefined || !Number.isInteger(block) || block < 0 || block >= editor.blocks.length) return;
       const target = editor.blockElement(block);
+
       if (!target) return;
       const origin = svg.getBoundingClientRect();
       let lines: Box[] = [];
+
       // As before: a missing end or start compares false, and the range then runs from NaN.
       if (scope === 'paragraph' || (end ?? NaN) <= (start ?? NaN)) {
         lines = lineBoxes(rectsOf(target));
@@ -736,13 +812,16 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
         const range = editor.rangeFor(block, start ?? NaN, end ?? NaN);
         lines = lineBoxes(range.getClientRects());
       }
+
       if (!lines.length) return;
+
       const rects = lines.map((line): OverlayRect => ({
         left: line.left - origin.left - 2,
         top: line.top - origin.top - 1,
         width: Math.max(6, line.right - line.left + 4),
         height: Math.max(8, line.bottom - line.top + 3),
       }));
+
       const reduce = reducedMotion();
       const easing = reduce ? 'ease' : 'cubic-bezier(0.23, 1, 0.32, 1)';
       spawnOverlayRects(
@@ -751,6 +830,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
         reduce ? [{ opacity: 0.75 }, { opacity: 0 }] : [{ opacity: 1, transform: 'scaleY(0.94)' }, { opacity: 0.85, transform: 'scaleY(1)', offset: 0.35 }, { opacity: 0, transform: 'scaleY(1)' }],
         { duration: reduce ? 160 : 260, easing },
       );
+
       if (!reduce) {
         target.animate([{ opacity: 0.82 }, { opacity: 1 }], {
           duration: 130,

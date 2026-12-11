@@ -39,21 +39,26 @@ export function transitionTrimCache<Entry, Outcome>(
       };
     case 'settled':
       if (state.kind !== 'reading' || state.entry !== event.entry) return { state, effects: [] };
+
       return { state: { kind: 'kept', key: state.key, outcome: event.outcome }, effects: [] };
     case 'dropped':
       if (state.kind !== 'reading' || state.entry !== event.entry) return { state, effects: [] };
+
       return { state: EMPTY, effects: [] };
     case 'stop':
       if (state.kind !== 'reading') return { state, effects: [] };
+
       return { state: EMPTY, effects: cancel(state.entry) };
     case 'retarget':
       if (state.kind === 'empty' || state.key === event.key) return { state, effects: [] };
+
       return { state: EMPTY, effects: state.kind === 'reading' ? cancel(state.entry) : [] };
     case 'forget':
       return { state: EMPTY, effects: state.kind === 'reading' ? cancel(state.entry) : [] };
     default: {
       // Exhaustive over the typed events; a malformed one at run time changes nothing.
       const _exhaustive: never = event;
+
       return { state, effects: [] };
     }
   }
@@ -66,9 +71,11 @@ export function checkTrimCache(state: TrimCacheState | null | undefined): void {
       return;
     case 'reading':
       if (typeof state.key !== 'string' || !state.entry) throw new Error('trim cache: reading needs a key and an entry');
+
       return;
     case 'kept':
       if (typeof state.key !== 'string' || state.outcome === undefined) throw new Error('trim cache: kept needs a key and an outcome');
+
       return;
     case undefined:
       // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.

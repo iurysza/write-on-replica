@@ -11,6 +11,7 @@ const USUAL_LINE = 36;
 export function sizeFrom(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return USUAL;
   const stepped = USUAL + Math.round((value - USUAL) / STEP) * STEP;
+
   return Math.min(LARGEST, Math.max(SMALLEST, stepped));
 }
 

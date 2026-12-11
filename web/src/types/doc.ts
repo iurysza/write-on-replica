@@ -61,7 +61,9 @@ export type Groups = Record<string, VariantGroup>;
 // --- review items ----------------------------------------------------------------------------
 
 export type ReviewKind = 'general' | 'comment' | 'suggestion';
+
 export type ReviewScope = 'document' | 'paragraph' | 'inline';
+
 export type ReviewStatus = 'open' | 'applied' | 'resolved';
 
 /** Where a paragraph or inline review item points, and the text it was made against. */

@@ -67,9 +67,11 @@ export function openLabMenu(pendingLevel = 0): LabMenuState {
 /** Moves the lit row up or down, wrapping at the ends and returning from the levels strip. */
 export function moveLabRow(state: LabMenuState, delta: number, rowCount: number): LabMenuState {
   if (rowCount <= 0) return state;
+
   if (state.zone === 'level') {
     return { ...state, zone: 'row', index: delta < 0 ? rowCount - 1 : 0 };
   }
+
   return { ...state, zone: 'row', index: wrap(state.index + delta, rowCount) };
 }
 
@@ -81,6 +83,7 @@ export function moveLabRow(state: LabMenuState, delta: number, rowCount: number)
 export function moveLabLevel(state: LabMenuState, delta: number, levelCount: number): LabMenuState {
   if (levelCount <= 0) return state;
   const base = state.zone === 'level' ? state.index : state.pendingLevel;
+
   return { ...state, zone: 'level', index: wrap(base + delta, levelCount) };
 }
 
@@ -96,22 +99,34 @@ export function hoverLabRow(state: LabMenuState, rowIndex: number): LabMenuState
  */
 export function classifyLabMenuKey(chord: string | null | undefined, { labKeys = [], passKeys = [], canToggleScope = false }: LabMenuKeyOptions = {}): LabMenuAction {
   if (!chord) return { action: 'pass' };
+
   if (chord === 'Escape') return { action: 'close' };
+
   if (chord === 'Down' || chord === 'Ctrl+J') return { action: 'row', delta: 1 };
+
   if (chord === 'Up' || chord === 'Ctrl+K') return { action: 'row', delta: -1 };
+
   if (chord === 'Tab') return { action: 'level', delta: 1 };
+
   if (chord === 'Shift+Tab') return { action: 'level', delta: -1 };
+
   if (canToggleScope && chord === 'Left') return { action: 'scope', scope: 'selection' };
+
   if (canToggleScope && chord === 'Right') return { action: 'scope', scope: 'document' };
+
   if (chord === 'Return') return { action: 'run' };
+
   if (labKeys.includes(chord)) return { action: 'close' };
+
   if (passKeys.includes(chord)) return { action: 'pass' };
+
   return { action: 'block' };
 }
 
 /** Formats a canonical chord or sequence ("Cmd+Shift+Return") for a compact button badge ("⇧⌘↵"). */
 export function formatKeyBadge(keys: string | null | undefined): string {
   if (!keys) return '';
+
   return keys
     .trim()
     .split(/\s+/)
@@ -121,10 +136,13 @@ export function formatKeyBadge(keys: string | null | undefined): string {
       // split always gives at least one part, so pop() has one to give.
       const key = plus ? '+' : (parts.pop() as string);
       const mods = new Set(parts);
+
       const prefix = MOD_ORDER.filter((mod) => mods.has(mod))
         .map((mod) => MOD_SYMBOLS[mod])
         .join('');
+
       const shown = KEY_SYMBOLS[key] ?? key;
+
       return prefix + shown;
     })
     .join(' ');

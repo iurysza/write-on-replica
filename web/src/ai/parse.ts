@@ -64,12 +64,14 @@ export class LineStream {
     this.#pending += chunk;
     const lines = this.#pending.split(/\r?\n/);
     this.#pending = lines.pop() ?? '';
+
     return lines.filter((line) => line.trim() !== '');
   }
 
   flush(): string[] {
     const rest = this.#pending;
     this.#pending = '';
+
     return rest.trim() ? [rest] : [];
   }
 }
@@ -89,29 +91,37 @@ const WRAPPERS: ReadonlyArray<readonly [string, string]> = [
 /** One line of the model's answer as a usable suggestion, or '' if it is not one. */
 export function cleanSuggestion(line: string, scope: Scope): string {
   let text = line.replace(/\s+/g, ' ').trim();
+
   if (!text || /^`{3}/.test(text)) return '';
   text = text.replace(/^(?:\d+[.)]|[-*•–—])\s+/, '');
-  if (/:$/.test(text)) return ''; // "Here are five alternatives:"
+
+  if (text.endsWith(':')) return ''; // "Here are five alternatives:"
 
   for (let changed = true; changed; ) {
     changed = false;
+
     if (scope === 'word') {
       const bare = text.replace(/[.,;:]+$/, '');
+
       if (bare !== text) {
         text = bare;
         changed = true;
       }
     }
+
     for (const [open, close] of WRAPPERS) {
       if (text.length > open.length + close.length && text.startsWith(open) && text.endsWith(close)) {
         const inner = text.slice(open.length, text.length - close.length);
+
         if (inner.includes(open) && open !== close) continue;
+
         if (open === close && open.length === 1 && inner.includes(open)) continue; // a quote inside, not around
         text = inner.trim();
         changed = true;
       }
     }
   }
+
   return text;
 }
 
@@ -123,21 +133,27 @@ export function cleanSuggestion(line: string, scope: Scope): string {
 export function suggestionFilter({ existing = [], count, scope }: SuggestionFilterOptions): (line: string) => string | null {
   const seen = new Set(existing.map((v) => v.trim().toLowerCase()));
   let accepted = 0;
+
   return (line) => {
     if (accepted >= count) return null;
     const text = cleanSuggestion(line, scope);
+
     if (!text) return null;
+
     if (scope === 'word' && countWords(text) > 12) return null;
     const key = text.toLowerCase();
+
     if (seen.has(key)) return null;
     seen.add(key);
     accepted += 1;
+
     return text;
   };
 }
 
 export function acceptSuggestions(lines: readonly string[], existing: string[] | undefined, count: number, scope: Scope): string[] {
   const accept = suggestionFilter({ existing, count, scope });
+
   return lines.map((line) => accept(line)).filter((text): text is string => text !== null);
 }
 
@@ -150,21 +166,27 @@ function readJSON(raw: string): JSONObject {
   const candidates = [text, text.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '')];
   const open = text.indexOf('{');
   const close = text.lastIndexOf('}');
+
   if (open >= 0 && close > open) candidates.push(text.slice(open, close + 1));
+
   for (const candidate of candidates) {
     try {
       const value: unknown = JSON.parse(candidate);
+
       if (isObject(value) && !Array.isArray(value)) return value;
     } catch {
       // try the next way of reading it
     }
   }
+
   throw new Error(UNREADABLE);
 }
 
 function list(data: JSONObject, key: string): JSONObject[] {
   const items: unknown = data[key];
+
   if (!Array.isArray(items)) throw new Error(UNREADABLE);
+
   return items.filter(isObject);
 }
 
@@ -177,12 +199,15 @@ function list(data: JSONObject, key: string): JSONObject[] {
 export function arrivedSoFar(rawText: string): unknown[] {
   const items: unknown[] = [];
   const from = rawText.indexOf('[');
+
   if (from < 0) return items;
   let depth = 0; // of braces, inside the list
   let start = -1;
   let quoted = false;
+
   for (let i = from + 1; i < rawText.length; i++) {
     const ch = rawText[i];
+
     if (quoted) {
       if (ch === '\\') i += 1;
       else if (ch === '"') quoted = false;
@@ -193,18 +218,21 @@ export function arrivedSoFar(rawText: string): unknown[] {
       depth += 1;
     } else if (ch === '}') {
       depth -= 1;
+
       if (depth === 0 && start >= 0) {
         try {
           items.push(JSON.parse(rawText.slice(start, i + 1)));
         } catch {
           // not an item after all
         }
+
         start = -1;
       }
     } else if (ch === ']' && depth === 0) {
       break;
     }
   }
+
   return items;
 }
 
@@ -213,7 +241,9 @@ const plainQuotes = (text: string): string => text.replace(/[’‘]/g, "'").rep
 /** Finds `quote` in `text` at or after `from`, also matching straight quotes to curly. */
 function locate(text: string, quote: string, from: number): number {
   const exact = text.indexOf(quote, from);
+
   if (exact >= 0) return exact;
+
   return plainQuotes(text).indexOf(plainQuotes(quote), from); // same length, so offsets hold
 }
 
@@ -226,6 +256,7 @@ const REACH = 6; // how far the numbers may have slipped
 function lost(unit: TrimUnit, entry: TrimEntry): SentenceCuts | null {
   const shorter = entry.text.trim();
   const bare = shorter.replace(new RegExp(`^\\[${entry.s}\\]\\s*`), '');
+
   return sentenceCuts(unit, shorter) ?? (bare === shorter ? null : sentenceCuts(unit, bare));
 }
 
@@ -238,15 +269,19 @@ function lost(unit: TrimUnit, entry: TrimEntry): SentenceCuts | null {
 function alike(unit: TrimUnit, shorter: string): boolean {
   const words = (text: string): string[] => plainQuotes(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const has = new Map<string, number>();
+
   for (const word of words(unit.text)) has.set(word, (has.get(word) ?? 0) + 1);
   const said = words(shorter);
   let shared = 0;
+
   for (const word of said) {
     const left = has.get(word);
+
     if (!left) continue;
     has.set(word, left - 1);
     shared += 1;
   }
+
   return said.length > 0 && shared * 5 >= said.length * 3;
 }
 
@@ -262,18 +297,24 @@ function slipOf(entries: readonly TrimEntry[], units: ReadonlyMap<number, TrimUn
   const fitting = (by: number): number =>
     entries.filter((entry) => {
       const unit = units.get(entry.s + by);
+
       return unit !== undefined && lost(unit, entry);
     }).length;
+
   const here = fitting(0);
+
   if (here * 2 >= entries.length) return 0;
   let slip = 0;
   let most = here;
+
   for (let step = 1; step <= REACH; step++) {
     for (const by of [step, -step]) {
       const fits = fitting(by);
+
       if (fits > most) [slip, most] = [by, fits];
     }
   }
+
   return most >= 2 && most > here * 2 ? slip : 0;
 }
 
@@ -285,11 +326,13 @@ function slipOf(entries: readonly TrimEntry[], units: ReadonlyMap<number, TrimUn
 export function mergeTrimAnswers(first: TrimAnswer, second: TrimAnswer): TrimAnswer {
   const heard = new Set(second.items.map((item) => item.s));
   const items = [...second.items, ...first.items.filter((item) => !heard.has(item.s))].sort((a, b) => a.s - b.s);
+
   return { items, rejected: first.rejected + second.rejected, sentences: second.sentences };
 }
 
 /** A paragraph number in front of a passage, written in one of the usual ways: [2], (2), 2. or 2), or alone on its line. */
 const numberedAs = (n: number): RegExp => new RegExp(`^(?:\\[${n}\\]|\\(${n}\\)|${n}[.)]|${n}(?=\\n))\\s*`);
+
 /** A passage without line breaks at its ends: a paragraph has none. */
 function unbroken(text: string): string;
 function unbroken(text: unknown): unknown;
@@ -314,20 +357,26 @@ function place(byNumber: ReadonlyMap<number, string>, n: unknown, given: string,
   const replace = unbroken(replacement);
   const tries: { quote: string; replace: unknown }[] = [{ quote, replace }];
   const number = typeof n === 'number' && Number.isInteger(n) ? numberedAs(n) : null;
+
   if (number?.test(quote)) tries.push({ quote: quote.replace(number, ''), replace: typeof replace === 'string' ? replace.replace(number, '') : replace });
   const usable = tries.filter((one) => one.quote.trim() !== '');
+
   for (const one of usable) {
     // Paragraph numbers are numbers: anything else finds no paragraph, as `get` would.
     if (typeof n !== 'number') continue;
     const text = byNumber.get(n);
+
     if (text !== undefined && locate(text, one.quote, 0) >= 0) return { n, ...one };
   }
+
   // The Lab looks in other paragraphs only for a passage with a word in it: a number or a
   // mark could be anywhere.
   for (const one of usable.filter((other) => /\p{L}{2}/u.test(other.quote))) {
     const holders = [...byNumber].filter(([, text]) => locate(text, one.quote, 0) >= 0);
+
     if (holders.length === 1) return { n: holders[0][0], ...one };
   }
+
   return null;
 }
 
@@ -345,14 +394,18 @@ function isSmallFix(before: string, after: string): boolean {
   const b = wordTokens(after);
   // The most words that the two have in common, in the same order.
   let row: number[] = new Array(b.length + 1).fill(0);
+
   for (const word of a) {
     const next = [0];
+
     for (let j = 1; j <= b.length; j++) next[j] = word === b[j - 1] ? row[j - 1] + 1 : Math.max(row[j], next[j - 1]);
     row = next;
   }
+
   const shared = row[b.length];
   const removed = a.length - shared;
   const added = b.length - shared;
+
   return Math.max(removed, added) <= MOST_SIDE_CHANGED && removed + added <= MOST_TOTAL_CHANGED;
 }
 
@@ -390,24 +443,32 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
     rejected += entries.length - said.length;
     const slip = slipOf(said.filter((entry) => entry.text.trim() !== ''), units);
     const done = new Set();
+
     for (const entry of said) {
       const unit = units.get(entry.s + slip);
+
       if (!unit || done.has(unit.s)) {
         rejected += 1;
         continue;
       }
+
       // Reworded, it loses nothing, though it may still go whole. So does one left empty.
       // Words that are not the sentence's at all say nothing of it.
       const shorter = entry.text.trim();
       const cuts = shorter === '' ? null : lost(unit, entry);
+
       if (!cuts && shorter !== '') {
         rejected += 1;
+
         if (!alike(unit, shorter)) continue;
       }
+
       done.add(unit.s);
       items.push({ s: unit.s, n: unit.n, start: unit.start, end: unit.end, need: needOf(entry.need), ...(cuts ?? { runs: [], caseFixes: [] }) });
     }
+
     items.sort((a, b) => a.s - b.s);
+
     return { items, rejected, sentences: units.size };
   }
 
@@ -415,13 +476,16 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
   const typos = kind === 'typos';
   const taken = new Map<number, [number, number][]>(); // paragraph number -> [start, end] ranges already used
   const rejectedBy: RejectedBy = { unmatched: 0, rewrite: 0, noChange: 0 };
+
   for (const entry of list(data, typos ? 'fixes' : 'marks')) {
     const quoted = typos ? entry.find : entry.text;
     const found = typeof quoted === 'string' ? place(byNumber, entry.n, quoted, entry.replace) : null;
+
     if (found === null) {
       rejectedBy.unmatched += 1;
       continue;
     }
+
     const { n, quote, replace } = found;
     // `place` only finds a passage in a paragraph that `byNumber` has.
     const text = byNumber.get(n)!;
@@ -429,30 +493,40 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
     let fix: string | undefined; // the replacement, for a typo that checks out
     // A quote that repeats ("really … really") marks the next occurrence each time.
     let start = locate(text, quote, 0);
+
     while (start >= 0 && ranges.some(([s, e]) => start === s && start + quote.length === e)) start = locate(text, quote, start + 1);
+
     if (start < 0) {
       rejectedBy.unmatched += 1;
       continue;
     }
+
     const end = start + quote.length;
+
     if (typos) {
       const actual = text.slice(start, end);
+
       if (typeof replace !== 'string' || /[\r\n]/.test(replace) || !isSmallFix(quote, replace)) {
         rejectedBy.rewrite += 1;
         continue;
       }
+
       if (replace === quote || replace === actual) {
         rejectedBy.noChange += 1;
         continue;
       }
+
       fix = replace;
     }
+
     if (ranges.some(([s, e]) => start < e && end > s)) continue; // overlaps an earlier one
     ranges.push([start, end]);
     taken.set(n, ranges);
     const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
     items.push(typos && fix !== undefined ? { n, start, end, replace: fix, reason } : { n, start, end, reason });
   }
+
   rejected = rejectedBy.unmatched + rejectedBy.rewrite + rejectedBy.noChange;
+
   return { items, rejected, rejectedBy };
 }

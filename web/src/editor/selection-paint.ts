@@ -32,13 +32,19 @@ type SelectionLike = Pick<EditorSelection, 'start' | 'end' | 'collapsed'>;
  */
 export function isBlockwiseSelection(selection: SelectionLike | null | undefined, blocks: readonly Block[] | null | undefined, { linewise = false }: { linewise?: boolean } = {}): boolean {
   if (!selection || !blocks?.length) return false;
+
   if (linewise) return true;
+
   if (selection.collapsed) return false;
   const { start, end } = selection;
+
   if (start.offset !== 0 || end.block <= start.block) return false;
   const endBlock = blocks[end.block];
+
   if (!endBlock) return false;
+
   if (end.offset === 0) return true;
+
   return end.offset >= lengthOf(endBlock);
 }
 
@@ -57,9 +63,11 @@ export function blockwiseSpan(
   const maxIndex = blocks.length - 1;
   const firstBlock = Math.max(0, Math.min(maxIndex, selection.start.block));
   let lastBlock = Math.max(firstBlock, Math.min(maxIndex, selection.end.block));
+
   if (!linewise && selection.end.offset === 0 && lastBlock > firstBlock) {
     lastBlock -= 1;
   }
+
   return { firstBlock, lastBlock };
 }
 
@@ -69,10 +77,12 @@ export function blockwiseSpan(
  */
 export function mergeLineRects(rects: Iterable<ClientRectLike | null | undefined> | null | undefined): LineRect[] {
   const merged: LineRect[] = [];
+
   for (const r of rects ?? []) {
     if (!r || !(r.height > 0 && r.width > 0.5)) continue;
     const mid = r.top + r.height / 2;
     const prev = merged[merged.length - 1];
+
     if (prev && Math.abs(mid - (prev.top + prev.bottom) / 2) <= Math.max(4, r.height * 0.35)) {
       prev.left = Math.min(prev.left, r.left);
       prev.right = Math.max(prev.right, r.right);
@@ -82,6 +92,7 @@ export function mergeLineRects(rects: Iterable<ClientRectLike | null | undefined
       merged.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
     }
   }
+
   return merged;
 }
 
@@ -110,6 +121,7 @@ export function createSelectionPainter({ layer, editor, page }: { layer: HTMLEle
     dragging = false;
     layer.classList.remove('is-dragging');
   };
+
   editor.root.addEventListener('pointerdown', () => {
     dragging = true;
     layer.classList.add('is-dragging');
@@ -138,25 +150,34 @@ export function createSelectionPainter({ layer, editor, page }: { layer: HTMLEle
     const sel = editor.selection();
     const visualKind = document.documentElement.dataset.visualKind;
     const linewise = document.documentElement.dataset.keys === 'visual' && visualKind === 'line';
+
     if (!sel || (sel.collapsed && !linewise)) {
       clear();
+
       return;
     }
 
     const pageRect = page.getBoundingClientRect();
+
     if (isBlockwiseSelection(sel, editor.blocks, { linewise })) {
       hidePills();
       const span = blockwiseSpan(sel, editor.blocks, { linewise });
+
       if (!span) {
         clear();
+
         return;
       }
+
       const firstEl = editor.blockElement(span.firstBlock);
       const lastEl = editor.blockElement(span.lastBlock);
+
       if (!firstEl || !lastEl) {
         clear();
+
         return;
       }
+
       const firstRect = firstEl.getBoundingClientRect();
       const lastRect = lastEl.getBoundingClientRect();
       const padX = Math.round(14 * Math.min(1.25, Math.max(0.85, scale)));
@@ -177,37 +198,51 @@ export function createSelectionPainter({ layer, editor, page }: { layer: HTMLEle
       rail.style.top = `${top + railInset}px`;
       rail.style.height = `${Math.max(4, height - railInset * 2)}px`;
       rail.classList.add('is-on');
+
       return;
     }
 
     // Inline / charwise selection: snug merged rounded pills per visual line.
     hideFrame();
     const domSel = document.getSelection();
+
     if (!domSel || domSel.rangeCount === 0) {
       hidePills();
+
       return;
     }
+
     const range = domSel.getRangeAt(0);
+
     if (!editor.root.contains(range.commonAncestorContainer)) {
       hidePills();
+
       return;
     }
+
     const lines = mergeLineRects(range.getClientRects());
+
     if (!lines.length) {
       hidePills();
+
       return;
     }
+
     const padX = 3;
     const padY = 1.5;
+
     const boxes = lines.map((line) => ({
       left: Math.round((line.left - pageRect.left - padX) * 10) / 10,
       top: Math.round((line.top - pageRect.top - padY) * 10) / 10,
       width: Math.round(Math.max(8, line.right - line.left + padX * 2) * 10) / 10,
       height: Math.round(Math.max(10, line.bottom - line.top + padY * 2) * 10) / 10,
     }));
+
     const nextKey = boxes.map((b) => `${b.left},${b.top},${b.width},${b.height}`).join(';');
+
     if (nextKey === pillKey) return;
     pillKey = nextKey;
+
     const nodes = boxes.map((b) => {
       const div = document.createElement('div');
       div.className = 'sel-pill';
@@ -215,8 +250,10 @@ export function createSelectionPainter({ layer, editor, page }: { layer: HTMLEle
       div.style.top = `${b.top}px`;
       div.style.width = `${b.width}px`;
       div.style.height = `${b.height}px`;
+
       return div;
     });
+
     pills.replaceChildren(...nodes);
   }
 

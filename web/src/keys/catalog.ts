@@ -94,14 +94,23 @@ const MODE_ORDER = [GLOBAL, 'normal', 'visual', 'insert'];
 
 function inferGlobalGroup(entry: { command: string; group?: string | undefined }): string {
   if (entry.group) return entry.group;
+
   if (GLOBAL_GROUPS[entry.command]) return GLOBAL_GROUPS[entry.command];
+
   if (entry.command.startsWith('text.')) return 'Writing';
+
   if (entry.command.startsWith('alternatives.')) return 'Alternatives';
+
   if (entry.command.startsWith('review.')) return 'Review';
+
   if (entry.command.startsWith('view.')) return 'View';
+
   if (entry.command.startsWith('lab.')) return 'Overflow & Lab';
+
   if (entry.command.startsWith('file.')) return 'File';
+
   if (entry.command.startsWith('vim.')) return 'Window & App';
+
   return 'Other';
 }
 
@@ -115,6 +124,7 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
 
   const globalSeen = new Set<string>();
   const globalRaw: CatalogItem[] = [];
+
   for (const entry of defaults) {
     globalSeen.add(entry.command);
     globalRaw.push({
@@ -131,6 +141,7 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
       yields: Boolean(yields(entry.command)),
     });
   }
+
   for (const command of keymap.defaultCommands(GLOBAL)) {
     if (globalSeen.has(command)) continue;
     globalSeen.add(command);
@@ -149,9 +160,11 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
       yields: Boolean(yields(command)),
     });
   }
+
   for (const group of GLOBAL_GROUP_ORDER) {
     for (const item of globalRaw) if (item.group === group) items.push(item);
   }
+
   for (const item of globalRaw) {
     if (!GLOBAL_GROUP_ORDER.includes(item.group)) items.push(item);
   }
@@ -159,13 +172,17 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
   for (const mode of MODE_ORDER) {
     if (mode === GLOBAL) continue;
     const names = keymap.defaultCommands(mode);
+
     if (!names.length) continue;
     const seenGroups: string[] = [];
+
     const perMode = names.map((command): CatalogItem => {
       const def = byCommand.get(command);
       const meta: { label: string; group: string } | undefined = VIM_META[command];
       const group = meta?.group || (command.startsWith('alternatives.') ? 'Alternatives' : 'Other');
+
       if (!seenGroups.includes(group)) seenGroups.push(group);
+
       return {
         mode,
         group,
@@ -180,6 +197,7 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
         yields: Boolean(yields(command)),
       };
     });
+
     for (const group of seenGroups) {
       for (const item of perMode) if (item.group === group) items.push(item);
     }

@@ -27,11 +27,13 @@ const BY_ID = new Map<string, TextWidth>(WIDTHS.map((entry) => [entry.id, entry]
 /** A width id the app knows, from what was kept. Anything else is the usual. */
 export function widthFrom(value: unknown): WidthId {
   if (typeof value !== 'string') return USUAL;
+
   return BY_ID.get(value)?.id ?? USUAL;
 }
 
 /** The CSS value for `--column`, or null when the stylesheet's usual value should stand. */
 export function cssWidthOf(value: unknown): string | null {
   const id = widthFrom(value);
+
   return id === USUAL ? null : (BY_ID.get(id)?.css ?? null);
 }

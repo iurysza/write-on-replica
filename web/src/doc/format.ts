@@ -74,8 +74,10 @@ function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole: string, name: string) => {
     if (name[0] === '#') {
       const code = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     }
+
     return ENTITIES[name.toLowerCase()] ?? whole;
   });
 }
@@ -93,7 +95,9 @@ function escapeText(text: string): string {
 function attributes(source: string): Record<string, string> {
   const found: Record<string, string> = {};
   const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+
   for (let m = re.exec(source); m; m = re.exec(source)) found[m[1].toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? m[4] ?? '');
+
   return found;
 }
 
@@ -103,34 +107,46 @@ function sameMarks(a: Marks, b: Marks): boolean {
 
 function makeRun(text: string, vid: string | undefined, ghost: boolean, style: { bold?: boolean; italic?: boolean } = {}): Run {
   const run: Run = { text };
+
   if (vid) run.vid = vid;
+
   if (ghost) run.ghost = true;
+
   if (style.bold) run.bold = true;
+
   if (style.italic) run.italic = true;
+
   return run;
 }
 
 function finishBlock(vid: string | undefined, runs: Run[]): Block {
   const merged: Run[] = [];
+
   for (const run of runs) {
     if (!run.text) continue;
     const last = merged[merged.length - 1];
+
     if (last && sameMarks(last, run)) last.text += run.text;
     else merged.push({ ...run });
   }
+
   if (merged.length === 0) return { kind: 'blank', runs: [] };
 
   const text = merged.map((r) => r.text).join('');
   const marker = /^(#{1,6}) /.exec(text);
   let block: Block;
+
   if (marker && merged[0].text.length >= marker[0].length) {
     merged[0].text = merged[0].text.slice(marker[0].length);
+
     if (!merged[0].text) merged.shift();
     block = { kind: 'h', level: marker[1].length, runs: merged };
   } else {
     block = { kind: 'p', runs: merged };
   }
+
   if (vid) block.vid = vid;
+
   return block;
 }
 
@@ -147,11 +163,15 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   let spans: OpenSpan[] = [];
   let bold = 0; // how many <strong> or <b> are open
   let italic = 0; // and <em> or <i>
+
   const idOf = (attrs: Record<string, string>): string | undefined => {
     const value = attrs['data-vid'];
+
     if (!value) return undefined;
+
     if (isId(value)) return value;
     unread?.ids.add(value);
+
     return undefined;
   };
 
@@ -166,22 +186,29 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   };
 
   const token = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)|(<)/g;
+
   for (let m = token.exec(html); m; m = token.exec(html)) {
     const [, closing, rawTag, rawAttrs, text, strayBracket] = m;
+
     if (text !== undefined || strayBracket !== undefined) {
       const value = decodeEntities(text ?? '<');
+
       if (!open) {
         if (!value.trim()) continue; // whitespace between blocks
         open = true;
       }
+
       const vid = [...spans].reverse().find((s) => s.vid)?.vid;
       const ghost = spans.some((s) => s.ghost);
       runs.push(makeRun(value.replace(/[\r\n]+/g, ' '), vid, ghost, { bold: bold > 0, italic: italic > 0 }));
       continue;
     }
+
     const tag = rawTag.toLowerCase();
+
     if (tag === 'p' || tag === 'div' || /^h[1-6]$/.test(tag)) {
       if (open) close();
+
       if (!closing) {
         open = true;
         blockVid = idOf(attributes(rawAttrs));
@@ -200,15 +227,20 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
     }
     // <br> marks a blank block and carries no text; every other tag is ignored.
   }
+
   if (open) close();
+
   return blocks;
 }
 
 /** A run's text, in <strong> and <em> as it is bold and italic. */
 function styledText(run: Run): string {
   let html = escapeText(run.text);
+
   if (run.italic) html = `<em>${html}</em>`;
+
   if (run.bold) html = `<strong>${html}</strong>`;
+
   return html;
 }
 
@@ -216,40 +248,52 @@ function styledText(run: Run): string {
 export function runsToHtml(runs: readonly Run[]): string {
   // Consecutive runs of one group form a unit; other runs stand alone.
   const units: Unit[] = [];
+
   for (const run of runs) {
     const last = units[units.length - 1];
+
     if (run.vid && last?.vid === run.vid) last.runs.push(run);
     else units.push({ vid: run.vid, runs: [run] });
   }
+
   const outerGhost = (unit: Unit): boolean => unit.runs.every((r) => r.ghost);
 
   let html = '';
   let inGhost = false;
+
   for (const unit of units) {
     const ghost = outerGhost(unit);
+
     if (ghost !== inGhost) {
       html += ghost ? '<span data-ghost>' : '</span>';
       inGhost = ghost;
     }
+
     if (!unit.vid) {
       html += styledText(unit.runs[0]);
     } else {
       html += `<span data-vid="${escapeAttribute(unit.vid)}">`;
+
       for (const run of unit.runs) {
         html += run.ghost && !ghost ? `<span data-ghost>${styledText(run)}</span>` : styledText(run);
       }
+
       html += '</span>';
     }
   }
+
   if (inGhost) html += '</span>';
+
   return html;
 }
 
 function blockToHtml(block: Block): string {
   const attr = block.vid ? ` data-vid="${escapeAttribute(block.vid)}"` : '';
+
   if (block.kind === 'blank') return `<p${attr}><br></p>`;
   // A heading always has its level.
   const marker = block.kind === 'h' ? `${'#'.repeat(block.level!)} ` : '';
+
   return `<p${attr}>${marker}${runsToHtml(block.runs)}</p>`;
 }
 
@@ -261,6 +305,7 @@ export function blocksToHtml(blocks: readonly Block[]): string {
 
 // Where ghosted words opened a sentence: the start of the block, or after a stop.
 const OPENS = /(^|[.!?…]["'”’)\]]*)$/;
+
 /** `text` with its first word given a capital, if it is a word of small letters only. */
 const capitalized = (text: string): string =>
   text.replace(/^(\s*["'“‘(\[]*)(\p{Ll})(\p{L}*)/u, (all: string, lead: string, first: string, rest: string) => (/\p{Lu}/u.test(rest) ? all : lead + first.toUpperCase() + rest));
@@ -272,21 +317,27 @@ const capitalized = (text: string): string =>
 function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): Run[] {
   if (!withoutGhost) return block.runs;
   const pieces: Run[] = [];
+
   const trimEnd = () => {
     while (pieces.length) {
       const last = pieces[pieces.length - 1];
       const kept = last.text.trimEnd();
+
       if (kept) {
         pieces[pieces.length - 1] = { ...last, text: kept };
+
         return;
       }
+
       pieces.pop();
     }
   };
+
   let text = '';
   let dropped = false;
   let spaced = false; // whether what was dropped had a space at either end of it
   let opened = false; // whether ghosted words opened the block
+
   for (const run of block.runs) {
     if (run.ghost) {
       if (text === '') opened = true;
@@ -294,14 +345,18 @@ function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): 
       spaced = spaced || /^\s|\s$/.test(run.text);
       continue;
     }
+
     let next = run.text;
+
     if (dropped) {
       // A sentence that ghosted words opened reads with a capital. The page keeps its letter,
       // so revived words read as they did.
       if (OPENS.test(text.trimEnd())) next = capitalized(next);
+
       // Close the gap the ghosted run leaves behind: one space where there were two, none
       // before a stop or a comma, and one where the only space went with the ghosted words.
       if (/\s$/.test(text) && /^\s/.test(next)) next = next.trimStart();
+
       if (/^[,.;:!?]/.test(next)) {
         text = text.trimEnd();
         trimEnd();
@@ -309,18 +364,25 @@ function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): 
         text += ' ';
         pieces.push({ text: ' ' });
       }
+
       dropped = false;
       spaced = false;
     }
+
     text += next;
     pieces.push({ ...run, text: next });
   }
+
   trimEnd();
+
   // What the person put at the start of a line, a tab or spaces, stays. Only the gap that
   // ghosted words left there is closed.
   if (!opened) return pieces;
+
   while (pieces.length && !pieces[0].text.trimStart()) pieces.shift();
+
   if (pieces.length) pieces[0] = { ...pieces[0], text: pieces[0].text.trimStart() };
+
   return pieces;
 }
 
@@ -335,6 +397,7 @@ function blockToLine(block: Block, options: LineOptions = {}): string {
   const text = options.markdown ? writeEmphasis(blockPieces(block, options)) : blockText(block, options);
   // A heading always has its level.
   const marker = block.kind === 'h' && options.headingMarker !== false ? `${'#'.repeat(block.level!)} ` : '';
+
   return marker + text;
 }
 
@@ -344,6 +407,7 @@ function blockToLine(block: Block, options: LineOptions = {}): string {
  */
 export function blocksToMarkdown(blocks: readonly Block[], options: { marks?: boolean } = {}): string {
   const { marks = true } = options;
+
   return blocks.map((block) => blockToLine(block, { markdown: marks })).join('\n');
 }
 
@@ -353,7 +417,9 @@ export function markdownToBlocks(markdown: string): Block[] {
   return markdown.split('\n').map((line): Block => {
     if (line === '') return { kind: 'blank', runs: [] };
     const heading = /^(#{1,6}) (.*)$/.exec(line);
+
     if (heading) return { kind: 'h', level: heading[1].length, runs: toRuns(heading[2]) };
+
     return { kind: 'p', runs: toRuns(line) };
   });
 }
@@ -361,6 +427,7 @@ export function markdownToBlocks(markdown: string): Block[] {
 /** Whether two lists of blocks read the same: kinds, text, and bold and italic. */
 function sameReading(a: readonly Block[], b: readonly Block[]): boolean {
   const shape = (blocks: readonly Block[]): string => blocks.map((block) => `${block.kind}${block.level ?? ''}|${readingOf(block.runs)}`).join('\n');
+
   return shape(a) === shape(b);
 }
 
@@ -375,8 +442,11 @@ function trimBlankLines(text: string): string {
 function trimBlankBlocks(blocks: Block[]): Block[] {
   let start = 0;
   let end = blocks.length;
+
   while (start < end && blocks[start].kind === 'blank') start++;
+
   while (end > start && blocks[end - 1].kind === 'blank') end--;
+
   return blocks.slice(start, end);
 }
 
@@ -384,13 +454,17 @@ function trimBlankBlocks(blocks: Block[]): Block[] {
 
 function groupsInDocumentOrder(blocks: readonly Block[], groups: Groups): Groups {
   const ordered: Groups = {};
+
   const take = (vid: string | undefined): void => {
     if (vid && groups[vid] && !(vid in ordered)) ordered[vid] = tidyGroup(groups[vid]);
   };
+
   for (const block of blocks) {
     take(block.vid);
+
     for (const run of block.runs) take(run.vid);
   }
+
   return ordered;
 }
 
@@ -405,10 +479,12 @@ function layout(
 ): { blocks: Block[]; groups: Groups; reviews: ReviewItem[]; body: string; overflow: string; plain: boolean } {
   const all = state.groups ?? {};
   let blocks: Block[] = htmlToBlocks(state.html);
+
   // A group of one is the panel looking at a word, not something to keep (design spec 5.1).
   for (const [vid, group] of Object.entries(all)) {
     if (group?.variants?.length === 1) blocks = clearGroup(blocks, vid);
   }
+
   const groups = groupsInDocumentOrder(blocks, all);
   const reviews: ReviewItem[] = includeReviews ? tidyReviews(state.reviews) : [];
   const rawOverflow = (state.overflow ?? '').replace(/\r\n?/g, '\n');
@@ -441,21 +517,29 @@ function guardComment(json: string): string {
 function parts(state: DocState, pretty: boolean): FilePart[] {
   const { blocks, groups, reviews, body, overflow, plain } = layout(state, { includeReviews: !pretty });
   const list: FilePart[] = [{ kind: 'text', text: body }];
+
   if (overflow) list.push({ kind: 'mark', text: OVERFLOW_MARK }, { kind: 'text', text: overflow });
+
   if (plain) return list;
 
   if (!pretty) {
     const record: { version: number; html: string; groups: Groups; reviews?: ReviewItem[] } = { version: 1, html: blocksToHtml(blocks), groups };
+
     if (reviews.length > 0) record.reviews = reviews;
     const meta = guardComment(JSON.stringify(record));
+
     return [...list, { kind: 'meta', text: `${META_OPEN}${meta}${META_CLOSE}` }];
   }
+
   const html = blocks.map((block) => `    ${blockToHtml(block)}`).join('\n');
+
   const groupLines = JSON.stringify(groups, null, 2)
     .split('\n')
     .map((line, i) => (i === 0 ? line : `  ${line}`))
     .join('\n');
+
   const meta = `${META_OPEN}{\n  "version": 1,\n  "html": "\n${html}\n  ",\n  "groups": ${groupLines}\n}${META_CLOSE}`;
+
   return [...list, { kind: 'meta', text: meta }];
 }
 
@@ -481,8 +565,10 @@ export function sourceLines(state: DocState, options: { readable?: boolean } = {
   const lines: FilePart[] = [];
   parts(state, pretty).forEach((part, index) => {
     if (index > 0) lines.push({ kind: 'text', text: '' });
+
     for (const text of part.text.split('\n')) lines.push({ kind: part.kind, text });
   });
+
   return lines;
 }
 
@@ -506,18 +592,24 @@ function splitMeta(text: string): { rest: string; meta: FileMeta | null; damaged
   // The comment sits on its own line at the end of the file.
   const at = text.lastIndexOf(`\n${META_OPEN}`);
   const start = at >= 0 ? at + 1 : text.startsWith(META_OPEN) ? 0 : -1;
+
   if (start < 0) return { rest: text, meta: null, damaged: false };
 
   const rest = text.slice(0, start);
   const end = text.indexOf('-->', start + META_OPEN.length);
+
   if (end < 0 || text.slice(end + 3).trim() !== '') {
     // No end, or more text after it: if it does not even look like ours, leave it as text.
     const looksLikeOurs = /^<!-- write_on \{\s*"version"/.test(text.slice(start));
+
     return looksLikeOurs ? { rest, meta: null, damaged: true } : { rest: text, meta: null, damaged: false };
   }
+
   try {
     const meta: unknown = JSON.parse(text.slice(start + META_OPEN.length, end));
+
     if (!isFileMeta(meta)) throw new Error('shape');
+
     return { rest, meta, damaged: false };
   } catch {
     return { rest, meta: null, damaged: true };
@@ -527,7 +619,9 @@ function splitMeta(text: string): { rest: string; meta: FileMeta | null; damaged
 function splitOverflow(text: string): { body: string; overflow: string | null } {
   const lines = text.split('\n');
   const at = lines.lastIndexOf(OVERFLOW_MARK);
+
   if (at < 0) return { body: text, overflow: null };
+
   return { body: lines.slice(0, at).join('\n'), overflow: trimBlankLines(lines.slice(at + 1).join('\n')) };
 }
 
@@ -535,21 +629,30 @@ function splitOverflow(text: string): { body: string; overflow: string | null } 
 function keepValidGroups(blocks: Block[], groups: unknown): { kept: Groups; dropped: number } {
   const kept: Groups = {};
   let dropped = 0;
+
   const check = (vid: string | undefined): boolean => {
     if (!vid) return false;
+
     if (Object.hasOwn(kept, vid)) return true;
     const group = recordedGroup(groups, vid);
+
     if (!isValidGroup(group)) {
       dropped += 1;
+
       return false;
     }
+
     kept[vid] = tidyGroup(group);
+
     return true;
   };
+
   for (const block of blocks) {
     if (block.vid && !check(block.vid)) delete block.vid;
+
     for (const run of block.runs) if (run.vid && !check(run.vid)) delete run.vid;
   }
+
   return { kept, dropped };
 }
 
@@ -558,8 +661,10 @@ function findWhole(text: string, needle: string, from: number = 0): number {
     const before = text[at - 1];
     const after = text[at + needle.length];
     const edge = (ch: string | undefined): boolean => ch === undefined || !/[\p{L}\p{N}]/u.test(ch);
+
     if (edge(before) && edge(after)) return at;
   }
+
   return -1;
 }
 
@@ -567,27 +672,38 @@ function findWhole(text: string, needle: string, from: number = 0): number {
 function reattach(blocks: Block[], vid: string, group: VariantGroup, preferred: number): boolean {
   const active = group.variants[group.active];
   const order = [preferred, ...blocks.map((_, i) => i)].filter((i, n, all) => i >= 0 && i < blocks.length && all.indexOf(i) === n);
+
   for (const index of order) {
     const block = blocks[index];
+
     if (block.kind === 'blank') continue;
+
     if (group.scope === 'paragraph') {
       if (!block.vid && block.runs.length === 1 && !block.runs[0].vid && block.runs[0].text === active) {
         block.vid = vid;
+
         return true;
       }
+
       continue;
     }
+
     if (block.vid) continue;
+
     for (let r = 0; r < block.runs.length; r++) {
       const run = block.runs[r];
+
       if (run.vid) continue;
       const at = findWhole(run.text, active);
+
       if (at < 0) continue;
       const pieces = [makeRun(run.text.slice(0, at), undefined, false, run), makeRun(active, vid, false, run), makeRun(run.text.slice(at + active.length), undefined, false, run)];
       block.runs.splice(r, 1, ...pieces.filter((p) => p.text));
+
       return true;
     }
   }
+
   return false;
 }
 
@@ -616,12 +732,14 @@ export function parse(fileText: string): { state: DocState; note: string | null 
     // Blank lines at either end do not count: files differ in whether they keep them. A file
     // that 1.2.3 and earlier wrote has no markers or escapes in its Markdown, and its record still holds.
     const matches = (marks: boolean): boolean => trimBlankLines(blocksToMarkdown(recorded, { marks })) === trimBlankLines(text);
+
     if (matches(true) || matches(false)) {
       const { kept, dropped } = keepValidGroups(recorded, meta.groups);
       blocks = recorded;
       groups = kept;
       reviews = loadedReviews;
       const lost = dropped + unread.ids.size;
+
       if (lost) note = `${lost} of ${total} alternatives in this file could not be read.`;
     } else {
       // The Markdown was edited in another tool: it wins. Groups are kept where their
@@ -633,14 +751,18 @@ export function parse(fileText: string): { state: DocState; note: string | null 
         for (const vid of [block.vid, ...block.runs.map((r) => r.vid)]) if (vid && !position.has(vid)) position.set(vid, index + shift);
       });
       let keptCount = 0;
+
       for (const [vid, index] of position) {
         const group = recordedGroup(meta.groups, vid);
+
         if (!isValidGroup(group)) continue;
+
         if (reattach(blocks, vid, tidyGroup(group), index)) {
           groups[vid] = tidyGroup(group);
           keptCount += 1;
         }
       }
+
       reviews = remapReviews(loadedReviews, recorded, blocks);
       note = `The text was changed outside Write On, so it was read as it is now. ${keptCount} of ${total} alternatives were kept.`;
     }
@@ -648,7 +770,9 @@ export function parse(fileText: string): { state: DocState; note: string | null 
 
   if (blocks.length === 0) blocks = [{ kind: 'blank', runs: [] }];
   const state: DocState = { html: blocksToHtml(blocks), groups, overflow: overflow ?? '' };
+
   if (reviews.length > 0) state.reviews = reviews;
+
   return { state, note };
 }
 
@@ -660,19 +784,23 @@ export function parse(fileText: string): { state: DocState; note: string | null 
 export function plainText(state: Pick<DocState, 'html'>, options: LineOptions = {}): string {
   const { withoutGhost = false, headingMarker = true, markdown = false } = options;
   const lines: string[] = [];
+
   for (const block of trimBlankBlocks(htmlToBlocks(state.html))) {
     // Nothing left of it (all of it ghosted, or a heading never written): it goes, mark and all.
     if (block.kind !== 'blank' && blockText(block, { withoutGhost }) === '') continue;
     const line = blockToLine(block, { withoutGhost, headingMarker, markdown });
+
     if (line === '' && lines[lines.length - 1] === '') continue;
     lines.push(line);
   }
+
   return trimBlankLines(lines.join('\n'));
 }
 
 // --- the name a file is offered ------------------------------------------------------------
 
 const NAME_MOST = 80;
+
 // What Finder, Windows or a shell will not take in a name.
 const UNNAMEABLE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g;
 
@@ -680,11 +808,14 @@ const UNNAMEABLE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g;
 function clipName(name: string): string {
   if (name.length <= NAME_MOST) return name;
   let kept = '';
+
   for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)) {
     if (kept.length + segment.length > NAME_MOST) break;
     kept += segment;
   }
+
   const space = kept.lastIndexOf(' ');
+
   return (name[kept.length] !== ' ' && space > NAME_MOST / 2 ? kept.slice(0, space) : kept).trim();
 }
 
@@ -692,12 +823,15 @@ function clipName(name: string): string {
 export function suggestedName(blocks: readonly Block[]): string {
   for (const block of blocks) {
     if (block.kind !== 'h') continue;
+
     const name = blockText(block)
       .replace(UNNAMEABLE, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/^[. ]+|[. ]+$/g, '');
+
     if (name) return clipName(name);
   }
+
   return '';
 }

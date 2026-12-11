@@ -13,16 +13,19 @@ const keyCache = new WeakMap<Block, string>();
 export function blockKey(block: Block): string {
   // Blocks are never modified once made, so the key can be remembered per object.
   let key = keyCache.get(block);
+
   if (key === undefined) {
     key = `${block.kind === 'h' ? block.level : ''}|${block.vid ?? ''}|${block.runs.length ? runsToHtml(block.runs) : ''}`;
     keyCache.set(block, key);
   }
+
   return key;
 }
 
 export function updateBlockElement(p: HTMLElement, block: Block): void {
   if (block.kind === 'h') p.dataset.h = String(block.level);
   else delete p.dataset.h;
+
   if (block.vid) p.dataset.vid = block.vid;
   else delete p.dataset.vid;
   p.removeAttribute('class');
@@ -32,6 +35,7 @@ export function updateBlockElement(p: HTMLElement, block: Block): void {
 export function createBlockElement(block: Block): HTMLParagraphElement {
   const p = document.createElement('p');
   updateBlockElement(p, block);
+
   return p;
 }
 
@@ -43,35 +47,50 @@ const isTransient = (el: HTMLElement): boolean => TRANSIENT.some((name) => name 
 export function readBlock(p: HTMLElement): Block {
   const runs: Run[] = [];
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!(node instanceof Text) || !node.data) continue;
     let vid: string | undefined;
     let ghost = false;
     let bold = false;
     let italic = false;
+
     for (let el = node.parentElement; el && el !== p; el = el.parentElement) {
       if (!vid && isId(el.dataset.vid)) vid = el.dataset.vid;
+
       if ('ghost' in el.dataset) ghost = true;
+
       if (el.tagName === 'STRONG' || el.tagName === 'B') bold = true;
+
       if (el.tagName === 'EM' || el.tagName === 'I') italic = true;
     }
+
     const last = runs[runs.length - 1];
+
     if (last && last.vid === vid && Boolean(last.ghost) === ghost && Boolean(last.bold) === bold && Boolean(last.italic) === italic) last.text += node.data;
     else {
       const run: Run = { text: node.data };
+
       if (vid) run.vid = vid;
+
       if (ghost) run.ghost = true;
+
       if (bold) run.bold = true;
+
       if (italic) run.italic = true;
       runs.push(run);
     }
   }
+
   const level = Number(p.dataset?.h);
   let block: Block;
+
   if (level >= 1 && level <= 6) block = { kind: 'h', level, runs };
   else block = runs.length ? { kind: 'p', runs } : { kind: 'blank', runs: [] };
   const blockVid = p.dataset?.vid;
+
   if (isId(blockVid) && runs.length) block.vid = blockVid;
+
   return block;
 }
 
@@ -86,34 +105,46 @@ export function isTidy(p: HTMLElement): boolean {
   if (p.tagName !== 'P') return false;
   let hasText = false;
   let breaks = 0;
+
   const check = (parent: Element): boolean => {
     for (const node of parent.childNodes) {
       if (isText(node)) {
         if (node.data) hasText = true;
         continue;
       }
+
       if (!(node instanceof HTMLElement)) return false;
+
       if (node.tagName === 'BR') {
         breaks += 1;
+
         if (parent !== p) return false;
         continue;
       }
+
       if (node.tagName === 'STRONG' || node.tagName === 'EM') {
         // As rendering writes them: <strong> holds text or one <em>, and <em> holds text.
         const inner = [...node.childNodes];
         const only = inner[0];
         const shaped = node.tagName === 'EM' ? inner.every(isText) : inner.length === 1 && (isText(only) || (only instanceof Element && only.tagName === 'EM' && !only.attributes.length && only.childNodes.length === 1 && isText(only.firstChild)));
+
         if (!shaped || node.attributes.length || node.textContent === '') return false;
         hasText = true;
         continue;
       }
+
       if (node.tagName !== 'SPAN' || node.hasAttribute('style')) return false;
       const known = node.dataset.vid || 'ghost' in node.dataset || isTransient(node);
+
       if (!known || node.textContent === '') return false;
+
       if (!check(node)) return false;
     }
+
     return true;
   };
+
   if (!check(p)) return false;
+
   return hasText ? breaks === 0 : breaks === 1;
 }

@@ -42,10 +42,13 @@ export function fleeTo(at: Point, pointer: Point, bounds: Bounds, random: () => 
     for (const side of turn === 0 ? [1] : [1, -1]) {
       const angle = heading + side * turn * TURN;
       const to = { x: at.x + length * Math.cos(angle), y: at.y + length * Math.sin(angle) };
+
       if (fits(to)) return to;
     }
   }
+
   // A window too small to jump in: the corner furthest from the pointer.
   const corners: Point[] = [bounds.left, bounds.right].flatMap((x) => [bounds.top, bounds.bottom].map((y) => ({ x, y })));
+
   return corners.reduce((best, corner) => (Math.hypot(corner.x - pointer.x, corner.y - pointer.y) > Math.hypot(best.x - pointer.x, best.y - pointer.y) ? corner : best));
 }

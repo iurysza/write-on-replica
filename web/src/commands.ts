@@ -50,6 +50,7 @@ export const commands: Commands = {
   /** Whether the command exists and can run now. */
   can(name: string): boolean {
     const command = table.get(name);
+
     return Boolean(command) && Boolean(command?.enabled());
   },
 
@@ -61,8 +62,10 @@ export const commands: Commands = {
   /** Whether the command ran. */
   run(name: string, ...args: unknown[]): boolean {
     const command = table.get(name);
+
     if (!command || !commands.can(name)) return false;
     command.run(...args);
+
     return true;
   },
 

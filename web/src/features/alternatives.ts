@@ -96,6 +96,7 @@ const RETURN_IN: Motion = [
 ];
 
 const THUMP_AFTER_MS = 140; // the thump's own run-up is 140 ms; it lands as the burst closes
+
 const STEP = new Map<string, number>([
   ['ArrowRight', 1],
   ['ArrowDown', 1],

@@ -38,6 +38,7 @@ export interface TrimLevel {
 }
 
 export type LabKind = 'typos' | 'weak' | 'long' | 'convoluted' | 'tone' | 'filler' | 'trim';
+
 type MarkKind = Exclude<LabKind, 'typos' | 'trim'>;
 
 export interface AlternativesAsk {
@@ -50,6 +51,7 @@ export interface AlternativesAsk {
 
 export const SUGGESTION_COUNTS: Record<Scope, number> = { word: 5, sentence: 3, paragraph: 3 };
 const TOKEN_FLOORS: Record<Scope, number> = { word: 120, sentence: 400, paragraph: 1500 };
+
 // A model that reasons thinks before it answers, and its thinking counts against the same
 // limit. `muse-spark-open` thought past 480 tokens before it gave five words for one word.
 // So a request for alternatives has room to think as well.
@@ -75,6 +77,7 @@ const defuse = (text: string): string => text.replace(/\[\[/g, '[ [').replace(/\
 
 function alreadyHave(existing: readonly string[]): string {
   const others = existing.map((v) => v.trim()).filter(Boolean);
+
   return others.length ? `\nThe writer already has these, so do not repeat them:\n${others.map((v) => `- ${v}`).join('\n')}` : '';
 }
 
@@ -130,6 +133,7 @@ export function alternativesRequest({ scope, paragraph, start, end, existing = [
 
   // Room for every version of a long target, at roughly four characters per token.
   const needed = Math.ceil(((target.length / 4) * count * 1.4) / 10) * 10 + 80;
+
   return {
     messages: [
       { role: 'system', content: ALTERNATIVES_SYSTEM },
@@ -149,6 +153,7 @@ const object = (properties: Record<string, JSONSchema>): JSONSchema => ({
   required: Object.keys(properties),
   additionalProperties: false,
 });
+
 const listOf = (name: string, properties: Record<string, JSONSchema>): JSONSchema => object({ [name]: { type: 'array', items: object(properties) } });
 
 const SCHEMAS = {
@@ -212,6 +217,7 @@ export function labRequest(kind: LabKind, paragraphs: readonly OfferedText[]): L
   if (kind === 'trim') {
     const units = trimUnits(paragraphs);
     const sentences = paragraphs.map((p) => units.filter((unit) => unit.n === p.n).map((unit) => `[${unit.s}] ${unit.text}`).join('\n'));
+
     return {
       messages: [
         { role: 'system', content: 'You are a careful copy editor. You shorten writing only by deleting. You never add, replace or reorder words.' },
@@ -266,8 +272,10 @@ export function labRequest(kind: LabKind, paragraphs: readonly OfferedText[]): L
 
   // Callers outside type-checked code may pass any string: an unknown one throws below.
   const mark: { task: string; unit: string } | undefined = MARK_TASKS[kind];
+
   if (!mark) throw new Error(`unknown Lab pass: ${kind}`);
   const limit = Math.max(3, Math.min(12, Math.ceil(paragraphs.length * 0.75)));
+
   return {
     messages: [
       { role: 'system', content: 'You are a careful editor. You point at passages and say why. You never rewrite them.' },

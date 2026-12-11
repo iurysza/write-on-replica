@@ -56,8 +56,10 @@ export class History<S = unknown, M = unknown> {
     const continues = shouldCoalesce(this.#group, coalesceKey, now);
     this.#group = coalesceKey === null ? UNGROUPED : { kind: 'open', key: coalesceKey, at: now };
     this.#redo.length = 0;
+
     if (continues) return;
     this.#undo.push({ state, meta });
+
     if (this.#undo.length > this.#limit) this.#undo.shift();
   }
 
@@ -67,17 +69,21 @@ export class History<S = unknown, M = unknown> {
    */
   undo(current: S): HistoryEntry<S, M> | null {
     const entry = this.#undo.pop();
+
     if (!entry) return null;
     this.#redo.push({ state: current, meta: entry.meta });
     this.#group = UNGROUPED;
+
     return entry;
   }
 
   redo(current: S): HistoryEntry<S, M> | null {
     const entry = this.#redo.pop();
+
     if (!entry) return null;
     this.#undo.push({ state: current, meta: entry.meta });
     this.#group = UNGROUPED;
+
     return entry;
   }
 
@@ -88,9 +94,11 @@ export class History<S = unknown, M = unknown> {
    */
   dropLast(match: (meta: M | null) => boolean): boolean {
     const last = this.#undo[this.#undo.length - 1];
+
     if (!last || !match(last.meta)) return false;
     this.#undo.pop();
     this.#group = UNGROUPED;
+
     return true;
   }
 

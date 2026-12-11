@@ -3,6 +3,7 @@
 // Only the writing changes: the labels, menus and buttons of the page keep their own.
 
 export const USUAL = 'IBM Plex Mono';
+
 /** What the page asks for when nothing else is chosen, and behind whatever is (styles/base.css says the same as --mono). */
 const USUAL_STACK = '"IBM Plex Mono", ui-monospace, Menlo, monospace';
 const LONGEST = 100;
@@ -38,8 +39,10 @@ export const FONTS: readonly FontChoice[] = [
 export function nameFrom(value: unknown): string {
   if (typeof value !== 'string') return USUAL;
   const name = value.trim();
+
   // eslint-disable-next-line no-control-regex
   if (!name || name.length > LONGEST || /[\u0000-\u001f\u007f]/.test(name)) return USUAL;
+
   return name;
 }
 
@@ -47,6 +50,7 @@ export function nameFrom(value: unknown): string {
 export function familyOf(name: unknown): string {
   const wanted = nameFrom(name);
   const listed = FONTS.find((font) => font.name === wanted);
+
   return listed?.generic ?? `"${wanted.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
@@ -57,5 +61,6 @@ export function familyOf(name: unknown): string {
  */
 export function stackOf(name: unknown): string | null {
   const wanted = nameFrom(name);
+
   return wanted === USUAL ? null : `${familyOf(wanted)}, ${USUAL_STACK}`;
 }

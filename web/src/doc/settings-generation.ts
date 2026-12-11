@@ -13,8 +13,11 @@ export const GENERATION_KEY = '_generation' as const;
  */
 export function acceptSettingsGeneration(current: number, incoming: unknown): { accept: boolean; current: number } {
   const known = Number.isFinite(current) ? current : -Infinity;
+
   if (typeof incoming !== 'number' || !Number.isFinite(incoming)) return { accept: true, current: known };
+
   if (incoming < known) return { accept: false, current: known };
+
   return { accept: true, current: incoming };
 }
 
@@ -24,5 +27,6 @@ export function withoutGeneration<T>(changed: T): T | Omit<T, typeof GENERATION_
   // Widened so the destructure may name the key: a broadcast need not carry it.
   const stamped: T & { [GENERATION_KEY]?: unknown } = changed;
   const { [GENERATION_KEY]: _ignored, ...rest } = stamped;
+
   return rest;
 }

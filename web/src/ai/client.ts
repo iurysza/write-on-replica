@@ -45,15 +45,18 @@ export function createAIClient(native: AINative): AIClient {
 
   const settle = (id: string, how: (request: LiveRequest) => void): void => {
     const request = live.get(id);
+
     if (!request) return;
     live.delete(id);
     how(request);
   };
+
   const cancel = (id: string): void => {
     if (!live.has(id)) return;
     settle(id, (r) => r.reject(Object.assign(new Error('canceled'), { canceled: true })));
     native.call('ai.cancel', { id }).catch(() => {});
   };
+
   native.on('ai.delta', ({ id, text }) => live.get(id)?.onText(text));
   native.on('ai.done', ({ id }) => settle(id, (request) => request.resolve()));
   native.on('ai.error', ({ id, message, cutShort }) => settle(id, (request) => request.reject(Object.assign(new Error(message), { cutShort: Boolean(cutShort) }))));
@@ -74,6 +77,7 @@ export function createAIClient(native: AINative): AIClient {
       const done = new Promise<void>((resolve, reject) => live.set(id, { onText, resolve, reject }));
       const params: AIStartParams = { id, ...request };
       native.call('ai.start', params).catch((error) => settle(id, (r) => r.reject(error)));
+
       return {
         done,
         cancel() {

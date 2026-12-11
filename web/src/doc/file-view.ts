@@ -36,8 +36,10 @@ export function docStatePayload({ dirty, revision, name, flags, can }: FileViewP
 
 function tell(s: FileViewState, payload: FileViewPayload, force: boolean, effects: FileViewEffect[]): FileViewState {
   const key = JSON.stringify(payload);
+
   if (!force && key === s.told) return s;
   effects.push({ type: 'tell', payload });
+
   return { ...s, told: key };
 }
 
@@ -55,7 +57,9 @@ function tell(s: FileViewState, payload: FileViewPayload, force: boolean, effect
 export function transitionFileView(state: FileViewState, event: FileViewEvent): { state: FileViewState; effects: FileViewEffect[] } {
   const effects: FileViewEffect[] = [];
   let s = state;
+
   if (s.kind === 'closing' && event.type !== 'seal') return { state: s, effects };
+
   switch (event.type) {
     case 'load':
       if (s.settling) effects.push({ type: 'disarm-settle' });
@@ -68,17 +72,20 @@ export function transitionFileView(state: FileViewState, event: FileViewEvent): 
     case 'change': {
       if (s.kind === 'loading') break;
       let told = event.payload;
+
       if (event.counts) {
         s = { ...s, dirty: true };
         // markChanged bumps the autosave revision by one before the shell is told.
         effects.push({ type: 'markChanged' });
         told = { ...told, revision: told.revision + 1 };
       }
+
       s = tell(s, { ...told, dirty: s.dirty }, false, effects);
       effects.push({ type: 'arm-settle' });
       s = { ...s, settling: true };
       break;
     }
+
     case 'settled':
       s = { ...s, settling: false, dirty: Boolean(event.dirty) };
       s = tell(s, { ...event.payload, dirty: s.dirty }, false, effects);
@@ -93,6 +100,7 @@ export function transitionFileView(state: FileViewState, event: FileViewEvent): 
       break;
     case 'seal':
       if (s.kind === 'closing') break;
+
       if (s.settling) effects.push({ type: 'disarm-settle' });
       effects.push({ type: 'seal' });
       s = { ...s, kind: 'closing', settling: false };
@@ -100,5 +108,6 @@ export function transitionFileView(state: FileViewState, event: FileViewEvent): 
     default:
       assertNever(event, 'unknown file view event');
   }
+
   return { state: s, effects };
 }

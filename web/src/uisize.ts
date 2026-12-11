@@ -22,13 +22,16 @@ const BY_ID = new Map<string, UISize>(SIZES.map((entry) => [entry.id, entry]));
 /** A UI size id the app knows, from what was kept. Anything else is the default. */
 export function uiSizeFrom(value: unknown): UISizeId {
   if (typeof value !== 'string') return USUAL;
+
   if (value === 'default') return USUAL;
+
   return BY_ID.get(value)?.id ?? USUAL;
 }
 
 /** The root `--ui-scale` factor for `value`, or null when the stylesheet default (1) stands. */
 export function cssScaleOf(value: unknown): string | null {
   const id = uiSizeFrom(value);
+
   return id === USUAL ? null : String(scaleOf(id));
 }
 

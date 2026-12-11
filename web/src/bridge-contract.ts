@@ -73,7 +73,9 @@ export const SHELL_ONLY_OR_INJECTED = Object.freeze({
 // Compile-time completeness: each list names every message its type declares. A gap shows
 // as `{ missing: 'name' }` not satisfying `true`. Type-only: nothing of it runs.
 type Exhaustive<Missing> = [Missing] extends [never] ? true : { missing: Missing };
+
 type Assert<T extends true> = T;
+
 export type BridgeContractComplete = [
   Assert<Exhaustive<Exclude<PageToShellMethod, (typeof PAGE_TO_SHELL)[number]>>>,
   Assert<Exhaustive<Exclude<ShellEventName, (typeof SHELL_TO_PAGE_EVENTS)[number]>>>,
