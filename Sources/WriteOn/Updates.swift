@@ -126,7 +126,12 @@ final class Updates {
         busy = true
         running = Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.checking(skipping: skipping, note)
+            var outcome = await self.checking(skipping: skipping, note)
+            // Called off after the last check point: what was staged goes, and nothing is offered.
+            if Task.isCancelled, case .ready(_, let staged) = outcome {
+                self.discard(staged)
+                outcome = .canceled
+            }
             self.busy = false
             self.running = nil
             done(outcome)
@@ -199,16 +204,22 @@ final class Updates {
             let size = (try? files.attributesOfItem(atPath: zip.path)[.size] as? Int) ?? 0
             guard size <= Self.largest else { throw Failure("The update was not installed.", detail: "Its zip is \(size / 1_000_000) MB, which is far more than a release of Write On.") }
             let unpacked = folder.appendingPathComponent("unpacked", isDirectory: true)
+            // Cancel holds in every phase, unpacking and checking too: a cancelled check never
+            // comes back ready (Finding 18 / B3).
+            try Task.checkCancellation()
             try await Self.unzip(zip, into: unpacked)
+            try Task.checkCancellation()
             let found = (try? files.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)) ?? []
             guard found.count == 1, let app = found.first, app.pathExtension == "app" else {
                 throw Failure("The update was not installed.", detail: "Its zip does not hold one app, as a release’s does.")
             }
             try await verify(app, as: release)
+            try Task.checkCancellation()
             try? files.removeItem(at: zip)
             return Staged(app: app, folder: folder)
         } catch {
             try? files.removeItem(at: folder)
+            if Task.isCancelled { throw CancellationError() }
             throw error
         }
     }
@@ -221,8 +232,11 @@ final class Updates {
             throw Failure("The update was not installed.", detail: "The release is \(release.version), but the app in its zip is \(version?.description ?? "of no version").")
         }
         guard let requirement = copy.requirement else { throw Failure("The update was not installed.", detail: "This copy cannot read its own signature.") }
+        try Task.checkCancellation()
         // Off the main thread: every file of the app is read.
-        if let problem = await Task.detached(operation: { Self.problem(signing: app, against: requirement) }).value {
+        let problem = await Task.detached(operation: { Self.problem(signing: app, against: requirement) }).value
+        try Task.checkCancellation()
+        if let problem {
             throw Failure("The update was not installed.", detail: "Write On \(release.version) from GitHub is not signed with the certificate that this copy has, or it was changed after it was signed. (\(problem))")
         }
     }
@@ -330,16 +344,22 @@ final class Updates {
         return found
     }
 
+    /// Unpacks with ditto. Cancelling the check stops ditto at once.
     private static func unzip(_ zip: URL, into folder: URL) async throws {
-        try await Task.detached {
-            let ditto = Process()
-            ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            ditto.arguments = ["-x", "-k", zip.path, folder.path]
-            ditto.standardError = FileHandle.nullDevice
-            try ditto.run()
-            ditto.waitUntilExit()
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", zip.path, folder.path]
+        ditto.standardError = FileHandle.nullDevice
+        try await withTaskCancellationHandler {
+            try await Task.detached {
+                try ditto.run()
+                ditto.waitUntilExit()
+            }.value
+            try Task.checkCancellation()
             guard ditto.terminationStatus == 0 else { throw Failure("The update was not installed.", detail: "Its zip could not be unpacked.") }
-        }.value
+        } onCancel: {
+            if ditto.isRunning { ditto.terminate() }
+        }
     }
 
     /// This process's signature: its designated requirement, and whether it is ad hoc.

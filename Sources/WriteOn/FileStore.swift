@@ -349,7 +349,7 @@ final class Panels: Asking {
 
     func working(_ note: String?, cancel: (() -> Void)?) {
         guard let note else {
-            workingPanel?.close()
+            workingPanel?.finish()
             return
         }
         let panel = workingPanel ?? WorkingPanel()
@@ -384,8 +384,18 @@ final class Panels: Asking {
 
 /// A small window that says what is under way, with a spinner, and Cancel to call it off.
 private final class WorkingPanel: NSPanel {
+    /// Where the panel is: hidden, at work (Cancel armed), or calling off (Cancel spent).
+    /// Once Cancel is clicked, later notes neither re-enable it nor re-arm it (Finding 18 / B3).
+    enum Phase: Equatable {
+        case hidden
+        case working
+        case cancelling
+    }
+
     private let note = NSTextField(labelWithString: "")
+    private let button = NSButton(title: "Cancel", target: nil, action: nil)
     private var cancel: (() -> Void)?
+    private(set) var phase: Phase = .hidden
 
     init() {
         let size = NSSize(width: 360, height: 96)
@@ -398,7 +408,8 @@ private final class WorkingPanel: NSPanel {
         spinner.startAnimation(nil)
         note.frame = NSRect(x: 46, y: 56, width: size.width - 66, height: 20)
         note.lineBreakMode = .byTruncatingTail
-        let button = NSButton(title: "Cancel", target: self, action: #selector(callOff))
+        button.target = self
+        button.action = #selector(callOff)
         button.keyEquivalent = "\u{1b}"
         button.sizeToFit()
         button.frame.origin = NSPoint(x: size.width - 14 - button.frame.width, y: 12)
@@ -408,13 +419,33 @@ private final class WorkingPanel: NSPanel {
     }
 
     func show(_ text: String, cancel: (() -> Void)?) {
-        note.stringValue = text
-        self.cancel = cancel
+        switch phase {
+        case .hidden, .working:
+            phase = .working
+            note.stringValue = text
+            self.cancel = cancel
+            button.isEnabled = true
+        case .cancelling:
+            // Already called off: the note says so, and Cancel stays spent.
+            break
+        }
         if !isVisible { center() }
         makeKeyAndOrderFront(nil)
     }
 
+    /// The work is over: the next check starts clean.
+    func finish() {
+        phase = .hidden
+        cancel = nil
+        button.isEnabled = true
+        close()
+    }
+
     @objc private func callOff() {
+        guard phase == .working else { return }
+        phase = .cancelling
+        button.isEnabled = false
+        note.stringValue = "Cancelling…"
         let cancel = self.cancel
         self.cancel = nil
         cancel?()

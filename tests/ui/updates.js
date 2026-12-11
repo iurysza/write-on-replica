@@ -118,6 +118,15 @@ await refused('mismatch', /The release is 99\.0\.0, but the app in its zip is 98
   t.equal(told(said), [['working', 'Checking for updates…']], 'Cancel calls the check off, and nothing more is said');
   t.equal((await updates()).version, start.version, 'nothing changed');
 }
+{
+  // Finding 18: Cancel once the download is under way (download, unzip, verify) is honoured too.
+  const said = await check('good', [{ working: 'go' }, { working: 'cancel' }], (now) => now.length > 1);
+  await t.wait(300);
+  const after = (await dialogs()).slice(heard);
+  heard += after.length;
+  t.equal(told([...said, ...after]), [['working', 'Checking for updates…'], ['working', 'Downloading Write On 99.0.0…']], 'Cancel during the download never ends in the Install offer');
+  t.equal([(await updates()).busy, (await updates()).version], [false, start.version], 'and the check is over, with nothing changed');
+}
 
 // --- a later version, and not now --------------------------------------------------------------------------
 

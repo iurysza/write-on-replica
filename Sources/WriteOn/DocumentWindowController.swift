@@ -124,6 +124,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onAppCommand: ((_ name: String, DocumentWindowController) -> Void)?
     /// The window's identity in the session changed (opened a file, saved to a file, or gained/lost a draft).
     var onSessionChanged: (() -> Void)?
+    /// The window became main (or was brought front): the app's "frontmost" for the CLI (B12).
+    var onBecameMain: ((DocumentWindowController) -> Void)?
 
     /// Under which this document's draft or fallback copy is kept.
     private(set) var id: String
@@ -392,6 +394,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     private static let longestWaitToShow: TimeInterval = 1
 
     func show() {
+        onBecameMain?(self)
         if scripted {
             window.orderBack(nil)
             window.makeFirstResponder(webView)
@@ -1202,6 +1205,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     }
 
     // MARK: Window
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        onBecameMain?(self)
+    }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if docState.closeState?.completing == true || docState.isClosed { return true }

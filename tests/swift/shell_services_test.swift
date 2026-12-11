@@ -1,0 +1,404 @@
+import Foundation
+import Darwin
+
+// Tests for shell services A: UpdateMachine (M28), RequestDeduplicator and the control
+// server's socket lock (M29/M30), and Credentials with its login-shell cache (M14). Built
+// with ShellServiceMachines.swift, ControlServer.swift and Credentials.swift by
+// tests/unit/swift-machines.test.js.
+
+var failures: [String] = []
+var checks = 0
+
+func expect(_ condition: Bool, _ message: String, line: Int = #line) {
+    checks += 1
+    if !condition { failures.append("line \(line): \(message)") }
+}
+
+func expectEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String, line: Int = #line) {
+    checks += 1
+    if actual != expected { failures.append("line \(line): \(message): expected \(expected), got \(actual)") }
+}
+
+// MARK: - M28 UpdateMachine
+
+func machine(at events: [UpdateEvent]) -> UpdateMachine {
+    var m = UpdateMachine()
+    for event in events { _ = m.apply(event) }
+    return m
+}
+
+func testUpdateHappyPath() {
+    var m = UpdateMachine()
+    expect(!m.isBusy, "idle is not busy")
+    expectEqual(m.apply(.startCheck(byItself: false)), [.runCheck], "a check starts from idle")
+    expectEqual(m.state, .checking(byItself: false), "checking by hand")
+    expect(m.isBusy, "checking is busy")
+    expectEqual(m.apply(.checkFinishedReady(version: "9.0.0")), [.presentOffer], "a ready check offers")
+    expectEqual(m.state, .offering(version: "9.0.0", byItself: false), "offering")
+    expect(m.isBusy, "offering is busy (B14)")
+    expectEqual(m.apply(.offerAccepted), [.requestTerminate], "install asks to quit")
+    expectEqual(m.state, .staged(version: "9.0.0"), "staged")
+    expect(m.isBusy, "staged is busy")
+    expectEqual(m.apply(.beginInstall), [.installAndRelaunch], "quitting installs")
+    expectEqual(m.state, .installing(version: "9.0.0"), "installing")
+    expect(m.isBusy, "installing is busy")
+    expectEqual(m.apply(.installSucceeded), [], "success needs nothing more")
+    expectEqual(m.state, .idle, "and is idle")
+}
+
+func testUpdateNoUpdateAndCancel() {
+    var m = machine(at: [.startCheck(byItself: true)])
+    expectEqual(m.state, .checking(byItself: true), "checking by itself")
+    expectEqual(m.apply(.checkFinishedNoUpdate), [], "nothing later")
+    expectEqual(m.state, .idle, "back to idle")
+
+    m = machine(at: [.startCheck(byItself: false)])
+    expectEqual(m.apply(.cancelCheck), [.cancelTask], "cancel cancels the task")
+    expectEqual(m.state, .checking(byItself: false), "and waits for the check to end")
+    expectEqual(m.apply(.cancelCheck), [.cancelTask], "a second cancel is harmless")
+    expectEqual(m.apply(.checkFinishedNoUpdate), [], "the cancelled check ends")
+    expectEqual(m.state, .idle, "idle after cancel")
+}
+
+func testUpdateDeclineAndAbort() {
+    var m = machine(at: [.startCheck(byItself: true), .checkFinishedReady(version: "2.0.0")])
+    expectEqual(m.state, .offering(version: "2.0.0", byItself: true), "offer by itself keeps byItself")
+    expectEqual(m.apply(.offerDeclined), [.discardStaged], "Not Now discards")
+    expectEqual(m.state, .idle, "idle after Not Now")
+
+    m = machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "2.0.0"), .offerAccepted])
+    expectEqual(m.apply(.terminateAborted), [.discardStaged], "a refused quit discards (B14)")
+    expectEqual(m.state, .idle, "and frees Check for Updates")
+
+    m = machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "2.0.0"), .offerAccepted, .beginInstall])
+    expectEqual(m.apply(.installFailed), [], "a failed install")
+    expectEqual(m.state, .idle, "returns to idle")
+}
+
+func testUpdateBlocksOverlap() {
+    // B14: an automatic check cannot start while a manual offer is up, nor the other way.
+    for busy in [
+        machine(at: [.startCheck(byItself: false)]),
+        machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "3.0.0")]),
+        machine(at: [.startCheck(byItself: true), .checkFinishedReady(version: "3.0.0")]),
+        machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "3.0.0"), .offerAccepted]),
+        machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "3.0.0"), .offerAccepted, .beginInstall]),
+    ] {
+        for byItself in [true, false] {
+            var m = busy
+            expectEqual(m.apply(.startCheck(byItself: byItself)), [], "no check starts in \(busy.state)")
+            expectEqual(m.state, busy.state, "and \(busy.state) is unchanged")
+        }
+    }
+}
+
+func testUpdateImpossibleTransitions() {
+    let all: [UpdateEvent] = [
+        .startCheck(byItself: false), .startCheck(byItself: true), .checkFinishedReady(version: "1.0.0"), .checkFinishedNoUpdate,
+        .cancelCheck, .offerAccepted, .offerDeclined, .beginInstall, .installFailed, .installSucceeded, .terminateAborted,
+    ]
+    let states: [(UpdateMachine, [String])] = [
+        (UpdateMachine(), ["startCheck"]),
+        (machine(at: [.startCheck(byItself: false)]), ["checkFinishedReady", "checkFinishedNoUpdate", "cancelCheck"]),
+        (machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "1.0.0")]), ["offerAccepted", "offerDeclined"]),
+        (machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "1.0.0"), .offerAccepted]), ["beginInstall", "terminateAborted"]),
+        (machine(at: [.startCheck(byItself: false), .checkFinishedReady(version: "1.0.0"), .offerAccepted, .beginInstall]), ["installFailed", "installSucceeded"]),
+    ]
+    for (start, valid) in states {
+        for event in all {
+            let name = String(describing: event).components(separatedBy: "(").first ?? ""
+            guard !valid.contains(name) else { continue }
+            var m = start
+            expectEqual(m.apply(event), [], "\(event) is ignored in \(start.state)")
+            expectEqual(m.state, start.state, "\(event) leaves \(start.state) as it is")
+        }
+    }
+}
+
+// MARK: - M29/M30 RequestDeduplicator
+
+typealias Dedup = RequestDeduplicator<String>
+
+func isExecute(_ d: DedupDecision<String>) -> Bool { if case .execute = d { return true }; return false }
+func isWait(_ d: DedupDecision<String>) -> Bool { if case .waitInFlight = d { return true }; return false }
+func replayed(_ d: DedupDecision<String>) -> String? { if case .replay(let p) = d { return p }; return nil }
+
+func testDedupMutating() {
+    var d = Dedup()
+    let t0 = Date(timeIntervalSince1970: 1000)
+    expect(isExecute(d.begin(method: "review.comment", id: "a", now: t0)), "first sight executes")
+    expect(isWait(d.begin(method: "review.comment", id: "a", now: t0)), "a duplicate in flight waits")
+    d.complete(method: "review.comment", id: "a", payload: "comment-1", now: t0)
+    expectEqual(replayed(d.begin(method: "review.comment", id: "a", now: t0.addingTimeInterval(1))), "comment-1", "a completed id replays without running (B13)")
+    expect(isExecute(d.begin(method: "review.comment", id: "b", now: t0)), "another id executes")
+    expect(isExecute(d.begin(method: "review.suggest", id: "a", now: t0)), "the same id under another method is its own")
+    for method in ["review.batch", "review.resolve", "review.delete", "review.clear"] {
+        expect(isExecute(d.begin(method: method, id: "m", now: t0)), "\(method) is deduplicated: first executes")
+        expect(isWait(d.begin(method: method, id: "m", now: t0)), "\(method) duplicate waits")
+    }
+}
+
+func testDedupReadOnlyBypass() {
+    var d = Dedup()
+    for method in ["windows", "doc.read", "review.list", "review.focus", "review.open", "review.close"] {
+        expect(isExecute(d.begin(method: method, id: "r")), "\(method) executes")
+        expect(isExecute(d.begin(method: method, id: "r")), "\(method) executes again: never deduplicated")
+        d.complete(method: method, id: "r", payload: "x")
+        expect(isExecute(d.begin(method: method, id: "r")), "\(method) is never replayed")
+    }
+    expectEqual(d.count, 0, "read-only methods leave nothing behind")
+    expect(isExecute(d.begin(method: "review.comment", id: "")), "an empty id is never deduplicated")
+    expect(isExecute(d.begin(method: "review.comment", id: "")), "an empty id executes each time")
+}
+
+func testDedupTransient() {
+    var d = Dedup()
+    _ = d.begin(method: "review.comment", id: "t")
+    d.complete(method: "review.comment", id: "t", payload: "not_ready", cacheable: false)
+    expect(isExecute(d.begin(method: "review.comment", id: "t")), "a transient failure is forgotten, so a retry runs")
+    d.complete(method: "review.comment", id: "t", payload: "quote_not_found")
+    expectEqual(replayed(d.begin(method: "review.comment", id: "t")), "quote_not_found", "a final failure is replayed")
+    for code in ["not_ready", "shutting_down", "timeout"] {
+        expect(Dedup.transientCodes.contains(code), "\(code) is transient")
+    }
+    _ = d.begin(method: "review.delete", id: "x")
+    d.abandon(method: "review.delete", id: "x")
+    expect(isExecute(d.begin(method: "review.delete", id: "x")), "an abandoned id runs again")
+}
+
+func testDedupEviction() {
+    var d = Dedup(capacity: 3, ttl: 60)
+    let t0 = Date(timeIntervalSince1970: 0)
+    for i in 0..<5 {
+        _ = d.begin(method: "review.comment", id: "id\(i)", now: t0)
+        d.complete(method: "review.comment", id: "id\(i)", payload: "p\(i)", now: t0)
+    }
+    expectEqual(d.count, 3, "capacity bounds the cache")
+    expect(isExecute(d.begin(method: "review.comment", id: "id0", now: t0)), "the oldest was evicted")
+    expectEqual(replayed(d.begin(method: "review.comment", id: "id4", now: t0)), "p4", "the newest stays")
+    expect(isExecute(d.begin(method: "review.comment", id: "id4", now: t0.addingTimeInterval(61))), "past the TTL, an id runs again")
+
+    var inflight = Dedup(capacity: 2, ttl: 60)
+    _ = inflight.begin(method: "review.comment", id: "long", now: t0)
+    for i in 0..<3 {
+        _ = inflight.begin(method: "review.comment", id: "c\(i)", now: t0)
+        inflight.complete(method: "review.comment", id: "c\(i)", payload: "p", now: t0)
+    }
+    expect(isWait(inflight.begin(method: "review.comment", id: "long", now: t0)), "completed entries are evicted before one in flight")
+}
+
+// MARK: - M14 Credentials and the login-shell cache
+
+final class FailingSecret: SecretStore {
+    var value: String?
+    var fails = false
+    init(_ value: String?) { self.value = value }
+    func read() -> String? { value }
+    func write(_ secret: String?) throws {
+        if fails { throw SecretStoreError.saveFailed(-25308) }
+        value = secret
+    }
+}
+
+func testShellEnvCache() {
+    var cache = ShellEnvCache()
+    expectEqual(cache.state, .unread, "starts unread")
+    expectEqual(cache.applyRead(nil), [:], "a failed read gives nothing")
+    expectEqual(cache.state, .unread, "and stays unread (B15)")
+    expectEqual(cache.applyRead(["A": "1"]), ["A": "1"], "a good read gives its values")
+    expectEqual(cache.state, .loaded(["A": "1"]), "and is kept")
+    expectEqual(cache.applyRead(["A": "2"]), ["A": "1"], "once loaded, a later read changes nothing")
+    expectEqual(cache.applyRead(nil), ["A": "1"], "nor does a failed one")
+}
+
+func testCredentialsSaveFailure() {
+    let store = FailingSecret("old-key")
+    let credentials = Credentials(saved: store, environment: [:], readShell: nil)
+    store.fails = true
+    var threw: Error?
+    do { try credentials.save("new-key") } catch { threw = error }
+    expectEqual(threw as? SecretStoreError, .saveFailed(-25308), "a failing store throws (B9)")
+    expectEqual(store.value, "old-key", "and keeps the previous key")
+    expectEqual(credentials.key(lunaRoutes: false)?.value, "old-key", "which is still the key in use")
+    threw = nil
+    do { try credentials.save(nil) } catch { threw = error }
+    expect(threw != nil, "a failing forget throws")
+    expectEqual(store.value, "old-key", "and keeps the key")
+    store.fails = false
+    do { try credentials.save("  new-key  ") } catch { expect(false, "a working store saves: \(error)") }
+    expectEqual(store.value, "new-key", "a working store saves the trimmed key")
+
+    let memory = MemorySecret()
+    do { try memory.write("kept") } catch { expect(false, "memory writes") }
+    memory.failure = .saveFailed(-1)
+    do { try memory.write("other"); expect(false, "a failing MemorySecret throws") } catch {}
+    expectEqual(memory.read(), "kept", "a failing MemorySecret keeps its secret")
+}
+
+func testCredentialsShellRetry() {
+    var calls = 0
+    var answers: [[String: String]?] = [nil, ["WRITEON_API_KEY": "from-shell"], ["WRITEON_API_KEY": "changed"]]
+    let credentials = Credentials(saved: FailingSecret(nil), environment: [:], readShell: {
+        calls += 1
+        return answers.isEmpty ? nil : answers.removeFirst()
+    })
+    expect(credentials.key(lunaRoutes: false) == nil, "a timed-out shell read gives no key")
+    expectEqual(calls, 1, "the shell was asked once")
+    expectEqual(credentials.key(lunaRoutes: false)?.value, "from-shell", "the next lookup asks again (B15)")
+    expectEqual(calls, 2, "the shell was asked a second time")
+    expectEqual(credentials.key(lunaRoutes: false)?.value, "from-shell", "a good read is kept")
+    expectEqual(calls, 2, "and the shell is not asked again")
+}
+
+func testLoginShellFailures() {
+    expect(LoginShell.read(from: "/nonexistent/shell", started: [], environment: [:]) == nil, "a shell that cannot start reads nil")
+    expect(LoginShell.read(from: "/usr/bin/false", started: [], environment: [:]) == nil, "a shell that fails reads nil")
+    let ok = LoginShell.read(from: "/bin/sh", started: [], environment: ["WRITEON_MODEL": "m"])
+    expectEqual(ok?["WRITEON_MODEL"], "m", "a shell that succeeds reads its variables")
+}
+
+// MARK: - M29 ControlServer socket lock (Finding 19 / B6)
+
+func connects(_ path: String) -> Bool {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { return false }
+    defer { close(fd) }
+    var addr = sockaddr_un()
+    addr.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(path.utf8)
+    withUnsafeMutableBytes(of: &addr.sun_path) { buf in
+        buf.initializeMemory(as: UInt8.self, repeating: 0)
+        for (i, b) in bytes.enumerated() { buf[i] = b }
+    }
+    let len = socklen_t(MemoryLayout<sa_family_t>.size + bytes.count + 1)
+    return withUnsafePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, len) == 0 }
+    }
+}
+
+func testSocketLock() {
+    let dir = "/tmp/wo-lock-\(getpid())"
+    try? FileManager.default.removeItem(atPath: dir)
+    let path = dir + "/c.sock"
+    let noop: ControlServer.Handler = { _, _, reply in reply(.success([:])) }
+    let a = ControlServer(socketPath: path, handler: noop)
+    do { try a.start() } catch { expect(false, "server A starts: \(error)"); return }
+    expect(a.isListening, "A listens")
+    expect(connects(path), "A accepts connections")
+
+    let b = ControlServer(socketPath: path, handler: noop)
+    var bError: Error?
+    do { try b.start() } catch { bError = error }
+    expectEqual(bError as? ControlServerError, .alreadyRunning(path), "B on the same path fails with alreadyRunning")
+    expect(!b.isListening, "B does not listen")
+    expect(FileManager.default.fileExists(atPath: path), "B did not unlink A's socket")
+    b.stop()
+    expect(FileManager.default.fileExists(atPath: path), "stopping B leaves A's socket")
+    expect(connects(path), "A still accepts connections")
+
+    a.stop()
+    expect(!FileManager.default.fileExists(atPath: path), "stopping A removes its socket")
+    expect(!FileManager.default.fileExists(atPath: path + ".lock"), "and its lock file")
+    let c = ControlServer(socketPath: path, handler: noop)
+    do { try c.start() } catch { expect(false, "a new server starts once A stopped: \(error)") }
+    expect(connects(path), "C accepts connections")
+    c.stop()
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
+/// Two requests with one id to a live server: the handler runs once, both get its answer.
+func testServerDedup() {
+    let dir = "/tmp/wo-dedup-\(getpid())"
+    try? FileManager.default.removeItem(atPath: dir)
+    let path = dir + "/c.sock"
+    var runs = 0
+    let server = ControlServer(socketPath: path) { _, _, reply in
+        runs += 1
+        let n = runs
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reply(.success(["n": n])) }
+    }
+    do { try server.start() } catch { expect(false, "server starts: \(error)"); return }
+    func call(_ id: String, _ method: String = "review.comment") -> [String: Any]? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { close(fd) }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        withUnsafeMutableBytes(of: &addr.sun_path) { buf in
+            buf.initializeMemory(as: UInt8.self, repeating: 0)
+            for (i, b) in bytes.enumerated() { buf[i] = b }
+        }
+        let len = socklen_t(MemoryLayout<sa_family_t>.size + bytes.count + 1)
+        let ok = withUnsafePointer(to: &addr) { ptr in ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, len) == 0 } }
+        guard ok else { return nil }
+        let line = "{\"id\":\"\(id)\",\"method\":\"\(method)\",\"params\":{}}\n"
+        _ = line.withCString { write(fd, $0, strlen($0)) }
+        var data = Data()
+        var chunk = [UInt8](repeating: 0, count: 1024)
+        while true {
+            let n = read(fd, &chunk, chunk.count)
+            if n <= 0 { break }
+            data.append(contentsOf: chunk[0..<n])
+            if chunk[0..<n].contains(0x0A) { break }
+        }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+    var first: [String: Any]?
+    var second: [String: Any]?
+    let group = DispatchGroup()
+    group.enter()
+    DispatchQueue.global().async { first = call("same"); group.leave() }
+    group.enter()
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { second = call("same"); group.leave() }
+    while group.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    let third = callOnMain { call("same") }
+    let readOnce = callOnMain { call("same", "review.list") }
+    let readTwice = callOnMain { call("same", "review.list") }
+    expectEqual((first?["result"] as? [String: Any])?["n"] as? Int, 1, "the first request ran")
+    expectEqual((second?["result"] as? [String: Any])?["n"] as? Int, 1, "the duplicate in flight got the same answer")
+    expectEqual((third?["result"] as? [String: Any])?["n"] as? Int, 1, "a completed duplicate is replayed")
+    expectEqual(second?["id"] as? String, "same", "a replayed answer carries its own id")
+    expectEqual((readOnce?["result"] as? [String: Any])?["n"] as? Int, 2, "a read-only request runs")
+    expectEqual((readTwice?["result"] as? [String: Any])?["n"] as? Int, 3, "and runs again with the same id")
+    expectEqual(runs, 3, "the mutating handler ran once in all")
+    server.stop()
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
+/// Runs a blocking call off the main thread while the main run loop turns (the server's
+/// handler runs on main).
+func callOnMain<T>(_ work: @escaping () -> T) -> T {
+    var result: T?
+    let done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async { result = work(); done.signal() }
+    while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    return result!
+}
+
+@main
+struct ShellServicesTests {
+    static func main() {
+        testUpdateHappyPath()
+        testUpdateNoUpdateAndCancel()
+        testUpdateDeclineAndAbort()
+        testUpdateBlocksOverlap()
+        testUpdateImpossibleTransitions()
+        testDedupMutating()
+        testDedupReadOnlyBypass()
+        testDedupTransient()
+        testDedupEviction()
+        testShellEnvCache()
+        testCredentialsSaveFailure()
+        testCredentialsShellRetry()
+        testLoginShellFailures()
+        testSocketLock()
+        testServerDedup()
+        if failures.isEmpty {
+            print("PASS \(checks) checks")
+            exit(0)
+        }
+        failures.forEach { print("FAIL \($0)") }
+        print("\(failures.count) of \(checks) checks failed")
+        exit(1)
+    }
+}

@@ -13,6 +13,9 @@ enum CLIError: Error {
 
 struct SocketClient {
     let path: String
+    /// The id every request carries. The app answers a repeated mutating request with the
+    /// same id as it answered the first, without applying it again.
+    var requestID: String = UUID().uuidString
 
     static func resolvePath(override: String?) -> String {
         if let override, !override.isEmpty { return override }
@@ -70,7 +73,7 @@ struct SocketClient {
         }
 
         let request: [String: Any] = [
-            "id": UUID().uuidString,
+            "id": requestID,
             "method": method,
             "params": params,
         ]
@@ -169,7 +172,7 @@ Write On exposes strictly read-only document inspection and review annotations
 over its local Unix socket. Direct text editing is intentionally disallowed.
 
 Usage:
-  writeon [--socket <path>] <command> [options]
+  writeon [--socket <path>] [--request-id <id>] <command> [options]
 
 Commands:
   windows [--json]
@@ -211,6 +214,9 @@ Commands:
 Global options:
   --socket <path>   Override control socket path (default: $WRITEON_SOCKET or
                     ~/Library/Application Support/Write_On/control.sock)
+  --request-id <id> Idempotency key for the request (default: a new UUID). Retrying a
+                    review change with the same id returns the first answer and does
+                    not apply it again.
   --window <id>     Target window ID from `writeon windows` (default: frontmost)
   --json            Emit JSON output
   -h, --help        Show this help
@@ -292,8 +298,9 @@ func parseIntFlag(_ value: String?, name: String) throws -> Int? {
 
 // MARK: - Command execution
 
-func extractLeadingGlobalFlags(_ rawArgs: [String]) throws -> (socket: String?, json: Bool, rest: [String]) {
+func extractLeadingGlobalFlags(_ rawArgs: [String]) throws -> (socket: String?, requestID: String?, json: Bool, rest: [String]) {
     var socket: String?
+    var requestID: String?
     var json = false
     var rest: [String] = []
     var i = 0
@@ -306,13 +313,22 @@ func extractLeadingGlobalFlags(_ rawArgs: [String]) throws -> (socket: String?, 
         } else if arg.hasPrefix("--socket=") {
             socket = String(arg.dropFirst("--socket=".count))
             i += 1
+        } else if arg == "--request-id" {
+            guard i + 1 < rawArgs.count, !rawArgs[i + 1].isEmpty else { throw CLIError.usage("Option --request-id requires an id.") }
+            requestID = rawArgs[i + 1]
+            i += 2
+        } else if arg.hasPrefix("--request-id=") {
+            let value = String(arg.dropFirst("--request-id=".count))
+            guard !value.isEmpty else { throw CLIError.usage("Option --request-id requires an id.") }
+            requestID = value
+            i += 1
         } else {
             if arg == "--json" { json = true }
             rest.append(arg)
             i += 1
         }
     }
-    return (socket, json, rest)
+    return (socket, requestID, json, rest)
 }
 
 func run() throws {
@@ -328,7 +344,8 @@ func run() throws {
         return
     }
     let tail = Array(leading.rest.dropFirst())
-    let client = SocketClient(path: SocketClient.resolvePath(override: leading.socket))
+    var client = SocketClient(path: SocketClient.resolvePath(override: leading.socket))
+    if let id = leading.requestID { client.requestID = id }
 
     switch command {
     case "windows":

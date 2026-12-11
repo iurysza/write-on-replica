@@ -5,6 +5,22 @@ import Darwin
 /// exposing strictly read-only document inspection and review management to the `writeon` CLI.
 ///
 /// Never exposes direct text-editing or formatting mutations.
+/// Why the control server could not start.
+enum ControlServerError: LocalizedError, Equatable {
+    /// Another live Write On holds the socket's lock; its socket is left as it is.
+    case alreadyRunning(String)
+    case pathTooLong(String, Int)
+    case posix(String, Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case .alreadyRunning(let path): return "Another Write On is already listening at \(path)."
+        case .pathTooLong(let path, let most): return "Control socket path exceeds \(most) bytes: \(path)"
+        case .posix(let call, let err): return "\(call) failed: \(String(cString: strerror(err)))"
+        }
+    }
+}
+
 final class ControlServer {
     struct RPCError: Error {
         let code: String
@@ -65,12 +81,24 @@ final class ControlServer {
     }
 
     let socketPath: String
+    /// The advisory lock that says which instance owns `socketPath` (Finding 19 / B6).
+    var lockPath: String { socketPath + ".lock" }
     private let handler: Handler
     private let ioQueue = DispatchQueue(label: "dev.iurysouza.writeon.control", qos: .userInitiated, attributes: .concurrent)
     private let acceptQueue = DispatchQueue(label: "dev.iurysouza.writeon.control.accept", qos: .userInitiated)
-    private var listenFD: Int32 = -1
-    private var acceptSource: DispatchSourceRead?
-    private var started = false
+
+    /// The server's lifecycle. Only `listening` holds the lock, so only it may unlink the socket.
+    private enum State {
+        case stopped
+        case listening(serverFD: Int32, lockFD: Int32, source: DispatchSourceRead)
+    }
+    private var state: State = .stopped
+    /// Guards `state`, `dedup` and `waiters`.
+    private let lock = NSLock()
+    /// Mutating requests by id, so a retry replays the first answer (Finding 23 / B13).
+    private var dedup = RequestDeduplicator<[String: Any]>()
+    /// Connections waiting on the answer of a duplicate request still in flight.
+    private var waiters: [String: [(Int32, Any)]] = [:]
 
     private static let maxRequestBytes = 4 * 1024 * 1024
 
@@ -83,8 +111,15 @@ final class ControlServer {
         stop()
     }
 
+    var isListening: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if case .listening = state { return true }
+        return false
+    }
+
     func start() throws {
-        guard !started else { return }
+        guard !isListening else { return }
 
         let parent = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -94,19 +129,20 @@ final class ControlServer {
         let maxPathLen = MemoryLayout.size(ofValue: addr.sun_path)
         let pathBytes = Array(socketPath.utf8)
         guard pathBytes.count < maxPathLen else {
-            throw NSError(
-                domain: "WriteOn.ControlServer",
-                code: Int(ENAMETOOLONG),
-                userInfo: [NSLocalizedDescriptionKey: "Control socket path exceeds \(maxPathLen - 1) bytes: \(socketPath)"]
-            )
+            throw ControlServerError.pathTooLong(socketPath, maxPathLen - 1)
         }
 
-        // Remove any stale socket file left by an earlier crash.
+        // Own the socket path first. Another instance holding the lock keeps its socket.
+        let lockFD = try Self.acquireLock(at: lockPath, socketPath: socketPath)
+
+        // Holding the lock: a socket file left here is stale, from an earlier crash.
         unlink(socketPath)
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            let err = errno
+            close(lockFD)
+            throw ControlServerError.posix("socket", err)
         }
 
         // Non-blocking listen socket so accept loop integrates cleanly with DispatchSource.
@@ -133,7 +169,8 @@ final class ControlServer {
         guard bound == 0 else {
             let err = errno
             close(fd)
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(err))
+            close(lockFD)
+            throw ControlServerError.posix("bind", err)
         }
 
         // Restrict socket permissions to the current user only (0600).
@@ -143,34 +180,64 @@ final class ControlServer {
             let err = errno
             close(fd)
             unlink(socketPath)
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(err))
+            close(lockFD)
+            throw ControlServerError.posix("listen", err)
         }
-
-        listenFD = fd
-        started = true
 
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: acceptQueue)
         source.setEventHandler { [weak self] in
-            self?.acceptPending()
+            self?.acceptPending(on: fd)
         }
+        // The listening fd closes only once the source has let go of it.
         source.setCancelHandler { [fd] in
             close(fd)
         }
-        acceptSource = source
+        lock.lock()
+        state = .listening(serverFD: fd, lockFD: lockFD, source: source)
+        lock.unlock()
         source.resume()
     }
 
+    /// Stops listening. Only an instance that holds the lock removes the socket and the lock
+    /// file; one that never started (or failed to) leaves another instance's socket alone.
     func stop() {
-        guard started else { return }
-        started = false
-        acceptSource?.cancel()
-        acceptSource = nil
-        listenFD = -1
+        lock.lock()
+        guard case .listening(_, let lockFD, let source) = state else {
+            lock.unlock()
+            return
+        }
+        state = .stopped
+        lock.unlock()
+        source.cancel()
         unlink(socketPath)
+        unlink(lockPath)
+        close(lockFD)
     }
 
-    private func acceptPending() {
-        guard listenFD >= 0 else { return }
+    /// Opens `<socket>.lock` and takes an exclusive, non-blocking advisory lock on it. Throws
+    /// `alreadyRunning` if another live instance holds it. The lock is retaken if the file was
+    /// replaced while it was being taken (the previous owner unlinks it on stop).
+    private static func acquireLock(at path: String, socketPath: String) throws -> Int32 {
+        for _ in 0..<5 {
+            let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, mode_t(0o600))
+            guard fd >= 0 else { throw ControlServerError.posix("open lock", errno) }
+            if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+                let err = errno
+                close(fd)
+                if err == EWOULDBLOCK || err == EAGAIN { throw ControlServerError.alreadyRunning(socketPath) }
+                throw ControlServerError.posix("flock", err)
+            }
+            var held = stat()
+            var named = stat()
+            if fstat(fd, &held) == 0, stat(path, &named) == 0, held.st_ino == named.st_ino, held.st_dev == named.st_dev {
+                return fd
+            }
+            close(fd)
+        }
+        throw ControlServerError.alreadyRunning(socketPath)
+    }
+
+    private func acceptPending(on listenFD: Int32) {
         while true {
             var clientAddr = sockaddr_un()
             var clientLen = socklen_t(MemoryLayout<sockaddr_un>.size)
@@ -180,9 +247,6 @@ final class ControlServer {
                 }
             }
             if clientFD < 0 {
-                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
-                    break
-                }
                 break
             }
             var one: Int32 = 1
@@ -197,7 +261,11 @@ final class ControlServer {
             _ = setsockopt(clientFD, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
             ioQueue.async { [weak self] in
-                self?.serveClient(fd: clientFD)
+                guard let self else {
+                    close(clientFD)
+                    return
+                }
+                self.serveClient(fd: clientFD)
             }
         }
     }
@@ -264,26 +332,64 @@ final class ControlServer {
             return
         }
 
+        // A mutating request seen before is answered as it was, not run again (B13).
+        let dedupID = Self.requestKey(reqID)
+        if let dedupID, RequestDeduplicator<[String: Any]>.dedups(method) {
+            lock.lock()
+            let decision = dedup.begin(method: method, id: dedupID)
+            if case .waitInFlight = decision {
+                waiters[Self.waitKey(method, dedupID), default: []].append((fd, reqID))
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+            if case .replay(let body) = decision {
+                sendResponse(fd: fd, payload: body.merging(["id": reqID]) { _, new in new })
+                close(fd)
+                return
+            }
+        }
+
         DispatchQueue.main.async { [weak self] in
             guard let self else {
                 close(fd)
                 return
             }
             self.handler(method, params) { result in
-                let payload: [String: Any]
+                let body: [String: Any]
+                var cacheable = true
                 switch result {
                 case .success(let data):
-                    payload = ["id": reqID, "ok": true, "result": data]
+                    body = ["ok": true, "result": data]
                 case .failure(let error):
-                    payload = ["id": reqID, "ok": false, "error": error.toJSON()]
+                    body = ["ok": false, "error": error.toJSON()]
+                    cacheable = !RequestDeduplicator<[String: Any]>.transientCodes.contains(error.code)
+                }
+                var waiting: [(Int32, Any)] = []
+                if let dedupID, RequestDeduplicator<[String: Any]>.dedups(method) {
+                    self.lock.lock()
+                    self.dedup.complete(method: method, id: dedupID, payload: body, cacheable: cacheable)
+                    waiting = self.waiters.removeValue(forKey: Self.waitKey(method, dedupID)) ?? []
+                    self.lock.unlock()
                 }
                 self.ioQueue.async {
-                    self.sendResponse(fd: fd, payload: payload)
-                    close(fd)
+                    for (client, id) in [(fd, reqID)] + waiting {
+                        self.sendResponse(fd: client, payload: body.merging(["id": id]) { _, new in new })
+                        close(client)
+                    }
                 }
             }
         }
     }
+
+    /// The request id as a dedup key: a string, or a number written out. Nil for none.
+    private static func requestKey(_ id: Any) -> String? {
+        if let text = id as? String, !text.isEmpty { return text }
+        if let number = id as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    private static func waitKey(_ method: String, _ id: String) -> String { "\(method)\u{1f}\(id)" }
 
     private func readLine(from fd: Int32) -> Data? {
         var buffer = Data()

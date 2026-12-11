@@ -390,7 +390,14 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     @objc func saveKey(_ sender: Any?) {
         let typed = keyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
-        credentials.save(typed)
+        do {
+            try credentials.save(typed)
+        } catch {
+            // The key saved before stays; the one typed stays in the field to try again (B9).
+            lookups += 1
+            keyNote.stringValue = "Could not save key to Keychain: \(error.localizedDescription)"
+            return
+        }
         // Saved, and not left on show.
         keyField.stringValue = ""
         showKey()
@@ -398,7 +405,13 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     }
 
     @objc func forgetKey(_ sender: Any?) {
-        credentials.save(nil)
+        do {
+            try credentials.save(nil)
+        } catch {
+            lookups += 1
+            keyNote.stringValue = "Could not remove key from Keychain: \(error.localizedDescription)"
+            return
+        }
         showKey()
         showModels()
     }

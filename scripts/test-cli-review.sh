@@ -27,8 +27,9 @@ mkdir -p "$OUT" "$HOME_DIR"
 
 APP_PID=""
 APP2_PID=""
+APP3_PID=""
 cleanup() {
-  for pid in "$APP_PID" "$APP2_PID"; do
+  for pid in "$APP_PID" "$APP2_PID" "$APP3_PID"; do
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -236,7 +237,30 @@ md_after = run("read", "--format", "markdown").stdout.strip()
 assert md_after == md_before, f"Document changed!\nBefore:\n{md_before}\nAfter:\n{md_after}"
 
 print("PASS all CLI read, review, batch, focus, resolve, delete, clear, and error checks!")
+
+# B13: a retried mutating request with the same --request-id is applied once.
+retry = ["--request-id", "cli-retry-1", "review", "comment", "--general", "--body", "Only once.", "--json"]
+once = json.loads(subprocess.run([CLI, "--socket", SOCK, *retry], capture_output=True, text=True, check=True).stdout)
+again = json.loads(subprocess.run([CLI, "--socket", SOCK, *retry], capture_output=True, text=True, check=True).stdout)
+assert once["review"]["id"] == again["review"]["id"], (once, again)
+bodies = [r.get("body") for r in json.loads(run("review", "list", "--json").stdout)["reviews"]]
+assert bodies.count("Only once.") == 1, bodies
+fresh = json.loads(run("review", "comment", "--general", "--body", "Only once.", "--json").stdout)
+assert fresh["review"]["id"] != once["review"]["id"], "a new request id is a new comment"
+run("review", "clear", "--json")
+print("PASS same --request-id applies a review comment once (B13)")
 PY
+
+# B6 (Finding 19): a second app on the same socket must not take it over from the first.
+OUT_B="$TMP/out-b"; HOME_B="$TMP/home-b"; mkdir -p "$OUT_B" "$HOME_B"
+printf 'await new Promise((r) => setTimeout(r, 500));\n' >"$TMP/second.js"
+CFFIXED_USER_HOME="$HOME_B" WRITEON_WEB_ROOT="$ROOT/web" \
+  "$APP_BIN" --ui-test "$TMP/second.js" --out "$OUT_B" --timeout 20 --control-socket "$SOCK" \
+  >"$TMP/app-b.log" 2>&1 || true
+grep -q "already" "$TMP/app-b.log" || { echo "FAIL: second app did not report the socket in use"; cat "$TMP/app-b.log" >&2; exit 1; }
+[ -S "$SOCK" ] || { echo "FAIL: second app removed the first app's socket"; exit 1; }
+"$CLI_BIN" --socket "$SOCK" windows --json >/dev/null || { echo "FAIL: first app no longer answers after second app ran"; exit 1; }
+echo "PASS second app on a live socket is refused and leaves it working (B6)"
 
 # 5. Quitting drains CLI requests (Findings 3 and 20): a review comment already on its way
 # finishes and is saved before the quit flush, and a request arriving while quitting is refused.
@@ -307,9 +331,51 @@ PY
 
 wait "$APP2_PID" || true
 APP2_PID=""
+APP3_PID=""
 python3 -I - "$OUT2/result.json" <<'PY'
 import json, sys
 result = json.load(open(sys.argv[1]))
 assert result["ok"], result["failures"]
 print("PASS drained comment persisted in the draft saved on quit")
 PY
+
+# 6. Front window tracking (Finding 23 / B12): with no main window (the run is offscreen),
+# "front" is the window brought forward last, not the one opened last.
+SOCK3="$TMP/control3.sock"; OUT3="$TMP/out3"; HOME3="$TMP/home3"; mkdir -p "$OUT3" "$HOME3"
+cat >"$TMP/front.js" <<'EOF'
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+await pause(1500);
+await t.call('test.pick', { path: ['File', 'New'] });
+await pause(2500);
+await t.call('test.window', { action: 'front', index: 0 });
+await pause(2500);
+await t.call('test.window', { action: 'front', index: 1 });
+await pause(4000);
+EOF
+CFFIXED_USER_HOME="$HOME3" WRITEON_WEB_ROOT="$ROOT/web" \
+  "$APP_BIN" --ui-test "$TMP/front.js" --out "$OUT3" --timeout 30 --multi-window --control-socket "$SOCK3" \
+  >"$TMP/app3.log" 2>&1 &
+APP3_PID=$!
+python3 -I - "$CLI_BIN" "$SOCK3" <<'PY'
+import json, os, subprocess, sys, time
+CLI, SOCK = sys.argv[1], sys.argv[2]
+def front():
+    if not os.path.exists(SOCK): return None
+    p = subprocess.run([CLI, "--socket", SOCK, "windows", "--json"], capture_output=True, text=True)
+    if p.returncode != 0: return None
+    ws = json.loads(p.stdout)["windows"]
+    if len(ws) < 2: return None
+    return [w["id"] for w in ws if w["front"]]
+def wait_for(ids, what):
+    seen = None
+    for _ in range(150):
+        seen = front()
+        if seen == ids: return
+        time.sleep(0.05)
+    raise AssertionError(f"{what}: front is {seen}, expected {ids}")
+wait_for(["w2"], "the new window is front")
+wait_for(["w1"], "bringing the first window forward makes it front")
+wait_for(["w2"], "and bringing the second back makes it front again")
+print("PASS front follows the window brought forward last (B12)")
+PY
+wait "$APP3_PID" || true

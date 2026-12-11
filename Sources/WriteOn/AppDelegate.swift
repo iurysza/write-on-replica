@@ -111,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private(set) lazy var updates = Updates(scripted: scripted)
     /// A later version to put in this copy's place on the way out (Install and Relaunch).
     private var waitingUpdate: Updates.Staged?
+    /// Where Check for Updates is (M28, ShellServiceMachines.swift). Busy from the check
+    /// until the offer is answered or the update is in, so no two overlap (B14).
+    private(set) var updateMachine = UpdateMachine()
+    /// The document window last in front, for the CLI when no window is main (B12).
+    private weak var lastActiveController: DocumentWindowController?
 
     /// Checking and correcting are there to be turned on (Edit ▸ Spelling and Grammar,
     /// Substitutions) and are off until they are, so the page shows what was typed. These
@@ -327,9 +332,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return .welcome
     }
 
+    /// The document window in front: the main one, or, when the app is not active and no
+    /// window is main, the one that was last in front (B12).
     private var front: DocumentWindowController? {
         let open = controllers.filter { $0.isOpen }
-        return open.first { $0.window.isMainWindow } ?? open.last
+        // A scripted run's windows all claim to be main (simulatesKeyState), so only a real
+        // main window counts here; otherwise the window brought forward last does.
+        if let main = open.first(where: { !$0.window.simulatesKeyState && $0.window.isMainWindow }) { return main }
+        if let last = lastActiveController, let live = open.first(where: { $0 === last }) { return live }
+        return open.last
     }
 
     @discardableResult
@@ -348,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controller.onClosed = { [weak self] closed in
             guard let self else { return }
             self.controllers.removeAll { $0 === closed }
+            if self.lastActiveController === closed { self.lastActiveController = nil }
             // Writes still queued: kept alive until they land (Finding 11).
             if !closed.isClosed, !self.closingControllers.contains(where: { $0 === closed }) {
                 self.closingControllers.append(closed)
@@ -359,6 +371,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controller.onSessionChanged = { [weak self] in
             self?.saveSession(clean: false)
+        }
+        controller.onBecameMain = { [weak self] became in
+            guard let self, became.isOpen, self.controllers.contains(where: { $0 === became }) else { return }
+            self.lastActiveController = became
         }
         controller.onOpenRequest = { [weak self] from in
             self?.chooseAndOpen(from: from)
@@ -403,6 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controllers.append(controller)
         onControllerMade?(controller)
+        lastActiveController = controller
         controller.show()
         if controller.fileURL != nil || controller.hasDraft {
             saveSession(clean: false)
@@ -476,26 +493,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// and checked, and offered. Installing it is quitting, with the update going in on the
     /// way out (`leaving`).
     @objc func checkForUpdates(_ sender: Any?) {
-        guard !updates.busy, waitingUpdate == nil else { return }
+        guard !updateMachine.isBusy else { return }
         if let why = updates.whyNot() {
             return asking.tell("This copy of Write On cannot update itself.", detail: why, for: nil)
         }
-        let cancel: () -> Void = { [weak self] in self?.updates.cancel() }
+        guard updateMachine.apply(.startCheck(byItself: false)).contains(.runCheck) else { return }
+        let cancel: () -> Void = { [weak self] in self?.cancelUpdateCheck() }
         asking.working("Checking for updates…", cancel: cancel)
         updates.check(note: { [weak self] note in self?.asking.working(note, cancel: cancel) }) { [weak self] outcome in
             guard let self else { return }
             self.asking.working(nil, cancel: nil)
             switch outcome {
             case .canceled, .skipped:
-                break
+                _ = self.updateMachine.apply(.checkFinishedNoUpdate)
             case .current(let version):
+                _ = self.updateMachine.apply(.checkFinishedNoUpdate)
                 self.asking.inform("Write On is up to date.", detail: "You have version \(version), the latest.", for: nil)
             case .failed(let message, let detail):
+                _ = self.updateMachine.apply(.checkFinishedNoUpdate)
                 self.asking.tell(message, detail: detail, for: nil)
             case .ready(let release, let staged):
-                self.offer(release, staged, byItself: false)
+                self.offer(release, staged)
             }
         }
+    }
+
+    /// Cancel in the working panel: the check stops, and ends as cancelled.
+    private func cancelUpdateCheck() {
+        if updateMachine.apply(.cancelCheck).contains(.cancelTask) { updates.cancel() }
     }
 
     /// How often the app checks by itself, at most.
@@ -505,42 +530,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// It says nothing unless there is a later version to offer, and it does not offer one
     /// that was put off with Not Now when it came this way. (`now` is for a scripted run.)
     func checkAutomatically(now: Date = Date()) {
-        guard settings.checksForUpdates, !updates.busy, waitingUpdate == nil, updates.whyNot() == nil else { return }
+        guard settings.checksForUpdates, !updateMachine.isBusy, updates.whyNot() == nil else { return }
         if let last = settings.updatesCheckedAt, now.timeIntervalSince(last) < Self.updateInterval { return }
+        guard updateMachine.apply(.startCheck(byItself: true)).contains(.runCheck) else { return }
         let skipping = settings.skippedUpdate.flatMap(Updates.Version.init)
         updates.check(skipping: skipping, note: { _ in }) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .failed, .canceled:
                 // Asked again the next time the app opens.
-                break
+                _ = self.updateMachine.apply(.checkFinishedNoUpdate)
             case .current, .skipped:
+                _ = self.updateMachine.apply(.checkFinishedNoUpdate)
                 self.settings.updatesCheckedAt = now
             case .ready(let release, let staged):
                 self.settings.updatesCheckedAt = now
-                self.offer(release, staged, byItself: true)
+                self.offer(release, staged)
             }
         }
     }
 
     /// Offers a later version, downloaded and checked. Installing it is quitting, with the
     /// update going in on the way out (`leaving`). Not Now on an offer that came by itself
-    /// puts that version off.
-    private func offer(_ release: Updates.Release, _ staged: Updates.Staged, byItself: Bool) {
+    /// puts that version off. While the offer is up, no other check starts (B14).
+    private func offer(_ release: Updates.Release, _ staged: Updates.Staged) {
+        guard updateMachine.apply(.checkFinishedReady(version: release.version.description)).contains(.presentOffer),
+              case .offering(_, let byItself) = updateMachine.state
+        else {
+            updates.discard(staged)
+            return
+        }
         let current = updates.copy.version?.description ?? ""
         asking.whetherToUpdate(to: release.version.description, from: current, notes: release.notes) { [weak self] install in
             guard let self else { return }
             guard install else {
-                self.updates.discard(staged)
+                if self.updateMachine.apply(.offerDeclined).contains(.discardStaged) { self.updates.discard(staged) }
                 if byItself { self.settings.skippedUpdate = release.version.description }
                 return
             }
+            guard self.updateMachine.apply(.offerAccepted).contains(.requestTerminate) else {
+                self.updates.discard(staged)
+                return
+            }
             self.waitingUpdate = staged
-            guard self.scripted else { return NSApp.terminate(nil) }
+            guard self.scripted else {
+                NSApp.terminate(nil)
+                // AppKit did not start quitting (a modal session, say): the update is let go,
+                // so Check for Updates is not left disabled for good (B14).
+                if self.appLifecycle.isRunning, self.waitingUpdate != nil { self.abandonWaitingUpdate() }
+                return
+            }
             // A scripted run does not quit. It flushes as quitting would, and the update
             // notes what it would have opened again.
             self.flushForQuit(restoreRunningAfter: true) { _ = self.leaving(true) }
         }
+    }
+
+    /// The staged update will not go in this time: it is discarded and checking is free again.
+    private func abandonWaitingUpdate() {
+        if let staged = waitingUpdate { updates.discard(staged) }
+        waitingUpdate = nil
+        _ = updateMachine.apply(.terminateAborted)
     }
 
     @objc func newDocument(_ sender: Any?) {
@@ -716,7 +766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(openDocument(_:)):
             return !choosing
         case #selector(checkForUpdates(_:)):
-            return !updates.busy && waitingUpdate == nil
+            return !updateMachine.isBusy
         default:
             return true
         }
@@ -756,6 +806,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     // MARK: Local Control Server (read + review only)
+
+    /// How long a page has to answer a CLI request: less than the CLI's own 15 s, so the app
+    /// answers first. WRITEON_CONTROL_TIMEOUT_MS overrides it (for tests).
+    static let controlTimeout: TimeInterval = {
+        if let text = ProcessInfo.processInfo.environment["WRITEON_CONTROL_TIMEOUT_MS"], let ms = Double(text), ms > 0 { return ms / 1000 }
+        return 10.0
+    }()
 
     private func startControlServer(at path: String) {
         let server = ControlServer(socketPath: path) { [weak self] method, params, reply in
@@ -818,7 +875,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                     continue
                 }
                 group.enter()
+                // A page that never answers leaves with its base stats, not a hung list (B11).
+                var done = false
+                let fallback = base
+                let timeout = DispatchWorkItem {
+                    guard !done else { return }
+                    done = true
+                    entries[index] = fallback
+                    group.leave()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.controlTimeout, execute: timeout)
                 controller.bridge.ask("cli.windowInfo", [:]) { result in
+                    guard !done else { return }
+                    done = true
+                    timeout.cancel()
                     if case .success(let raw) = result, let info = raw as? [String: Any] {
                         if let words = info["words"] as? Int { base["words"] = words }
                         if let chars = info["chars"] as? Int { base["chars"] = chars }
@@ -869,7 +939,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         var forwarded = params
         forwarded.removeValue(forKey: "window")
+        // A page that never answers gets a timeout, so the connection is not held open (B11).
+        // `reply` answers once: a late answer from the page is ignored.
+        let timeout = DispatchWorkItem {
+            reply(.failure(.init(code: "timeout", message: "Window \"\(controller.controlID)\" did not respond in time.")))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.controlTimeout, execute: timeout)
         controller.bridge.ask("cli.\(method)", forwarded) { result in
+            timeout.cancel()
             switch result {
             case .failure(let err):
                 reply(.failure(.init(code: "bridge_error", message: err.message)))
@@ -970,17 +1047,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// in, the app stays, as it was.
     private func leaving(_ may: Bool) -> Bool {
         guard let staged = waitingUpdate else { return may }
-        waitingUpdate = nil
         guard may else {
-            updates.discard(staged)
+            abandonWaitingUpdate()
             return false
+        }
+        waitingUpdate = nil
+        guard updateMachine.apply(.beginInstall).contains(.installAndRelaunch) else {
+            updates.discard(staged)
+            _ = updateMachine.apply(.terminateAborted)
+            return may
         }
         do {
             try updates.install(staged)
         } catch {
+            _ = updateMachine.apply(.installFailed)
             asking.tell("Write On could not put the new version in its place.", detail: "\(error.localizedDescription) The version you have is as it was.", for: nil)
             return false
         }
+        _ = updateMachine.apply(.installSucceeded)
         updates.reopen(with: controllers.compactMap(\.fileURL))
         return true
     }

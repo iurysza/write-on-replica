@@ -1,11 +1,28 @@
 import Foundation
 import Security
 
+/// Why a secret could not be kept or forgotten. The one kept before stays as it was.
+enum SecretStoreError: LocalizedError, Equatable {
+    case saveFailed(OSStatus)
+    case deleteFailed(OSStatus)
+
+    var errorDescription: String? {
+        switch self {
+        case .saveFailed(let status): return "The keychain did not save it (\(Self.describe(status)))."
+        case .deleteFailed(let status): return "The keychain did not remove it (\(Self.describe(status)))."
+        }
+    }
+
+    private static func describe(_ status: OSStatus) -> String {
+        (SecCopyErrorMessageString(status, nil) as String?) ?? "status \(status)"
+    }
+}
+
 /// Somewhere a secret can be kept between launches.
 protocol SecretStore: AnyObject {
     func read() -> String?
-    /// `nil` forgets it.
-    func write(_ secret: String?)
+    /// `nil` forgets it. Throws if it could not, leaving what was there before.
+    func write(_ secret: String?) throws
 }
 
 /// The login keychain: where a key typed into Settings is kept.
@@ -25,12 +42,27 @@ final class KeychainSecret: SecretStore {
         return String(data: data, encoding: .utf8)
     }
 
-    func write(_ secret: String?) {
-        SecItemDelete(query as CFDictionary)
-        guard let secret else { return }
-        var adding = query
-        adding[kSecValueData as String] = Data(secret.utf8)
-        SecItemAdd(adding as CFDictionary, nil)
+    /// Changes the saved key in place, or adds one where there is none. The old key is never
+    /// deleted before the new one is in (Finding 17 / B9).
+    func write(_ secret: String?) throws {
+        guard let secret else {
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw SecretStoreError.deleteFailed(status) }
+            return
+        }
+        let data = Data(secret.utf8)
+        let updated = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        switch updated {
+        case errSecSuccess:
+            return
+        case errSecItemNotFound:
+            var adding = query
+            adding[kSecValueData as String] = data
+            let added = SecItemAdd(adding as CFDictionary, nil)
+            guard added == errSecSuccess else { throw SecretStoreError.saveFailed(added) }
+        default:
+            throw SecretStoreError.saveFailed(updated)
+        }
     }
 }
 
@@ -40,6 +72,12 @@ final class MemorySecret: SecretStore {
     private var secret: String?
     /// Read where keys are looked up, off the main thread, and written on it.
     private let lock = NSLock()
+    /// A scripted run may have every write fail with this, as a locked keychain would.
+    var failure: SecretStoreError? {
+        get { lock.lock(); defer { lock.unlock() }; return failing }
+        set { lock.lock(); failing = newValue; lock.unlock() }
+    }
+    private var failing: SecretStoreError?
 
     func read() -> String? {
         lock.lock()
@@ -47,9 +85,10 @@ final class MemorySecret: SecretStore {
         return secret
     }
 
-    func write(_ secret: String?) {
+    func write(_ secret: String?) throws {
         lock.lock()
         defer { lock.unlock() }
+        if let failing { throw failing }
         self.secret = secret
     }
 }
@@ -82,15 +121,18 @@ final class Credentials {
     /// Which way the service is spoken to: "openai" or "anthropic" (see `AIWire`).
     static let formatNames = ["WRITEON_API_FORMAT"]
 
-    private let saved: SecretStore
+    /// Where a key typed into Settings is kept.
+    let saved: SecretStore
     /// The app's own environment. (A scripted run may change it, to see what follows.)
     var environment: [String: String]
-    private let readShell: (() -> [String: String])?
-    private var fromShell: [String: String]?
+    /// Reads the login shell's variables: nil if the read failed or timed out.
+    private let readShell: (() -> [String: String]?)?
+    /// What is known of the login shell (M14). A failed read stays unread (B15).
+    private var shellEnv = ShellEnvCache()
     private let lock = NSLock()
 
     /// - Parameter readShell: reads the variables from the login shell; `nil` never asks it.
-    init(saved: SecretStore, environment: [String: String] = ProcessInfo.processInfo.environment, readShell: (() -> [String: String])? = LoginShell.read) {
+    init(saved: SecretStore, environment: [String: String] = ProcessInfo.processInfo.environment, readShell: (() -> [String: String]?)? = LoginShell.read) {
         self.saved = saved
         self.environment = environment
         self.readShell = readShell
@@ -130,18 +172,20 @@ final class Credentials {
         first(Self.formatNames, in: environment) ?? first(Self.formatNames, in: shell())
     }
 
-    /// Saves a key typed into Settings, or with nil forgets the one saved there.
-    func save(_ key: String?) {
-        saved.write(present(key))
+    /// Saves a key typed into Settings, or with nil forgets the one saved there. Throws if
+    /// the store could not, and the key saved before is kept.
+    func save(_ key: String?) throws {
+        try saved.write(present(key))
     }
 
+    /// The login shell's variables. Asked until a read succeeds; a failed or timed-out read
+    /// is not kept, so the next lookup asks again (B15).
     private func shell() -> [String: String] {
         lock.lock()
         defer { lock.unlock() }
-        if let fromShell { return fromShell }
-        let read = readShell?() ?? [:]
-        fromShell = read
-        return read
+        guard shellEnv.needsRead else { return shellEnv.applyRead(nil) }
+        guard let readShell else { return [:] }
+        return shellEnv.applyRead(readShell())
     }
 
     /// What the first of `names` to be set, and not to nothing, is set to.
@@ -162,8 +206,9 @@ final class Credentials {
 enum LoginShell {
     /// Runs the shell as a terminal would start it (login and interactive, so that both
     /// `.zprofile` and `.zshrc` are read) and has it print the variables between marks that
-    /// nothing a profile prints could be mistaken for. Gives up after a few seconds.
-    static func read() -> [String: String] {
+    /// nothing a profile prints could be mistaken for. Gives up after a few seconds. Nil if
+    /// the shell could not start, failed, or did not finish in time.
+    static func read() -> [String: String]? {
         read(from: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", started: ["-l", "-i"], environment: nil)
     }
 
@@ -171,7 +216,7 @@ enum LoginShell {
     ///   - shell: the shell to ask.
     ///   - started: what it is started with, ahead of the command.
     ///   - environment: what it is given to start from; nil gives it the app's own.
-    static func read(from shell: String, started: [String], environment: [String: String]?) -> [String: String] {
+    static func read(from shell: String, started: [String], environment: [String: String]?) -> [String: String]? {
         // LunaRoute's names first, as they were asked for when they were the only ones.
         let names = [Credentials.keyNames[1], Credentials.addressNames[1], Credentials.keyNames[0], Credentials.addressNames[0]] + Credentials.modelNames + Credentials.formatNames
         let process = Process()
@@ -190,7 +235,7 @@ enum LoginShell {
         do {
             try process.run()
         } catch {
-            return [:]
+            return nil
         }
         let finished = DispatchSemaphore(value: 0)
         var data = Data()
@@ -200,8 +245,10 @@ enum LoginShell {
         }
         if finished.wait(timeout: .now() + 5) == .timedOut {
             process.terminate()
-            return [:]
+            return nil
         }
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
         var found: [String: String] = [:]
         for record in String(decoding: data, as: UTF8.self).split(separator: "\u{1e}") {
             let parts = record.split(separator: "\u{1f}", maxSplits: 1, omittingEmptySubsequences: false)

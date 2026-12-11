@@ -303,7 +303,7 @@ final class UITestHarness {
 
     // MARK: Settings
 
-    /// test.settings { key?, forget?, address?, format?, model?, pick?, sound?, textSize?, updates?, test?, environment?, picture? } -> what the
+    /// test.settings { keychainFails?, key?, forget?, address?, format?, model?, pick?, sound?, textSize?, updates?, test?, environment?, picture? } -> what the
     /// Settings window shows afterward. Each change is made the way a person makes it: the
     /// control is given its value and sends its action. The window itself is never put up.
     private func registerSettings() {
@@ -317,6 +317,10 @@ final class UITestHarness {
                 self.app.credentials.environment = environment
                 panel.refresh()
                 panel.showModels()
+            }
+            // { keychainFails: true } has saving and forgetting a key fail, as a locked keychain would.
+            if let fails = params["keychainFails"] as? Bool, let memory = self.app.credentials.saved as? MemorySecret {
+                memory.failure = fails ? .saveFailed(-25308) : nil
             }
             if let key = params["key"] as? String {
                 panel.keyField.stringValue = key
@@ -645,7 +649,7 @@ final class UITestHarness {
             return [
                 "feed": updates.feed?.absoluteString ?? NSNull(),
                 "whyNot": updates.whyNot() ?? NSNull(),
-                "busy": updates.busy,
+                "busy": updates.busy || self.app.updateMachine.isBusy,
                 "reopened": updates.reopened ?? NSNull(),
                 "bundle": bundle.path,
                 "version": info["CFBundleShortVersionString"] ?? NSNull(),
@@ -665,7 +669,7 @@ final class UITestHarness {
         controller.bridge.on("test.loginShell") { _, reply in
             DispatchQueue.global(qos: .userInitiated).async {
                 let began = Date()
-                let found = LoginShell.read()
+                let found = LoginShell.read() ?? [:]
                 let took = Int(Date().timeIntervalSince(began) * 1000)
                 DispatchQueue.main.async {
                     reply(.success([
@@ -690,7 +694,7 @@ final class UITestHarness {
             }
             let environment = params["environment"] as? [String: String] ?? [:]
             DispatchQueue.global(qos: .userInitiated).async {
-                let found = LoginShell.read(from: shell, started: started, environment: environment)
+                let found = LoginShell.read(from: shell, started: started, environment: environment) ?? [:]
                 DispatchQueue.main.async {
                     reply(.success(["has": found.filter { !$0.value.isEmpty }.keys.sorted()] as [String: Any]))
                 }
@@ -1160,6 +1164,9 @@ final class UITestHarness {
                     case .failure(let error): reply(.failure(Bridge.Failure(error.localizedDescription)))
                     }
                 }
+            case "front":
+                target.show()
+                reply(.success(["front": target.controlID] as [String: Any]))
             case "close":
                 target.window.performClose(nil)
                 reply(.success(["closed": true] as [String: Any]))
