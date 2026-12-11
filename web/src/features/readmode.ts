@@ -6,36 +6,51 @@
 
 import { countWords } from '../doc/text.ts';
 import { lengthOf, textOf, extractText } from '../doc/blocks.ts';
+import { byId } from './dom.ts';
+import type { Commands } from '../commands.ts';
+import type { Editor } from '../editor/editor.ts';
+import type { UI } from '../state.ts';
+import type { Block } from '../types/doc.ts';
 
-export function initReadMode({ editor, ui, commands }) {
-  const wordcount = document.getElementById('wordcount');
-  const alternates = document.getElementById('toggle-alternates');
-  let whole = { words: 0, chars: 0 };
+interface Count {
+  words: number;
+  chars: number;
+}
+
+export function initReadMode({ editor, ui, commands }: { editor: Editor; ui: UI; commands: Commands }): void {
+  const wordcount = byId('wordcount', HTMLElement);
+  const alternates = byId('toggle-alternates', HTMLElement);
+  let whole: Count = { words: 0, chars: 0 };
   // A block is never changed once made, so its count is taken once. A keystroke makes one
   // new block; the rest of a long piece is not counted again.
-  const counted = new WeakMap();
+  const counted = new WeakMap<Block, Count>();
 
   // Words are whitespace-separated; characters include spaces but not line breaks.
-  function countDocument() {
+  function countDocument(): void {
     let words = 0;
     let chars = 0;
+
     for (const block of editor.blocks) {
       let count = counted.get(block);
+
       if (!count) {
         count = { words: countWords(textOf(block)), chars: lengthOf(block) };
         counted.set(block, count);
       }
+
       words += count.words;
       chars += count.chars;
     }
+
     whole = { words, chars };
   }
 
   // "1 word 1 char selected", as the clips have it; "0 words".
-  const some = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
+  const some = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 
-  function show() {
+  function show(): void {
     const selection = editor.selection();
+
     if (selection && !selection.collapsed) {
       const text = extractText(editor.blocks, selection.start, selection.end);
       wordcount.textContent = `${some(countWords(text), 'word')} ${some(text.replace(/\n/g, '').length, 'char')} selected`;
@@ -44,7 +59,7 @@ export function initReadMode({ editor, ui, commands }) {
     }
   }
 
-  function reflect() {
+  function reflect(): void {
     const on = ui.get('alternates');
     alternates.classList.toggle('is-on', on);
     alternates.setAttribute('aria-pressed', String(on));

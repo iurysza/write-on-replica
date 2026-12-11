@@ -5,25 +5,45 @@
 // The lit state is a class set here rather than CSS :hover, so it is in one place with the
 // label and follows a control that moves or disappears.
 
+import { byId, closestTo } from './dom.ts';
+
 const ABOVE = 25.5; // from the middle of the control to the middle of the label
 const EDGE = { left: 12, right: 21.8 }; // how near the sides of the window a label may come
 const INSTANT_WINDOW_MS = 200; // skip entrance animation when sweeping between adjacent controls
 
-export function initTooltips() {
-  const tip = document.getElementById('tooltip');
-  let current = null; // the control under the pointer
-  let note = null; // { control, text, ms, timer }: said by a control, and shown whatever the pointer is over
+/** Said by a control, and shown whatever the pointer is over. */
+interface Note {
+  control: HTMLElement;
+  text: string;
+  ms: number;
+  timer: number | undefined;
+}
+
+/** The tooltips handle. */
+export interface Tooltips {
+  /** Has `control` say `text` for `ms`, in place of whatever label is showing. A press anywhere puts it away. */
+  say(control: HTMLElement, text: string, ms?: number): void;
+}
+
+export function initTooltips(): Tooltips {
+  const tip = byId('tooltip', HTMLElement);
+  let current: HTMLElement | null = null; // the control under the pointer
+  let note: Note | null = null;
   let lastHiddenAt = 0;
 
-  function show(control, text) {
+  function show(control: HTMLElement | null, text: string | undefined): void {
     tip.classList.toggle('is-note', Boolean(note));
+
     if (!control || !text) {
       if (tip.classList.contains('is-showing')) lastHiddenAt = performance.now();
       tip.classList.remove('is-showing');
       delete tip.dataset.instant;
+
       return;
     }
+
     const alreadyOpen = tip.classList.contains('is-showing') || performance.now() - lastHiddenAt < INSTANT_WINDOW_MS;
+
     if (alreadyOpen) tip.dataset.instant = '';
     else delete tip.dataset.instant;
     tip.textContent = text;
@@ -40,9 +60,10 @@ export function initTooltips() {
     tip.style.top = `${top - height / 2}px`;
     tip.classList.add('is-showing');
   }
-  const refresh = () => (note ? show(note.control, note.text) : show(current, current?.dataset.tip));
 
-  function attend(control) {
+  const refresh = (): void => (note ? show(note.control, note.text) : show(current, current?.dataset.tip));
+
+  function attend(control: HTMLElement | null): void {
     if (control === current) return;
     current?.classList.remove('is-hovered');
     current = control;
@@ -50,19 +71,20 @@ export function initTooltips() {
     refresh();
   }
 
-  function unsay() {
+  function unsay(): void {
     clearTimeout(note?.timer);
     note = null;
   }
-  const count = () => {
-    clearTimeout(note.timer);
-    note.timer = setTimeout(() => {
+
+  const count = (said: Note): void => {
+    clearTimeout(said.timer);
+    said.timer = setTimeout(() => {
       unsay();
       refresh();
-    }, note.ms);
+    }, said.ms);
   };
 
-  document.addEventListener('mouseover', (event) => attend(event.target.closest?.('.control') ?? null));
+  document.addEventListener('mouseover', (event) => attend(closestTo(event.target, '.control')));
   document.documentElement.addEventListener('mouseleave', () => attend(null));
   window.addEventListener('blur', () => {
     attend(null);
@@ -70,7 +92,7 @@ export function initTooltips() {
     clearTimeout(note?.timer);
   });
   window.addEventListener('focus', () => {
-    if (note) count();
+    if (note) count(note);
   });
   // A press puts a note away. A control's own label stays for as long as the pointer rests
   // on it, pressed or not, as in the clips.
@@ -79,16 +101,18 @@ export function initTooltips() {
       unsay();
       refresh();
     }
+
     // Keep the caret and selection in the text while the chrome is used.
-    if (event.target.closest?.('.control')) event.preventDefault();
+    if (closestTo(event.target, '.control')) event.preventDefault();
   });
 
   return {
-    /** Has `control` say `text` for `ms`, in place of whatever label is showing. A press anywhere puts it away. */
     say(control, text, ms = 4000) {
       unsay();
-      note = { control, text, ms, timer: null };
-      if (document.hasFocus()) count();
+      const said: Note = { control, text, ms, timer: undefined };
+      note = said;
+
+      if (document.hasFocus()) count(said);
       refresh();
     },
   };

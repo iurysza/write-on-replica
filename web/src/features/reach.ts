@@ -3,16 +3,20 @@
 // end; from above it, to its start.
 
 import { lengthOf } from '../doc/blocks.ts';
+import { byId } from './dom.ts';
+import type { Editor } from '../editor/editor.ts';
+import type { Pos } from '../types/doc.ts';
 
-export function initReach({ editor }) {
-  const scroller = document.getElementById('scroll');
-  const page = document.getElementById('page');
+export function initReach({ editor }: { editor: Editor }): void {
+  const scroller = byId('scroll', HTMLElement);
+  const page = byId('page', HTMLElement);
 
   scroller.addEventListener('mousedown', (event) => {
     // Only the page itself: a control, a panel or the text has the press for its own.
     if (event.button !== 0 || (event.target !== scroller && event.target !== page)) return;
     const column = editor.root.getBoundingClientRect();
-    let at;
+    let at: Pos | null;
+
     if (event.clientY >= column.bottom) {
       const last = editor.blocks.length - 1;
       at = { block: last, offset: lengthOf(editor.blocks[last]) };
@@ -22,6 +26,7 @@ export function initReach({ editor }) {
       const x = Math.max(column.left + 1, Math.min(event.clientX, column.right - 1));
       at = editor.positionFromPoint(x, event.clientY);
     }
+
     if (!at) return;
     event.preventDefault(); // the keyboard stays in the text, or goes to it
     editor.focus();

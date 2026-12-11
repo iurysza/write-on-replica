@@ -16,7 +16,8 @@ export interface InterfaceSettings {
   textWidth?: string;
   uiSize?: string;
   font?: string;
-  theme?: Record<string, unknown>;
+  /** The id of the theme the window is in (Themes.swift `told`), e.g. 'write-on'. */
+  theme?: string;
   themeMode?: string;
   themeLight?: string;
   themeDark?: string;

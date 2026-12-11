@@ -85,3 +85,6 @@ export function createOverlays() {
     isOpen: (kind: OverlayState['kind']) => state.kind === kind,
   };
 }
+
+/** The overlay coordinator features register with. */
+export type Overlays = ReturnType<typeof createOverlays>;

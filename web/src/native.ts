@@ -119,6 +119,9 @@ export const native = {
   },
 };
 
+/** The bridge handle features are given. */
+export type Native = typeof native;
+
 // The newest settings broadcast taken (M31): one that arrives after a newer one is dropped,
 // and no listener ever sees the generation it came with.
 let settingsGeneration = -Infinity;

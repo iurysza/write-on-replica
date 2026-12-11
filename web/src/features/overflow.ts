@@ -1,30 +1,45 @@
 // Overflow (design spec 6.8): a panel down the right of the window for writing that is
 // wanted nearby but not in the piece. Its text belongs to the document: it is saved in the
 // same file and shares the page's one history. What moves between the two, and how the
-// gaps close behind it, is worked out in doc/overflow.js.
+// gaps close behind it, is worked out in doc/overflow.ts.
 
 import { stash, takeFromOverflow, placeInPage } from '../doc/overflow.ts';
+import { byId, within } from './dom.ts';
+import type { Commands } from '../commands.ts';
+import type { Editor } from '../editor/editor.ts';
+import type { UI } from '../state.ts';
+import type { Pos } from '../types/doc.ts';
 
 const EDGE = 110; // how far inside the window a line must be to be clear of the fading edges
 
-export function createOverflow({ editor, ui, commands }) {
-  const panel = document.getElementById('overflow');
-  const field = panel.querySelector('textarea');
-  const toggle = document.getElementById('toggle-overflow');
-  const scroller = document.getElementById('scroll');
-  let caret = null; // where the page's caret last was
-  let dragged = null; // the stretch of the text that is being dragged out of the panel
+/** The Overflow handle. */
+export interface Overflow {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+}
+
+export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: UI; commands: Commands }): Overflow {
+  const panel = byId('overflow', HTMLElement);
+  const field = within(panel, 'textarea', HTMLTextAreaElement);
+  const toggle = byId('toggle-overflow', HTMLElement);
+  const scroller = byId('scroll', HTMLElement);
+  let caret: Pos | null = null; // where the page's caret last was
+  let dragged: { start: number; end: number } | null = null; // the stretch of the text that is being dragged out of the panel
 
   // --- the text -------------------------------------------------------------------------------
 
   /** Shows the document's overflow text, with the caret by whatever changed. */
-  function show() {
+  function show(): void {
     const old = field.value;
     const next = editor.overflow;
+
     if (old === next) return;
     let tail = 0;
+
     while (tail < old.length && tail < next.length && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail += 1;
     field.value = next;
+
     if (document.activeElement === field) field.setSelectionRange(next.length - tail, next.length - tail);
   }
 
@@ -55,10 +70,11 @@ export function createOverflow({ editor, ui, commands }) {
 
   // --- the panel ------------------------------------------------------------------------------
 
-  const inSight = () => ui.get('overflow') && !ui.get('read');
+  const inSight = (): boolean => ui.get('overflow') && !ui.get('read');
 
   ui.on(() => {
     toggle.setAttribute('aria-pressed', String(ui.get('overflow')));
+
     // A field that is out of sight must not keep the keyboard.
     if (!inSight() && document.activeElement === field) editor.focus();
   });
@@ -78,6 +94,9 @@ export function createOverflow({ editor, ui, commands }) {
       const selection = editor.selection();
       editor.change('stash', (draft) => {
         const made = stash(draft.blocks, draft.overflow, selection);
+
+        // Only enabled while there is something to stash.
+        if (!made) return;
         draft.blocks = made.blocks;
         draft.overflow = made.overflow;
         draft.selection = { start: made.caret };
@@ -91,28 +110,39 @@ export function createOverflow({ editor, ui, commands }) {
   // --- out of it --------------------------------------------------------------------------------
 
   /** Brings a line of the page into view, clear of the fading edges. */
-  function reveal(index) {
+  function reveal(index: number): void {
     const box = editor.blockElement(index)?.getBoundingClientRect();
+
     if (!box) return;
+
     if (box.bottom > innerHeight - EDGE) scroller.scrollTop += box.bottom - (innerHeight - EDGE);
     else if (box.top < EDGE) scroller.scrollTop -= EDGE - box.top;
   }
 
+  /** Where the caret lands once `use` has moved the words; written from inside the change. */
+  interface Landing {
+    at: Pos | null;
+  }
+
   /** Moves part of the overflow text into the page, at `at`. */
-  function use(start, end, at) {
+  function use(start: number, end: number, at: Pos | null): void {
     const taken = takeFromOverflow(editor.overflow, start, end);
+
     if (!taken) return;
-    let landed;
+    // Set inside the change, which always runs its function.
+    const landed: Landing = { at: null };
     editor.change('use', (draft) => {
       const placed = placeInPage(draft.blocks, at, taken.text);
       draft.blocks = placed.blocks;
       draft.overflow = taken.overflow;
-      landed = placed.caret;
+      landed.at = placed.caret;
     });
+
+    if (!landed.at) return;
     // The caret goes with the words, so writing carries on from them.
     editor.focus();
-    editor.select(landed);
-    reveal(landed.block);
+    editor.select(landed.at);
+    reveal(landed.at.block);
   }
 
   // Ctrl+Return, while the keyboard is in here. Anywhere else the key is not this command's.
@@ -132,12 +162,13 @@ export function createOverflow({ editor, ui, commands }) {
   document.addEventListener(
     'drop',
     (event) => {
-      if (!dragged || !editor.root.contains(event.target)) return;
+      if (!dragged || !(event.target instanceof Node) || !editor.root.contains(event.target)) return;
       const { start, end } = dragged;
       dragged = null;
       event.preventDefault();
       event.stopPropagation();
       const at = editor.positionFromPoint(event.clientX, event.clientY);
+
       if (at) use(start, end, at);
     },
     true,

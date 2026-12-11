@@ -89,3 +89,6 @@ export const ui = {
 
   paint,
 };
+
+/** The interface flags handle features are given. */
+export type UI = typeof ui;
