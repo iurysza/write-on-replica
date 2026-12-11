@@ -1,9 +1,5 @@
-// Pure keyboard navigation and badge formatting for the Lab menu and cards.
-// Nothing here touches the DOM: features/lab.js drives the page from these transitions.
-
 export const LAB_WALK = 'lab-walk';
 
-/** Where the lit row of the Lab menu is: a guide row, or a trim level in the levels strip. */
 export interface LabMenuState {
   zone: 'row' | 'level';
   index: number;
@@ -25,12 +21,10 @@ export interface LabMenuKeyOptions {
   canToggleScope?: boolean;
 }
 
-/** Default keys of the Lab walk-through, by command. */
 export interface LabWalkKeys {
   readonly [command: string]: string[];
 }
 
-/** Badge symbols, by modifier or key name. */
 interface BadgeSymbols {
   readonly [name: string]: string;
 }
@@ -69,12 +63,10 @@ const KEY_SYMBOLS: BadgeSymbols = {
 
 const wrap = (value: number, count: number): number => ((value % count) + count) % count;
 
-/** Initial keyboard state when the Lab menu opens: guide row lit, pending level remembered. */
 export function openLabMenu(pendingLevel = 0): LabMenuState {
   return { zone: 'row', index: 0, pendingLevel };
 }
 
-/** Moves the lit row up or down, wrapping at the ends and returning from the levels strip. */
 export function moveLabRow(state: LabMenuState, delta: number, rowCount: number): LabMenuState {
   if (rowCount <= 0) return state;
 
@@ -85,11 +77,6 @@ export function moveLabRow(state: LabMenuState, delta: number, rowCount: number)
   return { ...state, zone: 'row', index: wrap(state.index + delta, rowCount) };
 }
 
-/**
- * Moves the marked trim level forward (Tab) or backward (Shift+Tab), wrapping at the ends.
- * First move from the rows zone steps from the pending level (Original when no trim is out),
- * so one Tab immediately lands on Slight trim and one Shift+Tab lands on Cut in half.
- */
 export function moveLabLevel(state: LabMenuState, delta: number, levelCount: number): LabMenuState {
   if (levelCount <= 0) return state;
   const base = state.zone === 'level' ? state.index : state.pendingLevel;
@@ -97,7 +84,6 @@ export function moveLabLevel(state: LabMenuState, delta: number, levelCount: num
   return { ...state, zone: 'level', index: wrap(base + delta, levelCount) };
 }
 
-/** Pointer hover on a row shares the single lit row with the keyboard. */
 export function hoverLabRow(state: LabMenuState, rowIndex: number): LabMenuState {
   return { ...state, zone: 'row', index: rowIndex };
 }
@@ -133,7 +119,6 @@ export function classifyLabMenuKey(chord: string | null | undefined, { labKeys =
   return { action: 'block' };
 }
 
-/** Formats a canonical chord or sequence ("Cmd+Shift+Return") for a compact button badge ("⇧⌘↵"). */
 export function formatKeyBadge(keys: string | null | undefined): string {
   if (!keys) return '';
 
@@ -143,7 +128,6 @@ export function formatKeyBadge(keys: string | null | undefined): string {
     .map((chord) => {
       const plus = chord === '+' || chord.endsWith('++');
       const parts = (plus ? chord.slice(0, -1).replace(/\+$/, '') : chord).split('+');
-      // split always gives at least one part, so pop() has one to give.
       const key = plus ? '+' : (parts.pop() ?? '');
       const mods = new Set(parts);
 

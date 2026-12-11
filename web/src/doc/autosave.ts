@@ -36,8 +36,6 @@ import type {
 } from '../types/machines.ts';
 import { assertNever } from '../types/assert.ts';
 
-/** What one event answers besides its state and effects. */
-/** What a flush hands the shell: the text to write, and whether it changed. */
 export type FlushedText = AutosavePayload & { changed: boolean; revision: number };
 
 export type AutosaveResult =
@@ -63,7 +61,6 @@ export function isBlankText(text: string | null | undefined): boolean {
   return !text || text.trim() === '';
 }
 
-/** The state before any document is shown. */
 export function initialAutosaveState(): AutosaveState {
   return derive({
     kind: 'clean',
@@ -76,11 +73,11 @@ export function initialAutosaveState(): AutosaveState {
     holdFile: false, // a file opened with an unreadable write_on record: disk stays untouched until manual Save
     problem: null, // { status, note } when writing to the backing file failed or is held
     lastNotedStatus: null,
-    epoch: 0, // bumped on reset so a write from a previous document is ignored
+    epoch: 0,
     timers: { debounce: false, maxWait: false },
-    write: null, // { rev, epoch, text, flushId } while a write is in flight
-    rerun: false, // a run was asked for while `write` was in flight
-    flush: null, // { rev, text, id } handed to the shell by prepareFlush, until acknowledged
+    write: null,
+    rerun: false,
+    flush: null,
     flushSerial: 0,
   });
 }
@@ -101,7 +98,6 @@ function derive(s: AutosaveRegions): AutosaveState {
   return { ...s, kind: phase(s) };
 }
 
-/** Throws if `state` is one the machine must never reach. */
 export function checkAutosaveState(s: AutosaveState): AutosaveState {
   const fail = (why: string): never => {
     throw new Error(`invalid autosave state: ${why}`);
@@ -122,7 +118,6 @@ export function checkAutosaveState(s: AutosaveState): AutosaveState {
   return s;
 }
 
-/** True while something written is not known to be persisted. */
 export function isAutosaveDirty(s: AutosaveState): boolean {
   return Boolean(s.problem) || s.savedText === null || s.revision !== s.savedRevision;
 }
@@ -146,7 +141,6 @@ const schedule = (s: AutosaveState, effects: AutosaveEffect[]): AutosaveState =>
   return { ...s, timers: { debounce: true, maxWait: true } };
 };
 
-/** Folds a write's outcome into the state; `onState` effects say what the page shows. */
 function applyOutcome(
   s: AutosaveState,
   outcome: AutosaveOutcome | null | undefined,
@@ -189,20 +183,6 @@ function describe(s: AutosaveState, snapshot: AutosaveSnapshot): AutosavePayload
   };
 }
 
-/**
- * The machine. Events:
- *   { type: 'reset', kind, text, dirty?, holdFile?, problem? }   a document is shown
- *   { type: 'edit' }                                              the person changed it
- *   { type: 'timer', timer: 'debounce' | 'maxWait' }              a timer fired
- *   { type: 'run', snapshot? }                                    write now (snapshot needed unless writing or sealed)
- *   { type: 'persisted', write, outcome }                         the write in flight answered
- *   { type: 'prepareFlush', snapshot, seal? }                     the shell asks for the text now
- *   { type: 'flushed', outcome }                                  the shell wrote that text (doc.autosaved)
- *   { type: 'manualSave', text, rev }                             Save or Save As succeeded
- * Effects:
- *   { type: 'arm' | 'disarm', timer }   { type: 'persist', payload, write }
- *   { type: 'state', dirty, status, note }
- */
 export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): AutosaveStep {
   const effects: AutosaveEffect[] = [];
   let s = state;
@@ -280,7 +260,7 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
     case 'persisted': {
       const { write, outcome } = event;
 
-      if (s.write !== write) break; // not the write this state is waiting for
+      if (s.write !== write) break;
       s = { ...s, write: null };
 
       if (write.epoch === s.epoch) {
@@ -347,7 +327,6 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
       };
       effects.push({ type: 'state', dirty: rev !== s.revision, status: 'saved', note: null });
 
-      // Edits made while the Save panel was up are still owed an auto-save.
       if (s.revision > rev) s = schedule(s, effects);
       break;
     }
@@ -373,7 +352,6 @@ function withEffects(state: AutosaveState, effects: AutosaveEffect[], result: Au
 
 type TimerId = ReturnType<typeof setTimeout>;
 
-/** What one controller dispatch answers: the step's result, and when its write settles. */
 export interface AutosaveDispatch {
   result: AutosaveResult;
   done: Promise<AutosaveResult>;
@@ -456,7 +434,6 @@ export function createAutosaveController({
       return state.problem;
     },
 
-    /** Resets tracking when a document is opened or switched in this window. */
     reset({
       kind,
       text,
@@ -473,21 +450,14 @@ export function createAutosaveController({
       dispatch({ type: 'reset', kind, text, dirty, holdFile, problem });
     },
 
-    /** Records a user edit and schedules a debounced autosave. */
     markChanged() {
       dispatch({ type: 'edit' });
     },
 
-    /** True when `text` differs from what is known to be saved, or a file error stands. */
     isDirtyText(text: string): boolean {
       return Boolean(state.problem) || state.savedText === null || text !== state.savedText;
     },
 
-    /**
-     * Cancels pending timers and returns the current document snapshot for an immediate
-     * shell flush. `seal: true` (the window is closing) seals the machine: no timer or write
-     * starts after it.
-     */
     prepareFlush({ seal = false }: { seal?: boolean } = {}): FlushedText {
       const { result } = dispatch({ type: 'prepareFlush', snapshot: readSnapshot(), seal });
 
@@ -497,17 +467,14 @@ export function createAutosaveController({
       return result;
     },
 
-    /** Applies the shell's acknowledgement after a flush completes (focus loss, sleep). */
     applyFlushed(outcome: AutosaveOutcome | null | undefined) {
       dispatch({ type: 'flushed', outcome });
     },
 
-    /** Applies a successful explicit Save / Save As. */
     applyManualSave(text: string, rev: number) {
       dispatch({ type: 'manualSave', text, rev });
     },
 
-    /** Writes now. Resolves to the write's outcome, or `{ status }` if none was needed. */
     runNow(): Promise<AutosaveResult> {
       return dispatch({ type: 'run', snapshot: snapshotFor() }).done;
     },

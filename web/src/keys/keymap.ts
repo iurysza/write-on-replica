@@ -13,37 +13,29 @@ import type { Chord } from '../types/keys.ts';
 import { isJsonObject } from '../types/json.ts';
 import type { Incoming, JsonValue } from '../types/json.ts';
 
-/** One mode's keys, built from the defaults and the person's own. */
 interface ModeTable {
   byKeys: Map<Chord, string>;
   byCommand: Map<string, Chord[]>;
   starts: Map<Chord, Set<string>>;
 }
 
-/** The start of a longer key, in the mode it was pressed in. */
 type Prefix = { kind: 'idle' } | { kind: 'prefix'; chord: Chord; mode: string };
 
-/** What a press in a mode comes to: a command, the start of a longer key, or nothing. */
 export type FeedResult = { command: string } | { pending: Chord } | null;
 
-/** Default keys for commands in a mode: one key or a list of them, by command. */
 export type Bindings = Record<string, Chord | readonly Chord[]>;
 
 export const GLOBAL = 'global';
 
-/** Standard macOS app/window shortcuts owned by their own command only. */
-/** The command a reserved chord belongs to, and its name as the menu shows it. */
 export interface ReservedOwner {
   command: string;
   label: string;
 }
 
-/** Reserved owners by chord. */
 export interface ReservedOwners {
   readonly [chord: string]: ReservedOwner;
 }
 
-/** Menu names by command. */
 export interface CommandLabels {
   readonly [command: string]: string;
 }
@@ -55,7 +47,6 @@ export const RESERVED_OWNER: ReservedOwners = {
   'Cmd+M': { command: 'minimize', label: 'Minimize' },
 };
 
-/** Core global commands that cannot be left with no key by a hand edit. */
 export const MUST_KEEP_KEY: CommandLabels = {
   quit: 'Quit',
   close: 'Close',
@@ -69,9 +60,7 @@ export function createKeymap() {
   let fileEntries = new Map<string, Set<string>>(); // mode -> Set(command) present in the file (including ignored entries)
   let rowProblems = new Map<string, Map<string, string>>(); // mode -> Map(command -> plain problem string)
   let lastDialogProblems: string[] = [];
-  let tables = new Map<string, ModeTable>(); // mode -> { byKeys, byCommand, starts }
-  // The start of a longer key, in the mode it was pressed in: { kind: 'idle' } or
-  // { kind: 'prefix', chord, mode }. A press in another mode never continues it.
+  let tables = new Map<string, ModeTable>();
   let prefix: Prefix = { kind: 'idle' };
 
   function build(): void {
@@ -89,7 +78,7 @@ export function createKeymap() {
 
       for (const [command, keys] of defaults.get(mode) ?? []) if (!mine.has(command)) claim(command, keys);
       const byCommand = new Map<string, Chord[]>();
-      const starts = new Map<Chord, Set<string>>(); // prefix -> Set(command)
+      const starts = new Map<Chord, Set<string>>();
 
       for (const [key, command] of byKeys) {
         byCommand.set(command, [...(byCommand.get(command) ?? []), key]);
@@ -113,11 +102,6 @@ export function createKeymap() {
   const places = (mode: string): ModeTable[] => (mode === GLOBAL ? [GLOBAL] : [mode, GLOBAL]).map((name) => tables.get(name)).filter((table): table is ModeTable => Boolean(table));
 
   return {
-    /**
-     * Gives commands their default keys in a mode: `{ command: ['Ctrl+B', 'Cmd+B'] }`.
-     * A command with no keys is named with `[]`, so that it is known and can be given some.
-     * Throws if a key is misspelled: a default is the app's own, and has to be right.
-     */
     addDefaults(mode: string, bindings: Bindings): void {
       let table = defaults.get(mode);
 
@@ -208,7 +192,6 @@ export function createKeymap() {
             continue;
           }
 
-          // With nothing usable written for it, the command keeps the keys it had.
           if (keys.length || !written.length) table.set(command, keys);
         }
 
@@ -241,10 +224,6 @@ export function createKeymap() {
       return [...problems, ...guardProblems];
     },
 
-    /**
-     * The next key pressed, in a mode. Answers `{ command }` when that completes a key,
-     * `{ pending }` when it is the start of a longer one, and null when it is nothing.
-     */
     feed(mode: string, chord: Chord): FeedResult {
       const tries = prefix.kind === 'prefix' && prefix.mode === mode ? [`${prefix.chord} ${chord}`, chord] : [chord];
       prefix = { kind: 'idle' };
@@ -266,17 +245,14 @@ export function createKeymap() {
       return null;
     },
 
-    /** Forgets the start of a longer key. */
     reset(): void {
       prefix = { kind: 'idle' };
     },
 
-    /** The keys pressed so far toward a longer one, or ''. */
     get pending(): string {
       return prefix.kind === 'prefix' ? prefix.chord : '';
     },
 
-    /** The command bound to the exact `keys` sequence in `mode` (or global), or null. */
     commandFor(mode: string, keys: Chord): string | null {
       for (const { byKeys } of places(mode)) {
         const command = byKeys.get(keys);
@@ -287,7 +263,6 @@ export function createKeymap() {
       return null;
     },
 
-    /** Commands in `mode` (or global) whose binding starts with `prefix`. */
     completions(mode: string, prefix: Chord): string[] {
       const found = new Set<string>();
 
@@ -298,57 +273,46 @@ export function createKeymap() {
       return [...found];
     },
 
-    /** The keys a command has in a mode, its own first and then those it has in every mode. */
     keysFor(command: string, mode: string = GLOBAL): Chord[] {
       return places(mode).flatMap(({ byCommand }) => byCommand.get(command) ?? []);
     },
 
-    /** The keys a command has in one mode table alone, without falling through to global. */
     keysIn(mode: string, command: string): Chord[] {
       return [...(tables.get(mode)?.byCommand.get(command) ?? [])];
     },
 
-    /** The default keys a command has in one mode. */
     defaultsFor(command: string, mode: string = GLOBAL): Chord[] {
       return [...(defaults.get(mode)?.get(command) ?? [])];
     },
 
-    /** Whether the person's file names this command in this mode (and it was applied). */
     isOverridden(mode: string, command: string): boolean {
       return Boolean(own.get(mode)?.has(command));
     },
 
-    /** Whether the person's file explicitly contains an entry for this command (even if ignored). */
     hasFileEntry(mode: string, command: string): boolean {
       return Boolean(fileEntries.get(mode)?.has(command));
     },
 
-    /** Plain problem sentence for a row rejected by the read guard, or null. */
     rowProblem(mode: string, command: string): string | null {
       return rowProblems.get(mode)?.get(command) ?? null;
     },
 
-    /** Non-guard problems from the last configure() call (for the shell's alert dialog). */
     dialogProblems(): string[] {
       return [...lastDialogProblems];
     },
 
-    /** Every command with defaults in `mode`, in registration order. */
     defaultCommands(mode: string = GLOBAL): string[] {
       return [...(defaults.get(mode)?.keys() ?? [])];
     },
 
-    /** Every command that has, or could have, keys. */
     commands(): string[] {
       return [...new Set([...defaults.values(), ...own.values()].flatMap((table) => [...table.keys()]))];
     },
 
-    /** The modes there are keys for, `global` among them. */
     modes(): string[] {
       return [...tables.keys()];
     },
   };
 }
 
-/** The keymap createKeymap gives. */
 export type Keymap = ReturnType<typeof createKeymap>;

@@ -1,19 +1,3 @@
-// Printable keys held back while a typing mode waits to see whether they start a longer
-// key of the person's (e.g. `j k` in insert). Pure: the page's side (the timer, writing the
-// text, telling who shows the pending key) is done by features/shortcuts.js from the effects.
-//
-// State: { kind: 'idle' } | { kind: 'holding', text, selection }
-//
-// Events:
-//   { type: 'hold', ch, selection }    a printable press starts a longer key
-//   { type: 'extend', ch }             a printable press goes on with it
-//   { type: 'flush', resetPending? }   write what is held (the key did not complete, focus moved, keys reloaded)
-//   { type: 'clear', resetPending? }   forget what is held (the command runs, a new document loaded)
-//   { type: 'timeout' }                the wait ran out: write what is held and forget the prefix
-//
-// Effects, in the order to run them:
-//   { type: 'cancelTimer' } · { type: 'startTimer' } · { type: 'resetPending' } · { type: 'write', text, selection }
-
 import type { HeldKeysEffect, HeldKeysEvent, HeldKeysState } from '../types/machines.ts';
 
 type Holding = Extract<HeldKeysState, { kind: 'holding' }>;

@@ -1,20 +1,15 @@
-// Pure catalog filtering, fuzzy/prefix search, ranking, and recency for the Cmd+P Command Palette.
-// Nothing here touches the DOM: features/palette.js drives the modal from these functions.
-
 import { GLOBAL } from './keymap.ts';
 import { formatKeyBadge } from './lab.ts';
 import type { CatalogItem, Chord, PaletteExtra, PaletteItem, RankedPaletteItem } from '../types/keys.ts';
 import { isString } from '../types/json.ts';
 import type { Incoming } from '../types/json.ts';
 
-/** A match of a query in a text: its tier (higher is better), its score, and the matched indices. */
 export interface TextMatch {
   tier: number;
   score: number;
   indices: number[];
 }
 
-/** How well one palette item matches a query, and which label characters matched. */
 export interface ItemScore {
   score: number;
   indices: number[];
@@ -32,14 +27,10 @@ export interface BuildPaletteOptions {
   extra?: ReadonlyArray<PaletteExtra | null | undefined>;
 }
 
-/** The parts of a palette item the search reads. */
 type Searchable = Pick<PaletteItem, 'label' | 'command' | 'group' | 'allKeys'>;
 
-/** Global commands that are internal editing/launcher keys rather than palette actions. */
 export const EXCLUDED_COMMANDS = new Set(['palette', 'text.tab', 'text.tabBack']);
 
-/** Human-readable labels for contextual Lab walk-through actions when enabled. */
-/** Palette labels, by command. */
 export interface CommandPaletteLabels {
   readonly [command: string]: string;
 }
@@ -55,7 +46,6 @@ export const LAB_WALK_LABELS: CommandPaletteLabels = {
 
 const SEPARATOR = /[\s.\-:/+,()]/;
 
-/** Whether `entry` from `buildCatalog` belongs in the Command Palette. */
 export function isPaletteCommand(entry: CatalogItem | null | undefined): entry is CatalogItem {
   if (!entry || entry.mode !== GLOBAL) return false;
 
@@ -81,7 +71,6 @@ export function buildPaletteItems({ catalog, can = () => true, keyLabel = null, 
     if (seen.has(entry.command)) continue;
     const enabled = entry.native ? true : Boolean(can(entry.command));
 
-    // Contextual Lab pass actions only appear while their pass is active.
     if (entry.command.startsWith('lab.') && !enabled) continue;
     seen.add(entry.command);
     const activeKey = keyLabel ? (keyLabel(entry.command) ?? '') : (entry.keys?.[0] ?? '');
@@ -138,17 +127,12 @@ function rangeIndices(start: number, length: number): number[] {
   return out;
 }
 
-/**
- * Optimal subsequence match using DP so word-boundary and consecutive runs win over
- * scattered greedy matches (e.g. "md" picks M-d in "Markdown").
- */
 function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatch | null {
   const m = compact.length;
   const n = lower.length;
 
   if (m === 0 || m > n) return null;
 
-  // Quick existence check before allocating DP tables.
   let qi = 0;
 
   for (let j = 0; j < n && qi < m; j += 1) {
@@ -224,10 +208,6 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
   };
 }
 
-/**
- * Matches `query` against `text` with clear tier separation:
- * 4: prefix > 3: word-boundary prefix > 2: contiguous substring > 1: fuzzy subsequence.
- */
 export function matchText(text: Incoming, query: string | null | undefined, { allowSubstring = true, allowFuzzy = true }: MatchTextOptions = {}): TextMatch | null {
   if (!isString(text) || !text) return null;
   const q = (query ?? '').trim().toLowerCase();
@@ -244,7 +224,6 @@ export function matchText(text: Incoming, query: string | null | undefined, { al
     };
   }
 
-  // Word-boundary prefix (earliest boundary match wins).
   let searchFrom = 0;
 
   while (searchFrom <= lower.length - q.length) {
@@ -290,7 +269,6 @@ function matchKeyList(allKeys: readonly Chord[] | null | undefined, query: strin
   for (const key of allKeys ?? []) {
     for (const form of [key, formatKeyBadge(key)]) {
       if (!form) continue;
-      // Only prefix / word-boundary matches on keys so "md" never falsely matches "Cmd+B".
       const hit = matchText(form, query, { allowSubstring: false, allowFuzzy: false });
 
       if (hit && (!best || hit.score > best.score)) best = hit;
@@ -324,7 +302,6 @@ function scoreSingleQuery(item: Searchable, q: string): ItemScore | null {
   };
 }
 
-/** Scores one palette item against `query` (including multi-word token queries). */
 export function scoreItem(item: Searchable, query: string | null | undefined): ItemScore | null {
   const q = (query ?? '').trim();
 
@@ -357,11 +334,6 @@ export function scoreItem(item: Searchable, query: string | null | undefined): I
   };
 }
 
-/**
- * Filters and ranks palette items for `query`.
- * - Empty query: runnable items first (MRU recency first, then catalog order), disabled items at the bottom.
- * - Non-empty query: runnable items first, ranked by match score (with gentle MRU tiebreaker), then disabled items.
- */
 export function filterPaletteItems(items: readonly PaletteItem[], query: string | null | undefined, { recent = [] }: { recent?: readonly string[] } = {}): RankedPaletteItem[] {
   const q = (query ?? '').trim();
   const recentRank = new Map(recent.map((command, index) => [command, index]));
@@ -409,7 +381,6 @@ export function filterPaletteItems(items: readonly PaletteItem[], query: string 
   return matched.map(({ _score, ...rest }) => rest);
 }
 
-/** Records a command at the head of the session MRU list. */
 export function recordRecent(recent: readonly string[], command: string | null | undefined, limit = 8): string[] {
   if (!command) return [...recent];
 

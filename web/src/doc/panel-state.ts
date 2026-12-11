@@ -58,7 +58,6 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
     case 'before':
       return state.kind === 'closed' ? none(state) : none({ ...state, before: event.before });
     case 'draft':
-      // The asking row is the empty row: while asking, it cannot be added or taken away.
       return state.kind === 'browsing' ? none({ ...state, draft: Boolean(event.draft) }) : none(state);
     case 'ask':
       if (state.kind !== 'browsing') return none(state);
@@ -69,17 +68,10 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
     case 'finish':
       return state.kind === 'asking' ? { state: browsing(state, { draft: false }), effects: [{ type: 'commit' }] } : none(state);
     case 'fail':
-      // Only the asking row can fail. Once the panel has left asking, a late failure
-      // belongs to nothing on screen and changes nothing (B1).
       return state.kind === 'asking' ? { state: browsing(state, { draft: true }), effects: [{ type: 'failed', reason: event.reason }] } : none(state);
     case 'cancel':
-      // Called off from outside (another target, the context changed): the row waits empty.
       return state.kind === 'asking' ? { state: browsing(state, { draft: true }), effects: offAI } : none(state);
     case 'travel':
-      // An undo or redo while asking: the asking row's footing is gone. The AI is called
-      // off before the rows are brought in line with the document (B1). `draft` says
-      // whether the empty row is still there after the step (a row step taken back has
-      // taken it away).
       if (state.kind === 'asking') return { state: browsing(state, { draft: event.draft ?? true }), effects: offAI };
 
       if (state.kind === 'browsing' && event.draft !== undefined) return none({ ...state, draft: event.draft });
@@ -94,7 +86,6 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
   }
 }
 
-/** Throws if `state` is not one the panel can be in. */
 export function checkPanelState(state: PanelState | null | undefined): void {
   const kind = state?.kind;
 
@@ -116,7 +107,6 @@ export function checkPanelState(state: PanelState | null | undefined): void {
 
       return;
     case undefined:
-      // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.
       throw new Error('panel: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.
@@ -126,5 +116,4 @@ export function checkPanelState(state: PanelState | null | undefined): void {
   }
 }
 
-/** Whether the empty row is showing (the asking row is one). */
 export const hasDraftRow = (state: PanelState): boolean => state.kind === 'asking' || (state.kind === 'browsing' && state.draft);

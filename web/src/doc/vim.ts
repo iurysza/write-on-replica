@@ -17,7 +17,6 @@ import {
 } from './blocks.ts';
 import type { Pos, Run, Block, Groups, VariantGroup } from '../types/doc.ts';
 
-/** One grapheme cluster of a text and where it sits, in UTF-16 code units. */
 export interface Grapheme {
   start: number;
   end: number;
@@ -26,7 +25,6 @@ export interface Grapheme {
 
 export type CharClass = 'space' | 'word' | 'punct';
 
-/** The motions `applyMotion` and `operatorRange` know; anything else leaves the caret put. */
 export type VimMotion =
   | 'left'
   | 'right'
@@ -43,7 +41,6 @@ export type VimMotion =
 
 export type VimOperatorKey = 'd' | 'c' | 'y';
 
-/** What an operator acts on: half-open characters, or whole lines `from..to` inclusive. */
 export type VimRange = { kind: 'char'; start: Pos; end: Pos } | { kind: 'line'; from: number; to: number };
 
 /** A yanked or deleted stretch. Linewise registers also keep the blocks and their groups. */
@@ -55,7 +52,6 @@ export interface VimRegister {
   groups?: Groups;
 }
 
-/** A measured grapheme box of one block, as the view reads it. */
 export interface VisualBox {
   offset: number;
   top: number;
@@ -70,7 +66,6 @@ export interface VisualItem {
   width: number;
 }
 
-/** One visual (wrapped) line of a block. `left` is set by the view for empty lines. */
 export interface VisualLine {
   top?: number;
   height?: number;
@@ -89,38 +84,32 @@ interface EditOptions {
   groups?: Groups | null;
 }
 
-/** An edit's new blocks and caret, and what it put in the register. */
 export interface VimEdit {
   blocks: Block[];
   caret: Pos;
   register: VimRegister | null;
 }
 
-/** Where a motion lands, and the column later vertical moves aim for. */
 export interface MotionTarget {
   pos: Pos;
   goalCol: number;
 }
 
-/** Where a vertical move through wrapped lines lands, and the x it aims for. */
 export interface VisualMotionTarget {
   pos: Pos;
   goalX: number;
 }
 
-/** The two ends of a range, for showing it as a selection. */
 export interface PosSpan {
   start: Pos;
   end: Pos;
 }
 
-/** Blocks after an edit that adds lines, and where the caret goes. */
 export interface PlacedBlocks {
   blocks: Block[];
   caret: Pos;
 }
 
-/** A paste's blocks and caret, and the variant groups when a linewise paste carried some. */
 export interface PutResult extends PlacedBlocks {
   groups?: Groups;
 }
@@ -131,7 +120,6 @@ const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const WORD = /^[\p{L}\p{N}_]/u;
 const SPACE = /^\s+$/;
 
-/** Grapheme segments of `text`: `[{ start, end, text }, ...]`. */
 export function graphemes(text: string): Grapheme[] {
   if (!text) return [];
   const out: Grapheme[] = [];
@@ -143,7 +131,6 @@ export function graphemes(text: string): Grapheme[] {
   return out;
 }
 
-/** Index of the grapheme containing `offset`, clamped to `0 .. segs.length - 1`. */
 function graphemeIndexAt(segs: Grapheme[], offset: number): number {
   if (!segs.length || offset <= 0) return 0;
 
@@ -154,7 +141,6 @@ function graphemeIndexAt(segs: Grapheme[], offset: number): number {
   return 0;
 }
 
-/** UTF-16 offset `steps` graphemes after `offset`, clamped to `text.length`. */
 export function nextGraphemeOffset(text: string, offset: number, steps = 1): number {
   const segs = graphemes(text);
 
@@ -167,7 +153,6 @@ export function nextGraphemeOffset(text: string, offset: number, steps = 1): num
   return next >= segs.length ? text.length : segs[next].start;
 }
 
-/** UTF-16 offset `steps` graphemes before `offset`, clamped to `0`. */
 export function prevGraphemeOffset(text: string, offset: number, steps = 1): number {
   const segs = graphemes(text);
 
@@ -176,7 +161,6 @@ export function prevGraphemeOffset(text: string, offset: number, steps = 1): num
 
   if (offset >= text.length) return segs[Math.max(0, segs.length - n)].start;
   const idx = graphemeIndexAt(segs, offset);
-  // If offset sat mid-grapheme, the first step snaps to that grapheme's start.
   const target = segs[idx].start < offset ? idx - (n - 1) : idx - n;
 
   return segs[Math.max(0, target)].start;
@@ -198,7 +182,6 @@ export function charClass(grapheme: string | undefined): CharClass {
   return 'punct';
 }
 
-/** UTF-16 offset of the first non-whitespace grapheme in `text`, or 0 if blank/all spaces. */
 export function firstNonBlank(text: string): number {
   for (const seg of graphemes(text)) {
     if (charClass(seg.text) !== 'space') return seg.start;
@@ -207,7 +190,6 @@ export function firstNonBlank(text: string): number {
   return 0;
 }
 
-/** Clamps a position into normal-mode bounds on a grapheme start (0 on empty lines). */
 export function clampNormal(blocks: Block[], pos: Pos): Pos {
   if (!blocks.length) return { block: 0, offset: 0 };
   const block = clamp(pos.block, 0, blocks.length - 1);
@@ -218,7 +200,6 @@ export function clampNormal(blocks: Block[], pos: Pos): Pos {
   return { block, offset: segs[graphemeIndexAt(segs, pos.offset)].start };
 }
 
-/** Clamps a position into insert-mode bounds on a grapheme boundary: 0..len. */
 export function clampInsert(blocks: Block[], pos: Pos): Pos {
   if (!blocks.length) return { block: 0, offset: 0 };
   const block = clamp(pos.block, 0, blocks.length - 1);
@@ -254,8 +235,6 @@ function offsetAtCol(text: string, col: number): number {
 
   return segs[clamp(col, 0, segs.length - 1)].start;
 }
-
-// --- single-step word helpers (grapheme-based) ---------------------------------------------
 
 function stepWordForward(blocks: Block[], pos: Pos): WordStep {
   const text = textOf(blocks[pos.block]);
@@ -362,14 +341,6 @@ function stepWordEnd(blocks: Block[], pos: Pos): Pos {
   return { block, offset: segs[i].start };
 }
 
-// --- motions -------------------------------------------------------------------------------
-
-/**
- * Computes the destination of a normal-mode motion.
- * `count` is null when the user typed no explicit count (matters for `G` vs `3G`, `gg` vs `3gg`).
- * `goalCol` is a grapheme column index (or `Infinity` after `$`).
- * Returns `{ pos, goalCol }`.
- */
 export function applyMotion(
   blocks: Block[],
   pos: Pos,
@@ -470,10 +441,6 @@ export function applyMotion(
   }
 }
 
-/**
- * Groups measured grapheme boxes `{ offset, top, height, left, width }` of one block into
- * top-to-bottom visual (wrapped) lines. An empty list yields one empty visual line.
- */
 export function groupVisualLines(items: VisualBox[] | null | undefined): VisualLine[] {
   if (!items || !items.length) return [{ items: [] }];
   const lines: { top: number; height: number; items: VisualItem[] }[] = [];
@@ -492,7 +459,6 @@ export function groupVisualLines(items: VisualBox[] | null | undefined): VisualL
   return lines;
 }
 
-/** Picks the grapheme offset on a visual line whose horizontal center is closest to `targetX`. */
 export function pickVisualLineOffset(line: VisualLine | null | undefined, targetX: number): number {
   const items = line?.items;
 
@@ -515,12 +481,6 @@ export function pickVisualLineOffset(line: VisualLine | null | undefined, target
   return best.offset;
 }
 
-/**
- * Steps vertically by `count` visual (wrapped) lines in `motion` ('down' or 'up'), using
- * `measure(blockIndex)` to read a block's visual lines on demand. Keeps `goalX` across
- * wrapped lines and steps cleanly across paragraph boundaries at the top/bottom visual line.
- * Returns `{ pos, goalX }`.
- */
 export function applyVisualVerticalMotion(
   blocks: Block[],
   pos: Pos,
@@ -615,13 +575,6 @@ export function applyVisualVerticalMotion(
   return { pos: clampNormal(blocks, { block: blockIdx, offset }), goalX: wantX };
 }
 
-/**
- * Computes the range an operator (`'d'`, `'c'`, `'y'`) acts on for `motion`.
- * Returns:
- *   - `{ kind: 'char', start, end }` (half-open `[start, end)` on grapheme boundaries)
- *   - `{ kind: 'line', from, to }` (inclusive block indices `from..to`)
- *   - `null` when the range is empty (no-op)
- */
 export function operatorRange(
   blocks: Block[],
   pos: Pos,
@@ -634,7 +587,6 @@ export function operatorRange(
   const lastBlock = Math.max(0, blocks.length - 1);
   const fromText = textOf(blocks[from.block]);
 
-  // Linewise motions
   if (motion === 'down') {
     const to = Math.min(lastBlock, from.block + n);
 
@@ -659,7 +611,6 @@ export function operatorRange(
     return { kind: 'line', from: Math.min(from.block, target), to: Math.max(from.block, target) };
   }
 
-  // Characterwise motions
   if (motion === 'left') {
     if (from.offset === 0) return null;
 
@@ -789,13 +740,6 @@ export function operatorRange(
   return null;
 }
 
-// --- visual mode ---------------------------------------------------------------------------
-
-/**
- * What a visual selection covers, in the shape `operatorRange` gives: from `anchor` (where
- * `v` or `V` was pressed) to `cursor`, in either order. Charwise it includes the grapheme
- * under whichever of the two comes last; linewise it is whole lines.
- */
 export function visualRange(blocks: Block[], anchor: Pos, cursor: Pos, linewise = false): VimRange {
   const a = clampNormal(blocks, anchor);
   const c = clampNormal(blocks, cursor);
@@ -807,14 +751,11 @@ export function visualRange(blocks: Block[], anchor: Pos, cursor: Pos, linewise 
   return { kind: 'char', start, end: { block: last.block, offset: text.length ? nextGraphemeOffset(text, last.offset, 1) : 0 } };
 }
 
-/** The `{ start, end }` positions a resolved range spans, for showing it as a selection. */
 export function rangeSpan(blocks: Block[], range: VimRange): PosSpan {
   if (range.kind === 'line') return { start: { block: range.from, offset: 0 }, end: { block: range.to, offset: lengthOf(blocks[range.to]) } };
 
   return { start: range.start, end: range.end };
 }
-
-// --- edits & register ----------------------------------------------------------------------
 
 function cloneGroup(group: VariantGroup): VariantGroup {
   const copy: VariantGroup = { scope: group.scope, variants: [...group.variants], active: group.active };
@@ -860,7 +801,6 @@ function linesOf(blocks: Block[], from: number, to: number, groups: Groups | nul
   return { text: texts.join('\n'), runs, blocks: savedBlocks, groups: savedGroups, linewise: true };
 }
 
-/** Yanks a resolved `operatorRange` without modifying the document. */
 export function yankRange(blocks: Block[], range: VimRange | null, { groups = null }: { groups?: Groups | null } = {}): VimRegister | null {
   if (!range) return null;
 
@@ -873,7 +813,6 @@ export function yankRange(blocks: Block[], range: VimRange | null, { groups = nu
   };
 }
 
-/** Deletes (or prepares to change) whole lines `from..to` inclusive. */
 export function deleteLines(blocks: Block[], from: number, to: number, { forChange = false, groups = null }: EditOptions = {}): VimEdit {
   const start = clamp(from, 0, blocks.length - 1);
   const end = clamp(to, start, blocks.length - 1);
@@ -900,7 +839,6 @@ export function deleteLines(blocks: Block[], from: number, to: number, { forChan
   };
 }
 
-/** Deletes (or prepares to change) a resolved `operatorRange`. */
 export function deleteMotionRange(blocks: Block[], range: VimRange | null, { forChange = false, groups = null }: EditOptions = {}): VimEdit | null {
   if (!range) return null;
 
@@ -912,7 +850,6 @@ export function deleteMotionRange(blocks: Block[], range: VimRange | null, { for
   return { blocks: cut.blocks, caret, register };
 }
 
-/** `x`: deletes up to `count` graphemes starting at `pos` on the current line. */
 export function deleteChars(blocks: Block[], pos: Pos, count = 1): VimEdit | null {
   const from = clampNormal(blocks, pos);
   const text = textOf(blocks[from.block]);
@@ -927,11 +864,6 @@ function makePlainBlocks(lines: Run[][]): Block[] {
   return lines.map((runs) => (runs.length ? { kind: 'p', runs: runs.map((r) => ({ ...r })) } : { kind: 'blank', runs: [] }));
 }
 
-/**
- * Rebuilds a saved block for linewise paste: restores its alternative groups when those ids
- * are no longer in the document (e.g. `dd` then `p` moving a line), and strips group ids
- * when duplicating (`yy p` or pasting a second time) while keeping heading, ghost and style.
- */
 function materializeLineBlock(saved: Block, savedGroups: Groups | undefined, activeGroups: Groups | null): Block {
   const copy = cloneBlock(saved);
 
@@ -961,9 +893,6 @@ function materializeLineBlock(saved: Block, savedGroups: Groups | undefined, act
   return copy;
 }
 
-/**
- * `p` / `P`: pastes `register` after (`before: false`) or before (`before: true`) `pos`, `count` times.
- */
 export function putRegister(
   blocks: Block[],
   pos: Pos,
@@ -1016,7 +945,6 @@ export function putRegister(
   return { blocks: next, caret: clampNormal(next, land) };
 }
 
-/** `o`: opens a new blank line below `pos.block`, leaving `blocks[pos.block]` intact. */
 export function openLineBelow(blocks: Block[], pos: Pos): PlacedBlocks {
   const from = clampNormal(blocks, pos);
 
@@ -1026,7 +954,6 @@ export function openLineBelow(blocks: Block[], pos: Pos): PlacedBlocks {
   };
 }
 
-/** `O`: opens a new blank line above `pos.block`, leaving `blocks[pos.block]` intact. */
 export function openLineAbove(blocks: Block[], pos: Pos): PlacedBlocks {
   const from = clampNormal(blocks, pos);
 

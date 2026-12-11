@@ -1,19 +1,8 @@
-// What an alternatives command acts on (design spec 5.1 and 6.5).
-//
-// With nothing selected it is the word at the caret; with a selection, the selection,
-// read as a word, a sentence or a paragraph. Groups do not nest, so wherever a group
-// already stands the answer is that group: a caret in it or at its edge, a selection
-// inside it. A selection that only cuts into a group grows to take all of it; making a
-// group of that would dissolve the smaller one.
-//
-// A target is { vid, scope, block, start, end, text }; `vid` is null until it is a group.
-
 import { textOf, locateGroup, expandToGroups } from './blocks.ts';
 import { wordAt, sentenceAt, scopeOfSelection } from './text.ts';
 import { SCOPES } from './model.ts';
 import type { Block, Groups, Pos, Range, Scope } from '../types/doc.ts';
 
-/** What an alternatives command acts on; `vid` is null until it is a group. */
 export interface Target {
   vid: string | null;
   scope: Scope;
@@ -30,7 +19,6 @@ export interface TargetSelection {
   collapsed?: boolean;
 }
 
-/** The inline group whose text contains `offset` or ends or begins there. */
 function inlineGroupAt(block: Block, groups: Groups, offset: number): string | null {
   let at = 0;
 
@@ -44,7 +32,6 @@ function inlineGroupAt(block: Block, groups: Groups, offset: number): string | n
   return null;
 }
 
-/** The inline group that occupies exactly `start`..`end`. */
 function inlineGroupOver(block: Block, groups: Groups, start: number, end: number): string | null {
   let at = 0;
   let found: string | null = null;
@@ -104,7 +91,6 @@ export function resolveTarget(
     const grown = expandToGroups(block, around.start, around.end);
     const vid = inlineGroupOver(block, groups, grown.start, grown.end);
 
-    // A group there already is the target unless something larger was asked for.
     if (vid && SCOPES.indexOf(groups[vid].scope) >= SCOPES.indexOf(scope)) return existing(vid);
 
     return fresh(scope, grown.start, grown.end);
@@ -135,7 +121,6 @@ export function resolveTarget(
 
 const isMultiVariant = (groups: Groups, vid: string | null | undefined): vid is string => Boolean(vid && groups[vid] && groups[vid].variants.length > 1);
 
-/** The group a caret is on, or null. */
 export function groupAtCaret(
   blocks: Block[],
   groups: Groups,
@@ -162,15 +147,6 @@ export function groupAtCaret(
   return null;
 }
 
-/**
- * The multi-variant group a visual selection acts on, or null.
- *
- * An exact single-block match (`inlineGroupOver` or whole paragraph group) always returns
- * that group. Otherwise collects all distinct multi-variant groups (`variants.length > 1`)
- * intersecting `span` (paragraph `block.vid` on covered blocks and inline `run.vid`
- * overlapping the span): returns the group when exactly one intersects, and null when none
- * or two or more overlap (requiring exact full-text selection to disambiguate).
- */
 export function groupForSelection(blocks: Block[], groups: Groups, span: Range | null, cursor: Pos | null = null): string | null {
   if (!span || !span.start || !span.end || !blocks.length) return null;
   let { start, end } = span;

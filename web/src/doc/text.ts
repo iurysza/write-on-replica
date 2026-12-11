@@ -1,40 +1,25 @@
-// Plain-text helpers: counting, finding the word or sentence at a position, and a/an.
-// Everything here works on the text of one paragraph and knows nothing about the DOM.
-
 import type { Scope } from '../types/doc.ts';
 
-/** A stretch of one paragraph's text, by offsets. */
 export interface TextSpan {
   start: number;
   end: number;
 }
 
-// --- counting ---------------------------------------------------------------------------
-
-/** Whitespace-separated tokens, as the word count in the clips reads. */
 export function countWords(text: string): number {
   const trimmed = text.trim();
 
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
-/** Characters with spaces included. */
 export function countChars(text: string): number {
   return text.length;
 }
-
-// --- words ------------------------------------------------------------------------------
 
 // Letters, digits and combining marks, with apostrophes and hyphens allowed between them:
 // "don’t", "trade-offs". Matching whole words with a regular expression (rather than
 // walking code units) is what keeps surrogate pairs intact.
 const WORD = /[\p{L}\p{N}\p{M}]+(?:['’-][\p{L}\p{N}\p{M}]+)*/gu;
 
-/**
- * The word touching `offset`. An offset just after a word belongs to that word, and so
- * does one separated from it only by punctuation, so a caret after "asked." or "word,"
- * still targets the word. Whitespace is never crossed.
- */
 export function wordAt(text: string, offset: number): TextSpan | null {
   let reach = offset;
 
@@ -54,14 +39,9 @@ export function wordAt(text: string, offset: number): TextSpan | null {
   return null;
 }
 
-// --- sentences --------------------------------------------------------------------------
-
-// A sentence can end at . ! ? or …, plus any closing quotes or brackets, when what follows
-// is whitespace and then something that can open a sentence.
 const TERMINATOR = /[.!?…]+["'”’)\]]*/gu;
 const OPENER = /^["'“‘([]*[\p{Lu}\p{N}]/u;
 
-// Words whose period is not the end of a sentence even before a capital.
 const ABBREVIATIONS = new Set([
   'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'vs', 'no', 'inc', 'ltd', 'co', 'fig', 'gen', 'gov', 'sen', 'rep', 'mt',
 ]);
@@ -73,17 +53,13 @@ function endsSentence(text: string, terminatorStart: number, terminator: string)
   if (!before) return true;
   const word = before[1];
 
-  if (/^\p{Lu}$/u.test(word)) return false; // an initial: "J. K. Rowling"
+  if (/^\p{Lu}$/u.test(word)) return false;
 
-  if (/\./.test(word)) return false; // "e.g." and "U.S." style
+  if (/\./.test(word)) return false;
 
   return !ABBREVIATIONS.has(word.toLowerCase());
 }
 
-/**
- * Sentence ranges within one paragraph. Ranges skip the whitespace between sentences and
- * together cover all other text.
- */
 export function sentences(text: string): TextSpan[] {
   const ranges: TextSpan[] = [];
   let start = text.search(/\S/);
@@ -98,8 +74,8 @@ export function sentences(text: string): TextSpan[] {
     const gap = /^\s+/.exec(rest);
 
     if (!gap) {
-      if (rest === '') break; // the terminator closes the paragraph
-      continue; // "3.5", "example.com", "e.g."
+      if (rest === '') break;
+      continue;
     }
 
     const next = rest.slice(gap[0].length);
@@ -119,7 +95,6 @@ export function sentences(text: string): TextSpan[] {
   return ranges;
 }
 
-/** The sentence under `offset`; in the gap between two sentences, the one on the left. */
 export function sentenceAt(text: string, offset: number): TextSpan | null {
   let found: TextSpan | null = null;
 
@@ -131,13 +106,6 @@ export function sentenceAt(text: string, offset: number): TextSpan | null {
   return found ?? sentences(text)[0] ?? null;
 }
 
-// --- scope of a selection ---------------------------------------------------------------
-
-/**
- * What kind of group a selection inside one paragraph would become. A whole paragraph of
- * several sentences is a paragraph; whole sentences (or a whole one-sentence paragraph,
- * such as a heading) are a sentence; anything else, short phrases included, is a word.
- */
 export function scopeOfSelection(text: string, start: number, end: number): Scope {
   const selected = text.slice(start, end);
   const lead = selected.length - selected.trimStart().length;
@@ -159,34 +127,24 @@ export function scopeOfSelection(text: string, start: number, end: number): Scop
   return startsOne && endsOne ? 'sentence' : 'word';
 }
 
-// --- a / an -----------------------------------------------------------------------------
-
-// Letters whose names begin with a vowel sound: "an FBI agent", "an MRI".
 const VOWEL_NAMED_LETTERS = new Set('AEFHILMNORSX');
 
-// A silent h.
 const SILENT_H = /^(hour|honest|honou?r|heir)/;
 
-// A vowel letter with a consonant sound: "a user", "a unicorn", "a European", "a one-off".
 const CONSONANT_SOUND = /^(uni(?![nmd])|us[aeiu]|ut[eio]|ur[aeio]|ubi|uk|eu|ewe|one\b|once\b)/;
 
-/**
- * "a" or "an" for the word or phrase that follows, judged by its first sound.
- */
 export function articleFor(phrase: string): 'a' | 'an' {
   const first = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/u.exec(phrase)?.[0];
 
   if (!first) return 'a';
 
   if (/^\d/.test(first)) {
-    // eight, eighty, eight hundred; eleven; eighteen
     return /^(8|11(?!\d)|18(?!\d))/.test(first) ? 'an' : 'a';
   }
 
   const letters = /^\p{L}+/u.exec(first)?.[0] ?? '';
 
   if (letters.length <= 5 && letters === letters.toUpperCase() && letters !== letters.toLowerCase() && (letters.length > 1 || first.length === 1)) {
-    // An initialism, read letter by letter.
     return VOWEL_NAMED_LETTERS.has(letters[0]) ? 'an' : 'a';
   }
 
@@ -199,11 +157,6 @@ export function articleFor(phrase: string): 'a' | 'an' {
   return /^[aeiou]/.test(lower) ? 'an' : 'a';
 }
 
-/**
- * `before` is the text right in front of a word group. If it ends with a standalone "a"
- * or "an" and a single space, the article is made to agree with `variant`, keeping its
- * capital. Anything else comes back unchanged.
- */
 export function fixArticle(before: string, variant: string): string {
   const match = /(^|[^\p{L}\p{N}'’])(an?|An?|AN)( )$/u.exec(before);
 

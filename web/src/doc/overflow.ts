@@ -1,10 +1,6 @@
-// Moving text between the page and the overflow (design spec 6.8). The overflow is plain
-// text: its paragraphs are lines, kept apart by blank lines. Nothing here touches the DOM.
-
 import { lengthOf, deleteRange, insertText, extractText } from './blocks.ts';
 import type { Block, Pos, Range } from '../types/doc.ts';
 
-/** Blocks after an edit, with where the caret lands. */
 export interface BlocksWithCaret {
   blocks: Block[];
   caret: Pos;
@@ -12,14 +8,8 @@ export interface BlocksWithCaret {
 
 const isBlank = (block: Block): boolean => block.runs.length === 0;
 
-/** Text as the overflow keeps it: no space around it, never more than one blank line. */
 const tidy = (text: string): string => text.replace(/\n{3,}/g, '\n\n').trim();
 
-/**
- * Takes away the block the removal emptied, and a blank line with it where two would
- * otherwise meet or one would be left at an end of the page, so the paragraphs around the
- * gap stay one blank line apart.
- */
 export function closeGap(blocks: Block[], index: number): BlocksWithCaret {
   if (blocks.length === 1) return { blocks: [{ kind: 'blank', runs: [] }], caret: { block: 0, offset: 0 } };
   const left = [...blocks.slice(0, index), ...blocks.slice(index + 1)];
@@ -34,11 +24,6 @@ export function closeGap(blocks: Block[], index: number): BlocksWithCaret {
   return { blocks: left, caret: { block: left.length - 1, offset: lengthOf(left[left.length - 1]) } };
 }
 
-/**
- * Stash: takes the selection out of the page, or with nothing selected the whole paragraph
- * at the caret, and adds it to the end of the overflow as a paragraph of its own. Marks
- * do not travel: a group is stashed as the words it was showing.
- */
 export function stash(
   blocks: Block[],
   overflow: string,
@@ -61,12 +46,6 @@ export function stash(
   return { blocks: left.blocks, overflow: kept ? `${kept}\n\n${tidy(text)}` : tidy(text), caret: left.caret };
 }
 
-/**
- * What Ctrl+Return in the overflow takes: the selection, or with nothing selected the
- * paragraph the caret is in. `start` and `end` are offsets into the overflow text. Returns
- * the text to move and what is left behind, or null on a blank line or where no words are
- * selected.
- */
 export function takeFromOverflow(overflow: string, start: number, end: number): { text: string; overflow: string } | null {
   let from = start;
   let to = end;
@@ -83,7 +62,6 @@ export function takeFromOverflow(overflow: string, start: number, end: number): 
   let before = overflow.slice(0, from);
   let after = overflow.slice(to);
 
-  // Where whole lines went, the paragraphs either side stay one blank line apart.
   if ((before === '' || before.endsWith('\n')) && (after === '' || after.startsWith('\n'))) {
     before = before.replace(/\n+$/, '');
     after = after.replace(/^\n+/, '');
@@ -94,10 +72,6 @@ export function takeFromOverflow(overflow: string, start: number, end: number): 
   return { text: tidy(text), overflow: before + after };
 }
 
-/**
- * Puts text into the page as a paste would: at `at`, or, where the page has had no caret,
- * at the end as a paragraph of its own. Returns the blocks and the caret after the text.
- */
 export function placeInPage(blocks: Block[], at: Pos | null | undefined, text: string): BlocksWithCaret {
   if (at) {
     const block = Math.min(Math.max(at.block, 0), blocks.length - 1);

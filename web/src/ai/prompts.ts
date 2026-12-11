@@ -8,13 +8,11 @@ import type { OfferedText } from '../doc/trim.ts';
 import type { Scope } from '../types/doc.ts';
 import type { JsonObject } from '../types/json.ts';
 
-/** One message of a conversation with the model. */
 export interface AIMessage {
   role: 'system' | 'user';
   content: string;
 }
 
-/** A JSON schema the answer must match, as the shell passes it on. */
 export type JSONSchema = JsonObject;
 
 export interface AIRequest {
@@ -67,8 +65,6 @@ export const TRIM_LEVELS: TrimLevel[] = [
 
 export const LAB_KINDS: LabKind[] = ['typos', 'weak', 'long', 'convoluted', 'tone', 'filler', 'trim'];
 
-// --- alternatives -------------------------------------------------------------------------
-
 const ALTERNATIVES_SYSTEM =
   'You help a writer try other ways to say something. Reply with the alternatives only: one per line, with no numbering, no bullets, no quotation marks and no commentary.';
 
@@ -86,10 +82,6 @@ function alreadyHave(existing: readonly string[]): string {
   return others.length ? `\nThe writer already has these, so do not repeat them:\n${others.map((v) => `- ${v}`).join('\n')}` : '';
 }
 
-/**
- * A request for alternatives to `paragraph.slice(start, end)`. `existing` is the variants
- * the group already holds, including the one showing.
- */
 export function alternativesRequest({ scope, paragraph, start, end, existing = [] }: AlternativesAsk): AlternativesRequest {
   const count = SUGGESTION_COUNTS[scope];
   const target = paragraph.slice(start, end);
@@ -150,8 +142,6 @@ export function alternativesRequest({ scope, paragraph, start, end, existing = [
   };
 }
 
-// --- the Lab ------------------------------------------------------------------------------
-
 const object = (properties: Record<string, JSONSchema>): JSONSchema => ({
   type: 'object',
   properties,
@@ -202,18 +192,6 @@ const THINKING = { trim: (words: number) => 2000 + 6 * words, mark: (words: numb
 const MOST_TOKENS = 32000;
 const room = (answer: number, thinking: number): number => Math.min(MOST_TOKENS, Math.max(600, answer) + thinking);
 
-/**
- * A request for one Lab pass over the document.
- *
- * A trim is one question whatever the level: of every sentence, what it could lose and how
- * much the piece needs it. How much is then cut is counted by the app (doc/trim.js), so
- * the one answer serves all four levels. Asked instead to cut to a number of words, a
- * model that reasons spends a minute or more on the arithmetic for each level, and on a
- * draft of any length comes back far short.
- *
- * `kind` is one of LAB_KINDS; `paragraphs` are [{ n, text }], the paragraphs offered to the
- * model, numbered.
- */
 export function labRequest(kind: LabKind, paragraphs: readonly OfferedText[]): LabRequest {
   const draft = numbered(paragraphs);
   const words = paragraphs.reduce((sum, p) => sum + countWords(p.text), 0);

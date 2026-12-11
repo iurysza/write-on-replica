@@ -18,7 +18,6 @@ import type { AnchorState, Block, ReviewAnchor, ReviewItem } from '../types/doc.
 import type { Incoming, JsonObject } from '../types/json.ts';
 import { isNumber, isString } from '../types/json.ts';
 
-/** Why `resolveAnchor` could not anchor a review item. */
 export type ResolveAnchorErrorCode =
   | 'invalid_block'
   | 'invalid_occurrence'
@@ -54,7 +53,6 @@ export type ApplySuggestionResult =
   | { ok: true; block: number; start: number; end: number }
   | { ok: false; code: ApplySuggestionErrorCode; error: string };
 
-/** The events `transitionReview` understands (see its comment for when each applies). */
 export type ReviewEvent =
   | { type: 'remap'; prevBlocks: Block[] | null | undefined; nextBlocks: Block[] | null | undefined }
   | { type: 'apply' }
@@ -67,7 +65,6 @@ export interface DiffSegment {
   text: string;
 }
 
-/** A place a quote occurs: `text` is the whole text of block `block`. */
 interface QuoteHit {
   block: number;
   start: number;
@@ -75,29 +72,24 @@ interface QuoteHit {
   text: string;
 }
 
-/** The context either side of a quote, as an anchor stores it. */
 interface QuoteContext {
   contextBefore: string;
   contextAfter: string;
 }
 
-/** How well a hit matches an anchor's context, and how far it is from where the anchor was. */
 interface ContextMatch {
   contextScore: number;
   blockDist: number;
   offsetDist: number;
 }
 
-/** Review items split for display: document-wide ones, and those anchored in the text. */
 export interface ReviewPartition {
   general: ReviewItem[];
   anchored: ReviewItem[];
 }
 
-/** A review item, or its anchor, as it may arrive from disk, IPC or a caller: typed or raw JSON. */
 type RawRecord<T> = T | JsonObject;
 
-// Sets of raw values so `isValidReview` can test fields from disk or IPC.
 const KINDS = new Set<Incoming>(['general', 'comment', 'suggestion']);
 const SCOPES = new Set<Incoming>(['document', 'paragraph', 'inline']);
 const STATUSES = new Set<Incoming>(['open', 'applied', 'resolved']);
@@ -120,19 +112,16 @@ export function contentHash(text: string | null | undefined): string {
 
 const isHash = (value: Incoming): value is string => isString(value) && /^[0-9a-f]{8}$/.test(value);
 
-/** The hash an anchor was made against: stored, or derived from its quote for older files. */
 export const expectedHashOf = (anchor: { contentHash?: string; quote?: string } | null | undefined): string => {
   const stored = anchor?.contentHash;
 
   return isHash(stored) ? stored : contentHash(anchor?.quote ?? '');
 };
 
-/** A fresh attached anchor whose hash always matches its quote. */
 function makeAnchor(block: number, start: number, end: number, quote: string, extra: Partial<ReviewAnchor> = {}): ReviewAnchor {
   return { block, start, end, quote, contentHash: contentHash(quote), ...extra };
 }
 
-/** Generates a short review item ID (`r` + 6 base-36 chars). */
 export function newReviewId(random: () => number = Math.random): string {
   return `r${newId(random).slice(0, 6)}`;
 }
@@ -142,7 +131,6 @@ export const isReviewId = (value: Incoming): value is string =>
 
 const isInteger = (value: Incoming): value is number => Number.isInteger(value);
 
-/** A non-array object: a typed record, or a JSON object read from outside. */
 function isRecord<T extends object>(value: Incoming | T): value is RawRecord<T> {
   return value !== null && value !== undefined && Object(value) === value && !Array.isArray(value);
 }
@@ -169,10 +157,8 @@ function previewAround(text: string, start: number, end: number): string {
   return `${lead}${text.slice(from, to)}${tail}`;
 }
 
-/** Validates a single review item loaded from disk or IPC. */
 export function isValidReview(value: Incoming | ReviewItem): value is ReviewItem {
   if (!isRecord(value)) return false;
-  // A non-array object from outside: narrow each field.
   const item = value;
 
   if (!isReviewId(item.id)) return false;
@@ -206,7 +192,6 @@ export function isValidReview(value: Incoming | ReviewItem): value is ReviewItem
   const rawAnchor = item.anchor;
 
   if (!isRecord(rawAnchor)) return false;
-  // Same as above: a non-array object whose fields are narrowed one by one.
   const a = rawAnchor;
 
   if (!isInteger(a.block) || a.block < 0) return false;
@@ -220,7 +205,6 @@ export function isValidReview(value: Incoming | ReviewItem): value is ReviewItem
   return true;
 }
 
-/** Returns a clean, canonical copy of a valid review item. */
 export function tidyReview(item: ReviewItem): ReviewItem {
   const clean: ReviewItem = {
     id: item.id,
@@ -261,7 +245,6 @@ export function tidyReview(item: ReviewItem): ReviewItem {
   return clean;
 }
 
-/** Filters and normalizes a list of reviews, dropping malformed entries and duplicate IDs. */
 export function tidyReviews(list: Incoming | readonly ReviewItem[]): ReviewItem[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
@@ -276,7 +259,6 @@ export function tidyReviews(list: Incoming | readonly ReviewItem[]): ReviewItem[
   return out;
 }
 
-/** Deep-clones a review array. */
 export function cloneReviews(list: ReviewItem[] | null | undefined): ReviewItem[] {
   if (!Array.isArray(list) || list.length === 0) return [];
 
@@ -289,10 +271,6 @@ export function cloneReviews(list: ReviewItem[] | null | undefined): ReviewItem[
   });
 }
 
-/**
- * Resolves a paragraph or inline quote anchor against `blocks`.
- * Returns `{ ok: true, scope, anchor }` or `{ ok: false, code, error, matches? }`.
- */
 export function resolveAnchor(
   blocks: Block[],
   { block = null, quote = null, occurrence = null }: ResolveAnchorOptions = {},
@@ -411,8 +389,6 @@ export function resolveAnchor(
   return { ok: true, scope: 'inline', anchor };
 }
 
-// --- anchor remapping on live edits ---------------------------------------------------------
-
 function commonSuffixLength(a: string, b: string): number {
   let n = 0;
   const max = Math.min(a.length, b.length);
@@ -475,8 +451,6 @@ function scoreContextMatch(
   };
 }
 
-// Shared characters on one side needed to call that side of the context a match: all of it,
-// or at least this many when the stored context is longer (edits near the quote are tolerated).
 const CONTEXT_MATCH_MIN = 8;
 
 function contextSideShared(hit: QuoteHit, anchor: ReviewAnchor): boolean {
@@ -490,12 +464,6 @@ function contextSideShared(hit: QuoteHit, anchor: ReviewAnchor): boolean {
   return beforeOk || afterOk;
 }
 
-/**
- * Whether `hit` is a place the anchor may re-attach to when it is not at its own spot (B7).
- * With stored context, one side of it must really match, not one shared space. With no
- * context (the quote was a whole paragraph), only a whole-paragraph match or the anchor's own
- * block will do, so a short quote never jumps into an unrelated sentence.
- */
 function contextConfirms(hit: QuoteHit, anchor: ReviewAnchor, targetBlock: number): boolean {
   const hasContext = Boolean(anchor.contextBefore || anchor.contextAfter);
 
@@ -527,7 +495,6 @@ function pickBestMatch(
   if (requireContext) {
     const [first, second] = scored;
 
-    // Two equally good places: refuse to guess.
     if (first.contextScore === second.contextScore && first.blockDist === second.blockDist && first.offsetDist === second.offsetDist) {
       return null;
     }
@@ -569,22 +536,18 @@ function remapSingleInline(
   const homeBlock = Math.min(anchor.block, Math.max(0, nextTexts.length - 1));
   const attach = (hit: QuoteHit): ReviewAnchor => buildAttachedAnchor(hit, quote, hash);
 
-  // If previously detached, attempt re-attachment (e.g. after undo restored deleted text),
-  // but only where the surrounding context confirms it (B7).
   if (anchor.detached) {
     const best = pickBestMatch(findQuoteMatches(nextTexts, quote), anchor, homeBlock, { requireContext: true });
 
     return best ? attach(best) : anchor;
   }
 
-  // Block strictly before the changed slice: untouched.
   if (anchor.block < prefix) {
     const text = nextTexts[anchor.block] ?? '';
 
     if (text.slice(anchor.start, anchor.end) === quote) return anchor;
   }
 
-  // Block strictly after the changed slice: shifted by deltaBlocks.
   if (anchor.block >= prevMidEnd) {
     const mapped = anchor.block + deltaBlocks;
     const text = nextTexts[mapped] ?? '';
@@ -596,7 +559,6 @@ function remapSingleInline(
     }
   }
 
-  // Single-paragraph in-place edit fast path: compute exact character delta.
   if (prevMidEnd - prefix === 1 && nextMidEnd - prefix === 1 && anchor.block === prefix) {
     const prevText = prevTexts[prefix] ?? '';
     const nextText = nextTexts[prefix] ?? '';
@@ -624,15 +586,10 @@ function remapSingleInline(
     }
   }
 
-  // Fallback 1: look inside the changed slice (handles paragraph splits, merges, boundary edits).
-  // A split or merge keeps at least one side of the context, so it is required here too: the
-  // anchored words being rewritten must not slide onto another copy of them nearby.
   const localBest = pickBestMatch(findQuoteMatches(nextTexts, quote, prefix, nextMidEnd), anchor, homeBlock, { requireContext: true });
 
   if (localBest) return attach(localBest);
 
-  // Fallback 2: look anywhere in the document (handles copy/move/reordering). A lone hit is
-  // not enough: its context must confirm it, or the anchor detaches (B7).
   const globalBest = pickBestMatch(findQuoteMatches(nextTexts, quote), anchor, homeBlock, { requireContext: true });
 
   if (globalBest) return attach(globalBest);
@@ -664,21 +621,18 @@ function remapSingleParagraph(
     return best;
   };
 
-  // Detached: re-attach only where the paragraph's exact text is back (e.g. after undo).
   if (anchor.detached) {
     const idx = quote ? exactNearest() : -1;
 
     return idx >= 0 ? whole(idx) : anchor;
   }
 
-  // Untouched before the edit.
   if (anchor.block < prefix) {
     const text = nextTexts[anchor.block] ?? '';
 
     if (text.length > 0) return anchor;
   }
 
-  // Untouched after the edit.
   if (anchor.block >= prevMidEnd) {
     const mapped = anchor.block + deltaBlocks;
 
@@ -689,25 +643,19 @@ function remapSingleParagraph(
     }
   }
 
-  // Exact match of the paragraph text in the changed slice.
   if (quote) {
     const idx = exactNearest(prefix, nextMidEnd);
 
     if (idx >= 0) return whole(idx);
   }
 
-  // The paragraph's text changed. A suggestion was written against the old text, so it
-  // detaches instead of keeping a stale quote that apply would blindly overwrite (B2); an
-  // exact restore (undo) re-attaches it above. A comment follows the edited paragraph.
   if (!isSuggestion) {
-    // 1-to-1 edit of the same block count: keep attached while non-blank.
     if (prevMidEnd - prefix === nextMidEnd - prefix) {
       const text = nextTexts[anchor.block] ?? '';
 
       if (text.length > 0) return { block: anchor.block, start: 0, end: text.length, quote: text, contentHash: contentHash(text) };
     }
 
-    // Paragraph was split into multiple blocks: stay on the first non-blank piece.
     if (prevMidEnd - prefix === 1 && nextMidEnd - prefix > 1 && anchor.block === prefix) {
       for (let b = prefix; b < nextMidEnd; b += 1) {
         if (nextTexts[b].length > 0) return { block: b, start: 0, end: nextTexts[b].length, quote: nextTexts[b], contentHash: contentHash(nextTexts[b]) };
@@ -715,7 +663,6 @@ function remapSingleParagraph(
     }
   }
 
-  // Whole-document exact fallback (e.g. paragraph moved).
   if (quote) {
     const idx = exactNearest();
 
@@ -725,10 +672,6 @@ function remapSingleParagraph(
   return detachAnchor(anchor);
 }
 
-/**
- * Remaps all review anchors after `prevBlocks` transforms into `nextBlocks`.
- * Returns a new array (or the same items where nothing changed).
- */
 export function remapReviews(
   reviews: ReviewItem[] | null | undefined,
   prevBlocks: Block[] | null | undefined,
@@ -774,12 +717,6 @@ export function remapReviews(
   });
 }
 
-// --- explicit anchor and item state ---------------------------------------------------------
-
-/**
- * The anchor state of a review item, as a tagged value:
- * `{ kind: 'document' }`, or `{ kind: 'attached' | 'detached', block, start, end, quote, contentHash }`.
- */
 export function anchorStateOf(item: ReviewItem | null | undefined): AnchorState {
   if (!item || item.scope === 'document' || !item.anchor) return { kind: 'document' };
   const a = item.anchor;
@@ -837,13 +774,6 @@ export function transitionReview(item: ReviewItem, event: ReviewEvent): ReviewIt
   }
 }
 
-/**
- * The one guard for applying a suggestion, for every scope. On success returns
- * `{ ok: true, block, start, end }`: the exact range to replace. Otherwise
- * `{ ok: false, code, error }` with code `not_suggestion`, `not_open`, `detached` (no anchor,
- * detached, or block gone) or `stale_anchor` (the text there is no longer what it was made
- * against: the quote and its content hash must both match, byte for byte).
- */
 export function canApplySuggestion(item: ReviewItem | null | undefined, blocks: Block[] | null | undefined): ApplySuggestionResult {
   const id = item?.id ?? '?';
 
@@ -868,8 +798,6 @@ export function canApplySuggestion(item: ReviewItem | null | undefined, blocks: 
   return { ok: true, block: state.block, start, end };
 }
 
-// --- word-level diff ------------------------------------------------------------------------
-
 const TOKEN_RE = /\s+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}]+/gu;
 
 function tokenize(text: string): string[] {
@@ -886,10 +814,6 @@ function pushSegment(out: DiffSegment[], kind: DiffSegment['kind'], text: string
   else out.push({ kind, text });
 }
 
-/**
- * Computes a clean word-level diff between `before` and `after`.
- * Returns `[{ kind: 'same' | 'del' | 'ins', text }]`.
- */
 export function wordDiff(before: string | null | undefined, after: string | null | undefined): DiffSegment[] {
   const aText = String(before ?? '');
   const bText = String(after ?? '');
@@ -977,10 +901,6 @@ export function wordDiff(before: string | null | undefined, after: string | null
   return out;
 }
 
-/**
- * Splits reviews into general (document-level) and anchored (paragraph/inline) lists,
- * sorted in natural display order: general by createdAt, anchored by block -> start -> createdAt.
- */
 export function partitionReviews(
   reviews: ReviewItem[] | null | undefined,
   { status = 'all' }: { status?: string } = {},

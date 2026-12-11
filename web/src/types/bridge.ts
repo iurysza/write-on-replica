@@ -101,7 +101,6 @@ export interface KeysResolvedParams {
   invalidJson?: string | null;
 }
 
-/** One message of a conversation with the model. */
 export interface AIStartMessage {
   role: string;
   content: string;
@@ -229,10 +228,8 @@ export type ShellEventName = keyof BridgeShellEvents;
 
 export type ShellRequestName = keyof BridgeShellRequests;
 
-/** What any page method may be sent with. */
 export type PageParams = BridgePageToShell[PageToShellMethod]['params'];
 
-/** Any answer the page gives the shell. */
 export type ShellReply = BridgeShellRequests[ShellRequestName]['reply'];
 
 /** What the page sends the shell's message handler (Bridge.swift). */

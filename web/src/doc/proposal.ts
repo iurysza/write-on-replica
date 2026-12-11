@@ -34,7 +34,6 @@ export interface Proposal {
   cuts: Cut[];
 }
 
-/** Anything the Lab points at in a block: a mark, a fix or a cut. */
 export interface Passage {
   id: string;
   block: number;
@@ -49,7 +48,6 @@ export interface Mark extends Passage {
   expected?: string;
 }
 
-/** The checked answer of a marking or typo pass, one passage of offered text. */
 export interface MarkItem extends TextSpan {
   n: number;
   reason: string;
@@ -67,11 +65,6 @@ export const SCOPED_LAB_MIN_WORDS = 10;
 
 const blockLength = (block: Block): number => block.runs.reduce((n, piece) => n + piece.text.length, 0);
 
-/**
- * Normalizes a selection range `{ start: { block, offset }, end: { block, offset } }`
- * against `blocks`: clamps bounds, orders reversed endpoints, and returns null when empty
- * or collapsed.
- */
 function normalizeRange(blocks: readonly Block[], range: Range | null | undefined): Range | null {
   if (!range?.start || !range?.end || blocks.length === 0) return null;
 
@@ -94,15 +87,6 @@ function normalizeRange(blocks: readonly Block[], range: Range | null | undefine
   return { start, end };
 }
 
-/**
- * The paragraphs that the model gets, numbered from 1. The list has no blank lines and no
- * ghosted text. It has headings only when `headings` is true: the typo pass reads them.
- * When `range` is a non-collapsed `{ start, end }`, only text intersecting `[start, end]`
- * is offered, trimmed of leading/trailing whitespace while keeping `map` exact.
- * Where this function removes ghosted text, it also closes the gap. Thus the model does not
- * see two spaces, or a space before a comma, that the page does not have.
- * In each paragraph, `map[i]` is where character `i` of `text` stands in the block's own text.
- */
 export function offered(blocks: readonly Block[], { headings = false, range = null }: { headings?: boolean; range?: Range | null } = {}): OfferedParagraph[] {
   const scope = normalizeRange(blocks, range);
   const paragraphs: OfferedParagraph[] = [];
@@ -146,7 +130,7 @@ export function offered(blocks: readonly Block[], { headings = false, range = nu
             map = map.slice(0, kept);
           }
 
-          dropped = from === sub.length; // nothing of it left: the gap is still open
+          dropped = from === sub.length;
         }
 
         text += sub.slice(from);
@@ -163,11 +147,6 @@ export function offered(blocks: readonly Block[], { headings = false, range = nu
   return paragraphs;
 }
 
-/**
- * Summarizes a selection range for scoped Lab passes: normalized range, non-ghosted word
- * count inside the offered slice, whether it meets the minimum word count, and the offered
- * paragraphs themselves.
- */
 export function scopeStats(blocks: readonly Block[], range: Range | null | undefined, { headings = false }: { headings?: boolean } = {}): ScopeStats {
   const normalized = normalizeRange(blocks, range);
 
@@ -178,7 +157,6 @@ export function scopeStats(blocks: readonly Block[], range: Range | null | undef
   return { range: normalized, words, eligible: words >= SCOPED_LAB_MIN_WORDS, paragraphs };
 }
 
-/** The stretches of its block that `start`..`end` of a paragraph's offered text cover. */
 function rangesFor(paragraph: OfferedParagraph, start: number, end: number): TextSpan[] {
   const ranges: TextSpan[] = [];
 
@@ -193,13 +171,6 @@ function rangesFor(paragraph: OfferedParagraph, start: number, end: number): Tex
   return ranges;
 }
 
-// --- trims ------------------------------------------------------------------------------------
-
-/**
- * A trim proposal from what `offered` gave and the checked answer, [{ n, runs: [{index,
- * start, end}], caseFixes }]. Its `cuts` are in the order of the document; `ranges` are the
- * stretches of the block a cut would take, more than one where it runs across ghosted text.
- */
 export function makeProposal(paragraphs: OfferedParagraph[], items: readonly ParagraphCuts[]): Proposal {
   const byNumber = new Map(items.map((item) => [item.n, item]));
   const cuts: Cut[] = [];
@@ -217,7 +188,6 @@ export function makeProposal(paragraphs: OfferedParagraph[], items: readonly Par
   return { paragraphs, items: byNumber, cuts };
 }
 
-/** The runs of paragraph `n` that would be cut, leaving out the cuts the writer keeps. */
 function accepted(proposal: Proposal, n: number, kept: ReadonlySet<string>): DeletedRun[] {
   const keeping = new Set(proposal.cuts.filter((cut) => cut.n === n && kept.has(cut.id)).map((cut) => cut.run));
 
@@ -225,7 +195,6 @@ function accepted(proposal: Proposal, n: number, kept: ReadonlySet<string>): Del
   return proposal.items.get(n)!.runs.filter((run) => !keeping.has(run.index));
 }
 
-/** A paragraph's offered text with its accepted cuts made, or as it is if it has none. */
 function trimmed(proposal: Proposal, paragraph: OfferedParagraph, kept: ReadonlySet<string>): string {
   const item = proposal.items.get(paragraph.n);
 
@@ -234,7 +203,6 @@ function trimmed(proposal: Proposal, paragraph: OfferedParagraph, kept: Readonly
   return applyCuts(paragraph.text, accepted(proposal, paragraph.n, kept), item.caseFixes);
 }
 
-/** The words the card counts: every one that is not ghosted, headings included. */
 export function wordsIn(blocks: readonly Block[]): number {
   let words = 0;
 
@@ -245,18 +213,11 @@ export function wordsIn(blocks: readonly Block[]): number {
   return words;
 }
 
-/** Words in the piece now, and once the cuts are made. */
 export interface WordCounts {
   before: number;
   after: number;
 }
 
-/**
- * The numbers on the card: words now and words once the cuts are made. Every word that is
- * not ghosted counts, headings included. For a scoped trim, `scopeWords` supplies the
- * word count of the selected passage so the change is measured against the selection.
- * `kept` holds the ids of the cuts the writer has chosen to keep.
- */
 export function counts(
   blocks: readonly Block[],
   proposal: Proposal,
@@ -273,11 +234,6 @@ export function counts(
   return { before, after };
 }
 
-/**
- * The blocks with the cuts made, apart from those the writer keeps. A cut is ghosted, not
- * deleted: its words stay where they are, set aside, and Ghost brings them back. Nothing else
- * changes: no space, no letter, no line. The piece as it reads leaves ghosted words out.
- */
 export function ghostProposal(blocks: Block[], proposal: Proposal, kept: ReadonlySet<string> = new Set()): Block[] {
   let made = blocks;
 
@@ -290,13 +246,6 @@ export function ghostProposal(blocks: Block[], proposal: Proposal, kept: Readonl
   return made;
 }
 
-// --- marks and fixes --------------------------------------------------------------------------
-
-/**
- * The passages a marking pass points at, or the typo pass would fix, from the checked
- * answer [{ n, start, end, reason, replace? }]. They come in the order of the document;
- * `ranges` as for a cut.
- */
 export function makeMarks(paragraphs: readonly OfferedParagraph[], items: readonly MarkItem[]): Mark[] {
   const marks: Mark[] = [];
 
@@ -308,8 +257,6 @@ export function makeMarks(paragraphs: readonly OfferedParagraph[], items: readon
 
       if (replace !== undefined) {
         mark.replace = replace;
-        // What the fix expects to find across its ranges: the block's text there is the
-        // offered text from start to end, ghosted text left out.
         mark.expected = paragraph.text.slice(start, end);
       }
 
@@ -320,18 +267,13 @@ export function makeMarks(paragraphs: readonly OfferedParagraph[], items: readon
   return marks;
 }
 
-/**
- * The blocks with each fix made: what a mark points at becomes its replacement. Marks
- * with no replacement are not fixes. The new words take the place, and the marks, of the
- * first of the old ones; ghosted text in between stays where it is.
- */
 export function applyFixes(blocks: Block[], marks: readonly Mark[]): Block[] {
   const byBlock = new Map<number, Map<number, string>>();
 
   for (const mark of marks) {
     if (mark.replace === undefined) continue;
 
-    if (!fixStillFits(blocks, mark)) continue; // the text moved under it: left alone (B8)
+    if (!fixStillFits(blocks, mark)) continue;
     const replace = mark.replace;
     const becomes = byBlock.get(mark.block) ?? new Map<number, string>();
     mark.ranges.forEach((range, r) => {
@@ -350,10 +292,6 @@ export function applyFixes(blocks: Block[], marks: readonly Mark[]): Block[] {
   return made;
 }
 
-/**
- * Whether a fix still points at what it was made for: its block and ranges are in the
- * text, and, when it knows what it expects there, that text is still there.
- */
 export function fixStillFits(blocks: readonly Block[], mark: Mark): boolean {
   const block = blocks[mark.block];
 
@@ -369,18 +307,14 @@ export function fixStillFits(blocks: readonly Block[], mark: Mark): boolean {
   return mark.ranges.map((range) => text.slice(range.start, range.end)).join('') === mark.expected;
 }
 
-// --- marks through an edit ----------------------------------------------------------------------
-
 const textOfBlock = (block: Block): string => block.runs.map((piece) => piece.text).join('');
 const sameText = (a: Block, b: Block): boolean => a === b || textOfBlock(a) === textOfBlock(b);
 
-/** Whether a character is part of a word. Nothing (the edge of the text) is not. */
 const wordly = (ch: string | undefined): boolean => ch !== undefined && /[\p{L}\p{N}'’]/u.test(ch);
 const nonWordLead = (text: string): string => /^[^\p{L}\p{N}'’]+/u.exec(text)?.[0] ?? '';
 const nonWordTrail = (text: string): string => /[^\p{L}\p{N}'’]+$/u.exec(text)?.[0] ?? '';
 const hasPunct = (text: string): boolean => /[^\s\p{L}\p{N}'’]/u.test(text);
 
-/** Where each block of a stretch starts in the stretch's text, its blocks one line each. */
 function startsOf(texts: readonly string[]): number[] {
   const starts: number[] = [];
   let at = 0;
@@ -393,7 +327,6 @@ function startsOf(texts: readonly string[]): number[] {
   return starts;
 }
 
-/** The index of the last start at or before `at`. */
 function locate(starts: readonly number[], at: number): number {
   let low = 0;
   let high = starts.length - 1;
@@ -408,14 +341,6 @@ function locate(starts: readonly number[], at: number): number {
   return low;
 }
 
-/**
- * The marks as they stand after an edit, from the blocks before it and after it. A mark the
- * edit did not touch moves with its words. One goes if its id is in `dropIds`, if the edit
- * changed any of its words or the text between its parts, ran its words together with letters
- * they stood apart from, or edited boundary punctuation on a typo mark whose fix changes that
- * edge: it was about words that are no longer there as they were. Returns the marks that are
- * left, in the same order; one that has not moved is the same mark.
- */
 export function followMarks(
   before: readonly Block[],
   after: readonly Block[],
@@ -424,7 +349,6 @@ export function followMarks(
 ): Mark[] {
   const dropped = dropIds ? (dropIds instanceof Set ? dropIds : new Set(dropIds)) : null;
   const kept = dropped?.size ? marks.filter((mark) => !dropped.has(mark.id)) : marks;
-  // Whole blocks that are the same at either end are left out of the reckoning.
   const most = Math.min(before.length, after.length);
   let head = 0;
 
@@ -442,8 +366,6 @@ export function followMarks(
   const wasStarts = startsOf(wasTexts);
   const nowStarts = startsOf(nowTexts);
 
-  // What changed, in the text of the blocks between: `was` from `from` to `to` became `now`
-  // from `from` to `to + shift`.
   const shorter = Math.min(was.length, now.length);
   let from = 0;
 
@@ -471,7 +393,6 @@ export function followMarks(
     const base = wasStarts[mark.block - head];
     const start = base + mark.ranges[0].start;
     const end = base + mark.ranges[mark.ranges.length - 1].end;
-    // Text put in where nothing was taken out touches a mark only if it goes inside it.
     const touched = from === to ? start < from && from < end : start < to && from < end;
 
     if (touched) continue;
@@ -516,21 +437,12 @@ export function followMarks(
   return left;
 }
 
-/** Whether a character position `{ block, offset }` lies inside one of `passage`'s ranges. */
 function positionInPassage(passage: Passage, pos: Pos | null | undefined): boolean {
   if (!pos || passage.block !== pos.block) return false;
 
   return passage.ranges.some((range) => range.start <= pos.offset && pos.offset < range.end);
 }
 
-/**
- * The active Lab passage (mark, typo or trim cut) targeted by a Vim visual selection, or null.
- *
- * Normalizes reversed `span`, prefers an exact single-passage match, otherwise returns the sole
- * intersecting passage (including a single character, partial overlap, plain text enclosing one
- * passage, or visual line `V` containing one passage). When two or more passages intersect `span`,
- * falls back to whichever of them contains `cursor`, or null if `cursor` lies outside all of them.
- */
 export function passageForSelection<P extends Passage>(
   passages: readonly (P | null | undefined)[] | null | undefined,
   span: Range | null | undefined,
@@ -582,7 +494,6 @@ export function passageForSelection<P extends Passage>(
   return intersecting.find((passage) => positionInPassage(passage, cursor)) ?? null;
 }
 
-/** Where a position is once a mark's fix is made. It keeps to the words beside it. */
 export function positionAfterFix(mark: Passage & { replace: string }, pos: Pos): Pos {
   if (pos.block !== mark.block || pos.offset <= mark.ranges[0].start) return pos;
   const start = mark.ranges[0].start;

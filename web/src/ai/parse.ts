@@ -10,7 +10,6 @@ import type { LabKind } from './prompts.ts';
 import { isJsonArray, isJsonObject, isNumber, isString, parseJson } from '../types/json.ts';
 import type { Incoming, JsonObject } from '../types/json.ts';
 
-/** A trim answer, checked: a finding for each sentence the model spoke of. */
 export interface TrimAnswer {
   items: FoundSentence[];
   rejected: number;
@@ -32,7 +31,6 @@ export interface RejectedBy {
   noChange: number;
 }
 
-/** A marking or typo answer, checked. */
 export interface MarksAnswer {
   items: LabMark[];
   rejected: number;
@@ -45,7 +43,6 @@ export interface SuggestionFilterOptions {
   scope: Scope;
 }
 
-/** What the model said of a sentence, once its number and text are known to be there. */
 interface TrimEntry extends JsonObject {
   s: number;
   text: string;
@@ -57,9 +54,6 @@ interface TrimEntry extends JsonObject {
  */
 const NO_FIELDS: JsonObject = {};
 
-// --- streamed suggestions ---------------------------------------------------------------
-
-/** Collects streamed text and hands back whole lines as they complete. */
 export class LineStream {
   #pending: string = '';
 
@@ -164,8 +158,6 @@ export function acceptSuggestions(lines: readonly string[], existing: string[] |
   });
 }
 
-// --- Lab answers ----------------------------------------------------------------------------
-
 const UNREADABLE = 'The AI did not answer in the expected form.';
 
 function readJSON(raw: string): JsonObject {
@@ -182,7 +174,6 @@ function readJSON(raw: string): JsonObject {
 
       if (isJsonObject(value)) return value;
     } catch {
-      // try the next way of reading it
     }
   }
 
@@ -230,7 +221,6 @@ export function arrivedSoFar(rawText: string): unknown[] {
         try {
           items.push(JSON.parse(rawText.slice(start, i + 1)));
         } catch {
-          // not an item after all
         }
 
         start = -1;
@@ -325,11 +315,6 @@ function slipOf(entries: readonly TrimEntry[], units: ReadonlyMap<number, TrimUn
   return most >= 2 && most > here * 2 ? slip : 0;
 }
 
-/**
- * Joins two trim answers about the same piece. The result has each sentence that one of the
- * answers speaks of. Where both speak of a sentence, the second answer wins. (The Lab asks
- * again when an answer leaves out most of the piece.)
- */
 export function mergeTrimAnswers(first: TrimAnswer, second: TrimAnswer): TrimAnswer {
   const heard = new Set(second.items.map((item) => item.s));
   const items = [...second.items, ...first.items.filter((item) => !heard.has(item.s))].sort((a, b) => a.s - b.s);
@@ -389,13 +374,9 @@ function place(byNumber: ReadonlyMap<number, string>, n: Incoming, given: string
 
 const wordTokens = (text: string): string[] => plainQuotes(text).toLowerCase().match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
 
-// A typo fix changes at most three words on one side and five in total (so multi-word slips
-// like "take a back" -> "taken aback" pass, while clause rewrites do not). Pure punctuation
-// and capitalization fixes change zero word tokens.
 const MOST_SIDE_CHANGED = 3;
 const MOST_TOTAL_CHANGED = 5;
 
-/** Whether a typo replacement stays within typo/punctuation scale rather than rewriting. */
 function isSmallFix(before: string, after: string): boolean {
   const a = wordTokens(before);
   const b = wordTokens(after);
@@ -416,7 +397,6 @@ function isSmallFix(before: string, after: string): boolean {
   return Math.max(removed, added) <= MOST_SIDE_CHANGED && removed + added <= MOST_TOTAL_CHANGED;
 }
 
-/** How much the piece needs a sentence: 1 to 5, and 5 where the model does not say. */
 const needOf = (value: Incoming): number => (isNumber(value) && Number.isInteger(value) ? Math.min(5, Math.max(1, value)) : 5);
 
 /**
@@ -526,7 +506,7 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
       fix = replace;
     }
 
-    if (ranges.some(([s, e]) => start < e && end > s)) continue; // overlaps an earlier one
+    if (ranges.some(([s, e]) => start < e && end > s)) continue;
     ranges.push([start, end]);
     taken.set(n, ranges);
     const reason = isString(entry.reason) ? entry.reason.trim() : '';

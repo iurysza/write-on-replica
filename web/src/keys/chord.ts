@@ -8,7 +8,6 @@
 import { isString } from '../types/json.ts';
 import type { Incoming } from '../types/json.ts';
 
-/** Spellings by what is written or pressed: a modifier, a named key, a shifted character. */
 interface Spellings {
   readonly [written: string]: string;
 }
@@ -22,7 +21,6 @@ const MODIFIERS: Spellings = {
 
 const ORDER = ['Ctrl', 'Cmd', 'Alt', 'Shift'];
 
-/** Keys with names, by what a person may write (lower case) and by what a key event calls them. */
 const NAMES: Spellings = {
   return: 'Return', enter: 'Return', escape: 'Escape', esc: 'Escape', tab: 'Tab', space: 'Space',
   backspace: 'Backspace', delete: 'Delete', del: 'Delete',
@@ -40,7 +38,6 @@ const SHIFTED: Spellings = {
   _: '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '`',
 };
 
-/** The key at a place on the keyboard, for when the event's own character cannot be used. */
 const CODES: Spellings = {
   Slash: '/', Backslash: '\\', Comma: ',', Period: '.', Semicolon: ';', Quote: "'",
   BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`',
@@ -58,7 +55,6 @@ const heavy = (held: Set<string>): boolean => held.has('Ctrl') || held.has('Cmd'
 export function parseChord(text: Incoming): string {
   if (!isString(text) || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
   const written = text.trim();
-  // The plus key is the one key that is also the sign between keys.
   const plus = written === '+' || written.endsWith('++');
 
   if (written === '++') throw new Error(`"${written}" is not a key`);
@@ -102,14 +98,12 @@ export function parseChord(text: Incoming): string {
   return key;
 }
 
-/** One chord, or several in a row with spaces between, each in its one spelling. */
 export function parseKeys(text: Incoming): string {
   if (!isString(text) || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
 
   return text.trim().split(/\s+/).map(parseChord).join(' ');
 }
 
-/** Whether Ctrl, Cmd or Alt is part of the chord. One without them is typing. */
 export function hasModifier(chord: string): boolean {
   return /^(Ctrl|Cmd|Alt)\+./.test(chord);
 }

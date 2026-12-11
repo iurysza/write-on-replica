@@ -11,13 +11,11 @@ import { tidyGroup, setVariantText } from './model.ts';
 import { fixArticle, wordAt } from './text.ts';
 import type { TextSpan } from './text.ts';
 
-/** The blocks after a structural edit, and where the caret goes. */
 export interface BlockEdit {
   blocks: Block[];
   caret: Pos;
 }
 
-/** Where a group is: its block and offsets; `whole` for a paragraph group. */
 export interface GroupPlace {
   block: number;
   start: number;
@@ -36,12 +34,9 @@ export interface MarkPlan extends Range {
 /** What withRuns copies from the block it is like: its kind, heading level and group. */
 type BlockLike = Pick<Block, 'kind' | 'level' | 'vid'>;
 
-// --- runs ---------------------------------------------------------------------------------
-
 export const textOf = (block: Block): string => block.runs.map((run) => run.text).join('');
 export const lengthOf = (block: Block): number => block.runs.reduce((n, run) => n + run.text.length, 0);
 
-// The marks a run can carry besides its group: each is either true or absent.
 const FLAGS: readonly MarkFlag[] = ['ghost', 'bold', 'italic', 'code'];
 
 const isRichKind = (kind: Block['kind']): kind is RichBlockKind => kind === 'code' || kind === 'quote' || kind === 'ul' || kind === 'ol';
@@ -112,11 +107,6 @@ function withRuns(like: BlockLike, runs: readonly Run[]): Block {
 const plain = (runs: readonly Run[]): Block => withRuns({ kind: 'p' }, runs);
 const replaceBlocks = (blocks: readonly Block[], from: number, count: number, ...items: Block[]): Block[] => [...blocks.slice(0, from), ...items, ...blocks.slice(from + count)];
 
-/**
- * The marks newly typed text takes at `offset`: those of the run it falls strictly inside,
- * or, on a boundary, only what both neighbors share. So typing at the edge of a group, a
- * ghost run or bold or italic text lands outside it, as it does after "**bold**" in Markdown.
- */
 export function marksAt(block: Block, offset: number): Marks {
   let at = 0;
   let left: Run | undefined;
@@ -144,7 +134,6 @@ export function marksAt(block: Block, offset: number): Marks {
   return marks;
 }
 
-/** True when `offset` is at the edge of a marked run, where typing must be placed by hand. */
 export function atMarkedEdge(block: Block, offset: number): boolean {
   let at = 0;
 
@@ -204,7 +193,6 @@ export function splitBlock(blocks: Block[], pos: Pos): BlockEdit {
   };
 }
 
-/** Backspace at the start of block `index`. Null if there is nothing to do. */
 export function mergeBackward(blocks: Block[], index: number): BlockEdit | null {
   const block = blocks[index];
 
@@ -225,7 +213,6 @@ export function mergeBackward(blocks: Block[], index: number): BlockEdit | null 
   return { blocks: replaceBlocks(blocks, index - 1, 2, withRuns(previous, [...previous.runs, ...block.runs])), caret };
 }
 
-/** Forward delete at the end of block `index`. Null if there is nothing to do. */
 export function mergeForward(blocks: Block[], index: number): BlockEdit | null {
   const block = blocks[index];
   const next = blocks[index + 1];
@@ -240,7 +227,6 @@ export function mergeForward(blocks: Block[], index: number): BlockEdit | null {
   return { blocks: replaceBlocks(blocks, index, 2, withRuns(block, [...block.runs, ...next.runs])), caret };
 }
 
-/** Removes the text from `start` to `end`, joining what is left of the two end blocks. */
 export function deleteRange(blocks: Block[], start: Pos, end: Pos): BlockEdit {
   const first = blocks[start.block];
   const last = blocks[end.block];
@@ -256,7 +242,6 @@ export function deleteRange(blocks: Block[], start: Pos, end: Pos): BlockEdit {
   return { blocks: replaceBlocks(blocks, start.block, end.block - start.block + 1, joined), caret: { ...start } };
 }
 
-/** Inserts text at `pos`. Line breaks in the text start new plain paragraphs. */
 export function insertText(blocks: Block[], pos: Pos, text: string): BlockEdit {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const block = blocks[pos.block];
@@ -284,7 +269,6 @@ export function insertText(blocks: Block[], pos: Pos, text: string): BlockEdit {
   };
 }
 
-/** The text between two positions, one line per block. */
 export function extractText(blocks: Block[], start: Pos, end: Pos): string {
   const lines: string[] = [];
 
@@ -331,8 +315,6 @@ export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly 
   return { blocks: made, caret: typed.caret };
 }
 
-// --- ghost ----------------------------------------------------------------------------------
-
 function mapRange(blocks: Block[], start: Pos, end: Pos, change: (piece: Run) => Run): Block[] {
   const out = [...blocks];
 
@@ -350,23 +332,14 @@ function mapRange(blocks: Block[], start: Pos, end: Pos, change: (piece: Run) =>
   return out;
 }
 
-/** Sets or clears ghost on exactly the given range. */
 export function setGhost(blocks: Block[], start: Pos, end: Pos, on: boolean): Block[] {
   return mapRange(blocks, start, end, (piece) => run(piece.text, { ...piece, ghost: on }));
 }
 
-// --- bold and italic ----------------------------------------------------------------------------
-
-/** Sets or clears `mark` ('bold' or 'italic') on exactly the given range. */
 export function setMark(blocks: Block[], start: Pos, end: Pos, mark: EmphasisMark, on: boolean): Block[] {
   return mapRange(blocks, start, end, (piece) => run(piece.text, { ...piece, [mark]: on }));
 }
 
-/**
- * What the bold or italic command acts on: the selection, or the word at a caret. `on` is
- * false when all of that text has the mark already, so the command takes it off.
- * Null if there is no word or only spaces.
- */
 export function markPlan(blocks: Block[], selection: Range | null | undefined, mark: EmphasisMark): MarkPlan | null {
   if (!selection) return null;
   let { start, end } = selection;
@@ -389,7 +362,6 @@ export function markPlan(blocks: Block[], selection: Range | null | undefined, m
 
     for (const piece of blocks[i].runs) {
       const pieceEnd = at + piece.text.length;
-      // A space looks the same either way, so only the characters that are not spaces count.
       const inside = piece.text.slice(Math.max(from, at) - at, Math.min(to, pieceEnd) - at);
 
       if (!piece[mark] && /\S/.test(inside)) all = false;
@@ -462,13 +434,6 @@ export function toggleBlockKind(blocks: Block[], selection: Range | null | undef
   return out;
 }
 
-// --- rewriting --------------------------------------------------------------------------------
-
-/**
- * Block `index` with each character of its text passed through `write(offset)`, which
- * gives what to put in its place: the same character, another, or '' to drop it. Marks stay
- * with whatever is left of the text they were on.
- */
 export function rewriteBlock(blocks: Block[], index: number, write: (offset: number) => string): Block[] {
   const block = blocks[index];
   let at = 0;
@@ -484,18 +449,13 @@ export function rewriteBlock(blocks: Block[], index: number, write: (offset: num
 
   const made = withRuns(block, runs);
 
-  // Nothing left: a plain blank line, whatever the block was.
   return replaceBlocks(blocks, index, 1, made.runs.length ? made : { kind: 'blank', runs: [] });
 }
 
-// --- groups -----------------------------------------------------------------------------------
-
-/** Marks `start`..`end` of one block as inline group `vid`, replacing any groups inside. */
 export function wrapInline(blocks: Block[], index: number, start: number, end: number, vid: string): Block[] {
   return mapRange(blocks, { block: index, offset: start }, { block: index, offset: end }, (piece) => run(piece.text, { ...piece, vid }));
 }
 
-/** Makes block `index` a paragraph group, dissolving inline groups inside it. */
 export function setBlockGroup(blocks: Block[], index: number, vid: string): Block[] {
   const block = blocks[index];
   const made = withRuns(block, block.runs.map((piece) => run(piece.text, { ...piece, vid: undefined })));
@@ -504,7 +464,6 @@ export function setBlockGroup(blocks: Block[], index: number, vid: string): Bloc
   return replaceBlocks(blocks, index, 1, made);
 }
 
-/** Removes every mark of group `vid`, leaving its text. */
 export function clearGroup(blocks: Block[], vid: string): Block[] {
   return blocks.map((block) => {
     const marked = block.vid === vid || block.runs.some((piece) => piece.vid === vid);
@@ -518,7 +477,6 @@ export function clearGroup(blocks: Block[], vid: string): Block[] {
   });
 }
 
-/** Where group `vid` is: `{ block, start, end, whole }`, `whole` for a paragraph group. */
 export function locateGroup(blocks: Block[], vid: string): GroupPlace | null {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
@@ -543,7 +501,6 @@ export function locateGroup(blocks: Block[], vid: string): GroupPlace | null {
   return null;
 }
 
-/** The smallest range around `start`..`end` that does not cut through an inline group. */
 export function expandToGroups(block: Block, start: number, end: number): TextSpan {
   let from = start;
   let to = end;
@@ -572,10 +529,6 @@ export function expandToGroups(block: Block, start: number, end: number): TextSp
   return { start: from, end: to };
 }
 
-/**
- * Shows different text for group `vid`. Ghost marking inside the group belongs to the
- * variant that was showing, so it goes; a group that was ghosted as a whole stays ghosted.
- */
 export function setGroupText(blocks: Block[], vid: string, text: string): Block[] {
   const where = locateGroup(blocks, vid);
 
@@ -592,17 +545,8 @@ export function setGroupText(blocks: Block[], vid: string, text: string): Block[
   return replaceBlocks(blocks, where.block, 1, withRuns(block, [...before, run(text, { vid, ghost, ...style(inside[0]) }), ...after]));
 }
 
-// An "a" or "an" standing alone just before `offset`, with one space after it.
 const ARTICLE = /(^|[^\p{L}\p{N}'’])(an?|An?|AN) $/u;
 
-/**
- * Shows different text for group `vid`, as setGroupText does, and says where the group
- * now ends. With `agreeArticle`, an "a" or "an" just before the group is made to agree
- * with the new text ("like a thumbtack" becomes "like an eraser"); the article keeps its
- * capital and its ghosting, and one that is part of another group is left alone.
- * `end` is null if the group is not there.
- */
-/** The blocks with a group's text swapped, and where the shown text ends (null if the group is gone). */
 export interface ShownVariant {
   blocks: Block[];
   end: Pos | null;
@@ -642,15 +586,6 @@ export function showVariant(
   return { blocks: shown, end: { block: where.block, offset: start + text.length } };
 }
 
-/**
- * Where a caret at `position` belongs after showVariant has swapped the text of a group.
- * @param was  the group's place before the swap (from locateGroup)
- * @param end  the end of its new text (showVariant's `end`)
- * @param grew by how much the group's block is longer than it was
- * A caret in the group, or at either edge of it, goes to the end of the new text. One
- * later in the same block stays among the words it was in. One before the group, or in
- * another block, stays where it was.
- */
 export function carryCaret(position: Pos, was: GroupPlace, end: Pos, grew: number): Pos {
   if (position.block !== was.block) return position;
 
@@ -660,8 +595,6 @@ export function carryCaret(position: Pos, was: GroupPlace, end: Pos, grew: numbe
 
   return position;
 }
-
-// --- normalizing ------------------------------------------------------------------------------
 
 // Blocks that have been through normalizeBlocks and carry no group: in order already, and
 // nothing elsewhere in the document can put them out of it.
@@ -680,7 +613,6 @@ function sameBlock(a: Block, b: Block): boolean {
   return true;
 }
 
-/** Blocks put in order, and the groups that still have text in them. */
 export interface NormalizedBlocks {
   blocks: Block[];
   groups: Groups;

@@ -1,17 +1,7 @@
-// Undo and redo over whole-document snapshots.
-//
-// Before making a change the editor records the state as it stands. Changes of the same
-// kind made in quick succession (typing) share one step: only the state before the first
-// of them is kept.
-
 export const BURST_MS = 700;
 
-// The grouping state: whether the next change may join the step the last one made.
-//   { kind: 'ungrouped' }      the next change is a step of its own
-//   { kind: 'open', key, at }  a change with `key` before `at + BURST_MS` joins it
 export type HistoryGroup = { readonly kind: 'ungrouped' } | { kind: 'open'; key: string; at: number };
 
-/** One step: the state to go back to, and what the editor said about the change. */
 export interface HistoryEntry<S, M> {
   state: S;
   meta: M | null;
@@ -25,7 +15,6 @@ export interface RecordOptions<M> {
 
 const UNGROUPED: HistoryGroup = Object.freeze({ kind: 'ungrouped' });
 
-/** Whether a change with `key` at `now` joins the open group. */
 export function shouldCoalesce(group: HistoryGroup, key: string | null, now: number, burstMs: number = BURST_MS): boolean {
   return group.kind === 'open' && key !== null && key === group.key && now - group.at < burstMs;
 }
@@ -63,10 +52,6 @@ export class History<S = unknown, M = unknown> {
     if (this.#undo.length > this.#limit) this.#undo.shift();
   }
 
-  /**
-   * `current` is the state now, kept so the change can be redone. Returns the state to go
-   * back to.
-   */
   undo(current: S): HistoryEntry<S, M> | null {
     const entry = this.#undo.pop();
 
@@ -87,11 +72,6 @@ export class History<S = unknown, M = unknown> {
     return entry;
   }
 
-  /**
-   * Forgets the latest step if `match(meta)` says it is the one meant. For a step that was
-   * only ever the interface's and came to nothing, so that it never has to be undone.
-   * Returns whether a step was dropped.
-   */
   dropLast(match: (meta: M | null) => boolean): boolean {
     const last = this.#undo[this.#undo.length - 1];
 
@@ -112,12 +92,10 @@ export class History<S = unknown, M = unknown> {
     this.#redo = this.#redo.filter((entry) => !match(entry.meta));
   }
 
-  /** Ends the open group: the next change is a step of its own, however soon it comes. */
   breakGroup(): void {
     this.#group = UNGROUPED;
   }
 
-  /** The grouping state, for tests and diagnostics: { kind: 'ungrouped' } or { kind: 'open', key, at }. */
   get group(): HistoryGroup {
     return { ...this.#group };
   }

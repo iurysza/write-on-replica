@@ -28,53 +28,44 @@ import type { Block, DocState, Groups, Marks, ReviewItem, RichBlockKind, Run, Va
 import type { Incoming, JsonObject, JsonValue } from '../types/json.ts';
 import { isJsonObject, isString, parseJson } from '../types/json.ts';
 
-/** One part of the file, or one line of it: `kind` is 'text', or 'mark' and 'meta' for the comments. */
 export interface FilePart {
   kind: 'text' | 'mark' | 'meta';
   text: string;
 }
 
-/** How a block is turned into a line of text. */
 export interface LineOptions {
   withoutGhost?: boolean;
   headingMarker?: boolean;
-  /** Writes bold and italic with `*`, as the file does. */
   markdown?: boolean;
 }
 
-/** The record in a file's last comment, as far as `splitMeta` checks it. The rest is checked where it is used. */
 interface FileMeta {
   html: string;
   groups: Incoming;
   reviews: Incoming;
 }
 
-/** A file split at its last comment: the text before it, and the record if it could be read. */
 interface MetaSplit {
   rest: string;
   meta: FileMeta | null;
   damaged: boolean;
 }
 
-/** A file's text split at the overflow marker. */
 interface OverflowSplit {
   body: string;
   overflow: string | null;
 }
 
-/** The groups that stand after a read, and how many were dropped. */
 interface KeptGroups {
   kept: Groups;
   dropped: number;
 }
 
-/** A file read back: the document, and what could not be read of it. */
 export interface ParsedFile {
   state: DocState;
   note: string | null;
 }
 
-/** The parts of a document every way of writing it shares. */
 interface FileLayout {
   blocks: Block[];
   groups: Groups;
@@ -84,7 +75,6 @@ interface FileLayout {
   plain: boolean;
 }
 
-/** The record written into a file's last comment. */
 interface MetaRecord {
   version: number;
   html: string;
@@ -92,16 +82,13 @@ interface MetaRecord {
   reviews?: ReviewItem[];
 }
 
-/** An element's attributes, by lowercased name. */
 type Attributes = Map<string, string>;
 
-/** An open <span>: the group it marks, and whether it is a ghost span. */
 interface OpenSpan {
   vid: string | undefined;
   ghost: boolean;
 }
 
-/** Consecutive runs of one group, or a run that stands alone. */
 interface Unit {
   vid: string | undefined;
   runs: Run[];
@@ -130,8 +117,6 @@ function decodeEntities(text: string): string {
   });
 }
 
-// An id is checked where it is read, so there is nothing in one to escape. It is escaped
-// all the same: what is written into the page's markup must not depend on that.
 function escapeAttribute(value: string): string {
   return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -216,11 +201,6 @@ function finishBlock(blockKind: ParsedBlockKind, blockLevel: number | undefined,
   return block;
 }
 
-/**
- * Reads html in the file's shape. Unknown tags are dropped and their text kept, and so is
- * a mark whose id is not an id (see ids.js): its text is read as plain text. If `unread`
- * is given, `unread.ids` collects the ids that were not taken.
- */
 export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null = null): Block[] {
   const blocks: Block[] = [];
   let open = false;
@@ -229,8 +209,8 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   let blockVid: string | undefined;
   let runs: Run[] = [];
   let spans: OpenSpan[] = [];
-  let bold = 0; // how many <strong> or <b> are open
-  let italic = 0; // and <em> or <i>
+  let bold = 0;
+  let italic = 0;
   let code = 0; // and <code>
 
   const idOf = (attrs: Attributes): string | undefined => {
@@ -266,7 +246,7 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
       const value = decodeEntities(text ?? '<');
 
       if (!open) {
-        if (!value.trim()) continue; // whitespace between blocks
+        if (!value.trim()) continue;
         open = true;
       }
 
@@ -314,7 +294,6 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
     } else if (tag === 'code') {
       code = Math.max(0, code + (closing ? -1 : 1));
     }
-    // <br> marks a blank block and carries no text; every other tag is ignored.
   }
 
   if (open) close();
@@ -335,9 +314,7 @@ function styledText(run: Run): string {
   return html;
 }
 
-/** The inline html for a block's runs, with ghost and group spans nested canonically. */
 export function runsToHtml(runs: readonly Run[]): string {
-  // Consecutive runs of one group form a unit; other runs stand alone.
   const units: Unit[] = [];
 
   for (const run of runs) {
@@ -409,19 +386,11 @@ export function blocksToHtml(blocks: readonly Block[]): string {
   return blocks.map(blockToHtml).join('');
 }
 
-// --- markdown <-> blocks ----------------------------------------------------------------
-
-// Where ghosted words opened a sentence: the start of the block, or after a stop.
 const OPENS = /(^|[.!?…]["'”’)\]]*)$/;
 
-/** `text` with its first word given a capital, if it is a word of small letters only. */
 const capitalized = (text: string): string =>
   text.replace(/^(\s*["'“‘([]*)(\p{Ll})(\p{L}*)/u, (all: string, lead: string, first: string, rest: string) => (/\p{Lu}/u.test(rest) ? all : lead + first.toUpperCase() + rest));
 
-/**
- * The block's runs as they read, with ghosted runs taken out when `withoutGhost` is set and
- * the gaps they leave closed. Each run keeps its marks.
- */
 function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): Run[] {
   if (!withoutGhost) return block.runs;
   const pieces: Run[] = [];
@@ -443,8 +412,8 @@ function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): 
 
   let text = '';
   let dropped = false;
-  let spaced = false; // whether what was dropped had a space at either end of it
-  let opened = false; // whether ghosted words opened the block
+  let spaced = false;
+  let opened = false;
 
   for (const run of block.runs) {
     if (run.ghost) {
@@ -457,12 +426,8 @@ function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): 
     let next = run.text;
 
     if (dropped) {
-      // A sentence that ghosted words opened reads with a capital. The page keeps its letter,
-      // so revived words read as they did.
       if (OPENS.test(text.trimEnd())) next = capitalized(next);
 
-      // Close the gap the ghosted run leaves behind: one space where there were two, none
-      // before a stop or a comma, and one where the only space went with the ghosted words.
       if (/\s$/.test(text) && /^\s/.test(next)) next = next.trimStart();
 
       if (/^[,.;:!?]/.test(next)) {
@@ -483,8 +448,6 @@ function blockPieces(block: Block, { withoutGhost = false }: LineOptions = {}): 
 
   trimEnd();
 
-  // What the person put at the start of a line, a tab or spaces, stays. Only the gap that
-  // ghosted words left there is closed.
   if (!opened) return pieces;
 
   while (pieces.length && !pieces[0].text.trimStart()) pieces.shift();
@@ -704,7 +667,6 @@ export function markdownToBlocks(markdown: string): Block[] {
   return blocks;
 }
 
-/** Whether two lists of blocks read the same: kinds, text, and bold and italic. */
 function sameReading(a: readonly Block[], b: readonly Block[]): boolean {
   const reading = (blocks: readonly Block[]): string => blocks.map((block) => `${block.kind}${block.level ?? ''}|${readingOf(block.runs)}`).join('\n');
 
@@ -729,8 +691,6 @@ function trimBlankBlocks(blocks: Block[]): Block[] {
 
   return blocks.slice(start, end);
 }
-
-// --- writing ----------------------------------------------------------------------------
 
 function groupsInDocumentOrder(blocks: readonly Block[], groups: Groups): Groups {
   const ordered: Groups = {};
@@ -772,8 +732,6 @@ function layout(
   const hasMarks = Object.keys(groups).length > 0 || reviews.length > 0 || blocks.some((b) => b.vid || b.runs.some((r) => r.ghost || r.vid));
 
   const exactBody = blocksToMarkdown(blocks);
-  // Blank lines at the top are written as they stand, as in the author's files. Those at
-  // the end would be lost among the blank lines that keep the parts of the file apart.
   const framedBody = trimBlankEnd(exactBody);
 
   // Rich blocks, inline marks, or Markdown syntax chars: verify Markdown reads back identically.
@@ -785,22 +743,15 @@ function layout(
   );
 
   const plain = !hasMarks && (overflow || styled ? sameReading(markdownToBlocks(overflow ? framedBody : exactBody), blocks) : true);
-  // A plain file with no overflow keeps its lines exactly, blank edges included.
   const body = plain && !overflow ? exactBody : framedBody;
 
   return { blocks, groups, reviews, body, overflow, plain };
 }
 
-// Text inside the comment must not be able to end it.
 function guardComment(json: string): string {
   return json.replace(/--(!?)>/g, '--$1\\u003e');
 }
 
-/**
- * The parts of the file in order: the text, then the overflow behind its marker, then the
- * recorded state. `kind` is 'text', or 'mark' and 'meta' for the two comments a Markdown
- * reader does not show. A blank line goes between one part and the next.
- */
 function parts(state: DocState, pretty: boolean): FilePart[] {
   const { blocks, groups, reviews, body, overflow, plain } = layout(state, { includeReviews: !pretty });
   const list: FilePart[] = [{ kind: 'text', text: body }];
@@ -832,21 +783,14 @@ function parts(state: DocState, pretty: boolean): FilePart[] {
 
 const joined = (list: readonly FilePart[]): string => `${list.map((part) => part.text).join('\n\n')}\n`;
 
-/** The file exactly as it is saved. */
 export function serialize(state: DocState): string {
   return joined(parts(state, false));
 }
 
-/** The same file with the recorded state laid out for a person to read. */
 export function readable(state: DocState): string {
   return joined(parts(state, true));
 }
 
-/**
- * The file a line at a time, for showing it: `[{ kind, text }]`, with `kind` as above.
- * Joined with line breaks, and one more at the end, the lines are the file. `readable`
- * picks the recorded state as saved, or laid out for reading.
- */
 export function sourceLines(state: DocState, options: { readable?: boolean } = {}): FilePart[] {
   const { readable: pretty = false } = options;
   const lines: FilePart[] = [];
@@ -859,24 +803,16 @@ export function sourceLines(state: DocState, options: { readable?: boolean } = {
   return lines;
 }
 
-// --- reading ----------------------------------------------------------------------------
-
-/** The record `splitMeta` asks for, or null. It comes from the file, so it may be anything. */
 function readFileMeta(value: JsonValue): FileMeta | null {
   if (!isJsonObject(value) || !('html' in value) || !isString(value.html)) return null;
 
   return { html: value.html, groups: value.groups, reviews: value.reviews };
 }
 
-/** A JSON array or object, as `Object.hasOwn` and indexing see it. */
 function isContainer(value: Incoming): value is JsonObject | readonly JsonValue[] {
   return value !== null && value !== undefined && Object(value) === value;
 }
 
-/**
- * The entry `vid` of a file's recorded groups, if they have one of their own. The record comes
- * from the file, so anything may stand there. Primitives have no own entries a vid can name.
- */
 function recordedGroup(groups: Incoming, vid: string): Incoming {
   if (!isContainer(groups) || !Object.hasOwn(groups, vid)) return undefined;
 
@@ -884,7 +820,6 @@ function recordedGroup(groups: Incoming, vid: string): Incoming {
 }
 
 function splitMeta(text: string): MetaSplit {
-  // The comment sits on its own line at the end of the file.
   const at = text.lastIndexOf(`\n${META_OPEN}`);
   const start = at >= 0 ? at + 1 : text.startsWith(META_OPEN) ? 0 : -1;
 
@@ -894,7 +829,6 @@ function splitMeta(text: string): MetaSplit {
   const end = text.indexOf('-->', start + META_OPEN.length);
 
   if (end < 0 || text.slice(end + 3).trim() !== '') {
-    // No end, or more text after it: if it does not even look like ours, leave it as text.
     const looksLikeOurs = /^<!-- write_on \{\s*"version"/.test(text.slice(start));
 
     return looksLikeOurs ? { rest, meta: null, damaged: true } : { rest: text, meta: null, damaged: false };
@@ -920,7 +854,6 @@ function splitOverflow(text: string): OverflowSplit {
   return { body: lines.slice(0, at).join('\n'), overflow: trimBlankLines(lines.slice(at + 1).join('\n')) };
 }
 
-/** Removes marks for groups that are missing or malformed; returns the groups that stand. */
 function keepValidGroups(blocks: Block[], groups: Incoming): KeptGroups {
   const kept: Groups = {};
   let dropped = 0;
@@ -963,7 +896,6 @@ function findWhole(text: string, needle: string, from: number = 0): number {
   return -1;
 }
 
-/** Puts a group back on text read from Markdown, where its active variant still occurs. */
 function reattach(blocks: Block[], vid: string, group: VariantGroup, preferred: number): boolean {
   const active = group.variants[group.active];
   const order = [preferred, ...blocks.map((_, i) => i)].filter((i, n, all) => i >= 0 && i < blocks.length && all.indexOf(i) === n);
@@ -1071,11 +1003,6 @@ export function parse(fileText: string): ParsedFile {
   return { state, note };
 }
 
-// --- plain text --------------------------------------------------------------------------
-
-/**
- * The document as text, without blank lines at either end.
- */
 export function plainText(state: Pick<DocState, 'html'>, options: LineOptions = {}): string {
   const { withoutGhost = false, headingMarker = true, markdown = false } = options;
 
@@ -1089,14 +1016,11 @@ export function plainText(state: Pick<DocState, 'html'>, options: LineOptions = 
   return trimBlankLines(lines.join('\n'));
 }
 
-// --- the name a file is offered ------------------------------------------------------------
-
 const NAME_MOST = 80;
 
 // What Finder, Windows or a shell will not take in a name.
 const UNNAMEABLE = new RegExp(`[\\\\/:*?"<>|${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]+`, 'g');
 
-// At a word where there is one, and never through the middle of a character.
 function clipName(name: string): string {
   if (name.length <= NAME_MOST) return name;
   let kept = '';
@@ -1111,7 +1035,6 @@ function clipName(name: string): string {
   return (name[kept.length] !== ' ' && space > NAME_MOST / 2 ? kept.slice(0, space) : kept).trim();
 }
 
-/** A name for the file, without its extension: the first heading in `blocks` that leaves one, or ''. */
 export function suggestedName(blocks: readonly Block[]): string {
   for (const block of blocks) {
     if (block.kind !== 'h') continue;

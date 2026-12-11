@@ -5,13 +5,11 @@ import type { KeymapEntry } from '../types/keys.ts';
 import { isString, parseJson } from '../types/json.ts';
 import type { Incoming, JsonValue } from '../types/json.ts';
 
-/** The file as read: whatever JSON it holds (keymap.configure checks its shape), and what was wrong with it. */
 export interface ReadConfigResult {
   config: JsonValue;
   problems: string[];
 }
 
-/** The text as plain JSON: leading BOM gone, comments blanked out line for line, and trailing commas gone. */
 export function plainJSON(text: string): string {
   const source = text.startsWith('\uFEFF') ? text.slice(1) : text;
 
@@ -57,7 +55,6 @@ export function plainJSON(text: string): string {
   return copy(uncommented, (from, i): [string, number] => [from[i] === ',' && /^\s*[}\]]/.test(from.slice(i + 1)) ? '' : from[i], i + 1]);
 }
 
-/** Reads the file's text. A file that is not there, or is empty, says nothing. */
 export function readConfig(text: Incoming): ReadConfigResult {
   if (!isString(text) || !plainJSON(text).trim()) return { config: {}, problems: [] };
 
@@ -72,10 +69,6 @@ export function readConfig(text: Incoming): ReadConfigResult {
   }
 }
 
-/**
- * A file to start from: every command with its default keys, each commented out, so that
- * the file changes nothing until a line is changed. `defaults` is [{ command, keys, label }].
- */
 export function template(defaults: readonly KeymapEntry[]): string {
   const width = Math.max(...defaults.map(({ command }) => command.length));
   const lines = defaults.map(({ command, keys, label }) => `    // ${`"${command}":`.padEnd(width + 3)} ${JSON.stringify(keys).replaceAll('","', '", "')},${label ? `  // ${label}` : ''}`);

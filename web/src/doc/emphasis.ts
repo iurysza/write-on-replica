@@ -176,7 +176,6 @@ export function readEmphasis(line: string): Run[] {
 
   flush();
 
-  // Each closer, left to right, takes the nearest opener that it can pair with.
   for (let c = 0; c < nodes.length; c++) {
     const closer = nodes[c];
 
@@ -207,7 +206,7 @@ export function readEmphasis(line: string): Run[] {
         const inner = nodes[k];
         inner.style[use === 2 ? 'bold' : 'italic'] = true;
 
-        if (inner.size) inner.canOpen = inner.canClose = false; // left inside: now text
+        if (inner.size) inner.canOpen = inner.canClose = false;
       }
 
       opener.count -= use;
@@ -273,7 +272,6 @@ function emit(units: readonly EmitUnit[], escape: (unit: EmitUnit) => string): s
   return line;
 }
 
-/** Runs of text written as a line of Markdown that reads back as the same text. */
 export function writeEmphasis(runs: readonly Run[]): string {
   // Most lines: no bold, italic, code, asterisk or backtick, so nothing to mark or escape.
   if (!runs.some((run) => run.bold || run.italic || run.code || run.text.includes('*') || run.text.includes('`'))) {

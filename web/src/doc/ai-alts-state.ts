@@ -35,11 +35,6 @@ export const NOTHING_NEW = 'The AI had nothing new to offer.';
 // Stands in for the target in its context; not a character typed text holds.
 const HOLE = '\u0000';
 
-/**
- * The text around group `vid`: its block's text with the group's own span replaced by a
- * placeholder. Cycling the group, or the panel changing what it shows, leaves this as it
- * is; an edit to the sentence or paragraph around it does not. Null if the group is gone.
- */
 export function contextFor(blocks: Block[], vid: string): string | null {
   const where = locateGroup(blocks, vid);
 
@@ -68,8 +63,6 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
     }
 
     case 'accept': {
-      // Lines that came and passed the filter. Once all that was asked for is here, the
-      // stream is called off: some models go on until they run out of room.
       if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       const waiting = [...state.waiting, ...event.texts];
 
@@ -86,14 +79,12 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
       return { state: streaming(state, { ended: { kind: 'ok' } }), effects: [] };
     case 'error': {
       if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
-      // The line that was still coming is not whole, and is left out; what came whole stands.
       const some = state.shown.length + state.waiting.length > 0;
 
       return { state: streaming(state, { ended: some ? { kind: 'ok' } : { kind: 'error', message: event.message } }), effects: [] };
     }
 
     case 'step': {
-      // One suggestion at a time; when the answer is over and all are shown, the outcome.
       if (!isFor(state, event.id)) return { state, effects: [] };
 
       if (state.waiting.length) {
@@ -112,8 +103,6 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
     }
 
     case 'edited':
-      // The document changed while streaming. `context` is what is around the target now,
-      // null if the target is gone: anything but what it was asked in calls it off (B4).
       if (state.kind !== 'streaming' || event.context === state.context) return { state, effects: [] };
 
       return { state: IDLE, effects: [{ type: 'cancel' }, { type: 'callOff' }] };
@@ -132,7 +121,6 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
   }
 }
 
-/** Throws if `state` is not one the machine can be in. */
 export function checkAIAltsState(state: AIAltsState | null | undefined): void {
   const kind = state?.kind;
 
@@ -147,7 +135,6 @@ export function checkAIAltsState(state: AIAltsState | null | undefined): void {
 
       return;
     case undefined:
-      // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.
       throw new Error('ai alts: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.

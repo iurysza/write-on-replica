@@ -1,12 +1,7 @@
-// Discriminated-union state, event, and effect types for Write On's pure state machines.
-// Type-only: imported with `import type`. Checked by `npm run typecheck`.
-
 import type { DocStateParams } from './bridge.ts';
 import type { Pos } from './doc.ts';
 
 export type { Pos };
-
-// --- M2: File view (web/src/doc/file-view.ts) ------------------------------------------------
 
 export interface FileViewState {
   kind: 'loading' | 'ready' | 'closing';
@@ -21,8 +16,6 @@ export type FileViewEffect =
   | { type: 'arm-settle' }
   | { type: 'disarm-settle' }
   | { type: 'seal' };
-
-// --- M8: AI alternatives (web/src/doc/ai-alts-state.ts) --------------------------------------
 
 export type AIAltsEnded = { kind: 'ok' } | { kind: 'error'; message: string };
 
@@ -45,8 +38,6 @@ export type AIAltsEffect =
   | { type: 'commit'; vid: string; texts: string[] }
   | { type: 'fail'; message: string }
   | { type: 'callOff' };
-
-// --- M9: Alternatives panel (web/src/doc/panel-state.ts) -------------------------------------
 
 export type PanelState =
   | { readonly kind: 'closed' }
@@ -73,16 +64,12 @@ export type PanelEffect =
   | { type: 'commit' }
   | { type: 'failed'; reason: string };
 
-// --- M11: Lab trim cache (web/src/doc/trim-cache.ts) -----------------------------------------
-
 export type TrimCacheState<Entry = unknown, Outcome = unknown> =
   | { readonly kind: 'empty' }
   | { kind: 'reading'; key: string; entry: Entry }
   | { kind: 'kept'; key: string; outcome: Outcome };
 
 export type TrimCacheEffect<Entry = unknown> = { type: 'cancel'; entry: Entry };
-
-// --- M15: Vim mode (web/src/doc/vim-mode.ts) -------------------------------------------------
 
 export type VimOperator = 'd' | 'c' | 'y';
 
@@ -95,8 +82,6 @@ export type VimModeState =
 export type VimModeEffect =
   | { type: 'keysMode'; mode: 'insert' | 'normal' | 'visual' }
   | { type: 'breakUndoGroup' };
-
-// --- M24: Native edit & IME session (web/src/doc/edit-session.ts) ----------------------------
 
 export type EditSessionState =
   | { readonly kind: 'idle' }
@@ -115,8 +100,6 @@ export type EditSessionEffect =
   | { type: 'revert' }
   | { type: 'cancel' };
 
-// --- M25: Modal overlay coordinator (web/src/doc/overlays.ts) --------------------------------
-
 export type ActiveOverlay =
   | { kind: 'palette' }
   | { kind: 'card'; name?: string }
@@ -132,8 +115,6 @@ export type OverlayEvent =
 export type OverlayEffect =
   | { type: 'closeMenu' }
   | { type: 'close'; overlay: ActiveOverlay };
-
-// --- M17: Held printable keys (web/src/keys/held-keys.ts) ------------------------------------
 
 type HeldRange = import('./doc.ts').Range;
 
@@ -154,8 +135,6 @@ export type HeldKeysEffect =
   | { type: 'resetPending' }
   | { type: 'write'; text: string; selection: HeldRange | null };
 
-// --- M15: Vim mode events (web/src/doc/vim-mode.ts) ------------------------------------------
-
 export type VimModeEvent =
   | { type: 'enable' }
   | { type: 'disable' }
@@ -170,8 +149,6 @@ export type VimModeEvent =
   | { type: 'consumeMotion' }
   | { type: 'clearPending' };
 
-// --- M1: Auto-save (web/src/doc/autosave.ts) -------------------------------------------------
-
 export type AutosaveKind = 'clean' | 'scheduled' | 'writing' | 'problem' | 'sealed';
 
 export type AutosaveTimer = 'debounce' | 'maxWait';
@@ -179,7 +156,6 @@ export type AutosaveTimer = 'debounce' | 'maxWait';
 /** What the window was showing when the document was reset (`held` arrives as `file`). */
 export type AutosaveStartKind = 'welcome' | 'blank' | 'file' | 'draft' | 'recovered';
 
-/** Every status a write can end in, from the shell (`doc.autosave`) or the machine itself. */
 export type AutosaveStatus = 'saved' | 'kept' | 'clean' | 'held' | 'missing' | 'conflict' | 'failed' | 'superseded';
 
 /** A write's answer as it comes from the shell: untrusted, so every field may be missing. */
@@ -256,9 +232,6 @@ export type AutosaveEffect =
   | { type: 'persist'; payload: AutosavePayload & { revision: number }; write: AutosaveWrite }
   | { type: 'state'; dirty: boolean; status: AutosaveStatus; note: string | null };
 
-// --- M2: File view events (web/src/doc/file-view.ts) -----------------------------------------
-
-/** The `doc.state` payload the page tells the shell: the bridge's own params for it. */
 export type FileViewPayload = DocStateParams;
 
 export type FileViewEvent =
@@ -270,8 +243,6 @@ export type FileViewEvent =
   | { type: 'ui'; payload: FileViewPayload }
   | { type: 'seal' };
 
-// --- M8: AI alternatives events (web/src/doc/ai-alts-state.ts) -------------------------------
-
 export type AIAltsEvent =
   | { type: 'start'; id: number; vid: string; context: string | null }
   | { type: 'accept'; id: number; texts: string[]; count: number }
@@ -281,8 +252,6 @@ export type AIAltsEvent =
   | { type: 'edited'; context: string | null }
   | { type: 'stop' }
   | { type: 'seal' };
-
-// --- M9: Alternatives panel events (web/src/doc/panel-state.ts) ------------------------------
 
 export type PanelEvent =
   | { type: 'take'; vid: string; heldId?: string | null; spot?: Pos | null; draft?: boolean }
@@ -297,8 +266,6 @@ export type PanelEvent =
   | { type: 'fail'; reason: string }
   | { type: 'cancel' }
   | { type: 'travel'; draft?: boolean };
-
-// --- M11: Lab trim cache events (web/src/doc/trim-cache.ts) ----------------------------------
 
 export type TrimCacheEvent<Entry = unknown, Outcome = unknown> =
   | { type: 'start'; key: string; entry: Entry }

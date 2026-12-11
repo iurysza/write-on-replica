@@ -12,10 +12,6 @@
 import type { AIRequest } from './prompts.ts';
 import type { AIStartParams, BridgePageToShell, BridgeShellEvents, PageToShellMethod, ShellEventName } from '../types/bridge.ts';
 
-/**
- * The bridge the client needs: the page's `native` object (native.ts), described by its
- * shape so this module stays free of the shell.
- */
 export interface AINative {
   call<M extends PageToShellMethod>(method: M, params?: BridgePageToShell[M]['params']): Promise<BridgePageToShell[M]['reply']>;
   on<E extends ShellEventName>(event: E, listener: (payload: BridgeShellEvents[E]) => void): () => void;
@@ -27,7 +23,6 @@ interface LiveRequest {
   reject: (error: Error) => void;
 }
 
-/** A request under way. */
 export interface AIRequestHandle {
   done: Promise<void>;
   cancel: () => void;
@@ -40,7 +35,7 @@ export interface AIClient {
 }
 
 export function createAIClient(native: AINative): AIClient {
-  const live = new Map<string, LiveRequest>(); // id -> { onText, resolve, reject }
+  const live = new Map<string, LiveRequest>();
   let serial = 0;
 
   const settle = (id: string, how: (request: LiveRequest) => void): void => {
@@ -62,7 +57,6 @@ export function createAIClient(native: AINative): AIClient {
   native.on('ai.error', ({ id, message, cutShort }) => settle(id, (request) => request.reject(Object.assign(new Error(message), { cutShort: Boolean(cutShort) }))));
 
   return {
-    /** The name of the model a request goes to now, or null if the shell cannot say. */
     model: () => native.call('ai.model').then((reply) => reply?.model ?? null, () => null),
 
     /**
@@ -86,7 +80,6 @@ export function createAIClient(native: AINative): AIClient {
       };
     },
 
-    /** Calls off every request under way, as if each had been canceled (a closing window). */
     cancelAll() {
       for (const id of live.keys()) cancel(id);
     },

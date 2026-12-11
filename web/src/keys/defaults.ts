@@ -11,10 +11,8 @@ export const DEFAULTS = [
   { command: 'read', keys: ['Ctrl+Shift+R'], label: 'Read Mode' },
   { command: 'alternatives', keys: ['Ctrl+Shift+A'], label: 'Alternatives', feature: true },
   { command: 'ai-alternatives', keys: ['Ctrl+Shift+G'], label: 'AI Alternatives', feature: true },
-  // In Vim's visual mode Tab and Shift+Tab are theirs too (features/vim.js).
   { command: 'alternatives.next', keys: ['Ctrl+N'], label: 'Next Alternative' },
   { command: 'alternatives.previous', keys: ['Ctrl+P'], label: 'Previous Alternative' },
-  // Only with the keyboard in the text, where typing is writing (features/tab.js).
   { command: 'text.tab', keys: ['Tab'], label: 'Insert Tab', card: false },
   { command: 'text.tabBack', keys: ['Shift+Tab'], label: 'Keep Focus on Shift+Tab', card: false },
   { command: 'ghost', keys: ['Ctrl+/'], label: 'Ghost or Revive', feature: true },

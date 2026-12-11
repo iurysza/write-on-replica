@@ -14,18 +14,15 @@ export interface BuildCatalogOptions {
   yields?: (command: string) => boolean;
 }
 
-/** Settings groups, by command. */
 interface CommandGroups {
   readonly [command: string]: string;
 }
 
-/** How Settings names a Vim command, and the group it is listed under. */
 interface VimMeta {
   label: string;
   group: string;
 }
 
-/** Vim command names and groups, by command. */
 interface VimMetas {
   readonly [command: string]: VimMeta;
 }
@@ -138,10 +135,6 @@ function inferGlobalGroup(entry: { command: string; group?: string | undefined }
   return 'Other';
 }
 
-/**
- * Builds the live command catalog from `defaults` (DEFAULTS in defaults.js) and `keymap`.
- * Commands added to defaults.js at runtime appear automatically without copying the list.
- */
 export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCatalogOptions): CatalogItem[] {
   const byCommand = new Map(defaults.map((entry) => [entry.command, entry]));
   const items: CatalogItem[] = [];

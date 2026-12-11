@@ -1,32 +1,8 @@
-// The Lab's trim cache (M11): what the model said about trimming the piece as it stands.
-// It is asked once, whichever level is chosen first, and kept until the piece changes.
-//
-//   { kind: 'empty' }                 nothing asked, or what was asked was let go
-//   { kind: 'reading', key, entry }   asked about the text `key`; the answer is on its way
-//   { kind: 'kept', key, outcome }    the answer about `key` is in and kept
-//
-// `entry` is the caller's own record of the request; the machine only compares it by
-// identity and hands it back in effects. Effects:
-//   { type: 'cancel', entry }   call the request off
-//
-// Events:
-//   { type: 'start', key, entry }      a request about `key` has been made
-//   { type: 'settled', entry, outcome } the request answered with something worth keeping
-//   { type: 'dropped', entry }         the request ended with nothing worth keeping
-//   { type: 'stop' }                   call off an answer on its way; one that came is kept
-//   { type: 'retarget', key }          the text is now `key`: an answer about other text goes
-//   { type: 'forget' }                 let go of everything
-//
-// `stop` leaves `reading` at once (B9): a cancelled request is never left in the cache
-// waiting for a microtask to clear it, so a trim asked for in the same task asks afresh.
-
 import type { TrimCacheEffect, TrimCacheEvent, TrimCacheState } from '../types/machines.ts';
 import { isString } from '../types/json.ts';
 
-/** The empty cache; it fits a cache of any entry and outcome. */
 export const EMPTY: TrimCacheState<never, never> = Object.freeze({ kind: 'empty' } as const);
 
-/** One step of the machine: the state it moves to and what the caller must do. */
 interface TrimCacheStep<Entry, Outcome> {
   state: TrimCacheState<Entry, Outcome>;
   effects: TrimCacheEffect<Entry>[];
@@ -71,7 +47,6 @@ export function transitionTrimCache<Entry, Outcome>(
   }
 }
 
-/** Throws if `state` is not one the machine can be in. */
 export function checkTrimCache(state: TrimCacheState | null | undefined): void {
   const kind = state?.kind;
 
@@ -87,7 +62,6 @@ export function checkTrimCache(state: TrimCacheState | null | undefined): void {
 
       return;
     case undefined:
-      // No state at all (null or undefined): same message as before, `${state?.kind}` was undefined.
       throw new Error('trim cache: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.

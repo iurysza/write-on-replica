@@ -1,20 +1,3 @@
-// The Vim mode as one tagged value, and the only way it changes.
-//
-//   { kind: 'off' }                                   Vim is turned off: keys type
-//   { kind: 'insert' }                                keys type
-//   { kind: 'normal', count, pendingOp, opCount }     keys are commands
-//   { kind: 'visual', linewise, anchor, cursor, count } a selection is being made
-//
-// The visual selection (anchor, cursor, linewise) exists only inside the visual state, so a
-// stale selection in normal or insert mode cannot be written down. A count or an operator
-// waiting for its motion exists only in normal mode (a count also in visual).
-//
-// `transitionVimMode(state, event)` answers `{ state, effects }`. Effects are what the
-// caller must do outside: `{ type: 'keysMode', mode }` puts the key layer in the named mode,
-// `{ type: 'breakUndoGroup' }` ends the undo step typing was adding to.
-//
-// Pure: no DOM, no editor.
-
 import type { Pos } from '../types/doc.ts';
 import type { VimModeState, VimModeEvent, VimModeEffect, VimOperator } from '../types/machines.ts';
 import { assertNever } from '../types/assert.ts';
@@ -28,7 +11,6 @@ const KINDS: ReadonlySet<unknown> = new Set<VimModeState['kind']>(['off', 'inser
 
 export type KeysMode = Extract<VimModeEffect, { type: 'keysMode' }>['mode'];
 
-/** What `transitionVimMode` answers: the next state and what the caller must do outside. */
 export interface VimModeTransition {
   state: VimModeState;
   effects: VimModeEffect[];
@@ -36,7 +18,6 @@ export interface VimModeTransition {
 
 const isOperator = (op: string): op is VimOperator => OPERATORS.has(op);
 
-/** The mode of the key layer (features/shortcuts.js) each kind runs in. */
 export function keysModeOf(kind: VimModeState['kind']): KeysMode {
   if (kind === 'normal') return 'normal';
 
@@ -60,9 +41,7 @@ const isPos = (p: Pos): boolean => {
 
 const isCount = (c: string): boolean => c === '' || (isString(c) && /^[1-9][0-9]*$/.test(c) && c.length <= MAX_COUNT_DIGITS);
 
-/** Throws when `state` is not one the machine can be in. */
 export function checkVimModeState(state: VimModeState | null | undefined): VimModeState {
-  // A state from outside the machine: every field is checked, `kind` first.
   if (!state || !KINDS.has(state.kind)) throw new Error(`vim mode: unknown kind ${state?.kind}`);
   const keys = Object.keys(state).sort().join(',');
   const s = state;
@@ -94,12 +73,10 @@ export function checkVimModeState(state: VimModeState | null | undefined): VimMo
 
       return s;
     default:
-      // Unreachable at run time: KINDS was checked above.
       return assertNever(s, 'vim mode: unknown kind');
   }
 }
 
-/** Whether anything typed toward a command is waiting: a count or an operator. */
 export function hasPendingInput(state: VimModeState): boolean {
   if (state.kind === 'normal') return state.count !== '' || state.pendingOp !== null || state.opCount !== '';
 
@@ -108,13 +85,10 @@ export function hasPendingInput(state: VimModeState): boolean {
   return false;
 }
 
-/** The count typed so far, as a number, or null. */
 export function countOf(state: VimModeState): number | null {
-  // Off and insert carry no count: `in` narrows to the kinds that do.
   return 'count' in state && state.count ? parseInt(state.count, 10) : null;
 }
 
-/** The count an operator and its motion add up to (`2d3w` is 6), or null for none. */
 export function effectiveCount(state: VimModeState): number | null {
   const a = 'opCount' in state && state.opCount ? parseInt(state.opCount, 10) : null;
   const b = 'count' in state && state.count ? parseInt(state.count, 10) : null;
@@ -124,7 +98,6 @@ export function effectiveCount(state: VimModeState): number | null {
   return Math.min(9999, Math.max(1, (a ?? 1) * (b ?? 1)));
 }
 
-/** What the indicator shows of the keys typed so far. */
 export function pendingText(state: VimModeState): string {
   if (state.kind === 'normal') return `${state.opCount}${state.pendingOp ?? ''}${state.count}`;
 
@@ -139,7 +112,6 @@ const BREAK: VimModeEffect = { type: 'breakUndoGroup' };
 function move(from: VimModeState, to: VimModeState, extra: VimModeEffect[] = []): VimModeTransition {
   const effects = [...extra];
 
-  // Each insert session is its own undo step: entering or leaving insert ends the one before.
   if ((from.kind === 'insert') !== (to.kind === 'insert') && from.kind !== 'off' && to.kind !== 'off') effects.push(BREAK);
 
   if (from.kind !== to.kind) effects.push(keysMode(to.kind));
@@ -149,14 +121,12 @@ function move(from: VimModeState, to: VimModeState, extra: VimModeEffect[] = [])
 
 const stay = (state: VimModeState): VimModeTransition => ({ state, effects: [] });
 
-/** As `move`, but tells the key layer its mode even when the kind is unchanged. */
 function force(from: VimModeState, to: VimModeState): VimModeTransition {
   const { state, effects } = move(from, to);
 
   return { state, effects: [...effects.filter((e) => e.type !== 'keysMode'), keysMode(to.kind)] };
 }
 
-/** Moves the machine by one event (see `VimModeEvent` in types/machines.ts). */
 export function transitionVimMode(state: VimModeState, event: VimModeEvent): VimModeTransition {
   const on = state.kind !== 'off';
 
