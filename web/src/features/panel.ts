@@ -10,64 +10,139 @@ import { ToneSession } from '../doc/tone.ts';
 import { isAI } from '../doc/model.ts';
 import { locateGroup } from '../doc/blocks.ts';
 import { CLOSED, transitionPanel, checkPanelState, hasDraftRow } from '../doc/panel-state.ts';
+import { SCOPES } from '../doc/model.ts';
+import { assertNever } from '../types/assert.ts';
+import { byId, closestTo, within } from './dom.ts';
+import type { Target } from '../doc/target.ts';
+import type { Commands } from '../commands.ts';
+import type { Decor } from '../editor/decor.ts';
+import type { Editor, HistoryMeta } from '../editor/editor.ts';
+import type { UI } from '../state.ts';
+import type { Pos, Scope, VariantGroup } from '../types/doc.ts';
+import type { PanelEffect, PanelEvent, PanelState } from '../types/machines.ts';
+import type { Alternatives } from './alternatives.ts';
+
+export interface PanelOptions {
+  editor: Editor;
+  ui: UI;
+  alternatives: Alternatives;
+  commands: Commands;
+  decor: Pick<Decor, 'setRows'>;
+}
+
+/** What the AI feature does to the panel's list (features/ai-alternatives.ts). */
+export interface PanelAI {
+  /** `ask(vid)` is called when a row asks for suggestions, `cancel()` when that is called off. */
+  on(ask: (vid: string) => void, cancel: () => void): void;
+  /** Makes the empty row ask, as if `??` had been typed in it. */
+  begin(): boolean;
+  /** A suggestion has come. */
+  arrive(text: string): void;
+  /** The answer is complete: `commit` puts the batch in the document. */
+  finish(commit: () => void): void;
+  /** It did not work: nothing changes, the row shakes, and the reason shows. */
+  fail(reason: string): void;
+  /** Calls the asking off from outside (its context changed). */
+  cancel(): boolean;
+}
+
+/** What the AI feature asked to be told: a row asks for suggestions, or that is called off. */
+interface AIHooks {
+  ask: ((vid: string) => void) | null;
+  cancel: (() => void) | null;
+}
+
+/** The panel handle. */
+export interface Panel {
+  /** Opens the panel on the selection, the word at the caret or the group there; false if there is nothing there. */
+  open(): boolean;
+  close(): void;
+  isOpen(): boolean;
+  /** The id of the group the panel is working on, or null. */
+  target(): string | null;
+  /** The panel's machine as it stands (doc/panel-state.ts), for tests. */
+  state(): PanelState;
+  ai: PanelAI;
+}
+
+/** The scope a tab names, or null for none. */
+const scopeOf = (name: string | undefined): Scope | null => SCOPES.find((scope) => scope === name) ?? null;
 
 const ROBOT =
   '<svg viewBox="20 -11 13 12" aria-hidden="true"><rect x="22.4" y="-6" width="8.2" height="6" rx="1.6" /><path d="M26.4 -8.5V-6" /><circle class="solid" cx="26.4" cy="-8.5" r=".8" /><circle class="solid" cx="24.9" cy="-3.1" r=".75" /><circle class="solid" cx="27.9" cy="-3.1" r=".75" /></svg>';
 
-export function createPanel({ editor, ui, alternatives, commands, decor }) {
-  const root = document.getElementById('panel');
-  const list = root.querySelector('.rows');
-  const tabs = [...root.querySelectorAll('.tab')];
+export function createPanel({ editor, ui, alternatives, commands, decor }: PanelOptions): Panel {
+  const root = byId('panel', HTMLElement);
+  const list = within(root, '.rows', HTMLElement);
+  const tabs = [...root.querySelectorAll<HTMLElement>('.tab')];
   const focusStyle = document.createElement('style');
   document.head.append(focusStyle);
   // The panel's own run of ticks: home is the variant showing when it took the target.
-  const session = new ToneSession({ idleMs: Infinity });
+  const session = new ToneSession<string>({ idleMs: Infinity });
 
-  // Where the panel is (doc/panel-state.js): closed, browsing a target, or asking the AI
+  // Where the panel is (doc/panel-state.ts): closed, browsing a target, or asking the AI
   // about it. The target, the group held for it, the spot the tabs retarget around, the
   // empty row and what showed before all live in it.
-  let state = CLOSED;
+  let state: PanelState = CLOSED;
   let own = false; // the change to the document now under way is the panel's own
   // An empty row is a step to undo, as it is in the original: undo takes the row away and
   // nothing else. These tell the empty row's own step from any other being undone.
-  const isRowStep = (meta, of = targetVid()) => Boolean(meta?.mark) && meta.label === 'row' && meta.vid === of;
+  const isRowStep = (meta: HistoryMeta | null, of: string | null = targetVid()): boolean => meta !== null && Boolean(meta.mark) && meta.label === 'row' && meta.vid === of;
   let rowStep = false; // the step now being undone or redone is an empty row's
-  // The AI's part of the list (see features/ai-alternatives.js): the empty row asking with
+  // The AI's part of the list (see features/ai-alternatives.ts): the empty row asking with
   // its `??`, and suggestions that have arrived but are not variants until the batch is in.
   // Both are the `asking` state's.
-  let hooks = { ask: null, cancel: null };
-  const hint = root.querySelector('.hint');
-  const hintText = hint.textContent;
-  let reasonTimer = 0;
+  let hooks: AIHooks = { ask: null, cancel: null };
+  const hint = within(root, '.hint', HTMLElement);
+  const hintText = hint.textContent ?? '';
+  let reasonTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function targetVid() {
+  function targetVid(): string | null {
     return state.kind === 'closed' ? null : state.vid;
   }
 
   /** Moves the panel's machine and calls the AI off when it says so. */
-  function dispatch(event) {
+  function dispatch(event: PanelEvent): PanelEffect[] {
     const result = transitionPanel(state, event);
+
     state = result.state;
     checkPanelState(state);
+
     for (const effect of result.effects) {
-      if (effect.type === 'cancelAI') hooks.cancel?.();
+      switch (effect.type) {
+        case 'cancelAI':
+          hooks.cancel?.();
+          break;
+        // The caller acts on these from the effects it is handed back (beginAsk, ai.finish, ai.fail).
+        case 'ask':
+        case 'commit':
+        case 'failed':
+          break;
+        default:
+          assertNever(effect, 'panel effect');
+      }
     }
+
     return result.effects;
   }
 
-  const group = () => {
+  const group = (): VariantGroup | null => {
     const vid = targetVid();
+
     return vid ? editor.groups[vid] ?? null : null;
   };
-  const rows = () => [...list.children];
-  const textOf = (row) => row.querySelector('.text');
-  const indexOf = (row) => Number(row.dataset.index);
-  const clean = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ');
+
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(':scope > .row')];
+  const textOf = (row: HTMLElement): HTMLElement => within(row, '.text', HTMLElement);
+  const indexOf = (row: HTMLElement): number => Number(row.dataset.index);
+  const lastRow = (): HTMLElement | undefined => rows().at(-1);
+  const clean = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ');
 
   /** Runs changes to the document that are the panel's own, so it does not react to them. */
-  function quietly(fn) {
+  function quietly<T>(fn: () => T): T {
     const nested = own;
     own = true;
+
     try {
       return fn();
     } finally {
@@ -76,7 +151,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
   }
 
   /** Runs one of the panel's own changes to the document, then brings the rows in line. */
-  function act(fn) {
+  function act<T>(fn: () => T): T {
     try {
       return quietly(fn);
     } finally {
@@ -84,19 +159,22 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     }
   }
 
-  function caretToEnd(element) {
+  function caretToEnd(element: HTMLElement): void {
     element.focus({ preventScroll: true });
     const selection = getSelection();
+
+    if (!selection) return;
     selection.selectAllChildren(element);
     selection.collapseToEnd();
   }
 
   // --- rows -----------------------------------------------------------------------------------
 
-  function makeRow() {
+  function makeRow(): HTMLLIElement {
     const row = document.createElement('li');
     row.className = 'row';
     row.innerHTML = '<span class="marker"></span><div class="text" contenteditable="plaintext-only" autocapitalize="off"></div>';
+
     return row;
   }
 
@@ -104,17 +182,20 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
    * Makes the rows show the target group: one per variant, then the empty row if there is
    * one. A row being typed in keeps what is in it unless `afresh` is set.
    */
-  function sync(afresh = false) {
+  function sync(afresh = false): void {
     const model = group();
-    if (!model) return;
+
+    if (!model || state.kind === 'closed') return;
     const vid = state.vid;
     const asking = state.kind === 'asking';
-    const arrived = asking ? state.arrived : [];
+    const arrived = state.kind === 'asking' ? state.arrived : [];
     const count = model.variants.length;
     const wanted = count + arrived.length + (hasDraftRow(state) ? 1 : 0);
     decor.setRows(vid, wanted); // the word in the page has a dot for each row
+
     while (list.children.length < wanted) list.append(makeRow());
-    while (list.children.length > wanted) list.lastElementChild.remove();
+
+    while (list.children.length > wanted) list.lastElementChild?.remove();
     rows().forEach((row, index) => {
       const variant = index < count;
       const suggestion = !variant && index < count + arrived.length;
@@ -125,37 +206,49 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
       row.classList.toggle('empty', !variant && !suggestion);
       row.classList.toggle('arriving', suggestion);
       row.classList.toggle('asking', asks);
+
       if (!asks && !row.classList.contains('empty')) row.classList.remove('shake');
       const ai = suggestion || (variant && isAI(model, index));
+
       if (ai !== row.classList.contains('ai')) {
         row.classList.toggle('ai', ai);
-        row.querySelector('.marker').innerHTML = ai ? ROBOT : '';
+        within(row, '.marker', HTMLElement).innerHTML = ai ? ROBOT : '';
       }
+
       text.contentEditable = asks || suggestion ? 'false' : 'plaintext-only';
+
       if (asks) {
         // Two marks, each its own element so that each can dance to its own beat.
         if (text.querySelectorAll('.q').length !== 2) text.innerHTML = '<span class="q">?</span><span class="q">?</span>';
+
         return;
       }
-      if (text.firstElementChild) text.textContent = text.textContent; // marks that have stopped dancing are plain text again
+
+      if (text.firstElementChild) text.replaceChildren(text.textContent ?? ''); // marks that have stopped dancing are plain text again
       // A row being typed in keeps its own text: it may end in a space the variant does not
       // have, and the empty row may hold text that is not (or not yet) a variant.
       const wantedText = variant ? model.variants[index] : suggestion ? arrived[index - count] : '';
       const typing = document.activeElement === text && !suggestion; // a suggestion's row is not typed in
-      const stale = typing && !afresh ? variant && clean(text.textContent).trim() !== wantedText : text.textContent !== wantedText && !(row.classList.contains('shake') && !afresh);
+      const stale = typing && !afresh ? variant && clean(text.textContent ?? '').trim() !== wantedText : text.textContent !== wantedText && !(row.classList.contains('shake') && !afresh);
+
       if (stale) {
         text.textContent = wantedText;
+
         if (typing) caretToEnd(text);
       }
     });
+
     // While it asks, the asking row holds the focus, wherever in the list it has moved to.
     if (asking && list.contains(document.activeElement)) {
-      const last = textOf(list.lastElementChild);
-      if (document.activeElement !== last) {
+      const lastOne = lastRow();
+      const last = lastOne ? textOf(lastOne) : null;
+
+      if (last && document.activeElement !== last) {
         last.tabIndex = -1;
         last.focus({ preventScroll: true });
       }
     }
+
     for (const tab of tabs) tab.classList.toggle('active', tab.dataset.scope === model.scope);
     const id = CSS.escape(vid);
     focusStyle.textContent = [
@@ -165,26 +258,30 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     ].join('\n');
   }
 
-  function showHint(text = hintText, reason = false) {
+  function showHint(text: string = hintText, reason = false): void {
     clearTimeout(reasonTimer);
     hint.textContent = text;
     hint.classList.toggle('is-reason', reason);
-    if (reason) reasonTimer = setTimeout(showHint, 4000);
+
+    if (reason) reasonTimer = setTimeout(() => showHint(), 4000);
   }
 
   /** Stops whatever the AI was doing for this target. */
-  function callOff() {
+  function callOff(): void {
     dispatch({ type: 'cancel' });
   }
 
   /** The row has become `??`: it asks the AI instead of being an alternative. */
-  function beginAsk(row) {
+  function beginAsk(row: HTMLElement | null): void {
     const model = group();
+
     if (!model || state.kind !== 'browsing') return;
     const { vid } = state;
     const index = row ? indexOf(row) : -1;
+
     if (index >= 0 && model.variants.length === 1) return; // the only variant is not a request
-    let effects = [];
+    const { before } = state;
+    let effects: PanelEffect[] = [];
     act(() => {
       if (index >= 0) {
         // A moment ago the row was a variant reading "?". If that is all it ever was (the
@@ -192,46 +289,59 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
         // it goes without a step, and the step that made it is forgotten, so that undo
         // after the answer does not bring a "?" into the page. Only that very step: the
         // one that added "?" as this variant of this group (B5).
-        const made = (meta) => meta?.label === 'add alternative' && meta.vid === vid && meta.index === index && meta.text === '?';
+        const made = (meta: HistoryMeta | null): boolean => meta?.label === 'add alternative' && meta.vid === vid && meta.index === index && meta.text === '?';
         const passing = model.variants[index] === '?' && editor.forget(made);
-        alternatives.remove(vid, index, { session, show: state.before, record: !passing });
+        alternatives.remove(vid, index, { session, show: before, record: !passing });
       }
+
       effects = dispatch({ type: 'ask' });
     });
     showHint();
-    const last = textOf(rows()[rows().length - 1]);
-    last.tabIndex = -1;
-    last.focus({ preventScroll: true });
+    const lastOne = lastRow();
+
+    if (lastOne) {
+      const last = textOf(lastOne);
+      last.tabIndex = -1;
+      last.focus({ preventScroll: true });
+    }
+
     if (effects.some((effect) => effect.type === 'ask')) hooks.ask?.(vid);
   }
 
-  function focusRow(index) {
+  function focusRow(index: number): void {
     const row = rows()[index];
+
     if (row) caretToEnd(textOf(row));
   }
 
   /** Shows variant `index`, remembering what was showing so that it can come back. */
-  function show(index) {
+  function show(index: number): void {
     const model = group();
-    if (!model || index === model.active) return;
+
+    if (!model || state.kind === 'closed' || index === model.active) return;
+    const { vid } = state;
     const showing = model.variants[model.active];
     act(() => {
-      if (alternatives.activate(state.vid, index, { session, focus: false })) dispatch({ type: 'before', before: showing });
+      if (alternatives.activate(vid, index, { session, focus: false })) dispatch({ type: 'before', before: showing });
     });
   }
 
   /** The text of a row changed under the writer's hands. */
-  function typed(row) {
+  function typed(row: HTMLElement): void {
     const model = group();
-    if (!model) return;
-    const { vid } = state;
-    const text = clean(textOf(row).textContent).trim();
+
+    if (!model || state.kind === 'closed') return;
+    const { vid, before } = state;
+    const text = clean(textOf(row).textContent ?? '').trim();
     const index = indexOf(row);
     row.classList.remove('shake');
+
     if (text === '??') {
       beginAsk(row);
+
       return;
     }
+
     if (index < 0) {
       // The empty row: its first character makes a variant, and shows it.
       if (!text) return;
@@ -250,12 +360,15 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
       // what showed before.
       const kept = textOf(row).textContent;
       act(() => {
-        alternatives.remove(vid, index, { session, show: text || state.before });
+        alternatives.remove(vid, index, { session, show: text || before });
         dispatch({ type: 'draft', draft: true });
       });
-      const last = rows()[rows().length - 1];
-      textOf(last).textContent = kept;
-      caretToEnd(textOf(last));
+      const last = lastRow();
+
+      if (last) {
+        textOf(last).textContent = kept;
+        caretToEnd(textOf(last));
+      }
     }
   }
 
@@ -266,14 +379,15 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
    * empty rows made go with the list they were rows of: looking at a word leaves nothing
    * to undo.
    */
-  function letGo(id = state.kind === 'closed' ? null : state.heldId) {
+  function letGo(id: string | null = state.kind === 'closed' ? null : state.heldId): void {
     dispatch({ type: 'letGo' });
+
     if (id) editor.unmark((meta) => isRowStep(meta, id));
     quietly(() => alternatives.release());
   }
 
   /** Takes `target` as the group to work on and puts the caret in its list. */
-  function take(target, spot = undefined) {
+  function take(target: Target, spot?: Pos): void {
     callOff();
     letGo();
     const vid = quietly(() => alternatives.adopt(target));
@@ -281,37 +395,42 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     session.begin(model.variants[model.active]);
     const draft = model.variants.length === 1; // a new target waits for its first alternative
     dispatch({ type: 'take', vid, heldId: vid, spot, draft });
+
     if (draft) editor.mark({ label: 'row', vid });
     const moved = list.children.length > 0; // the panel was showing another target
     list.replaceChildren();
     sync();
+
     // The rows of the next target come up out of the dark, as in the clip.
     if (moved) {
       for (const anim of list.getAnimations()) anim.cancel();
       list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
     }
+
     focusRow(draft ? model.variants.length : model.active);
   }
 
   /**
    * Opens the panel on the selection, the word at the caret or the group there; if it is
    * already open, moves it there.
-   * @returns {boolean} false if there is nothing there to work on
+   * @returns false if there is nothing there to work on
    */
-  function open() {
+  function open(): boolean {
     // The caret or the selection says what is meant. When the caret is on no word (the
     // blank first line of a window just opened), or the text has no caret (the keyboard is
     // somewhere else), the pointer does: the group or word under it. A selection that
     // cannot be used is still what was meant, and nothing is done.
     const selection = editor.selection();
     const target = alternatives.target() ?? (selection && !selection.collapsed ? null : alternatives.pointed());
+
     if (!target) return false;
     ui.set({ panel: true, read: false });
     take(target, { block: target.block, offset: target.start });
+
     return true;
   }
 
-  function close() {
+  function close(): void {
     if (state.kind === 'closed') return;
     const { vid, heldId } = state;
     dispatch({ type: 'close' }); // calls the AI off if it was asking
@@ -324,17 +443,20 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     list.replaceChildren();
     ui.set({ panel: false });
     editor.focus();
+
     if (where) alternatives.rest(where);
   }
 
   /** The Word, Sentence and Paragraph tabs: the same spot, read at another scope. */
-  function rescope(scope) {
+  function rescope(scope: Scope | null): void {
     const model = group();
-    const { spot } = state;
-    if (!model || !spot || model.scope === scope) return;
+    const spot = state.kind === 'closed' ? null : state.spot;
+
+    if (!model || !spot || !scope || model.scope === scope) return;
     // A target nothing was added to gives way; a real group stays the answer inside itself.
     letGo();
     const target = alternatives.targetAt(spot, scope) ?? alternatives.targetAt(spot);
+
     if (target) take(target);
     else close();
   }
@@ -342,41 +464,52 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
   // --- the writer's hands ---------------------------------------------------------------------
 
   list.addEventListener('focusin', (event) => {
-    const row = event.target.closest('.row');
+    const row = closestTo(event.target, '.row');
+
     if (row && indexOf(row) >= 0) show(indexOf(row));
   });
   list.addEventListener('input', (event) => {
-    const row = event.target.closest('.row');
+    const row = closestTo(event.target, '.row');
+
     if (row) typed(row);
   });
   list.addEventListener('mousedown', (event) => {
     // A press beside the text (on the marker, or past the end of the line) lands in the row.
-    const row = event.target.closest('.row');
-    if (!row || event.target.closest('.text')) return;
+    const row = closestTo(event.target, '.row');
+
+    if (!row || closestTo(event.target, '.text')) return;
     event.preventDefault();
     caretToEnd(textOf(row));
   });
   list.addEventListener('paste', (event) => {
     event.preventDefault();
     const text = clean(event.clipboardData?.getData('text/plain') ?? '');
+
     if (text) document.execCommand('insertText', false, text);
   });
   list.addEventListener('keydown', (event) => {
-    const row = event.target.closest('.row');
+    const row = closestTo(event.target, '.row');
+
     if (!row) return;
     const at = rows().indexOf(row);
+
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!hasDraftRow(state)) {
+
+      if (state.kind !== 'closed' && !hasDraftRow(state)) {
+        const { vid } = state;
         dispatch({ type: 'draft', draft: true });
-        editor.mark({ label: 'row', vid: state.vid });
+        editor.mark({ label: 'row', vid });
         sync();
       }
+
       focusRow(rows().length - 1);
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const next = at + (event.key === 'ArrowUp' ? -1 : 1);
+
       if (next >= 0 && next < rows().length) focusRow(next);
     } else if (event.key === 'Backspace' && indexOf(row) < 0 && at > 0 && textOf(row).textContent === '') {
       event.preventDefault();
@@ -391,16 +524,18 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     event.preventDefault();
     close();
   });
+
   for (const tab of tabs) {
     tab.addEventListener('mousedown', (event) => event.preventDefault());
-    tab.addEventListener('click', () => rescope(tab.dataset.scope));
+    tab.addEventListener('click', () => rescope(scopeOf(tab.dataset.scope)));
   }
 
   // Clicking a word in the page, or selecting some of it, moves the panel there.
   editor.root.addEventListener('mouseup', () => {
     if (state.kind === 'closed') return;
     const target = alternatives.target();
-    if (!target || target.vid === state.vid) return;
+
+    if (!target || target.vid === targetVid()) return;
     take(target, { block: target.block, offset: target.start });
   });
 
@@ -410,34 +545,44 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
   // write on (B1).
   editor.on('history', ({ direction, meta, claim }) => {
     rowStep = state.kind !== 'closed' && isRowStep(meta);
+
     if (rowStep) claim.taken = true;
+
     if (state.kind === 'asking') {
       dispatch({ type: 'travel', draft: rowStep ? direction === 'redo' : true });
+
       return;
     }
+
     if (rowStep) dispatch({ type: 'draft', draft: direction === 'redo' });
   });
 
   // The document changed some other way: undo, an edit in the page, cycling under the pointer.
   editor.on('change', ({ label }) => {
     if (state.kind === 'closed' || own) return;
-    if (!group()) {
+    const model = group();
+
+    if (!model) {
       close();
+
       return;
     }
+
     // Undo that leaves the target with nothing but itself (a batch of suggestions taken
     // back) leaves it as it was when it was taken: waiting, with an empty row.
     const traveled = label === 'undo' || label === 'redo';
-    if (traveled && !rowStep && group().variants.length === 1) dispatch({ type: 'draft', draft: true });
+
+    if (traveled && !rowStep && model.variants.length === 1) dispatch({ type: 'draft', draft: true });
     const focused = rows().findIndex((row) => row.contains(document.activeElement));
     sync(true);
-    if (traveled && rowStep) focusRow(hasDraftRow(state) ? rows().length - 1 : group().active);
+
+    if (traveled && rowStep) focusRow(hasDraftRow(state) ? rows().length - 1 : (group()?.active ?? 0));
     else if (focused >= 0) focusRow(Math.min(focused, rows().length - 1));
     rowStep = false;
   });
 
   // Read mode is just the text: going into it puts the panel away.
-  ui.on((flags, patch) => {
+  ui.on((_flags, patch) => {
     if (patch.read === true) close();
   });
 
@@ -449,43 +594,46 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
     isOpen: () => state.kind !== 'closed',
     /** The id of the group the panel is working on, or null. */
     target: targetVid,
-    /** The panel's machine as it stands (doc/panel-state.js), for tests. */
+    /** The panel's machine as it stands (doc/panel-state.ts), for tests. */
     state: () => state,
 
     /** What the AI feature does to the list. */
     ai: {
       /** `ask(vid)` is called when a row asks for suggestions, `cancel()` when that is called off. */
-      on(ask, cancel) {
+      on(ask: (vid: string) => void, cancel: () => void) {
         hooks = { ask, cancel };
       },
       /** Makes the empty row ask, as if `??` had been typed in it. */
       begin() {
         if (state.kind !== 'browsing') return false;
         beginAsk(null);
+
         return true;
       },
       /** A suggestion has come. It shows as a row, though it is not a variant until the batch is in. */
-      arrive(text) {
+      arrive(text: string) {
         if (state.kind !== 'asking') return;
         dispatch({ type: 'arrive', text });
         sync();
       },
       /** The answer is complete: `commit` puts the batch in the document, the asking row goes, and the caret returns to the active row. */
-      finish(commit) {
+      finish(commit: () => void) {
         if (state.kind !== 'asking') return;
         dispatch({ type: 'finish' });
         quietly(commit);
         sync(true);
-        focusRow(group().active);
+        focusRow(group()?.active ?? 0);
       },
       /** It did not work: nothing changes, the row shakes, and the reason shows for a few seconds. */
-      fail(reason) {
+      fail(reason: string) {
         // Only an asking row fails: once the panel has left asking (an undo, a cancel), a
         // late failure has nothing to write `??` on (B1).
         if (state.kind !== 'asking') return;
         dispatch({ type: 'fail', reason });
         sync();
-        const row = rows()[rows().length - 1];
+        const row = lastRow();
+
+        if (!row) return;
         textOf(row).textContent = '??';
         row.classList.add('shake');
         caretToEnd(textOf(row));
@@ -497,7 +645,9 @@ export function createPanel({ editor, ui, alternatives, commands, decor }) {
         const focused = list.contains(document.activeElement);
         dispatch({ type: 'cancel' });
         sync(true);
+
         if (focused) focusRow(rows().length - 1);
+
         return true;
       },
     },

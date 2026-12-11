@@ -37,10 +37,13 @@ import type {
 import { assertNever } from '../types/assert.ts';
 
 /** What one event answers besides its state and effects. */
+/** What a flush hands the shell: the text to write, and whether it changed. */
+export type FlushedText = AutosavePayload & { changed: boolean; revision: number };
+
 export type AutosaveResult =
   | { status: 'sealed' | 'queued' | 'clean' }
   | AutosaveOutcome
-  | (AutosavePayload & { changed: boolean; revision: number })
+  | FlushedText
   | null
   | undefined;
 
@@ -84,9 +87,13 @@ export function initialAutosaveState(): AutosaveState {
 
 function phase(s: Pick<AutosaveState, 'sealed' | 'write' | 'timers' | 'problem'>): AutosaveKind {
   if (s.sealed) return 'sealed';
+
   if (s.write) return 'writing';
+
   if (s.timers.debounce || s.timers.maxWait) return 'scheduled';
+
   if (s.problem) return 'problem';
+
   return 'clean';
 }
 
@@ -99,12 +106,19 @@ export function checkAutosaveState(s: AutosaveState): AutosaveState {
   const fail = (why: string): never => {
     throw new Error(`invalid autosave state: ${why}`);
   };
+
   if (s.kind !== phase(s)) fail(`kind ${s.kind} but regions say ${phase(s)}`);
+
   if (s.rerun && !s.write) fail('rerun without a write in flight');
+
   if (s.sealed && (s.timers.debounce || s.timers.maxWait)) fail('timer armed after seal');
+
   if (s.sealed && s.rerun) fail('rerun queued after seal');
+
   if (s.savedRevision > s.revision) fail('saved revision ahead of revision');
+
   if (s.flush && s.flush.rev > s.revision) fail('flush ahead of revision');
+
   return s;
 }
 
@@ -115,15 +129,20 @@ export function isAutosaveDirty(s: AutosaveState): boolean {
 
 const disarmAll = (s: AutosaveState, effects: AutosaveEffect[]): AutosaveState => {
   if (s.timers.debounce) effects.push({ type: 'disarm', timer: 'debounce' });
+
   if (s.timers.maxWait) effects.push({ type: 'disarm', timer: 'maxWait' });
+
   return { ...s, timers: { debounce: false, maxWait: false } };
 };
 
 const schedule = (s: AutosaveState, effects: AutosaveEffect[]): AutosaveState => {
   if (s.sealed) return s;
+
   if (s.timers.debounce) effects.push({ type: 'disarm', timer: 'debounce' });
   effects.push({ type: 'arm', timer: 'debounce' });
+
   if (!s.timers.maxWait) effects.push({ type: 'arm', timer: 'maxWait' });
+
   return { ...s, timers: { debounce: true, maxWait: true } };
 };
 
@@ -135,24 +154,32 @@ function applyOutcome(
   effects: AutosaveEffect[],
 ): AutosaveState {
   const status: AutosaveStatus = outcome?.status ?? 'failed';
+
   if (status === 'superseded') return s;
+
   if (status === 'saved') {
     const savedRevision = rev === s.revision ? rev : s.savedRevision;
     effects.push({ type: 'state', dirty: rev !== s.revision, status: 'saved', note: null });
+
     return { ...s, savedText: text, problem: null, lastNotedStatus: null, savedRevision };
   }
+
   if (status === 'kept') {
     effects.push({ type: 'state', dirty: true, status: 'kept', note: null });
+
     return { ...s, savedText: null, problem: null };
   }
+
   const note = outcome?.note ?? null;
   const showNote = note && status !== s.lastNotedStatus ? note : null;
   effects.push({ type: 'state', dirty: true, status, note: showNote });
+
   return { ...s, problem: { status, note }, lastNotedStatus: showNote ? status : s.lastNotedStatus };
 }
 
 function describe(s: AutosaveState, snapshot: AutosaveSnapshot): AutosavePayload {
   const { text, name } = snapshot;
+
   return {
     text,
     name,
@@ -180,6 +207,7 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
   const effects: AutosaveEffect[] = [];
   let s = state;
   let result: AutosaveResult;
+
   switch (event.type) {
     case 'reset': {
       if (s.sealed) break;
@@ -202,63 +230,80 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
       };
       break;
     }
+
     case 'edit': {
       s = { ...s, revision: s.revision + 1 };
       s = schedule(s, effects);
       break;
     }
+
     case 'timer': {
       s = { ...s, timers: { ...s.timers, [event.timer]: false } };
+
       return transitionAutosave(derive(s), { type: 'run', snapshot: event.snapshot }).with(effects);
     }
+
     case 'run': {
       s = disarmAll(s, effects);
+
       if (s.sealed) {
         result = { status: 'sealed' };
         break;
       }
+
       if (s.write) {
         s = { ...s, rerun: true };
         result = { status: 'queued' };
         break;
       }
+
       const rev = s.revision;
       // Not writing and not sealed: the controller read a snapshot for this run.
       const payload = describe(s, event.snapshot as AutosaveSnapshot);
+
       if (!s.problem && s.savedText !== null && payload.text === s.savedText) {
         s = { ...s, savedRevision: rev };
         effects.push({ type: 'state', dirty: false, status: 'clean', note: null });
         result = { status: 'clean' };
         break;
       }
+
       const write = { rev, epoch: s.epoch, text: payload.text, flushId: s.flush?.id ?? 0 };
       s = { ...s, write };
       effects.push({ type: 'persist', payload: { ...payload, revision: rev }, write });
       break;
     }
+
     case 'persisted': {
       const { write, outcome } = event;
+
       if (s.write !== write) break; // not the write this state is waiting for
       s = { ...s, write: null };
+
       if (write.epoch === s.epoch) {
         // A flush the shell took at this revision owns the outcome, but only over a write that
         // started before it. A write that started after the flush is newer news and settles it.
         const overlapped = s.flush && s.flush.rev === write.rev && write.flushId < s.flush.id;
+
         if (!overlapped) {
           if (s.flush && s.flush.rev <= write.rev) s = { ...s, flush: null };
           s = applyOutcome(s, outcome, write, effects);
         }
       }
+
       // A rerun is served whatever the epoch: an edit to the next document may have asked
       // meanwhile. Newer revisions only count within the same document.
       const newer = write.epoch === s.epoch && s.revision > write.rev && !s.timers.debounce;
+
       if (s.rerun || newer) {
         s = { ...s, rerun: false };
         s = schedule(s, effects);
       }
+
       result = outcome;
       break;
     }
+
     case 'prepareFlush': {
       s = disarmAll(s, effects);
       const rev = s.revision;
@@ -266,20 +311,24 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
       const changed = Boolean(s.problem) || s.savedText === null || payload.text !== s.savedText || rev !== s.savedRevision;
       const id = s.flushSerial + 1;
       s = { ...s, flushSerial: id, flush: { rev, text: payload.text, id } };
+
       if (event.seal === true) s = { ...s, sealed: true, rerun: false };
       // Not sealing: a rerun asked for during a write in flight stays asked for. If the shell
       // never acknowledges this flush (its 3 s timeout), the rerun still writes the text.
       result = { ...payload, changed, revision: rev };
       break;
     }
+
     case 'flushed': {
       const { outcome } = event;
+
       if (!s.flush || outcome?.revision !== s.flush.rev) break;
       const { text, rev } = s.flush;
       s = { ...s, flush: null };
       s = applyOutcome(s, outcome, { text, rev }, effects);
       break;
     }
+
     case 'manualSave': {
       s = disarmAll(s, effects);
       const { text, rev } = event;
@@ -294,13 +343,16 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
         savedRevision: rev === s.revision ? rev : s.savedRevision,
       };
       effects.push({ type: 'state', dirty: rev !== s.revision, status: 'saved', note: null });
+
       // Edits made while the Save panel was up are still owed an auto-save.
       if (s.revision > rev) s = schedule(s, effects);
       break;
     }
+
     default:
       assertNever(event, 'unknown autosave event');
   }
+
   return withEffects(checkAutosaveState(derive(s)), effects, result);
 }
 
@@ -348,6 +400,7 @@ export function createAutosaveController({
     const step = transitionAutosave(state, event);
     state = step.state;
     let written: Promise<AutosaveResult> | null = null;
+
     for (const effect of step.effects) {
       if (effect.type === 'arm') {
         const timer = effect.timer;
@@ -357,6 +410,7 @@ export function createAutosaveController({
         }, delays[timer]);
       } else if (effect.type === 'disarm') {
         const id = ids[effect.timer];
+
         if (id) clearTimer(id);
         ids[effect.timer] = 0;
       } else if (effect.type === 'state') {
@@ -364,15 +418,18 @@ export function createAutosaveController({
       } else if (effect.type === 'persist') {
         const { write } = effect;
         let pending: Promise<AutosaveOutcome | null | undefined>;
+
         try {
           pending = Promise.resolve(persist(effect.payload));
         } catch {
           pending = Promise.resolve({ status: 'failed' });
         }
+
         const settle = (outcome: AutosaveOutcome | null | undefined) => dispatch({ type: 'persisted', write, outcome }).result;
         written = pending.then(settle, () => settle({ status: 'failed' }));
       }
     }
+
     return { result: step.result, done: written ?? Promise.resolve(step.result) };
   }
 
@@ -422,8 +479,13 @@ export function createAutosaveController({
      * shell flush. `seal: true` (the window is closing) seals the machine: no timer or write
      * starts after it.
      */
-    prepareFlush({ seal = false }: { seal?: boolean } = {}): AutosaveResult {
-      return dispatch({ type: 'prepareFlush', snapshot: readSnapshot(), seal }).result;
+    prepareFlush({ seal = false }: { seal?: boolean } = {}): FlushedText {
+      const { result } = dispatch({ type: 'prepareFlush', snapshot: readSnapshot(), seal });
+
+      // transitionAutosave always answers prepareFlush with the flush it describes.
+      if (!result || !('changed' in result)) throw new Error('autosave: prepareFlush gave no flush');
+
+      return result;
     },
 
     /** Applies the shell's acknowledgement after a flush completes (focus loss, sleep). */

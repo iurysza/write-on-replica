@@ -1,6 +1,7 @@
 // Discriminated-union state, event, and effect types for Write On's pure state machines.
 // Type-only: imported with `import type`. Checked by `npm run typecheck`.
 
+import type { DocStateParams } from './bridge.ts';
 import type { Pos } from './doc.ts';
 
 export type { Pos };
@@ -16,7 +17,7 @@ export interface FileViewState {
 
 export type FileViewEffect =
   | { type: 'markChanged' }
-  | { type: 'tell'; payload: Record<string, unknown> }
+  | { type: 'tell'; payload: FileViewPayload }
   | { type: 'arm-settle' }
   | { type: 'disarm-settle' }
   | { type: 'seal' };
@@ -75,12 +76,12 @@ export type PanelEffect =
 
 // --- M11: Lab trim cache (web/src/doc/trim-cache.ts) -----------------------------------------
 
-export type TrimCacheState =
+export type TrimCacheState<Entry = unknown, Outcome = unknown> =
   | { readonly kind: 'empty' }
-  | { kind: 'reading'; key: string; entry: unknown }
-  | { kind: 'kept'; key: string; outcome: unknown };
+  | { kind: 'reading'; key: string; entry: Entry }
+  | { kind: 'kept'; key: string; outcome: Outcome };
 
-export type TrimCacheEffect = { type: 'cancel'; entry: unknown };
+export type TrimCacheEffect<Entry = unknown> = { type: 'cancel'; entry: Entry };
 
 // --- M15: Vim mode (web/src/doc/vim-mode.ts) -------------------------------------------------
 
@@ -255,14 +256,8 @@ export type AutosaveEffect =
 
 // --- M2: File view events (web/src/doc/file-view.ts) -----------------------------------------
 
-/** The `doc.state` payload the page tells the shell. A type alias, so it fits `tell`'s record. */
-export type FileViewPayload = {
-  dirty: boolean;
-  revision: number;
-  name?: string;
-  flags?: Record<string, unknown>;
-  can?: { undo: boolean; redo: boolean };
-};
+/** The `doc.state` payload the page tells the shell: the bridge's own params for it. */
+export type FileViewPayload = DocStateParams;
 
 export type FileViewEvent =
   | { type: 'load' }
@@ -303,10 +298,10 @@ export type PanelEvent =
 
 // --- M11: Lab trim cache events (web/src/doc/trim-cache.ts) ----------------------------------
 
-export type TrimCacheEvent =
-  | { type: 'start'; key: string; entry: unknown }
-  | { type: 'settled'; entry: unknown; outcome: unknown }
-  | { type: 'dropped'; entry: unknown }
+export type TrimCacheEvent<Entry = unknown, Outcome = unknown> =
+  | { type: 'start'; key: string; entry: Entry }
+  | { type: 'settled'; entry: Entry; outcome: Outcome }
+  | { type: 'dropped'; entry: Entry }
   | { type: 'stop' }
   | { type: 'retarget'; key: string }
   | { type: 'forget' };

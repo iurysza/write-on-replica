@@ -22,11 +22,15 @@
 
 import type { TrimCacheEffect, TrimCacheEvent, TrimCacheState } from '../types/machines.ts';
 
-export const EMPTY: TrimCacheState = Object.freeze({ kind: 'empty' } as const);
+/** The empty cache; it fits a cache of any entry and outcome. */
+export const EMPTY: TrimCacheState<never, never> = Object.freeze({ kind: 'empty' } as const);
 
-const cancel = (entry: unknown): TrimCacheEffect[] => [{ type: 'cancel', entry }];
+const cancel = <Entry>(entry: Entry): TrimCacheEffect<Entry>[] => [{ type: 'cancel', entry }];
 
-export function transitionTrimCache(state: TrimCacheState, event: TrimCacheEvent): { state: TrimCacheState; effects: TrimCacheEffect[] } {
+export function transitionTrimCache<Entry, Outcome>(
+  state: TrimCacheState<Entry, Outcome>,
+  event: TrimCacheEvent<Entry, Outcome>,
+): { state: TrimCacheState<Entry, Outcome>; effects: TrimCacheEffect<Entry>[] } {
   switch (event.type) {
     case 'start':
       return {

@@ -43,6 +43,12 @@ export type DocStartPayload =
 export interface DocStateParams {
   dirty: boolean;
   revision: number;
+  /** The name a save would suggest. */
+  name?: string;
+  /** The view flags the menu bar ticks. */
+  flags?: { read: boolean; alternates: boolean; overflow: boolean; review: boolean };
+  /** Whether Undo and Redo have anything to do. */
+  can?: { undo: boolean; redo: boolean };
 }
 
 export interface DocAutosaveParams {
@@ -74,6 +80,8 @@ export interface FileSaveReply {
 export interface KeysResolvedParams {
   menu: Record<string, string>;
   problems: string[];
+  /** The problems the shell's dialog reports (KeyBindings.swift); `problems` when absent. */
+  dialogProblems?: string[];
   template: string;
   catalog: unknown[];
   invalidJson?: string | null;
@@ -117,13 +125,15 @@ export interface FlushParams {
   seal?: boolean;
 }
 
+/** The page's last text, as DocumentWindowController.swift reads it. */
 export interface FlushReply {
   text: string;
   name: string;
   empty: boolean;
   pristine: boolean;
   holdFile: boolean;
-  dirty: boolean;
+  /** Whether it differs from what was saved (or a file problem stands). */
+  changed: boolean;
   revision: number;
 }
 
@@ -162,18 +172,33 @@ export interface BridgeShellEvents {
   'settings.changed': SettingsChangedPayload;
 }
 
+/**
+ * What `writeon review comment|suggest` sends (WriteOnCLI/main.swift), and each item of
+ * `review batch`. It comes from outside, so every field is unknown until review.ts parses it.
+ */
+export interface CliReviewParams {
+  kind?: unknown;
+  general?: unknown;
+  block?: unknown;
+  quote?: unknown;
+  occurrence?: unknown;
+  body?: unknown;
+  author?: unknown;
+  replace?: unknown;
+}
+
 export interface BridgeShellRequests {
   'cli.doc.read': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.batch': { params: { items?: unknown[] }; reply: Record<string, unknown> };
-  'cli.review.clear': { params: { resolvedOnly?: boolean }; reply: Record<string, unknown> };
+  'cli.review.batch': { params: { items?: unknown }; reply: Record<string, unknown> };
+  'cli.review.clear': { params: { resolvedOnly?: unknown }; reply: Record<string, unknown> };
   'cli.review.close': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.comment': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.delete': { params: { id?: string }; reply: Record<string, unknown> };
-  'cli.review.focus': { params: { id?: string }; reply: Record<string, unknown> };
-  'cli.review.list': { params: { status?: string }; reply: Record<string, unknown> };
+  'cli.review.comment': { params: CliReviewParams; reply: Record<string, unknown> };
+  'cli.review.delete': { params: { id?: unknown }; reply: Record<string, unknown> };
+  'cli.review.focus': { params: { id?: unknown }; reply: Record<string, unknown> };
+  'cli.review.list': { params: { status?: unknown }; reply: Record<string, unknown> };
   'cli.review.open': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.resolve': { params: { id?: string }; reply: Record<string, unknown> };
-  'cli.review.suggest': { params: Record<string, unknown>; reply: Record<string, unknown> };
+  'cli.review.resolve': { params: { id?: unknown }; reply: Record<string, unknown> };
+  'cli.review.suggest': { params: CliReviewParams; reply: Record<string, unknown> };
   'cli.windowInfo': { params: Record<string, unknown>; reply: { words: number; chars: number; reviewCount: number } };
   flush: { params: FlushParams; reply: FlushReply };
   save: { params: Record<string, unknown>; reply: boolean };

@@ -11,33 +11,67 @@ import { textOf, locateGroup } from '../doc/blocks.ts';
 import { IDLE, transitionAIAlts, checkAIAltsState, contextFor } from '../doc/ai-alts-state.ts';
 import { alternativesRequest } from '../ai/prompts.ts';
 import { LineStream, suggestionFilter } from '../ai/parse.ts';
+import { assertNever } from '../types/assert.ts';
+import type { AIClient, AIRequestHandle } from '../ai/client.ts';
+import type { Commands } from '../commands.ts';
+import type { Editor } from '../editor/editor.ts';
+import type { AIAltsEffect, AIAltsEvent, AIAltsState } from '../types/machines.ts';
+import type { Alternatives } from './alternatives.ts';
+import type { Panel } from './panel.ts';
+import type { Keys } from './shortcuts.ts';
+
+export interface AIAlternativesOptions {
+  editor: Editor;
+  panel: Panel;
+  alternatives: Pick<Alternatives, 'addMany'>;
+  ai: Pick<AIClient, 'start'>;
+  commands: Commands;
+  keys: Pick<Keys, 'typing'>;
+}
+
+export interface AIAlternatives {
+  stop(): void;
+  /** A closing window: no more suggestions arrive and nothing is added to the document. */
+  seal(): void;
+  state(): AIAltsState;
+}
+
+/** The live request's own handles: its stream and the timer that shows the next suggestion. */
+interface LiveAsk {
+  id: number;
+  stream: AIRequestHandle | null;
+  timer: ReturnType<typeof setTimeout> | 0;
+  began: number;
+}
+
 
 const MIN_DANCE_MS = 750;
 const BETWEEN_MS = 140; // from one suggestion's arrival to the next
 
-export function initAIAlternatives({ editor, panel, alternatives, ai, commands, keys }) {
-  // Where the asking is (doc/ai-alts-state.js): idle, streaming one request, or sealed.
-  let state = IDLE;
-  // The live request's own handles: its stream and the timer that shows the next suggestion.
-  let live = null; // { id, stream, timer, began }
+export function initAIAlternatives({ editor, panel, alternatives, ai, commands, keys }: AIAlternativesOptions): AIAlternatives {
+  // Where the asking is (doc/ai-alts-state.ts): idle, streaming one request, or sealed.
+  let state: AIAltsState = IDLE;
+  let live: LiveAsk | null = null;
   let serial = 0;
   // The command was asked for from the text in a mode where typing is not writing (Vim's
   // normal or visual mode): when the batch is in, the panel closes and the caret is back on
   // the group, so that Tab goes through what came.
   let returning = false;
 
-  function dispatch(event) {
+  function dispatch(event: AIAltsEvent): void {
     const result = transitionAIAlts(state, event);
     state = result.state;
     checkAIAltsState(state);
+
     for (const effect of result.effects) run(effect);
   }
 
-  function run(effect) {
+  function run(effect: AIAltsEffect): void {
     switch (effect.type) {
       case 'cancel':
         if (live) {
           live.stream?.cancel();
+
           // Still streaming this request: all that was asked for is in, and what came is
           // still shown one at a time. Otherwise the request is over.
           if (state.kind !== 'streaming' || state.id !== live.id) {
@@ -45,6 +79,7 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
             live = null;
           }
         }
+
         break;
       case 'show':
         panel.ai.arrive(effect.text);
@@ -55,76 +90,96 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
         break;
       case 'callOff':
         live = null;
-        panel.ai.cancel?.();
+        panel.ai.cancel();
         break;
       case 'commit': {
         live = null;
         const { vid, texts } = effect;
         panel.ai.finish(() => alternatives.addMany(vid, texts, { ai: true }));
+
         if (effect.returning && panel.target() === vid) {
           panel.close();
+
           if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
             const mark = document.querySelector(`#decor .mark[data-vid="${CSS.escape(vid)}"]`);
             mark?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
           }
         }
+
         break;
       }
+
+      default:
+        assertNever(effect, 'AI alternatives effect');
     }
   }
 
-  function stop() {
+  function stop(): void {
     dispatch({ type: 'stop' });
   }
 
-  function ask(vid) {
+  function ask(vid: string): void {
     stop();
+
     if (state.kind === 'sealed') return;
     const group = editor.groups[vid];
     const where = locateGroup(editor.blocks, vid);
+
     if (!group || !where) return;
     const request = alternativesRequest({ scope: group.scope, paragraph: textOf(editor.blocks[where.block]), start: where.start, end: where.end, existing: group.variants });
     // Nothing the model sends is taken as given: lines are cleaned, repeats and extras dropped.
     const accept = suggestionFilter({ existing: group.variants, count: request.count, scope: group.scope });
     const lines = new LineStream();
     const id = ++serial;
-    const mine = { id, stream: null, timer: 0, began: performance.now() };
+    const mine: LiveAsk = { id, stream: null, timer: 0, began: performance.now() };
     live = mine;
     dispatch({ type: 'start', id, vid, returning, context: contextFor(editor.blocks, vid) });
     returning = false;
 
-    const take = (found) => {
-      const texts = [];
+    const take = (found: string[]): void => {
+      const texts: string[] = [];
+
       for (const line of found) {
         const text = accept(line);
+
         if (text) texts.push(text);
       }
+
       dispatch({ type: 'accept', id, texts, count: request.count });
     };
-    const step = () => {
+
+    const step = (): void => {
       mine.timer = 0;
+
       if (live !== mine) return;
       dispatch({ type: 'step', id });
+
       if (live === mine && state.kind === 'streaming' && state.id === id && (state.waiting.length || state.ended)) {
         mine.timer = setTimeout(step, BETWEEN_MS);
       }
     };
-    const wake = () => {
+
+    const wake = (): void => {
       if (live === mine && !mine.timer) mine.timer = setTimeout(step, Math.max(0, MIN_DANCE_MS - (performance.now() - mine.began)));
     };
 
-    mine.stream = ai.start({ messages: request.messages, maxTokens: request.maxTokens, effort: request.effort }, (text) => {
+    const stream = ai.start({ messages: request.messages, maxTokens: request.maxTokens, effort: request.effort }, (text) => {
       take(lines.push(text));
       wake();
     });
-    mine.stream.done.then(
+
+    mine.stream = stream;
+    stream.done.then(
       () => {
         take(lines.flush());
         dispatch({ type: 'done', id });
         wake();
       },
-      (error) => {
-        if (error.canceled) return;
+      (reason) => {
+        // The client rejects with an Error (ai/client.ts); `canceled` marks one called off.
+        const error = reason instanceof Error ? reason : new Error(String(reason));
+
+        if ('canceled' in error && error.canceled === true) return;
         dispatch({ type: 'error', id, message: error.message });
         wake();
       },
@@ -142,7 +197,7 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
   });
 
   // A closing window: no more suggestions arrive and nothing is added to the document.
-  function seal() {
+  function seal(): void {
     dispatch({ type: 'seal' });
   }
 
@@ -150,8 +205,10 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands, 
   // and asks at once.
   commands.register('ai-alternatives', () => {
     const fromText = !keys.typing && document.activeElement === editor.root;
+
     if (!(panel.open() || panel.isOpen())) return;
     returning = fromText;
+
     if (!panel.ai.begin()) returning = false;
   });
 

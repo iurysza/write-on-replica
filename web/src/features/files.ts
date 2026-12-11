@@ -6,30 +6,54 @@ import { serialize, parse, suggestedName } from '../doc/format.ts';
 import { createAutosaveController } from '../doc/autosave.ts';
 import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.ts';
 import { sampleState, blankState } from '../sample.ts';
+import { assertNever } from '../types/assert.ts';
+import { byId } from './dom.ts';
+import type { Commands } from '../commands.ts';
+import type { Editor } from '../editor/editor.ts';
+import type { Native } from '../native.ts';
+import type { UI } from '../state.ts';
+import type { DocStartPayload } from '../types/bridge.ts';
+import type { AutosaveProblem, FileViewEvent, FileViewPayload, FileViewState } from '../types/machines.ts';
+import type { Tooltips } from './tooltips.ts';
 
 // After the last change, before working out whether there is anything pending to save and
 // letting the Save icon say so. In the clips the icon follows the document, both ways,
 // 0.42 s after each change.
 const SETTLE_MS = 420;
-const heldNote = (name) =>
+
+const heldNote = (name: string): string =>
   `Not auto-saving “${name}”: its saved versions could not be read. Keeping a copy here. Save by hand to update the file.`;
 
-/**
- * `onSeal` is called once, when the shell takes the last text of a closing window, before
- * that text is read: whatever could still change the document (AI answers on their way)
- * must stop there.
- */
-export function createFiles({ editor, ui, commands, native, tooltips, onSeal = () => {} }) {
-  const saveButton = document.getElementById('save');
-  const openButton = document.getElementById('open');
-  const scroller = document.getElementById('scroll');
-  let view = initialFileView(); // see doc/file-view.js
-  let settling = 0;
+export interface FilesOptions {
+  editor: Editor;
+  ui: UI;
+  commands: Commands;
+  native: Native;
+  tooltips: Tooltips;
+  /**
+   * Called once, when the shell takes the last text of a closing window, before that text
+   * is read: whatever could still change the document (AI answers on their way) must stop there.
+   */
+  onSeal?: () => void;
+}
 
-  const asIs = () => serialize(editor.getState());
+/** The files handle. */
+export interface Files {
+  /** Shows what the shell handed over (see `doc.start`). */
+  show(start: DocStartPayload): void;
+}
+
+export function createFiles({ editor, ui, commands, native, tooltips, onSeal = () => {} }: FilesOptions): Files {
+  const saveButton = byId('save', HTMLElement);
+  const openButton = byId('open', HTMLElement);
+  const scroller = byId('scroll', HTMLElement);
+  let view: FileViewState = initialFileView(); // see doc/file-view.ts
+  let settling: ReturnType<typeof setTimeout> | undefined;
+
+  const asIs = (): string => serialize(editor.getState());
 
   /** What `doc.state` says now: name, menu flags and the revision it is true of. */
-  const payload = () =>
+  const payload = (): FileViewPayload =>
     docStatePayload({
       dirty: view.dirty,
       revision: autosave.revision,
@@ -40,18 +64,34 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
     });
 
   /** Runs the view machine and its effects. The Save icon lights while edits are pending. */
-  function step(event) {
+  function step(event: FileViewEvent): void {
     const next = transitionFileView(view, event);
+
     view = next.state;
+
     for (const effect of next.effects) {
-      if (effect.type === 'markChanged') autosave.markChanged();
-      else if (effect.type === 'tell') native.call('doc.state', effect.payload).catch(() => {});
-      else if (effect.type === 'arm-settle') {
-        clearTimeout(settling);
-        settling = setTimeout(settle, SETTLE_MS);
-      } else if (effect.type === 'disarm-settle') clearTimeout(settling);
-      else if (effect.type === 'seal') onSeal();
+      switch (effect.type) {
+        case 'markChanged':
+          autosave.markChanged();
+          break;
+        case 'tell':
+          native.call('doc.state', effect.payload).catch(() => {});
+          break;
+        case 'arm-settle':
+          clearTimeout(settling);
+          settling = setTimeout(settle, SETTLE_MS);
+          break;
+        case 'disarm-settle':
+          clearTimeout(settling);
+          break;
+        case 'seal':
+          onSeal();
+          break;
+        default:
+          assertNever(effect, 'file-view effect');
+      }
     }
+
     // The icon follows the document after it settles, not on each keystroke (see SETTLE_MS).
     if (event.type !== 'change' && event.type !== 'ui') saveButton.classList.toggle('is-on', view.dirty);
   }
@@ -62,13 +102,14 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
     // If a newer keystroke arrived mid-write, re-assert dirty=true to the shell.
     onState: ({ dirty, status, note }) => {
       step({ type: 'autosaved', dirty, force: status === 'saved' && dirty, payload: payload() });
+
       if (note) tooltips.say(saveButton, note, 8000);
     },
   });
 
   // Whether the document still differs from what is persisted: undoing a change back to
   // what was saved leaves nothing pending to save.
-  function settle() {
+  function settle(): void {
     step({ type: 'settled', dirty: autosave.isDirtyText(asIs()), payload: payload() });
   }
 
@@ -80,10 +121,11 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
   ui.on(() => step({ type: 'ui', payload: payload() }));
 
   /** Shows what the shell handed over: `{ kind, text?, name?, unexpected? }` (see `doc.start`). */
-  function show(start) {
-    const hasText = start.kind === 'file' || start.kind === 'draft' || start.kind === 'held' || start.kind === 'recovered';
-    const from = hasText ? parse(start.text) : null;
+  function show(start: DocStartPayload): void {
+    const from = 'text' in start ? parse(start.text) : null;
+
     step({ type: 'load' });
+
     if (view.kind !== 'loading') return; // a closing window takes no new document
     editor.setState(from?.state ?? (start.kind === 'welcome' ? sampleState() : blankState()));
     scroller.scrollTop = 0;
@@ -92,22 +134,26 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
     editor.select({ block: 0, offset: 0 });
     const initialDirty = start.kind === 'recovered' || start.kind === 'held';
     const holdFile = start.kind === 'held' || (start.kind === 'file' && Boolean(from?.note));
-    const initialProblem = start.kind === 'held' ? { status: 'held', note: heldNote(start.name) } : null;
+    const initialProblem: AutosaveProblem | null = start.kind === 'held' ? { status: 'held', note: heldNote(start.name) } : null;
+
     autosave.reset({ kind: start.kind === 'held' ? 'file' : start.kind, text: asIs(), dirty: initialDirty, holdFile, problem: initialProblem });
     step({ type: 'shown', dirty: initialDirty, payload: payload() });
+
     if (start.kind === 'held') tooltips.say(saveButton, heldNote(start.name), 8000);
     else if (start.kind === 'recovered') tooltips.say(saveButton, recoveredNote(start), 8000);
     else if (from?.note) tooltips.say(openButton, holdFile ? `${from.note} Auto-save is off until you save by hand.` : from.note, 8000);
   }
 
-  async function save({ as = false } = {}) {
+  async function save({ as = false }: { as?: boolean } = {}): Promise<boolean> {
     const rev = autosave.revision;
     const text = asIs();
     const outcome = await native.call('file.save', { text, as });
-    if (!outcome?.saved) return { saved: false };
+
+    if (!outcome?.saved) return false;
     autosave.applyManualSave(text, rev);
     settle();
-    return { saved: true };
+
+    return true;
   }
 
   commands.register('save', () => void save().catch(() => {}));
@@ -120,7 +166,9 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
   // A closing window's flush seals the page first: AI stops, then the last text is read.
   native.answer('flush', (params) => {
     const seal = params?.seal === true;
+
     if (seal) step({ type: 'seal' });
+
     return autosave.prepareFlush({ seal });
   });
   native.on('doc.autosaved', (outcome) => autosave.applyFlushed(outcome));

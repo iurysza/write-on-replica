@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bundles the page into one file: web/src/main.{ts,js} -> web/dist/app.js (+ app.js.map).
+// Bundles the page into one file: web/src/main.ts -> web/dist/app.js (+ app.js.map).
 // One module instead of ~80 means one fetch through the app's custom scheme, and Bun strips
 // the TypeScript on the way. Zero npm dependencies: Bun is the only tool it needs.
 //
@@ -37,9 +37,9 @@ const force = args.has('--force');
 const minify = args.has('--minify');
 const watch = args.has('--watch');
 
-const entry = ['main.ts', 'main.js'].map((name) => join(SRC, name)).find((path) => existsSync(path));
-if (!entry) {
-  console.error('build-web: no web/src/main.ts or web/src/main.js');
+const entry = join(SRC, 'main.ts');
+if (!existsSync(entry)) {
+  console.error('build-web: no web/src/main.ts');
   process.exit(1);
 }
 

@@ -148,7 +148,15 @@ test('ai client: cancelAll rejects every live request as canceled and tells the 
 import { parse } from '../../web/src/doc/format.ts';
 
 function stubPage() {
-  const el = () => ({ classList: { on: false, toggle(_c, v) { this.on = v; } }, addEventListener() {}, scrollTop: 0 });
+  // Just enough of an element for features/dom.ts's typed lookups (`instanceof HTMLElement`).
+  class FakeElement {
+    classList = { on: false, toggle(_c, v) { this.on = v; } };
+    scrollTop = 0;
+    addEventListener() {}
+  }
+  globalThis.Element ??= FakeElement;
+  globalThis.HTMLElement ??= FakeElement;
+  const el = () => new globalThis.HTMLElement();
   const nodes = { save: el(), open: el(), scroll: el() };
   globalThis.document = { getElementById: (id) => nodes[id] };
   let state = parse('# Doc\n\nBody\n').state;
@@ -189,7 +197,7 @@ function stubPage() {
 }
 
 test('files: doc.state carries the revision, and a sealing flush stops AI before reading the text', async () => {
-  const { createFiles } = await import('../../web/src/features/files.js');
+  const { createFiles } = await import('../../web/src/features/files.ts');
   const page = stubPage();
   const order = [];
   const files = createFiles({ ...page, onSeal: () => order.push('seal') });
@@ -222,7 +230,7 @@ test('files: doc.state carries the revision, and a sealing flush stops AI before
 });
 
 test('files (Finding 13): recovered says "quit unexpectedly" only when the shell does not say otherwise', async () => {
-  const { createFiles } = await import('../../web/src/features/files.js');
+  const { createFiles } = await import('../../web/src/features/files.ts');
   for (const [unexpected, note] of [[undefined, RECOVERED_UNEXPECTED], [true, RECOVERED_UNEXPECTED], [false, RECOVERED_KEPT]]) {
     const page = stubPage();
     const files = createFiles(page);

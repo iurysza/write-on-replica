@@ -3,7 +3,7 @@
 // Off by default (`ui.get('vim')`). When enabled, defines the `normal` mode on `keys` and
 // registers every motion, insert entry and operator as a named command before `keys.load`
 // so `keybindings.json` can rebind any of them. All edits go through `editor.change` and
-// `doc/blocks.js`, so alternatives, ghosting, undo and autosave stay intact.
+// `doc/blocks.ts`, so alternatives, ghosting, undo and autosave stay intact.
 
 import { lengthOf, textOf } from '../doc/blocks.ts';
 import {
@@ -36,15 +36,72 @@ import {
   effectiveCount as effectiveCountOf,
   pendingText,
 } from '../doc/vim-mode.ts';
-import { INSERT } from './shortcuts.js';
+import type { VimMotion, VimOperatorKey, VimRange, VimRegister, VisualBox, VisualLine } from '../doc/vim.ts';
+import { assertNever } from '../types/assert.ts';
+import { byId } from './dom.ts';
+import { INSERT } from './shortcuts.ts';
+import type { Keys } from './shortcuts.ts';
+import type { Alternatives } from './alternatives.ts';
+import type { Cards } from './cards.ts';
+import type { Lab } from './lab.ts';
+import type { Commands } from '../commands.ts';
+import type { Editor, EditorDraft } from '../editor/editor.ts';
+import type { UI } from '../state.ts';
+import type { GroupPlace } from '../doc/blocks.ts';
+import type { Block, Groups, Pos } from '../types/doc.ts';
+import type { Chord } from '../types/keys.ts';
+import type { VimModeEvent, VimModeState } from '../types/machines.ts';
 
 export const NORMAL = 'normal';
 export const VISUAL = 'visual';
 
+export interface VimOptions {
+  editor: Editor;
+  ui: UI;
+  keys: Keys;
+  commands: Commands;
+  cards: Pick<Cards, 'showing'>;
+  alternatives?: Pick<Alternatives, 'selecting'> | null;
+  lab?: Pick<Lab, 'syncVisual' | 'selecting'> | null;
+}
+
+/** The Vim handle: what the page and the UI tests read of it. */
+export interface Vim {
+  enabled(): boolean;
+  mode(): string;
+  /** The keys typed toward a command so far, as the indicator shows them. */
+  pending(): string;
+  /** The visual selection as { anchor, cursor, linewise }, or null. */
+  visual(): { anchor: Pos; cursor: Pos; linewise: boolean } | null;
+  /** The mode machine's state (doc/vim-mode.ts), a copy. */
+  state(): VimModeState;
+  register(): { text: string; linewise: boolean } | null;
+}
+
+/** A caret box in viewport coordinates. */
+interface CaretBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** What the function given `editor.change` made, read after it has run. */
+interface ChangeOutcome<T> {
+  result: T | null;
+}
+
+/** An edit `editor.change` makes: new blocks, the caret, and (for a put) new groups. */
+interface BlocksEdit {
+  blocks: Block[];
+  caret: Pos;
+  groups?: Groups;
+}
+
 const SCROLL_TOP_PAD = 132;
 const SCROLL_BOTTOM_PAD = 168;
 
-const MOTION_COMMANDS = [
+const MOTION_COMMANDS: readonly (readonly [string, VimMotion, readonly Chord[]])[] = [
   ['vim.left', 'left', ['h']],
   ['vim.down', 'down', ['j']],
   ['vim.up', 'up', ['k']],
@@ -59,21 +116,21 @@ const MOTION_COMMANDS = [
   ['vim.bottom', 'bottom', ['G']],
 ];
 
-export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }) {
-  const indicator = document.getElementById('vim-mode');
-  const caretEl = document.getElementById('vim-caret');
-  const page = document.getElementById('page');
-  const scroller = document.getElementById('scroll');
+export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }: VimOptions): Vim {
+  const indicator = byId('vim-mode', HTMLElement);
+  const caretEl = byId('vim-caret', HTMLElement);
+  const page = byId('page', HTMLElement);
+  const scroller = byId('scroll', HTMLElement);
 
   // The mode, its count and waiting operator, and the visual selection, as one tagged value
-  // (doc/vim-mode.js). The visual selection lives only inside `{ kind: 'visual' }`, so it
+  // (doc/vim-mode.ts). The visual selection lives only inside `{ kind: 'visual' }`, so it
   // cannot outlast the mode. The page's own selection shows it, so every command that acts
   // on the selection (alternatives, bold, ghost) acts on exactly this.
   let modeState = initialVimMode();
-  let goalCol = null;
-  let goalX = null;
-  let measureRange = null;
-  let register = null; // { text, runs, linewise } | null
+  let goalCol: number | null = null;
+  let goalX: number | null = null;
+  let measureRange: Range | null = null;
+  let register: VimRegister | null = null;
   // The keys pressed toward a longer one (`g`) when Escape came: the key layer has dropped it
   // by the time `vim.cancel` is asked whether it can run.
   let escChord = '';
@@ -82,69 +139,103 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   const visualState = () => (modeState.kind === 'visual' ? modeState : null);
 
   /** Moves the mode machine and does what it says: the key layer's mode, the undo group. */
-  function apply(event) {
+  function apply(event: VimModeEvent): void {
     const result = transitionVimMode(modeState, event);
     modeState = checkVimModeState(result.state);
+
     for (const effect of result.effects) {
-      if (effect.type === 'keysMode') keys.setMode(effect.mode);
-      else if (effect.type === 'breakUndoGroup') editor.breakUndoGroup();
+      switch (effect.type) {
+        case 'keysMode':
+          keys.setMode(effect.mode);
+          break;
+        case 'breakUndoGroup':
+          editor.breakUndoGroup();
+          break;
+        default:
+          assertNever(effect, 'vim effect');
+      }
     }
   }
 
-  const inEditor = () => document.activeElement === editor.root;
+  /** Makes one edit through `editor.change`, leaving the caret where it says; the edit, or null for none. */
+  function changeBlocks<T extends BlocksEdit>(label: string, edit: (draft: EditorDraft) => T | null): T | null {
+    // A box, not a `let`: the type checker would take a `let` set only in the callback to be null still.
+    const made: ChangeOutcome<T> = { result: null };
+    editor.change(label, (draft) => {
+      const result = edit(draft);
+      made.result = result;
+
+      if (!result) return;
+      draft.blocks = result.blocks;
+
+      if (result.groups) draft.groups = result.groups;
+      draft.selection = { start: result.caret };
+    });
+
+    return made.result;
+  }
+
+  const inEditor = (): boolean => document.activeElement === editor.root;
   // Overlays (menu, cards, source, Lab) take Escape before keys.listen(), so only the
   // bubble-phase alternatives panel needs Escape yielded here. Cards and popovers leave
   // non-Escape keys alone, so normalReady still checks them to avoid editing behind one.
-  const hasOverlay = () => Boolean(cards.showing()) || ui.get('source') || ui.get('lab') || ui.get('palette');
-  const ready = (mode) => Boolean(ui.get('vim')) && keys.mode === mode && inEditor() && !hasOverlay();
-  const normalReady = () => ready(NORMAL);
-  const visualReady = () => visualState() !== null && ready(VISUAL);
-  const modalReady = () => normalReady() || visualReady();
-  const insertEscReady = () => Boolean(ui.get('vim')) && keys.mode === INSERT && inEditor() && !ui.get('panel');
-  const hasPending = () => hasPendingInput(modeState) || keys.keymap.pending !== '' || escChord !== '';
+  const hasOverlay = (): boolean => Boolean(cards.showing()) || ui.get('source') || ui.get('lab') || ui.get('palette');
+  const ready = (mode: string): boolean => Boolean(ui.get('vim')) && keys.mode === mode && inEditor() && !hasOverlay();
+  const normalReady = (): boolean => ready(NORMAL);
+  const visualReady = (): boolean => visualState() !== null && ready(VISUAL);
+  const modalReady = (): boolean => normalReady() || visualReady();
+  const insertEscReady = (): boolean => Boolean(ui.get('vim')) && keys.mode === INSERT && inEditor() && !ui.get('panel');
+  const hasPending = (): boolean => hasPendingInput(modeState) || keys.keymap.pending !== '' || escChord !== '';
 
-  function clearPending() {
+  function clearPending(): void {
     apply({ type: 'clearPending' });
   }
 
-  function currentPos() {
+  function currentPos(): Pos {
     const visual = visualState();
+
     if (visual) return clampNormal(editor.blocks, visual.cursor);
     const selection = editor.selection();
+
     return clampNormal(editor.blocks, selection ? selection.start : { block: 0, offset: 0 });
   }
 
-  function consumeCount() {
+  function consumeCount(): number | null {
     const n = countOf(modeState);
     clearPending();
+
     return n;
   }
 
-  function effectiveCount() {
+  function effectiveCount(): number | null {
     const n = effectiveCountOf(modeState);
     apply({ type: 'consumeMotion' });
+
     return n;
   }
 
-  function pendingSequence() {
+  function pendingSequence(): string {
     return `${pendingText(modeState)}${keys.keymap.pending}`;
   }
 
   // --- indicator and normal-mode caret ------------------------------------------------------
 
-  function paintIndicator() {
-    if (!indicator) return;
+  function paintIndicator(): void {
     const visual = visualState();
+
     if (!ui.get('vim')) {
       delete document.documentElement.dataset.visualKind;
       indicator.textContent = '';
+
       return;
     }
+
     if (keys.mode === VISUAL && visual) {
       document.documentElement.dataset.visualKind = visual.linewise ? 'line' : 'char';
     } else {
       delete document.documentElement.dataset.visualKind;
     }
+
     if (keys.mode === NORMAL) {
       const seq = pendingSequence();
       indicator.textContent = seq ? `NORMAL · ${seq}` : 'NORMAL';
@@ -156,10 +247,12 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     }
   }
 
-  function caretRect(pos) {
+  function caretRect(pos: Pos): CaretBox | null {
     const block = editor.blocks[pos.block];
+
     if (!block) return null;
     const text = textOf(block);
+
     if (text.length > 0) {
       const end = nextGraphemeOffset(text, pos.offset, 1);
       // The first letter of a line that the paragraph wrapped to has two boxes: one of no
@@ -168,27 +261,37 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       // the last box that has a width, or failing that the last that has a height.
       const boxes = [...editor.rangeFor(pos.block, pos.offset, end).getClientRects()].filter((box) => box.height > 0);
       const rect = boxes.findLast((box) => box.width > 0) ?? boxes[boxes.length - 1];
+
       if (rect) return { left: rect.left, top: rect.top, width: Math.max(rect.width, 8), height: rect.height };
     }
+
     const p = editor.blockElement(pos.block);
+
     if (!p) return null;
     const rect = p.getBoundingClientRect();
+
     return { left: rect.left, top: rect.top, width: 12, height: rect.height };
   }
 
-  function paintCaret() {
-    if (!caretEl) return;
-    let pos = null;
-    if (visualReady()) pos = clampNormal(editor.blocks, visualState().cursor);
+  function paintCaret(): void {
+    let pos: Pos | null = null;
+    const visual = visualState();
+
+    if (visual && visualReady()) pos = clampNormal(editor.blocks, visual.cursor);
     else if (normalReady()) {
       const selection = editor.selection();
+
       if (selection?.collapsed) pos = clampNormal(editor.blocks, selection.start);
     }
+
     const rect = pos && caretRect(pos);
+
     if (!rect) {
       caretEl.classList.remove('is-showing');
+
       return;
     }
+
     const origin = page.getBoundingClientRect();
     caretEl.style.left = `${rect.left - origin.left}px`;
     caretEl.style.top = `${rect.top - origin.top}px`;
@@ -197,56 +300,70 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     caretEl.classList.add('is-showing');
   }
 
-  function revealCaret(pos) {
+  function revealCaret(pos: Pos): void {
     const rect = caretRect(pos);
+
     if (!rect) return;
     const bottomLimit = window.innerHeight - SCROLL_BOTTOM_PAD;
+
     if (rect.top < SCROLL_TOP_PAD) scroller.scrollTop += rect.top - SCROLL_TOP_PAD;
     else if (rect.top + rect.height > bottomLimit) scroller.scrollTop += rect.top + rect.height - bottomLimit;
   }
 
-  function measureBlockLines(blockIndex) {
+  function measureBlockLines(blockIndex: number): VisualLine[] {
     const block = editor.blocks[blockIndex];
     const p = editor.blockElement(blockIndex);
+
     if (!block || !p) return [{ items: [], left: 0 }];
     const text = textOf(block);
     const pRect = p.getBoundingClientRect();
+
     if (!text.length) return [{ items: [], left: pRect.left }];
 
-    const nodes = [];
+    const nodes: { node: Text; start: number; end: number }[] = [];
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     let cursor = 0;
+
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // SHOW_TEXT walks text nodes only: this narrows the walker's Node to the Text it is.
+      if (!(node instanceof Text)) continue;
       const len = node.data.length;
+
       if (!len) continue;
       nodes.push({ node, start: cursor, end: cursor + len });
       cursor += len;
     }
+
     if (!nodes.length) return [{ items: [], left: pRect.left }];
 
-    measureRange ??= document.createRange();
-    const items = [];
+    const range = (measureRange ??= document.createRange());
+    const items: VisualBox[] = [];
     let nodeIdx = 0;
+
     for (const seg of graphemes(text)) {
       while (nodeIdx < nodes.length - 1 && nodes[nodeIdx].end <= seg.start) nodeIdx += 1;
       const startNode = nodes[nodeIdx];
       let endNodeIdx = nodeIdx;
+
       while (endNodeIdx < nodes.length - 1 && nodes[endNodeIdx].end < seg.end) endNodeIdx += 1;
       const endNode = nodes[endNodeIdx];
-      measureRange.setStart(startNode.node, Math.max(0, Math.min(seg.start - startNode.start, startNode.node.data.length)));
-      measureRange.setEnd(endNode.node, Math.max(0, Math.min(seg.end - endNode.start, endNode.node.data.length)));
-      const boxes = [...measureRange.getClientRects()].filter((box) => box.height > 0);
+      range.setStart(startNode.node, Math.max(0, Math.min(seg.start - startNode.start, startNode.node.data.length)));
+      range.setEnd(endNode.node, Math.max(0, Math.min(seg.end - endNode.start, endNode.node.data.length)));
+      const boxes = [...range.getClientRects()].filter((box) => box.height > 0);
       const rect = boxes.findLast((box) => box.width > 0) ?? boxes[boxes.length - 1];
+
       if (rect) items.push({ offset: seg.start, top: rect.top, height: rect.height, left: rect.left, width: rect.width });
     }
+
     return groupVisualLines(items);
   }
 
-  function moveTo(pos, { resetGoal = true } = {}) {
+  function moveTo(pos: Pos, { resetGoal = true }: { resetGoal?: boolean } = {}): void {
     if (resetGoal) {
       goalCol = pos.offset;
       goalX = null;
     }
+
     editor.select(pos);
     revealCaret(pos);
     paintCaret();
@@ -254,28 +371,35 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   // --- mode transitions ---------------------------------------------------------------------
 
-  function enterNormal({ stepBack = false } = {}) {
+  function enterNormal({ stepBack = false }: { stepBack?: boolean } = {}): void {
     goalCol = null;
     goalX = null;
+
     if (inEditor()) {
       const selection = editor.selection();
+
       if (selection) {
-        const blockText = textOf(editor.blocks[selection.start.block] ?? { runs: [] });
+        const block = editor.blocks[selection.start.block];
+        const blockText = block ? textOf(block) : '';
+
         const target =
           stepBack && selection.collapsed && selection.start.offset > 0
             ? { block: selection.start.block, offset: prevGraphemeOffset(blockText, selection.start.offset, 1) }
             : selection.start;
+
         editor.select(clampNormal(editor.blocks, target));
       }
     }
+
     apply({ type: 'enterNormal' });
     paintIndicator();
     paintCaret();
   }
 
-  function enterInsert(at = null) {
+  function enterInsert(at: Pos | null = null): void {
     goalCol = null;
     goalX = null;
+
     if (at) editor.select(at);
     apply({ type: 'enterInsert' });
     paintIndicator();
@@ -285,8 +409,9 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   // --- visual mode --------------------------------------------------------------------------
 
   /** Shows the visual selection as the page's selection, with the block caret on its cursor. */
-  function paintVisual() {
+  function paintVisual(): void {
     const visual = visualState();
+
     if (!visual) return;
     document.documentElement.dataset.visualKind = visual.linewise ? 'line' : 'char';
     const span = rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise));
@@ -301,12 +426,14 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
    * @param collapse puts the caret where the cursor was; false leaves the selection to
    *   whatever has taken it (the panel, an edit)
    */
-  function exitVisual({ collapse = true } = {}) {
+  function exitVisual({ collapse = true }: { collapse?: boolean } = {}): void {
     const at = visualState()?.cursor ?? null;
     apply({ type: 'exitVisual' });
     delete document.documentElement.dataset.visualKind;
     clearPending();
+
     if (keys.mode === VISUAL) keys.setMode(NORMAL);
+
     if (collapse && at && inEditor()) moveTo(clampNormal(editor.blocks, at));
     paintIndicator();
     paintCaret();
@@ -314,35 +441,39 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   }
 
   /** `v` and `V`: starts a selection, changes its kind, or (the same key again) ends it. */
-  function toggleVisual(linewise) {
+  function toggleVisual(linewise: boolean): void {
     if (cancelIfPendingOp()) return;
     consumeCount();
     const visual = visualState();
+
     if (visual && visual.linewise === linewise) return exitVisual();
     apply({ type: 'toggleVisual', linewise, pos: currentPos() });
     paintVisual();
     paintIndicator();
   }
 
-  // Alternatives by keys (features/alternatives.js): Tab, Shift+Tab, Ctrl+N and Ctrl+P act on
+  // Alternatives by keys (features/alternatives.ts): Tab, Shift+Tab, Ctrl+N and Ctrl+P act on
   // the unambiguous group intersecting the selection (or an exact match when groups overlap).
   // The text changes under the selection, which ends the mode as any change does; the
   // selection is then made again, by character, of exactly the group as it now reads, with
   // the cursor on its last character. So the key again shows the next version, and `d`, `c`
   // or `y` act on the one that shows.
-  const selectedCursor = () => {
+  const selectedCursor = (): Pos | null => {
     const visual = visualState();
+
     return visual && keys.mode === VISUAL ? clampNormal(editor.blocks, visual.cursor) : null;
   };
-  const selectedRange = () => {
+
+  const selectedRange = (): { start: Pos; end: Pos } | null => {
     const visual = visualState();
+
     return visual && keys.mode === VISUAL ? rangeSpan(editor.blocks, visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise)) : null;
   };
 
   alternatives?.selecting({
     cursor: selectedCursor,
     range: selectedRange,
-    select(where) {
+    select(where: GroupPlace) {
       const last = prevGraphemeOffset(textOf(editor.blocks[where.block]), where.end, 1);
       clearPending();
       goalCol = null;
@@ -363,33 +494,35 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   lab?.selecting({
     cursor: selectedCursor,
     range: selectedRange,
-    exitVisual: ({ collapse = false } = {}) => {
+    exitVisual: ({ collapse = false }: { collapse?: boolean } = {}) => {
       if (visualState()) exitVisual({ collapse });
     },
   });
 
   // --- motions & operators ------------------------------------------------------------------
 
-  function runOperatorOnRange(op, range) {
+  function runOperatorOnRange(op: VimOperatorKey, range: VimRange | null): void {
     if (!range) return;
+
     if (op === 'y') {
       register = yankRange(editor.blocks, range, { groups: editor.groups });
       const start = range.kind === 'line' ? { block: range.from, offset: firstNonBlank(textOf(editor.blocks[range.from])) } : range.start;
       moveTo(clampNormal(editor.blocks, start));
+
       return;
     }
+
     const forChange = op === 'c';
-    let result = null;
-    editor.change(forChange ? 'vim-change' : 'vim-delete', (draft) => {
-      result = deleteMotionRange(draft.blocks, range, { forChange, groups: draft.groups });
-      if (!result) return;
-      draft.blocks = result.blocks;
-      draft.selection = { start: result.caret };
-    });
+
+    const result = changeBlocks(forChange ? 'vim-change' : 'vim-delete', (draft) =>
+      deleteMotionRange(draft.blocks, range, { forChange, groups: draft.groups }),
+    );
+
     if (!result) return;
     register = result.register;
     goalCol = null;
     goalX = null;
+
     if (forChange) {
       enterInsert();
     } else {
@@ -398,29 +531,35 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     }
   }
 
-  function runMotion(motion) {
+  function runMotion(motion: VimMotion): void {
     // When `0` is bound to `vim.lineStart`, typing `10j` or `d10w` reaches this command with
     // digits already accumulated: append `0` to the count rather than jumping to column 0.
-    if (motion === 'lineStart' && modeState.count && keys.keymap.keysFor('vim.lineStart', keys.mode).includes('0')) {
+    if (motion === 'lineStart' && countOf(modeState) !== null && keys.keymap.keysFor('vim.lineStart', keys.mode).includes('0')) {
       apply({ type: 'digit', ch: '0' });
       paintIndicator();
+
       return;
     }
 
-    const visualVertical = (m) => Boolean(ui.get('vimVisualLines')) && (m === 'down' || m === 'up');
+    // The way a motion goes by visual (wrapped) lines, or null when it moves by text.
+    const visualVertical = (m: VimMotion): 'down' | 'up' | null => (ui.get('vimVisualLines') && (m === 'down' || m === 'up') ? m : null);
+    const vertical = visualVertical(motion);
 
     const visual = visualState();
+
     if (visual) {
       const n = consumeCount();
-      if (!visual.linewise && visualVertical(motion)) {
+
+      if (!visual.linewise && vertical) {
         const moved = applyVisualVerticalMotion(
           editor.blocks,
           currentPos(),
-          motion,
+          vertical,
           n,
           goalX ?? (goalCol === Infinity ? Infinity : null),
           measureBlockLines,
         );
+
         goalX = moved.goalX;
         apply({ type: 'updateVisualCursor', cursor: moved.pos });
       } else {
@@ -429,12 +568,15 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
         goalCol = moved.goalCol;
         apply({ type: 'updateVisualCursor', cursor: moved.pos });
       }
+
       paintVisual();
       paintIndicator();
+
       return;
     }
 
     const pos = currentPos();
+
     if (modeState.kind === 'normal' && modeState.pendingOp) {
       const op = modeState.pendingOp;
       const n = effectiveCount();
@@ -442,24 +584,29 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       const range = operatorRange(editor.blocks, pos, motion, n, op);
       runOperatorOnRange(op, range);
       paintIndicator();
+
       return;
     }
 
     const n = consumeCount();
-    if (visualVertical(motion)) {
+
+    if (vertical) {
       const moved = applyVisualVerticalMotion(
         editor.blocks,
         pos,
-        motion,
+        vertical,
         n,
         goalX ?? (goalCol === Infinity ? Infinity : null),
         measureBlockLines,
       );
+
       goalX = moved.goalX;
       moveTo(moved.pos, { resetGoal: false });
       paintIndicator();
+
       return;
     }
+
     goalX = null;
     const keepGoal = motion === 'down' || motion === 'up';
     const moved = applyMotion(editor.blocks, pos, motion, n, keepGoal ? goalCol : null);
@@ -468,8 +615,9 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     paintIndicator();
   }
 
-  function runOperator(op) {
+  function runOperator(op: VimOperatorKey): void {
     const visual = visualState();
+
     if (visual) {
       // The selection is the range: the operator acts at once, and the mode is over.
       const range = visualRange(editor.blocks, visual.anchor, visual.cursor, visual.linewise);
@@ -477,27 +625,31 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       runOperatorOnRange(op, range);
       paintIndicator();
       lab?.syncVisual();
+
       return;
     }
+
     const pendingOp = modeState.kind === 'normal' ? modeState.pendingOp : null;
+
     if (pendingOp === op) {
       const n = effectiveCount() ?? 1;
       const pos = currentPos();
       const to = Math.min(editor.blocks.length - 1, pos.block + n - 1);
+
       if (op === 'y') {
         register = yankRange(editor.blocks, { kind: 'line', from: pos.block, to }, { groups: editor.groups });
       } else {
         const forChange = op === 'c';
-        let result = null;
-        editor.change(forChange ? 'vim-change' : 'vim-delete', (draft) => {
-          result = deleteLines(draft.blocks, pos.block, to, { forChange, groups: draft.groups });
-          draft.blocks = result.blocks;
-          draft.selection = { start: result.caret };
-        });
+
+        const result = changeBlocks(forChange ? 'vim-change' : 'vim-delete', (draft) =>
+          deleteLines(draft.blocks, pos.block, to, { forChange, groups: draft.groups }),
+        );
+
         if (result) {
           register = result.register;
           goalCol = null;
           goalX = null;
+
           if (forChange) enterInsert();
           else {
             revealCaret(result.caret);
@@ -505,13 +657,16 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
           }
         }
       }
+
       paintIndicator();
+
       return;
     }
 
     if (pendingOp !== null) {
       clearPending();
       paintIndicator();
+
       return;
     }
 
@@ -520,14 +675,15 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   }
 
   /** Cancels a pending operator if one is active; returns true when the caller should stop. */
-  function cancelIfPendingOp() {
+  function cancelIfPendingOp(): boolean {
     if (modeState.kind !== 'normal' || modeState.pendingOp === null) return false;
     clearPending();
     paintIndicator();
+
     return true;
   }
 
-  function runEdit(fn) {
+  function runEdit(fn: (pos: Pos, n: number) => void): void {
     if (cancelIfPendingOp()) return;
     const n = consumeCount() ?? 1;
     fn(currentPos(), n);
@@ -538,36 +694,42 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   const modal = {
     typing: false,
-    unbound(chord) {
+    unbound(chord: Chord): boolean {
       if (!modalReady()) return false;
-      if (/^[1-9]$/.test(chord) || (chord === '0' && modeState.count)) {
+
+      if (/^[1-9]$/.test(chord) || (chord === '0' && countOf(modeState) !== null)) {
         apply({ type: 'digit', ch: chord });
         paintIndicator();
+
         return true;
       }
+
       if (hasPendingInput(modeState)) {
         clearPending();
         paintIndicator();
+
         return chord !== 'Escape';
       }
+
       return false;
     },
   };
+
   const VERSIONS = ['alternatives.next', 'alternatives.previous'];
-  const forVersions = (chord) => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
-  const normalTab = (chord) => chord === 'Tab' || chord === 'Shift+Tab';
-  keys.defineMode(NORMAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && normalTab(chord)) });
+  const forVersions = (chord: Chord): boolean => VERSIONS.some((name) => keys.keymap.keysFor(name, VISUAL).includes(chord));
+  const normalTab = (chord: Chord): boolean => chord === 'Tab' || chord === 'Shift+Tab';
+  keys.defineMode(NORMAL, { ...modal, unbound: (chord: Chord) => modal.unbound(chord) || (modalReady() && normalTab(chord)) });
   // The keys for versions (Tab, Shift+Tab, Ctrl+N, Ctrl+P, or the person's own) are left
   // alone when the cursor is on no group. In visual mode they must not go on to the text:
   // Ctrl+N there is the Mac's "down a line", which would put a caret in place of the
   // selection and leave the mode holding a selection that is gone.
-  keys.defineMode(VISUAL, { ...modal, unbound: (chord, event) => modal.unbound(chord, event) === true || (modalReady() && forVersions(chord)) });
+  keys.defineMode(VISUAL, { ...modal, unbound: (chord: Chord) => modal.unbound(chord) || (modalReady() && forVersions(chord)) });
 
   // Keep yields: false so normal-mode keys never leak into #editor while an overlay is open.
-  const normalCmd = (name, run) => commands.register(name, run, { enabled: normalReady });
+  const normalCmd = (name: string, run: () => void): void => commands.register(name, run, { enabled: normalReady });
 
   // Motions and operators hold in visual mode too: there a motion moves the end of the selection.
-  const modalCmd = (name, run) => commands.register(name, run, { enabled: modalReady });
+  const modalCmd = (name: string, run: () => void): void => commands.register(name, run, { enabled: modalReady });
 
   for (const [name, motion] of MOTION_COMMANDS) modalCmd(name, () => runMotion(motion));
 
@@ -605,12 +767,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   });
   normalCmd('vim.openBelow', () => {
     runEdit((pos) => {
-      let result = null;
-      editor.change('vim-open', (draft) => {
-        result = openLineBelow(draft.blocks, pos);
-        draft.blocks = result.blocks;
-        draft.selection = { start: result.caret };
-      });
+      const result = changeBlocks('vim-open', (draft) => openLineBelow(draft.blocks, pos));
+
       if (result) {
         revealCaret(result.caret);
         enterInsert();
@@ -619,12 +777,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   });
   normalCmd('vim.openAbove', () => {
     runEdit((pos) => {
-      let result = null;
-      editor.change('vim-open', (draft) => {
-        result = openLineAbove(draft.blocks, pos);
-        draft.blocks = result.blocks;
-        draft.selection = { start: result.caret };
-      });
+      const result = changeBlocks('vim-open', (draft) => openLineAbove(draft.blocks, pos));
+
       if (result) {
         revealCaret(result.caret);
         enterInsert();
@@ -634,13 +788,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   normalCmd('vim.deleteChar', () => {
     runEdit((pos, n) => {
-      let result = null;
-      editor.change('vim-delete', (draft) => {
-        result = deleteChars(draft.blocks, pos, n);
-        if (!result) return;
-        draft.blocks = result.blocks;
-        draft.selection = { start: result.caret };
-      });
+      const result = changeBlocks('vim-delete', (draft) => deleteChars(draft.blocks, pos, n));
+
       if (result) {
         register = result.register;
         goalCol = null;
@@ -652,15 +801,11 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   normalCmd('vim.putAfter', () => {
     runEdit((pos, n) => {
-      if (!register) return;
-      let result = null;
-      editor.change('vim-put', (draft) => {
-        result = putRegister(draft.blocks, pos, register, { before: false, count: n, groups: draft.groups });
-        if (!result) return;
-        draft.blocks = result.blocks;
-        if (result.groups) draft.groups = result.groups;
-        draft.selection = { start: result.caret };
-      });
+      const kept = register;
+
+      if (!kept) return;
+      const result = changeBlocks('vim-put', (draft) => putRegister(draft.blocks, pos, kept, { before: false, count: n, groups: draft.groups }));
+
       if (result) {
         goalCol = null;
         goalX = null;
@@ -672,15 +817,11 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
 
   normalCmd('vim.putBefore', () => {
     runEdit((pos, n) => {
-      if (!register) return;
-      let result = null;
-      editor.change('vim-put', (draft) => {
-        result = putRegister(draft.blocks, pos, register, { before: true, count: n, groups: draft.groups });
-        if (!result) return;
-        draft.blocks = result.blocks;
-        if (result.groups) draft.groups = result.groups;
-        draft.selection = { start: result.caret };
-      });
+      const kept = register;
+
+      if (!kept) return;
+      const result = changeBlocks('vim-put', (draft) => putRegister(draft.blocks, pos, kept, { before: true, count: n, groups: draft.groups }));
+
       if (result) {
         goalCol = null;
         goalX = null;
@@ -694,6 +835,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     runEdit((_pos, n) => {
       for (let i = 0; i < n; i++) if (!commands.run('undo')) break;
       const sel = editor.selection();
+
       if (sel?.collapsed) editor.select(clampNormal(editor.blocks, sel.start));
       goalCol = null;
       goalX = null;
@@ -705,6 +847,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     runEdit((_pos, n) => {
       for (let i = 0; i < n; i++) if (!commands.run('redo')) break;
       const sel = editor.selection();
+
       if (sel?.collapsed) editor.select(clampNormal(editor.blocks, sel.start));
       goalCol = null;
       goalX = null;
@@ -784,16 +927,19 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
    * Brings the machine back in line when something else set the key layer's mode. Visual
    * mode in particular cannot outlast a mode that is not visual: its selection goes with it.
    */
-  function reconcile() {
+  function reconcile(): void {
     if (modeState.kind === 'off' || keys.mode === keysModeOf(modeState.kind)) return;
     const wasVisual = modeState.kind === 'visual';
+
     if (keys.mode === NORMAL) apply({ type: 'enterNormal' });
     else if (keys.mode === INSERT) apply({ type: 'enterInsert' });
     else if (keys.mode === VISUAL) {
       // Only Vim makes a visual selection: a bare switch to visual has none to show.
       keys.setMode(keysModeOf(modeState.kind));
+
       return;
     } else if (wasVisual) apply({ type: 'exitVisual' }); // a mode of someone else's
+
     if (wasVisual) {
       delete document.documentElement.dataset.visualKind;
       lab?.syncVisual();
@@ -814,6 +960,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     (event) => {
       if (event.isComposing) return;
       escChord = event.key === 'Escape' ? keys.keymap.pending : '';
+
       if (escChord) setTimeout(() => (escChord = ''), 0);
     },
     true,
@@ -823,6 +970,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     if ('vim' in patch) {
       goalCol = null;
       goalX = null;
+
       if (flags.vim) {
         apply({ type: 'enable' });
         enterNormal({ stepBack: false });
@@ -838,6 +986,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       if (visualState()) exitVisual({ collapse: false });
       clearPending();
     }
+
     paintIndicator();
     paintCaret();
   });
@@ -848,6 +997,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       goalCol = null;
       goalX = null;
     }
+
     // The text changed (a load, an undo or redo, a version stepped through): a count or an
     // operator typed before it was aimed at text that is no longer there. Vim's own edits
     // consume theirs before they make the change. A change that is not the writer's (the
@@ -856,6 +1006,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
       clearPending();
       paintIndicator();
     }
+
     // The text changed under a selection (the panel made a group of it, an undo): what was
     // selected is no longer what the anchor and cursor say.
     if (visualState()) exitVisual({ collapse: false });
@@ -896,10 +1047,11 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     /** The visual selection as { anchor, cursor, linewise }, or null. */
     visual: () => {
       const visual = visualState();
+
       return visual ? { anchor: { ...visual.anchor }, cursor: { ...visual.cursor }, linewise: visual.linewise } : null;
     },
-    /** The mode machine's state (doc/vim-mode.js), a copy. */
-    state: () => JSON.parse(JSON.stringify(modeState)),
+    /** The mode machine's state (doc/vim-mode.ts), a copy. */
+    state: () => structuredClone(modeState),
     register: () => (register ? { text: register.text, linewise: register.linewise } : null),
   };
 }

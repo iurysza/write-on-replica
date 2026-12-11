@@ -43,8 +43,13 @@ function walk(dir, out = []) {
   return out;
 }
 
-// Page source: TypeScript and the JavaScript not yet converted.
-const isSource = (f) => (f.endsWith('.ts') && !f.endsWith('.d.ts')) || f.endsWith('.js');
+// Page source: TypeScript only (web/src is 100% TypeScript; see check 1b).
+const isSource = (f) => f.endsWith('.ts') && !f.endsWith('.d.ts');
+
+// 1b. web/src is 100% TypeScript: no JavaScript file may come back.
+for (const file of walk(join(ROOT, 'web/src'))) {
+  if (/\.(js|mjs|cjs|jsx|tsx)$/.test(file)) fail('ts-only', `${rel(file)} must be TypeScript (.ts): web/src is 100% TypeScript`);
+}
 
 function rel(path) {
   return relative(ROOT, path);
@@ -77,7 +82,6 @@ function stripCommentsAndStrings(src) {
 // 2. JS syntax check via node --check (parallelized for sub-second pre-commit speed)
 {
   const jsFiles = [
-    ...walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js')),
     ...walk(join(ROOT, 'tests/unit')).filter((f) => f.endsWith('.js')),
     ...walk(join(ROOT, 'tests/ui/support')).filter((f) => f.endsWith('.mjs') || f.endsWith('.js')),
     ...readdirSync(join(ROOT, 'scripts'))
@@ -312,7 +316,7 @@ function stripCommentsAndStrings(src) {
 
 // 7e. Keyboard & overlay wiring invariants
 {
-  const mainPath = ['web/src/main.ts', 'web/src/main.js'].map((f) => join(ROOT, f)).find((f) => existsSync(f));
+  const mainPath = join(ROOT, 'web/src/main.ts');
   const mainSrc = stripCommentsAndStrings(readFileSync(mainPath, 'utf8'));
   const listenIdx = mainSrc.indexOf('keys.listen()');
   const loadIdx = mainSrc.indexOf('keys.load(');
@@ -508,13 +512,12 @@ function stripCommentsAndStrings(src) {
     if (!swiftAsk.has(q) && !injectedRequests.has(q)) fail('bridge-parity', `SHELL_TO_PAGE_REQUESTS '${q}' is never asked by Swift`);
   }
 
-  const bridgeTypesPath = ['web/src/types/bridge.ts', 'web/src/types/bridge.d.ts'].map((f) => join(ROOT, f)).find((f) => existsSync(f));
-  const bridgeDts = bridgeTypesPath ? readFileSync(bridgeTypesPath, 'utf8') : '';
+  const bridgeDts = readFileSync(join(ROOT, 'web/src/types/bridge.ts'), 'utf8');
   for (const name of [...pageToShell, ...shellEvents, ...shellRequests]) {
     const quoted = `'${name}':`;
     const bare = `${name}:`;
     if (!bridgeDts.includes(quoted) && !bridgeDts.includes(bare)) {
-      fail('bridge-parity', `${bridgeTypesPath ? rel(bridgeTypesPath) : 'web/src/types/bridge.ts'} is missing type entry for '${name}'`);
+      fail('bridge-parity', `web/src/types/bridge.ts is missing type entry for '${name}'`);
     }
   }
 }
