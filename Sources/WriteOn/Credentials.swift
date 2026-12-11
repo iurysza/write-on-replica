@@ -1,7 +1,6 @@
 import Foundation
 import Security
 
-/// Why a secret could not be kept or forgotten. The one kept before stays as it was.
 enum SecretStoreError: LocalizedError, Equatable {
     case saveFailed(OSStatus)
     case deleteFailed(OSStatus)
@@ -18,14 +17,12 @@ enum SecretStoreError: LocalizedError, Equatable {
     }
 }
 
-/// Somewhere a secret can be kept between launches.
 protocol SecretStore: AnyObject {
     func read() -> String?
     /// `nil` forgets it. Throws if it could not, leaving what was there before.
     func write(_ secret: String?) throws
 }
 
-/// The login keychain: where a key typed into Settings is kept.
 final class KeychainSecret: SecretStore {
     private let query: [String: Any]
 
@@ -66,8 +63,6 @@ final class KeychainSecret: SecretStore {
     }
 }
 
-/// A secret kept only as long as the app runs: what a scripted run has in place of the
-/// keychain, which it must neither read nor write.
 final class MemorySecret: SecretStore {
     private var secret: String?
     /// Read where keys are looked up, off the main thread, and written on it.
@@ -118,20 +113,14 @@ final class Credentials {
     static let keyNames = ["WRITEON_API_KEY", "LUNAROUTE_API_KEY"]
     static let addressNames = ["WRITEON_BASE_URL", "LUNAROUTE_BASE_URL"]
     static let modelNames = ["WRITEON_MODEL"]
-    /// Which way the service is spoken to: "openai" or "anthropic" (see `AIWire`).
     static let formatNames = ["WRITEON_API_FORMAT"]
 
-    /// Where a key typed into Settings is kept.
     let saved: SecretStore
-    /// The app's own environment. (A scripted run may change it, to see what follows.)
     var environment: [String: String]
-    /// Reads the login shell's variables: nil if the read failed or timed out.
     private let readShell: (() -> [String: String]?)?
-    /// What is known of the login shell (M14). A failed read stays unread (B15).
     private var shellEnv = ShellEnvCache()
     private let lock = NSLock()
 
-    /// - Parameter readShell: reads the variables from the login shell; `nil` never asks it.
     init(saved: SecretStore, environment: [String: String] = ProcessInfo.processInfo.environment, readShell: (() -> [String: String]?)? = LoginShell.read) {
         self.saved = saved
         self.environment = environment
@@ -151,35 +140,27 @@ final class Credentials {
         return nil
     }
 
-    /// The address of the service, if the environment or the login shell names one.
     func address() -> String? {
         first(Self.addressNames, in: environment) ?? first(Self.addressNames, in: shell())
     }
 
-    /// Where LunaRoute is, for someone who has said: the address under LunaRoute's own name.
     func lunaRouteAddress() -> String? {
         let name = [Self.addressNames[1]]
         return first(name, in: environment) ?? first(name, in: shell())
     }
 
-    /// The model to ask, if the environment or the login shell names one.
     func model() -> String? {
         first(Self.modelNames, in: environment) ?? first(Self.modelNames, in: shell())
     }
 
-    /// The way the service is spoken to, if the environment or the login shell says.
     func format() -> String? {
         first(Self.formatNames, in: environment) ?? first(Self.formatNames, in: shell())
     }
 
-    /// Saves a key typed into Settings, or with nil forgets the one saved there. Throws if
-    /// the store could not, and the key saved before is kept.
     func save(_ key: String?) throws {
         try saved.write(present(key))
     }
 
-    /// The login shell's variables. Asked until a read succeeds; a failed or timed-out read
-    /// is not kept, so the next lookup asks again (B15).
     private func shell() -> [String: String] {
         lock.lock()
         defer { lock.unlock() }
@@ -188,7 +169,6 @@ final class Credentials {
         return shellEnv.applyRead(readShell())
     }
 
-    /// What the first of `names` to be set, and not to nothing, is set to.
     private func first(_ names: [String], in values: [String: String]) -> String? {
         for name in names {
             if let value = present(values[name]) { return value }
@@ -202,7 +182,6 @@ final class Credentials {
     }
 }
 
-/// The person's login shell, asked what it sets the variables to.
 enum LoginShell {
     /// Runs the shell as a terminal would start it (login and interactive, so that both
     /// `.zprofile` and `.zshrc` are read) and has it print the variables between marks that
@@ -212,10 +191,6 @@ enum LoginShell {
         read(from: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", started: ["-l", "-i"], environment: nil)
     }
 
-    /// - Parameters:
-    ///   - shell: the shell to ask.
-    ///   - started: what it is started with, ahead of the command.
-    ///   - environment: what it is given to start from; nil gives it the app's own.
     static func read(from shell: String, started: [String], environment: [String: String]?) -> [String: String]? {
         // LunaRoute's names first, as they were asked for when they were the only ones.
         let names = [Credentials.keyNames[1], Credentials.addressNames[1], Credentials.keyNames[0], Credentials.addressNames[0]] + Credentials.modelNames + Credentials.formatNames

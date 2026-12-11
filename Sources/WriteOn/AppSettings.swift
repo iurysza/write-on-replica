@@ -23,22 +23,16 @@ final class AppSettings {
     private var automaticInMemory = false
     private var checkedInMemory: Date?
 
-    /// - Parameters:
-    ///   - defaults: where to keep the settings; `nil` keeps them in memory only.
-    ///   - initial: starting values for an in-memory store.
     init(defaults: UserDefaults?, initial: [String: Any] = [:]) {
         self.defaults = defaults
-        // The page's settings are its own; this one is the shell's.
         memory = initial.filter { $0.key != Self.welcomedKey }
         welcomedInMemory = initial[Self.welcomedKey] as? Bool ?? false
     }
 
-    /// The page's interface settings.
     var interface: [String: Any] {
         defaults?.dictionary(forKey: Self.interfaceKey) ?? memory
     }
 
-    /// Whether the welcome piece has been shown. It is shown once.
     var welcomed: Bool {
         get { defaults?.bool(forKey: Self.welcomedKey) ?? welcomedInMemory }
         set {
@@ -50,13 +44,11 @@ final class AppSettings {
         }
     }
 
-    /// The address of the AI service, if Settings names one other than the usual.
     var aiAddress: String? {
         get { text(Self.addressKey) }
         set { setText(newValue, Self.addressKey) }
     }
 
-    /// The model to ask, if Settings names one other than the usual.
     var aiModel: String? {
         get { text(Self.modelKey) }
         set { setText(newValue, Self.modelKey) }
@@ -68,8 +60,6 @@ final class AppSettings {
         set { setText(newValue, Self.formatKey) }
     }
 
-    /// Whether the app checks for updates by itself, at most once a day, when it opens. Off
-    /// until it is turned on in Settings.
     var checksForUpdates: Bool {
         get { defaults?.bool(forKey: Self.updatesKey) ?? automaticInMemory }
         set {
@@ -81,7 +71,6 @@ final class AppSettings {
         }
     }
 
-    /// When the app last asked GitHub by itself and had an answer.
     var updatesCheckedAt: Date? {
         get { defaults != nil ? defaults?.object(forKey: Self.checkedKey) as? Date : checkedInMemory }
         set {
@@ -93,8 +82,6 @@ final class AppSettings {
         }
     }
 
-    /// A version that was offered by itself and put off with Not Now. It is not offered by
-    /// itself again; Check for Updates still offers it.
     var skippedUpdate: String? {
         get { text(Self.skippedKey) }
         set { setText(newValue, Self.skippedKey) }
@@ -131,7 +118,6 @@ final class AppSettings {
         return Int(min(Double(textSizes.last ?? usualTextSize), max(Double(textSizes.first ?? usualTextSize), stepped)))
     }
 
-    /// The size of the text of the piece. The usual one unless another has been chosen.
     var textSize: Int {
         get { Self.textSize(from: interface["textSize"]) }
         set { updateInterface(["textSize": newValue]) }
@@ -160,7 +146,6 @@ final class AppSettings {
         return width
     }
 
-    /// The width of the writing column. The usual one unless another has been chosen.
     var textWidth: TextWidth {
         get { Self.textWidth(from: interface["textWidth"]) }
         set { updateInterface(["textWidth": newValue.rawValue]) }
@@ -187,7 +172,6 @@ final class AppSettings {
         return UISize(rawValue: raw) ?? .usual
     }
 
-    /// The UI chrome font size preset. Default unless another has been chosen.
     var uiSize: UISize {
         get { Self.uiSize(from: interface["uiSize"]) }
         set { updateInterface(["uiSize": newValue.rawValue]) }
@@ -211,7 +195,6 @@ final class AppSettings {
         return strength
     }
 
-    /// The Lab scan beam strength preset. Usual unless another has been chosen.
     var scanStrength: ScanStrength {
         get { Self.scanStrength(from: interface["scanStrength"]) }
         set { updateInterface(["scanStrength": newValue.rawValue]) }
@@ -235,7 +218,6 @@ final class AppSettings {
         return speed
     }
 
-    /// The Lab scan beam speed preset. Usual unless another has been chosen.
     var scanSpeed: ScanSpeed {
         get { Self.scanSpeed(from: interface["scanSpeed"]) }
         set { updateInterface(["scanSpeed": newValue.rawValue]) }
@@ -260,19 +242,16 @@ final class AppSettings {
         return ScanStyle(rawValue: raw) ?? .beam
     }
 
-    /// The Lab scan beam shader style. Beam unless another has been chosen.
     var scanStyle: ScanStyle {
         get { Self.scanStyle(from: interface["scanStyle"]) }
         set { updateInterface(["scanStyle": newValue.rawValue]) }
     }
 
-    /// Whether Vim `j` and `k` move by visual wrapped line instead of whole paragraphs.
     var vimVisualLines: Bool {
         get { interface["vimVisualLines"] as? Bool ?? false }
         set { updateInterface(["vimVisualLines": newValue]) }
     }
 
-    /// A font the text of the piece can be set in, by the name Settings shows.
     struct WritingFont {
         enum Kind { case mono, serif, sans }
         let name: String
@@ -305,8 +284,6 @@ final class AppSettings {
         return name
     }
 
-    /// The font of the text of the piece. The usual one unless another has been chosen.
-    /// Whether it is on this Mac is for whoever shows it to find out.
     var font: String {
         get { Self.fontName(from: interface["font"]) }
         set { updateInterface(["font": Self.fontName(from: newValue)]) }
@@ -319,7 +296,6 @@ final class AppSettings {
         set { updateInterface(["themeMode": newValue.rawValue]) }
     }
 
-    /// The theme chosen for the light look, and the one for the dark, by the names of their files.
     var themeLight: String {
         get { Theme.id(from: interface["themeLight"], usual: Theme.usualLightID) }
         set { updateInterface(["themeLight": Theme.id(from: newValue, usual: Theme.usualLightID)]) }
@@ -330,7 +306,6 @@ final class AppSettings {
         set { updateInterface(["themeDark": Theme.id(from: newValue, usual: Theme.usualID)]) }
     }
 
-    /// Whether the window lets what is behind it show through, blurred. Not, unless asked.
     var translucent: Bool {
         get { interface["translucent"] as? Bool ?? false }
         set { updateInterface(["translucent": newValue]) }
@@ -354,8 +329,6 @@ final class AppSettings {
     var generation: Int { changes.value }
     private var changes = SettingsGeneration()
 
-    /// Merges `changes` into the interface settings. Only flags, numbers and text are kept;
-    /// a `_generation` a page echoed back is not.
     func updateInterface(_ changes: [String: Any]) {
         var next = interface
         for (name, value) in SettingsGeneration.keepable(changes) where value is NSNumber || value is String {
@@ -369,7 +342,6 @@ final class AppSettings {
         self.changes.advance()
     }
 
-    /// `changed` as a `settings.changed` broadcast: stamped with the generation it belongs to.
     func broadcast(_ changed: [String: Any]) -> [String: Any] {
         SettingsGeneration.stamped(changed, generation)
     }

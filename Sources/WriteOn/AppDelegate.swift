@@ -10,10 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var webRoot: URL?
     private(set) var settings = AppSettings.standard
     private(set) var store = FileStore()
-    /// The person's own keys (keybindings.json).
     private(set) var keys = KeyBindings()
     private var asking: Asking = Panels()
-    /// The key for the AI service: from Settings (the keychain), the environment or the login shell.
     private(set) var credentials = Credentials(saved: KeychainSecret(service: Bundle.main.bundleIdentifier ?? "dev.iurysouza.writeon", account: "LunaRoute API key"))
     private lazy var client = AIClient(credentials: credentials, settings: settings)
     private(set) lazy var settingsPanel: SettingsWindowController = {
@@ -21,7 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             settings: settings, credentials: credentials, client: client,
             whyNoUpdates: { [weak self] in self?.updates.whyNot() },
             onSound: { [weak self] on in
-                // Every open window hears that the sound was turned on or off.
                 guard let self else { return }
                 self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["sound": on])) }
             },
@@ -38,13 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.onScanStyle = { [weak self] _ in self?.showScanStyle() }
         panel.onVimVisualLines = { [weak self] _ in self?.showVimVisualLines() }
         panel.onFont = { [weak self] name in
-            // Every open window sets its text in the font that was chosen.
             guard let self else { return }
             self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["font": name])) }
         }
         panel.systemIsDark = { [weak self] in self?.systemIsDark ?? true }
         panel.themes = themes
-        // A theme, the mode or the window's translucency was chosen: every window follows.
         panel.onLook = { [weak self] in self?.showLook() }
         panel.keysFile = { [weak self] in self?.keys.fileURL ?? URL(fileURLWithPath: "/") }
         panel.onRevealKeys = { [weak self] in self?.openKeybindings(nil) }
@@ -66,18 +61,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         settingsMade = true
         return panel
     }()
-    /// The themes there are (web/themes), read once.
     private(set) lazy var themes = Theme.all(in: webRoot)
-    /// A scripted run says which look the system is in, instead of asking it.
     var systemLookOverride: Bool? {
         didSet { showLook() }
     }
     var systemIsDark: Bool { systemLookOverride ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) }
     private var systemLookWatch: NSKeyValueObservation?
-    /// The look every window is in: the theme in force, and whether windows are translucent.
     var look: WindowLook { settings.look(among: themes, systemIsDark: systemIsDark) }
 
-    /// Puts every window, and Settings if it is there, in the look in force, and tells the pages.
     func showLook() {
         let look = look
         for controller in controllers where controller.look != look {
@@ -89,8 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     /// Whether the Settings window's controls exist yet. They are made when first asked for.
     private var settingsMade = false
-    /// Between launch and quit (M5, AppLifecycle.swift): files handed over before launch,
-    /// CLI requests running, and whether quitting has started.
     private var appLifecycle: AppLifecycle = .initial
     /// A UI test run: never in front, and nothing shown that waits for a person.
     private var scriptedRun = false
@@ -99,25 +88,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// opt-in via `--multi-window` or `test.multiWindow` in scripted runs so single-window
     /// tests keep `windowsAskedFor`).
     var allowsMultiWindow = true
-    /// True while the app is quitting so window teardown does not drop windows from session.json.
     private var isTerminating: Bool { appLifecycle.isTerminating }
     /// Windows closed with writes still queued, kept alive until those land (Finding 11).
     private(set) var closingControllers: [DocumentWindowController] = []
-    /// What to do once every CLI request is done and quitting may flush.
     private var quitContinuation: ((Bool) -> Void)?
     private var cliDrainTimer: DispatchWorkItem?
     /// The Open panel is up. One at a time.
     private var choosing = false
     /// The windows a scripted run was asked for beyond its one. It opens none of them.
     private(set) var windowsAskedFor: [DocumentStart] = []
-    /// Check for Updates. Made once the app knows whether the run is scripted.
     private(set) lazy var updates = Updates(scripted: scripted)
-    /// A later version to put in this copy's place on the way out (Install and Relaunch).
     private var waitingUpdate: Updates.Staged?
-    /// Where Check for Updates is (M28, ShellServiceMachines.swift). Busy from the check
-    /// until the offer is answered or the update is in, so no two overlap (B14).
     private(set) var updateMachine = UpdateMachine()
-    /// The document window last in front, for the CLI when no window is main (B12).
     private weak var lastActiveController: DocumentWindowController?
 
     /// Checking and correcting are there to be turned on (Edit ▸ Spelling and Grammar,
@@ -134,7 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: Self.typingDefaults)
-        // One document to a window: no tab bar, and none of its items in the View menu.
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -144,7 +125,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             exit(70)
         }
         webRoot = root
-        // With "Match system", the app goes over when the system does.
         systemLookWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { self?.showLook() }
         }
@@ -196,7 +176,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard let controller = openWindow(start, pageSize: test.pageSize) else { exit(70) }
             for extra in restored.dropFirst() { openWindow(extra, pageSize: test.pageSize) }
             if !restored.isEmpty { saveSession(clean: false) }
-            // Never activated: the keyboard and pointer stay with whoever is at the Mac.
             if let socketPath = ControlServer.explicitSocketPath(from: CommandLine.arguments) {
                 startControlServer(at: socketPath)
             }
@@ -205,7 +184,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return
         }
 
-        // Restore open documents from the previous session, plus any unclosed crash/old drafts.
         let restored = restoreStarts()
         for start in restored { openWindow(start) }
         waiting.forEach { open($0) }
@@ -220,25 +198,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.checkAutomatically() }
     }
 
-    /// Coming back to the app, from the editor the keys were changed in, say: they are read again.
     func applicationDidBecomeActive(_ notification: Notification) {
         reloadKeysIfChanged()
     }
 
-    /// Leaving the app: flush any pending edits so nothing waits in memory.
     func applicationDidResignActive(_ notification: Notification) {
         guard !isTerminating else { return }
         flushAll(then: {})
     }
 
-    /// Before the Mac sleeps: flush any pending edits to disk.
     @objc func willSleep(_ notification: Notification) {
         guard !isTerminating else { return }
         flushAll(then: {})
     }
 
-    /// Works out which windows to open at launch from the saved session and Drafts folder
-    /// (M4, `planSessionRestore`), and carries out what the plan drops or closes.
     func restoreStarts() -> [DocumentStart] {
         let store = self.store
         let plan = planSessionRestore(session: store.loadSession(), drafts: store.drafts(), readDisk: { try? store.read($0) })
@@ -260,7 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func saveSession(clean: Bool) {
-        // Once termination has started, never overwrite the clean shutdown snapshot with clean: false.
         guard !isTerminating || clean else { return }
         let entries: [SessionEntry] = controllers.filter { $0.isOpen }.compactMap { c in
             if let url = c.fileURL {
@@ -280,8 +252,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         syncKeysFromDisk()
     }
 
-    /// Synchronously re-reads `keybindings.json` from disk if it changed, updating Settings
-    /// and the menu bar immediately and pushing the new text to every open document window.
     func syncKeysFromDisk() {
         let (changed, text) = keys.syncFromDisk()
         guard changed else { return }
@@ -290,9 +260,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controllers.forEach { $0.keysChanged(text) }
     }
 
-    /// A page read keybindings.json and found it changed (Finding 16 / B7): the menu bar and
-    /// Settings follow, and every other window is given the new text, so none stays behind
-    /// `keys.revision`.
     private func keysDiskChanged(_ text: String?, from source: DocumentWindowController) {
         MainMenu.show(keys.menu, in: NSApp.mainMenu)
         if settingsMade { settingsPanel.refreshKeys() }
@@ -301,8 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Runs a keybindings.json edit from Settings, updates the menu bar and Settings at once,
-    /// and pushes the updated file text to every open document window.
     private func editKeys(_ work: (KeyBindings) throws -> String?) -> String? {
         do {
             let text = try work(keys)
@@ -329,25 +294,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
-    /// Files from Finder, the Dock or `open`.
     func application(_ application: NSApplication, open urls: [URL]) {
         for effect in appLifecycle.apply(.openURLs(urls)) {
             if case .open(let now) = effect { now.forEach { open($0) } }
         }
     }
 
-    // MARK: Windows
-
-    /// What a window with no file opens with: the welcome piece the first time there is
-    /// one, a blank page ever after.
     private func untitledStart() -> DocumentStart {
         if settings.welcomed { return .blank }
         settings.welcomed = true
         return .welcome
     }
 
-    /// The document window in front: the main one, or, when the app is not active and no
-    /// window is main, the one that was last in front (B12).
     private var front: DocumentWindowController? {
         let open = controllers.filter { $0.isOpen }
         // A scripted run's windows all claim to be main (simulatesKeyState), so only a real
@@ -374,7 +332,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard let self else { return }
             self.controllers.removeAll { $0 === closed }
             if self.lastActiveController === closed { self.lastActiveController = nil }
-            // Writes still queued: kept alive until they land (Finding 11).
             if !closed.isClosed, !self.closingControllers.contains(where: { $0 === closed }) {
                 self.closingControllers.append(closed)
             }
@@ -430,7 +387,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             }
         }
         if let before = controllers.last, !scripted {
-            // A step down and to the right of the window before, so both can be seen.
             let origin = before.window.frame.origin
             controller.window.setFrameOrigin(NSPoint(x: origin.x + 24, y: origin.y - 24))
         }
@@ -444,8 +400,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return controller
     }
 
-    /// Opens a file: in the window that already has it, or in one nobody has written in
-    /// (the one it was asked for from, for choice), or in a window of its own.
     func open(_ url: URL, preferring current: DocumentWindowController? = nil) {
         let url = url.standardizedFileURL
         if let showing = controllers.first(where: { $0.isOpen && $0.fileURL == url }) {
@@ -469,8 +423,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// A live window nobody has written in, to open something in place of what is there:
-    /// `current` if it is one, else any. Never a closing or closed window (Findings 2, 20).
     private func pristineWindow(preferring current: DocumentWindowController?) -> DocumentWindowController? {
         if let current, current.isOpen, current.isPristine, controllers.contains(where: { $0 === current }) { return current }
         return controllers.first { $0.isOpen && $0.isPristine }
@@ -485,18 +437,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    // MARK: Menu actions
-
-    /// The standard About panel, with the version line `aboutOptions` gives.
     @objc func showAbout(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: Self.aboutOptions(Bundle.main.infoDictionary ?? [:]))
     }
 
-    /// What About gives as the version. A release's build gives its own, with the commit it was
-    /// built from in place of the build number (which stays in the bundle, where macOS reads
-    /// it). Any other build gives where it came from, as git named it when it was built, and
-    /// says it is a development build. scripts/build-app.sh writes both down (WriteOnSource,
-    /// WriteOnCommit); a build with neither leaves the panel as it is.
     static func aboutOptions(_ info: [String: Any]) -> [NSApplication.AboutPanelOptionKey: Any] {
         guard let source = info["WriteOnSource"] as? String else { return [:] }
         if source == "v" + (info["CFBundleShortVersionString"] as? String ?? "") {
@@ -506,9 +450,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return [.applicationVersion: source.hasPrefix("v") ? String(source.dropFirst()) : source, .version: "development"]
     }
 
-    /// Write On ▸ Check for Updates… (Updates): the latest release, if it is later, downloaded
-    /// and checked, and offered. Installing it is quitting, with the update going in on the
-    /// way out (`leaving`).
     @objc func checkForUpdates(_ sender: Any?) {
         guard !updateMachine.isBusy else { return }
         if let why = updates.whyNot() {
@@ -535,17 +476,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Cancel in the working panel: the check stops, and ends as cancelled.
     private func cancelUpdateCheck() {
         if updateMachine.apply(.cancelCheck).contains(.cancelTask) { updates.cancel() }
     }
 
-    /// How often the app checks by itself, at most.
     static let updateInterval: TimeInterval = 24 * 60 * 60
 
-    /// The check by itself, if Settings has it on: when the app opens, once a day at most.
-    /// It says nothing unless there is a later version to offer, and it does not offer one
-    /// that was put off with Not Now when it came this way. (`now` is for a scripted run.)
     func checkAutomatically(now: Date = Date()) {
         guard settings.checksForUpdates, !updateMachine.isBusy, updates.whyNot() == nil else { return }
         if let last = settings.updatesCheckedAt, now.timeIntervalSince(last) < Self.updateInterval { return }
@@ -555,7 +491,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard let self else { return }
             switch outcome {
             case .failed, .canceled:
-                // Asked again the next time the app opens.
                 _ = self.updateMachine.apply(.checkFinishedNoUpdate)
             case .current, .skipped:
                 _ = self.updateMachine.apply(.checkFinishedNoUpdate)
@@ -567,9 +502,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Offers a later version, downloaded and checked. Installing it is quitting, with the
-    /// update going in on the way out (`leaving`). Not Now on an offer that came by itself
-    /// puts that version off. While the offer is up, no other check starts (B14).
     private func offer(_ release: Updates.Release, _ staged: Updates.Staged) {
         guard updateMachine.apply(.checkFinishedReady(version: release.version.description)).contains(.presentOffer),
               case .offering(_, let byItself) = updateMachine.state
@@ -592,18 +524,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             self.waitingUpdate = staged
             guard self.scripted else {
                 NSApp.terminate(nil)
-                // AppKit did not start quitting (a modal session, say): the update is let go,
-                // so Check for Updates is not left disabled for good (B14).
                 if self.appLifecycle.isRunning, self.waitingUpdate != nil { self.abandonWaitingUpdate() }
                 return
             }
-            // A scripted run does not quit. It flushes as quitting would, and the update
-            // notes what it would have opened again.
             self.flushForQuit(restoreRunningAfter: true) { _ = self.leaving(true) }
         }
     }
 
-    /// The staged update will not go in this time: it is discarded and checking is free again.
     private func abandonWaitingUpdate() {
         if let staged = waitingUpdate { updates.discard(staged) }
         waitingUpdate = nil
@@ -662,12 +589,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func showSettings(_ sender: Any?) {
-        // A scripted run works the Settings controls without a window (test.settings).
         if !scripted { settingsPanel.show() }
     }
 
-    /// The size of the text has changed, in a window or in Settings: every other window
-    /// follows, and Settings if it is there to be seen.
     private func showTextSize(except source: DocumentWindowController? = nil) {
         let size = settings.textSize
         for controller in controllers where controller !== source {
@@ -676,7 +600,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showTextSize() }
     }
 
-    /// The width of the writing column has changed: every other window follows, and Settings if it is there.
     private func showTextWidth(except source: DocumentWindowController? = nil) {
         let width = settings.textWidth.rawValue
         for controller in controllers where controller !== source {
@@ -685,7 +608,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showTextWidth() }
     }
 
-    /// The UI chrome font size has changed: every other window follows, and Settings if it is there.
     private func showUISize(except source: DocumentWindowController? = nil) {
         let size = settings.uiSize.rawValue
         for controller in controllers where controller !== source {
@@ -694,7 +616,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showUISize() }
     }
 
-    /// The Lab scan beam strength preset has changed: every window follows, and Settings if it is there.
     private func showScanStrength(except source: DocumentWindowController? = nil) {
         let strength = settings.scanStrength.rawValue
         for controller in controllers where controller !== source {
@@ -703,7 +624,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showScanStrength() }
     }
 
-    /// The Lab scan beam speed preset has changed: every window follows, and Settings if it is there.
     private func showScanSpeed(except source: DocumentWindowController? = nil) {
         let speed = settings.scanSpeed.rawValue
         for controller in controllers where controller !== source {
@@ -712,7 +632,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showScanSpeed() }
     }
 
-    /// The Lab scan beam shader style has changed: every window follows, and Settings if it is there.
     private func showScanStyle(except source: DocumentWindowController? = nil) {
         let style = settings.scanStyle.rawValue
         for controller in controllers where controller !== source {
@@ -721,7 +640,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showScanStyle() }
     }
 
-    /// Vim wrapped-line navigation was toggled: every other window follows, and Settings if it is there.
     private func showVimVisualLines(except source: DocumentWindowController? = nil) {
         let on = settings.vimVisualLines
         for controller in controllers where controller !== source {
@@ -730,7 +648,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settingsMade { settingsPanel.showVimVisualLines() }
     }
 
-    /// Vim, sound or read mode was toggled in a window: every other window follows, and Settings if it is there.
     private func showSharedSettings(_ changed: [String: Bool], except source: DocumentWindowController? = nil) {
         for controller in controllers where controller !== source {
             controller.bridge.emit("settings.changed", settings.broadcast(changed))
@@ -740,8 +657,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if changed["sound"] != nil { settingsPanel.showSound() }
     }
 
-    /// Write On ▸ Open Keybindings File…: makes the file if there is none, with every default
-    /// in it, and shows it in Finder, to be opened in whatever editor the person uses.
     @objc func openKeybindings(_ sender: Any?) {
         do {
             try keys.make()
@@ -749,11 +664,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             asking.tell("The keybindings file could not be made.", detail: error.localizedDescription, for: front?.window)
             return
         }
-        // A scripted run shows nothing: its scenario reads the file.
         if !scripted { NSWorkspace.shared.activateFileViewerSelecting([keys.fileURL]) }
     }
-
-    // What belongs to a document goes to the one in front.
 
     @objc func pageCommand(_ sender: NSMenuItem) {
         if let name = sender.representedObject as? String { front?.command(name) }
@@ -770,10 +682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(pageCommand(_:)), #selector(saveDocument(_:)), #selector(saveDocumentAs(_:)):
-            // Not while the document is waiting on a panel: there is nothing to do it to yet.
             guard let front, !front.isAsking else { return false }
             if let name = item.representedObject as? String, let on = front.isOn(name) { item.state = on ? .on : .off }
-            // The text is as large, as small or as usual as it can be.
             switch item.representedObject as? String {
             case "view.fontLarger": return settings.textSize < AppSettings.textSizes.last ?? 0
             case "view.fontSmaller": return settings.textSize > AppSettings.textSizes.first ?? 0
@@ -789,8 +699,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Open Recent is made anew each time it is opened. Closed untitled drafts appear under
-    /// a Drafts section so closed work stays reachable without cluttering the File menu.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == MainMenu.openRecentTitle else { return }
         menu.removeAllItems()
@@ -821,8 +729,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         clear.target = self
         menu.addItem(clear)
     }
-
-    // MARK: Local Control Server (read + review only)
 
     /// How long a page has to answer a CLI request: less than the CLI's own 15 s, so the app
     /// answers first. WRITEON_CONTROL_TIMEOUT_MS overrides it (for tests).
@@ -857,7 +763,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         params: [String: Any],
         reply rawReply: @escaping (Result<[String: Any], ControlServer.RPCError>) -> Void
     ) {
-        // Quitting takes no new requests; the ones running finish before anything is flushed (Finding 3).
         guard appLifecycle.apply(.cliRequestStarted).contains(.acceptCLI) else {
             rawReply(.failure(.init(code: "shutting_down", message: "Write On is quitting.")))
             return
@@ -989,14 +894,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    // MARK: Quitting
-
     func applicationWillTerminate(_ notification: Notification) {
         stopControlServer()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // A quit already under way answers for itself.
         guard appLifecycle.isRunning else { return .terminateCancel }
         beginQuit(restoreRunningAfter: false) { [weak self] in
             let may = self?.leaving(true) ?? true
@@ -1006,7 +908,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return .terminateLater
     }
 
-    /// A CLI request is done. If quitting was waiting on it, the flush goes now.
     private func finishControlRequest() {
         carryOut(appLifecycle.apply(.cliRequestFinished))
     }
@@ -1017,7 +918,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func beginQuit(restoreRunningAfter: Bool, then done: @escaping () -> Void) {
         let effects = appLifecycle.apply(.beginTerminate)
         guard !effects.isEmpty else {
-            // Already quitting (or not launched): nothing more to drain; say when the disk is caught up.
             store.ioQueue.async { DispatchQueue.main.async(execute: done) }
             return
         }
@@ -1041,8 +941,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         carryOut(effects)
     }
 
-    /// Quitting is over: the app goes, or it is called off and runs on. A scripted flush for
-    /// quit (`keepClean`) runs on without overwriting the clean session it just wrote.
     private func endQuit(mayTerminate: Bool, keepClean: Bool = false) {
         for effect in appLifecycle.apply(.quitFlushFinished(mayTerminate: mayTerminate)) where effect == .resume {
             if !keepClean { saveSession(clean: false) }
@@ -1059,9 +957,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// The last step before the app goes, if it may. An update waiting to go in goes in, and
-    /// the app opens again afterward, with the documents open now. If the update cannot go
-    /// in, the app stays, as it was.
     private func leaving(_ may: Bool) -> Bool {
         guard let staged = waitingUpdate else { return may }
         guard may else {
@@ -1086,9 +981,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return true
     }
 
-    /// Flushes every open window to disk (files and untitled drafts), then runs `done`.
-    /// A window already closing finishes its own close-flush (keeping `closed = true`)
-    /// rather than being flushed again as an open window.
     func flushAll(then done: @escaping () -> Void) {
         let open = controllers
         guard !open.isEmpty else {
@@ -1109,9 +1001,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// Flushes every open window and writes a clean session snapshot, as quitting does: CLI
-    /// requests drain first, and new ones are refused. With `restoreRunningAfter` (a scripted
-    /// run, the harness's `test.quit`) the app runs on afterward; else it stays quitting.
     func flushForQuit(restoreRunningAfter: Bool = false, then done: @escaping () -> Void) {
         beginQuit(restoreRunningAfter: restoreRunningAfter, then: done)
     }

@@ -1,7 +1,6 @@
 import Foundation
 import WebKit
 
-/// Serves the bundled page at `writeon://app/…`. Nothing outside the web root is readable.
 final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "writeon"
     static let host = "app"
@@ -40,8 +39,6 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
         return snapshotPath == path ? snapshotData : nil
     }
 
-    /// `WRITEON_WEB_ROOT` if set (to run a built app against a working copy of the page),
-    /// otherwise the copy bundled in the app, otherwise `web/` in the current directory.
     static func locateWebRoot() -> URL? {
         let fm = FileManager.default
         var candidates: [URL] = []

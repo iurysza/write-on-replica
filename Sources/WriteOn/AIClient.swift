@@ -34,10 +34,6 @@ final class AIClient {
     /// Main thread only.
     private var running: [String: Task<Void, Never>] = [:]
 
-    /// - Parameters:
-    ///   - idle: how long a stream may say nothing before it is given up on.
-    ///   - localOnly: ask nothing that is not on this Mac. A scripted run is held to that
-    ///     unless it is a live one, so that no scenario reaches a real service by accident.
     init(credentials: Credentials, settings: AppSettings, idle: TimeInterval = 60, localOnly: Bool = false) {
         self.credentials = credentials
         self.settings = settings
@@ -49,9 +45,6 @@ final class AIClient {
         session = URLSession(configuration: configuration)
     }
 
-    // MARK: Requests from the page
-
-    /// - Parameter owner: whose request it is. Two windows may well use the same id.
     func start(_ params: [String: Any], for owner: String, emit: @escaping Emit) throws {
         guard let id = params["id"] as? String, let messages = params["messages"] as? [[String: Any]], !messages.isEmpty else {
             throw Bridge.Failure("ai.start needs an id and messages")
@@ -70,7 +63,6 @@ final class AIClient {
                 reason = Self.reason(for: error)
                 if case Failure.cutShort = error { cutShort = true }
             }
-            // A request that was called off says nothing more, however it ended.
             guard !Task.isCancelled else { return }
             self.running[name] = nil
             if let reason {
@@ -85,7 +77,6 @@ final class AIClient {
         running.removeValue(forKey: "\(owner)/\(id)")?.cancel()
     }
 
-    /// Calls off everything `owner` has asked for: its window is closing, or its page starting over.
     func cancelAll(for owner: String) {
         for name in running.keys where name.hasPrefix("\(owner)/") {
             running.removeValue(forKey: name)?.cancel()
@@ -105,8 +96,6 @@ final class AIClient {
             do {
                 var said = ""
                 let access = try await self.ask(asked, chosen) { text in said += text }
-                // An answer with nothing in it is what a model that is not there, or cannot
-                // speak, tends to give.
                 guard !said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     return report("The service answered, but said nothing. Check the model in Settings (⌘,).")
                 }
@@ -184,9 +173,6 @@ final class AIClient {
         }
     }
 
-    // MARK: Asking
-
-    /// What Settings says to use, where it says anything.
     private struct Chosen {
         let address: String?
         let model: String?
@@ -198,27 +184,20 @@ final class AIClient {
     }
 
     private struct Access {
-        /// The key to send, and where it was found. None: the service is asked without one.
         let key: Credentials.Key?
-        /// The way the service is spoken to.
         let wire: AIWire
-        /// Where the requests go.
         let endpoint: URL
         let model: String
-        /// Whether the service is LunaRoute, which has ways of its own.
         let lunaRoutes: Bool
         /// What one service's ways are kept under: they differ by address and by model.
         var service: String { "\(endpoint.absoluteString) \(model)" }
     }
 
-    /// An answer whose status is not success.
     private struct Refusal {
         let status: Int
-        /// The service's reason in a line, if it gave one a person can be shown.
         let said: String?
         /// The start of what it sent back, as it was sent: read for what it names, never shown.
         let whole: String
-        /// Whether a key went with the request.
         let keyed: Bool
     }
 
@@ -234,7 +213,6 @@ final class AIClient {
             return found[service] ?? []
         }
 
-        /// What was found this time is what is known from now on.
         func learn(_ parts: Set<AIWire.Part>, for service: String) {
             lock.lock()
             defer { lock.unlock() }
@@ -253,14 +231,10 @@ final class AIClient {
     private enum Failure: Error {
         case noKey
         case notAnAddress
-        /// Plain http to somewhere a key should not cross to in the clear.
         case inTheClear
-        /// The address is not on this Mac, and this run may ask nothing that is not.
         case offLimits
         case refused(Refusal)
-        /// The service said, part-way through the answer, that it had failed.
         case failed(String)
-        /// The model reached the most it was allowed to write before it had finished.
         case cutShort
     }
 
@@ -273,21 +247,15 @@ final class AIClient {
             let address = chosen.address ?? credentials.address() ?? Self.defaultAddress
             let wire = Self.wire(for: address, chosen: chosen.wire, from: credentials)
             guard let endpoint = wire.endpoint(address) else { throw Failure.notAnAddress }
-            // macOS refuses an app plain http to anywhere but its own network. The app
-            // does not leave that to the system: a key is not to cross in the clear.
             if endpoint.scheme?.lowercased() == "http", !Self.isNearby(endpoint) { throw Failure.inTheClear }
             let lunaRoutes = Self.isLunaRoute(endpoint, said: credentials.lunaRouteAddress())
             let key = credentials.key(lunaRoutes: lunaRoutes)
-            // The usual service takes nothing without a key, so nothing is sent it. One
-            // named in its place may be a model served on this Mac, which wants none.
             if key == nil, Self.isUsual(endpoint) { throw Failure.noKey }
             if localOnly, !Self.isOnThisMac(endpoint) { throw Failure.offLimits }
             return Access(key: key, wire: wire, endpoint: endpoint, model: chosen.model ?? credentials.model() ?? Self.defaultModel, lunaRoutes: lunaRoutes)
         }.value
     }
 
-    /// The way the service at `address` is spoken to: as Settings says, else as the
-    /// environment says, else as the address itself is taken to say.
     static func wire(for address: String, chosen: AIWire?, from credentials: Credentials) -> AIWire {
         chosen ?? AIWire(named: credentials.format()) ?? AIWire.taken(for: address)
     }
@@ -300,8 +268,6 @@ final class AIClient {
         return (key, key == nil && !lunaRoutes && credentials.key(lunaRoutes: true) != nil)
     }
 
-    /// Whether the service is LunaRoute: at LunaRoute's own domain, or at the address its
-    /// own name in the environment says it is.
     private static func isLunaRoute(_ endpoint: URL, said: String?) -> Bool {
         let host = AIWire.host(of: endpoint)
         if host == "lunaroute.com" || host.hasSuffix(".lunaroute.com") { return true }
@@ -310,18 +276,14 @@ final class AIClient {
         return place(theirs) == place(endpoint)
     }
 
-    /// Whether the address is the usual service's own.
     private static func isUsual(_ endpoint: URL) -> Bool {
         AIWire.host(of: endpoint) == URL(string: defaultAddress)?.host
     }
 
-    /// Whether the address is this Mac's own: what is sent there goes nowhere else.
     static func isOnThisMac(_ endpoint: URL) -> Bool {
         ["127.0.0.1", "localhost", "::1"].contains(AIWire.host(of: endpoint))
     }
 
-    /// Whether the address is this Mac or on its own network: a name with no dot in it or
-    /// one ending `.local`, or a number from the ranges kept for private networks.
     static func isNearby(_ endpoint: URL) -> Bool {
         let host = AIWire.host(of: endpoint)
         if host.contains(":") {
@@ -361,10 +323,8 @@ final class AIClient {
         var known = ways.known(for: access.service)
         var parts = known
         var room = 1 // times the room the page asked for
-        /// The request, worded for this service as it is now known.
         func worded() -> [String: Any] {
             var asked = asked
-            // Never less than was asked for, and no more than the most a request is given.
             if let most = asked.maxTokens { asked.maxTokens = max(most, min(most * room, Self.mostRoom)) }
             var body = wire.body(asked, model: access.model, lunaRoutes: access.lunaRoutes)
             for part in wire.parts where parts.contains(part) { wire.fit(part, &body) }
@@ -409,7 +369,6 @@ final class AIClient {
         }
     }
 
-    /// Sends one request and hands on the text of the answer as it comes.
     private func send(_ body: [String: Any], _ access: Access, onText: @MainActor (String) -> Void) async throws {
         var request = access.wire.request(to: access.endpoint, key: access.key?.value)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -422,11 +381,7 @@ final class AIClient {
             for try await byte in bytes.prefix(4096) { said.append(byte) }
             throw Failure.refused(Refusal(status: status, said: Self.words(in: said, without: access.key?.value), whole: String(decoding: said, as: UTF8.self), keyed: access.key != nil))
         }
-        // A line that goes dead part-way looks, from here, like an answer that simply ended.
-        // So the answer has to say that it is finished, in whichever way the service does.
         var finished = false
-        /// Takes what one line of the stream, or an answer that came whole, amounts to.
-        /// True when nothing more need be read.
         func take(_ read: () throws -> AIWire.Heard) async throws -> Bool {
             let heard: AIWire.Heard
             do {
@@ -468,9 +423,6 @@ final class AIClient {
         guard finished else { throw URLError(.networkConnectionLost) }
     }
 
-    // MARK: Reasons
-
-    /// One line a person can read. Never anything of the request, and never the key.
     private static func reason(for error: Error) -> String {
         switch error {
         case Failure.noKey:
@@ -515,8 +467,6 @@ final class AIClient {
         }
     }
 
-    /// What the service said went wrong, from the body of a refusal: its first line, cut
-    /// short, with the key taken out should the service have quoted it back.
     private static func words(in body: Data, without key: String?) -> String? {
         guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return nil }
         return words(of: object["error"] ?? object["message"] as Any, without: key)

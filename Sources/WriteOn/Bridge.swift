@@ -19,12 +19,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: WKWebView?
     private var handlers: [String: Handler] = [:]
 
-    /// Registers a handler that answers later (file panels, network).
     func on(_ method: String, _ handler: @escaping Handler) {
         handlers[method] = handler
     }
 
-    /// Registers a handler that answers immediately.
     func on(_ method: String, sync handler: @escaping (_ params: [String: Any]) throws -> Any?) {
         handlers[method] = { params, reply in
             do {
