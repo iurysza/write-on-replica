@@ -1,4 +1,5 @@
 import { createOverlays } from '../doc/overlays.ts';
+import { GLOBAL_GROUP_ORDER } from '../keys/catalog.ts';
 import { byId } from './dom.ts';
 import type { Overlays } from '../doc/overlays.ts';
 import type { Editor } from '../editor/editor.ts';
@@ -52,12 +53,39 @@ function makeHeader(titleText: string, onClose: () => void): HTMLElement {
 
 function shortcutsCard(keys: Pick<Keys, 'listed'>, { header }: CardHelpers): Node[] {
   const body = el('div', 'card-body');
-  const list = el('div', 'list card-group');
+  const buckets = new Map<string, ReturnType<Keys['listed']>>();
 
   for (const shortcut of keys.listed()) {
-    const row = el('div', 'shortcut');
-    row.append(el('span', 'label', shortcut.label), el('span', 'keys', shortcut.keys));
-    list.append(row);
+    const group = shortcut.group || 'Other';
+    let rows = buckets.get(group);
+
+    if (!rows) {
+      rows = [];
+      buckets.set(group, rows);
+    }
+
+    rows.push(shortcut);
+  }
+
+  const orderedGroups = [...GLOBAL_GROUP_ORDER, ...[...buckets.keys()].filter((group) => !GLOBAL_GROUP_ORDER.includes(group))];
+
+  for (const group of orderedGroups) {
+    const rows = buckets.get(group);
+
+    if (!rows?.length) continue;
+    const section = el('section', 'card-section');
+    section.dataset.group = group;
+    section.append(el('h3', 'card-section-title', group));
+    const list = el('div', 'list card-group');
+
+    for (const shortcut of rows) {
+      const row = el('div', 'shortcut');
+      row.append(el('span', 'label', shortcut.label), el('span', 'keys', shortcut.keys));
+      list.append(row);
+    }
+
+    section.append(list);
+    body.append(section);
   }
 
   const note = el(
@@ -66,7 +94,7 @@ function shortcutsCard(keys: Pick<Keys, 'listed'>, { header }: CardHelpers): Nod
     'Point at underlined text and use arrow keys to cycle alternatives, or Delete to remove. In Vim Normal or Visual mode, use Tab and Shift+Tab.',
   );
 
-  body.append(list, note);
+  body.append(note);
 
   return [header('Keyboard Shortcuts'), body];
 }

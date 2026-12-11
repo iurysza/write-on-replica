@@ -6,7 +6,7 @@ export interface OverlayStep {
 }
 
 export const NONE: OverlayState = Object.freeze({ kind: 'none' } as const);
-export const KINDS: readonly ActiveOverlay['kind'][] = Object.freeze(['palette', 'card', 'source', 'labMenu'] as const);
+export const KINDS: readonly ActiveOverlay['kind'][] = Object.freeze(['palette', 'card', 'source', 'labMenu', 'shareMenu'] as const);
 
 const same = (a: OverlayState, b: ActiveOverlay): boolean => 
   // Kinds already match, so checking `b` too only narrows it for the compiler.

@@ -23,6 +23,9 @@ export interface InterfaceSettings {
   sound?: boolean;
   vim?: boolean;
   vimVisualLines?: boolean;
+  shareThreads?: boolean;
+  shareLinkedIn?: boolean;
+  linkedInJoke?: boolean;
   textSize?: number;
   textWidth?: string;
   uiSize?: string;

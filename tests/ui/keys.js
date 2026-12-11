@@ -28,7 +28,7 @@ const write = async (text) => {
   t.assert(file.path.endsWith('/keybindings.json'), `the file is keybindings.json: ${file.path}`);
   t.equal([file.text, file.problems], [null, []], 'there is none to begin with, and nothing wrong');
 }
-t.equal([await shown('Bold', 'Format'), await shown('Read Mode', 'View'), await shown('Post to X', 'File')], ['⌘B', '⌃⇧R', '⌃⇧P'], 'the menu bar shows the keys the app comes with');
+t.equal([await shown('Bold', 'Format'), await shown('Read Mode', 'View'), await shown('Post to Twitter', 'File')], ['⌘B', '⌃⇧R', '⌃⇧P'], 'the menu bar shows the keys the app comes with');
 t.equal(document.getElementById('save').dataset.tip, 'Ctrl+S', 'and so do the labels');
 await fresh();
 await t.key('b', { ctrl: true });
@@ -65,11 +65,11 @@ await write(`{
   t.assert(said[0].message === 'Some of your keys could not be used.' && said[0].detail.includes('nonesuch'), 'which ones');
 }
 t.equal(
-  [await shown('Bold', 'Format'), await shown('Italic', 'Format'), await shown('Read Mode', 'View'), await shown('Post to X', 'File'), await shown('New', 'File'), await shown('Save…', 'File')],
+  [await shown('Bold', 'Format'), await shown('Italic', 'Format'), await shown('Read Mode', 'View'), await shown('Post to Twitter', 'File'), await shown('New', 'File'), await shown('Save…', 'File')],
   ['⇧⌘B', '⌘I', '⌃⇧E', '', '⌃N', '⌘S'],
   'the menu bar follows: moved, kept (its entry was no good), moved, none, moved, kept',
 );
-t.equal([document.getElementById('save').dataset.tip, document.getElementById('post-x').dataset.tip ?? null, document.getElementById('wordcount').title], ['Cmd+S', null, 'Read (Ctrl+Shift+E)'], 'so do the labels');
+t.equal([document.getElementById('save').dataset.tip, document.getElementById('share').dataset.tip ?? null, document.getElementById('wordcount').title], ['Cmd+S', 'Share', 'Read (Ctrl+Shift+E)'], 'so do the labels');
 
 await fresh();
 await t.key('b', { meta: true, shift: true });
@@ -90,8 +90,8 @@ ui.set({ read: false });
   const before = (await t.call('test.opened')).urls.length;
   await t.key('p', { ctrl: true, shift: true });
   await t.wait(150);
-  t.equal((await t.call('test.opened')).urls.length, before, 'Post to X has no key');
-  t.assert(commands.can('post') && (await pick('File', 'Post to X')), 'and is still in the menu');
+  t.equal((await t.call('test.opened')).urls.length, before, 'Post to Twitter has no key');
+  t.assert(commands.can('post') && (await pick('File', 'Post to Twitter')), 'and is still in the menu');
 }
 await t.key('n', { ctrl: true });
 await t.until(async () => (await t.call('test.shell')).windows.length === 1, 1500, 'Ctrl+N to ask for a window');
@@ -100,11 +100,15 @@ await t.wait(150);
 t.equal((await t.call('test.shell')).windows.length, 1, 'and Command+N no longer');
 
 commands.run('shortcuts');
+await t.until(() => Number(getComputedStyle(document.getElementById('card')).opacity) > 0.99, 1000, 'shortcuts card to finish opening');
 {
+  const groups = [...document.querySelectorAll('#card .card-section .card-section-title')].map((node) => node.textContent);
+  t.equal(groups, ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File'], 'the shortcuts card groups keybindings by category');
   const rows = [...document.querySelectorAll('#card .shortcut')].map((row) => `${row.querySelector('.label').textContent}: ${row.querySelector('.keys').textContent}`);
   t.assert(rows.includes('Bold: Cmd+Shift+B') && rows.includes('Read Mode: Ctrl+Shift+E'), `the card lists the new keys: ${rows.join(' | ')}`);
   t.assert(rows.includes('Larger Text: Ctrl+Shift+L') && rows.includes('Smaller Text: Cmd+-'), `the keys for the size of the text too, moved or not: ${rows.join(' | ')}`);
-  t.assert(!rows.some((row) => row.startsWith('Post to X')), 'and leaves out what has none');
+  t.assert(!rows.some((row) => row.startsWith('Post to Twitter')), 'and leaves out what has none');
+  await t.snap('shortcuts-grouped');
 }
 await t.key('Escape');
 

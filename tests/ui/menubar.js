@@ -20,7 +20,7 @@ t.equal(
 );
 t.equal(
   titles(await menu('File')),
-  ['New ⌘N', 'Open… ⌘O', 'Open Recent', '-', 'Close ⌘W', 'Save… ⌘S', 'Save As… ⇧⌘S', '-', 'Post to X ⌃⇧P'],
+  ['New ⌘N', 'Open… ⌘O', 'Open Recent', '-', 'Close ⌘W', 'Save… ⌘S', 'Save As… ⇧⌘S', '-', 'Post to Twitter ⌃⇧P'],
   'File, with the usual Command keys',
 );
 {
@@ -191,8 +191,8 @@ await t.key('o', { ctrl: true });
 await t.wait(600);
 t.equal((await asked()).length, 7, 'and is not asked for twice');
 
-await pick('File', 'Post to X');
-await t.until(async () => (await t.call('test.opened')).urls.length === 1, 1500, 'File ▸ Post to X to open the compose window');
+await pick('File', 'Post to Twitter');
+await t.until(async () => (await t.call('test.opened')).urls.length === 1, 1500, 'File ▸ Post to Twitter to open the compose window');
 
 await t.call('test.multiWindow', { enabled: true });
 await pick('File', 'New');

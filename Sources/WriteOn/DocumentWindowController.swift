@@ -382,7 +382,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
             if let self, params["uiSize"] != nil { self.onUISize?(self) }
             if let self, params["vimVisualLines"] != nil { self.onVimVisualLines?(self) }
             if let self {
-                let shared = (["vim", "sound", "read"] as [String]).reduce(into: [String: Bool]()) { found, name in
+                let shared = (["vim", "sound", "read", "shareThreads", "shareLinkedIn", "linkedInJoke"] as [String]).reduce(into: [String: Bool]()) { found, name in
                     if let on = params[name] as? Bool { found[name] = on }
                 }
                 if !shared.isEmpty { self.onSettingChanged?(shared, self) }
@@ -397,8 +397,8 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         })
         bridge.on("browser.open", sync: { [weak self] params in
             guard let self, let text = params["url"] as? String, let url = URL(string: text),
-                  url.scheme == "https", url.host == "x.com", url.path == "/intent/post"
-            else { throw Bridge.Failure("only X's compose window can be opened") }
+                  Self.isAllowedShareURL(url)
+            else { throw Bridge.Failure("only supported compose windows can be opened") }
             guard self.sendToBrowser(url) else { throw Bridge.Failure("the browser could not be opened") }
             return nil
         })
@@ -1047,6 +1047,23 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
                 done(true)
             }
         }
+    }
+
+    static func isAllowedShareURL(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https",
+              components.user == nil,
+              components.password == nil,
+              components.port == nil,
+              let host = components.host?.lowercased()
+        else { return false }
+        let path = components.path
+        if host == "x.com" && path == "/intent/post" { return true }
+        if (host == "www.threads.net" || host == "threads.net" || host == "www.threads.com" || host == "threads.com") && path == "/intent/post" { return true }
+        if host == "www.linkedin.com" && (path == "/feed/" || path == "/feed") {
+            return components.queryItems?.contains(where: { $0.name == "shareActive" && $0.value == "true" }) == true
+        }
+        return false
     }
 
     func command(_ name: String) {

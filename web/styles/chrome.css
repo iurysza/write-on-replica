@@ -135,15 +135,18 @@ body.is-read #vim-mode {
   left: 55px;
   bottom: 22px;
 }
-#post-x {
+#share {
   left: 91px;
   bottom: 22px;
 }
-/* This one runs from the pointer (features/share.js). Its middle is --x from the left of the
+/* This one runs from the pointer (features/share.ts). Its middle is --x from the left of the
    window and --up from the bottom, wherever it has run to, and never out of the window. */
 #linkedin {
   left: clamp(8px, calc(var(--x, 136px) - 10px), calc(100vw - 28px));
   bottom: clamp(8px, calc(var(--up, 32px) - 10px), calc(100vh - 28px));
+}
+#linkedin[hidden] {
+  display: none;
 }
 
 #lab {
@@ -251,7 +254,8 @@ body.is-overflow #toggle-overflow {
 #tooltip.is-note {
   color: var(--lit-icon);
 }
-body.is-read #tooltip:not(.is-note) {
+body.is-read #tooltip:not(.is-note),
+body.is-share-menu #tooltip:not(.is-note) {
   opacity: 0;
 }
 

@@ -268,8 +268,11 @@ function stripCommentsAndStrings(src) {
   if (!/\.nonPersistent\(\)/.test(dwcSrc)) {
     fail('trust-boundaries', 'DocumentWindowController.swift must keep WKWebsiteDataStore.nonPersistent()');
   }
-  if (!/url\.scheme\s*==\s*"https"[\s\S]{0,120}url\.host\s*==\s*"x\.com"[\s\S]{0,120}url\.path\s*==\s*"\/intent\/post"/.test(dwcSrc)) {
-    fail('trust-boundaries', 'DocumentWindowController.swift browser.open must stay restricted to https://x.com/intent/post');
+  if (
+    !/bridge\.on\("browser\.open"[\s\S]{0,240}isAllowedShareURL\(url\)/.test(dwcSrc) ||
+    !/static func isAllowedShareURL[\s\S]{0,400}scheme == "https"[\s\S]{0,400}host == "x\.com" && path == "\/intent\/post"/.test(dwcSrc)
+  ) {
+    fail('trust-boundaries', 'DocumentWindowController.swift browser.open must stay restricted via isAllowedShareURL (HTTPS + explicit compose host/path allowlist)');
   }
   const assetSrc = readFileSync(join(ROOT, 'Sources/WriteOn/AssetSchemeHandler.swift'), 'utf8');
   if (!assetSrc.includes('resolvingSymlinksInPath') || !assetSrc.includes('hasPrefix(root.path + "/")')) {

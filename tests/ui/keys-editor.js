@@ -125,7 +125,7 @@ t.equal(rowOf(shown, 'post')?.keys, [], 'post cleared');
 t.equal(rowOf(shown, 'post')?.display, 'None', 'shows None when cleared');
 t.equal(rowOf(shown, 'post')?.canClear, false, 'Clear button disabled when already empty');
 await t.until(() => keys.label('post') === '', 1500, 'page to clear post');
-t.equal(await menuKey('Post to X', 'File'), '', 'menu bar clears Post to X');
+t.equal(await menuKey('Post to Twitter', 'File'), '', 'menu bar clears Post to Twitter');
 
 shown = await settings({ keysReset: 'bold' });
 t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'bold reset to defaults');

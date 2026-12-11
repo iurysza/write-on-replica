@@ -34,6 +34,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.onScanSpeed = { [weak self] _ in self?.showScanSpeed() }
         panel.onScanStyle = { [weak self] _ in self?.showScanStyle() }
         panel.onVimVisualLines = { [weak self] _ in self?.showVimVisualLines() }
+        panel.onShareThreads = { [weak self] on in
+            guard let self else { return }
+            self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["shareThreads": on])) }
+        }
+        panel.onShareLinkedIn = { [weak self] on in
+            guard let self else { return }
+            self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["shareLinkedIn": on])) }
+        }
+        panel.onLinkedInJoke = { [weak self] on in
+            guard let self else { return }
+            self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["linkedInJoke": on])) }
+        }
         panel.onFont = { [weak self] name in
             guard let self else { return }
             self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["font": name])) }
@@ -655,6 +667,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         guard settingsMade else { return }
         if changed["vim"] != nil { settingsPanel.showVim() }
         if changed["sound"] != nil { settingsPanel.showSound() }
+        if changed["shareThreads"] != nil { settingsPanel.showShareThreads() }
+        if changed["shareLinkedIn"] != nil { settingsPanel.showShareLinkedIn() }
+        if changed["linkedInJoke"] != nil { settingsPanel.showLinkedInJoke() }
     }
 
     @objc func openKeybindings(_ sender: Any?) {

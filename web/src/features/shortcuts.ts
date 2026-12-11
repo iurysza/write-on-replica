@@ -10,7 +10,7 @@
 import { chordOf, hasModifier } from '../keys/chord.ts';
 import { createKeymap, GLOBAL } from '../keys/keymap.ts';
 import { readConfig, template } from '../keys/config.ts';
-import { buildCatalog } from '../keys/catalog.ts';
+import { buildCatalog, inferGlobalGroup } from '../keys/catalog.ts';
 import { DEFAULTS } from '../keys/defaults.ts';
 import { deleteRange, insertText, lengthOf } from '../doc/blocks.ts';
 import { IDLE, transitionHeldKeys } from '../keys/held-keys.ts';
@@ -40,6 +40,7 @@ export interface ListedShortcut {
   command: string;
   keys: string;
   label: string;
+  group: string;
 }
 
 export interface ShortcutsOptions {
@@ -74,7 +75,8 @@ const ENTRIES: readonly KeymapEntry[] = DEFAULTS;
 const FEATURES = new Set<string>(ENTRIES.flatMap((entry) => (entry.feature ? [entry.command] : [])));
 const NATIVE = new Set<string>(ENTRIES.flatMap((entry) => (entry.native ? [entry.command] : [])));
 
-const TIPS = { 'open-source': 'source', save: 'save', open: 'open', 'post-x': 'post', lab: 'lab', 'toggle-review': 'review', 'toggle-overflow': 'overflow' } as const satisfies Record<string, string>;
+const TIPS = { 'open-source': 'source', save: 'save', open: 'open', share: 'share', lab: 'lab', 'toggle-review': 'review', 'toggle-overflow': 'overflow' } as const satisfies Record<string, string>;
+const FALLBACK_TIPS = { share: 'Share' } as const satisfies Partial<Record<keyof typeof TIPS, string>>;
 
 const WRITES = /^(Shift\+)?(Space|Return|Backspace|Delete|Tab)$/;
 
@@ -298,8 +300,10 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   function paint(): void {
     for (const [id, command] of Object.entries(TIPS)) {
       const control = byId(id, HTMLElement);
+      const fallback = id === 'share' ? FALLBACK_TIPS.share : '';
+      const tip = label(command) || fallback;
 
-      if (label(command)) control.dataset.tip = label(command);
+      if (tip) control.dataset.tip = tip;
       else delete control.dataset.tip;
     }
 
@@ -355,7 +359,12 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
     },
     load,
     label,
-    listed: () => ENTRIES.flatMap((entry) => (entry.card !== false && label(entry.command) ? [{ command: entry.command, keys: label(entry.command), label: entry.label }] : [])),
+    listed: () =>
+      ENTRIES.flatMap((entry) =>
+        entry.card !== false && label(entry.command)
+          ? [{ command: entry.command, keys: label(entry.command), label: entry.label, group: inferGlobalGroup(entry) }]
+          : [],
+      ),
     problems: () => [...problems],
     defineMode(name: string, { typing = true, unbound = null }: ModeOptions = {}) {
       modes.set(name, { typing, unbound });

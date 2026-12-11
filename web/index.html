@@ -128,12 +128,13 @@
         <path d="M-7.59 -7.62H-1.96L.79 -4.87H7.57V7.62H-7.59Z" />
       </svg>
     </button>
-    <button id="post-x" class="control chrome icon" type="button" aria-label="Post to X">
-      <svg viewBox=".57 .53 22.94 22.94" aria-hidden="true">
-        <path class="solid" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    <button id="share" class="control chrome icon" type="button" aria-label="Share" aria-haspopup="menu" aria-expanded="false">
+      <svg viewBox="-10 -10 20 20" aria-hidden="true">
+        <path d="M0 1.8V-7.2M-3.5 -3.7L0 -7.2L3.5 -3.7" />
+        <path d="M-3.4 -1.6H-5.6A1.6 1.6 0 0 0 -7.2 0V5.6A1.6 1.6 0 0 0 -5.6 7.2H5.6A1.6 1.6 0 0 0 7.2 5.6V0A1.6 1.6 0 0 0 5.6 -1.6H3.4" />
       </svg>
     </button>
-    <button id="linkedin" class="control chrome icon" type="button" tabindex="-1" aria-hidden="true">
+    <button id="linkedin" class="control chrome icon" type="button" tabindex="-1" aria-hidden="true" hidden>
       <svg viewBox="-10 -10 20 20" aria-hidden="true">
         <rect x="-7.59" y="-7.59" width="15.18" height="15.18" rx="2.65" />
         <circle class="solid" cx="-3.57" cy="-3.72" r=".8" />
@@ -164,6 +165,7 @@
     <canvas id="fx" aria-hidden="true"></canvas>
     <div id="tooltip" role="tooltip"></div>
     <div id="menu" role="menu"></div>
+    <div id="sharemenu" role="menu" aria-label="Share"></div>
     <div id="labcard" role="status">
       <p class="title"><span class="name"></span><span class="scope-wrap" hidden> <span class="scope"></span></span> <span class="state"></span></p>
       <p class="hint"></p>

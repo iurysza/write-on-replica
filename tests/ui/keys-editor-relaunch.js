@@ -19,7 +19,7 @@ t.assert(file.text.includes('"future.keep": ["F9"]'), 'unknown entry survived re
 t.equal(keys.label('bold'), 'Cmd+Shift+B', 'page loaded Cmd+Shift+B for bold');
 t.equal(keys.label('post'), '', 'page loaded cleared post');
 t.equal(await menuKey('Bold', 'Format'), '⇧⌘B', 'menu bar shows ⇧⌘B after relaunch');
-t.equal(await menuKey('Post to X', 'File'), '', 'menu bar shows no key for Post to X after relaunch');
+t.equal(await menuKey('Post to Twitter', 'File'), '', 'menu bar shows no key for Post to Twitter after relaunch');
 
 editor.setState({ html: '<p>Relaunched word here.</p>', groups: {}, overflow: '' });
 await t.settle();

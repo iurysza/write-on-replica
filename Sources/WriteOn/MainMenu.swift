@@ -83,7 +83,7 @@ struct MainMenu {
         menu.addItem(named("save", forDocument(item("Save…", #selector(AppDelegate.saveDocument(_:)), "s"))))
         menu.addItem(named("save-as", forDocument(item("Save As…", #selector(AppDelegate.saveDocumentAs(_:)), "s", [.command, .shift]))))
         menu.addItem(.separator())
-        menu.addItem(command("Post to X", "post", "p", [.control, .shift]))
+        menu.addItem(command("Post to Twitter", "post", "p", [.control, .shift]))
         return menu
     }
 

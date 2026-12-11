@@ -17,7 +17,7 @@ const center = (el) => {
   const r = el.getBoundingClientRect();
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
-const CHROME = ['#toggle-alternates', '#open-source', '#open-shortcuts', '#save', '#open', '#post-x', '#linkedin', '#lab', '#toggle-overflow'];
+const CHROME = ['#toggle-alternates', '#open-source', '#open-shortcuts', '#save', '#open', '#share', '#lab', '#toggle-overflow'];
 
 t.assert(ui.get('read'), 'the app starts in read mode');
 const wordcount = $('#wordcount');
@@ -55,8 +55,8 @@ drawn('#open-source', [0, 0], [795, 32]);
 drawn('#open-shortcuts', [0, 0], [1513, 32]);
 drawn('#save', [0, 0], [31, 944]);
 drawn('#open', [0, 0], [65.5, 944]);
-drawn('#post-x', [12.04, 12], [101, 944]);
-drawn('#linkedin', [0, 0], [136, 944]);
+drawn('#share', [0, 0], [101, 944]);
+t.assert($('#linkedin').hidden, 'the runaway LinkedIn joke button starts hidden by default');
 drawn('#lab', [23.1, 13], [774.1, 950]);
 drawn('#toggle-overflow', [0, 0], [1513, 944]);
 const ink = (id, selector) => {
@@ -71,7 +71,6 @@ t.equal($('#lab').textContent.trim(), 'LAB', 'LAB label');
 t.equal($('#toggle-overflow').textContent.trim(), 'XYZ', 'Overflow toggle label');
 t.near(ink('#save', 'path')[0], 16.9, 0.25, 'save icon width');
 t.near(ink('#save', 'path')[1], 16.9, 0.25, 'save icon height');
-t.near(ink('#linkedin', 'rect')[0], 16.9, 0.25, 'LinkedIn icon width');
 t.near(ink('#open-source', 'rect')[0], 24.45, 0.25, 'source icon width');
 t.near(ink('#open-source', 'rect')[1], 16.95, 0.25, 'source icon height');
 t.near(ink('#toggle-overflow', 'rect')[0], 24.45, 0.25, 'Overflow toggle width');
@@ -114,7 +113,7 @@ const saved = await t.call('settings.get', {});
 t.equal([saved.read, 'alternates' in saved], [false, false], 'the mode is stored through the shell, and the toggle is not');
 
 const tip = $('#tooltip');
-for (const [id, label] of [['#save', 'Ctrl+S'], ['#open', 'Ctrl+O'], ['#post-x', 'Ctrl+Shift+P'], ['#toggle-overflow', 'Ctrl+Shift+D']]) {
+for (const [id, label] of [['#save', 'Ctrl+S'], ['#open', 'Ctrl+O'], ['#share', 'Share'], ['#toggle-overflow', 'Ctrl+Shift+D']]) {
   const [x, y] = center($(id));
   await t.hover(x, y);
   await t.until(() => shown(tip) || Number(getComputedStyle(tip).opacity) > 0.99, 1500, `the tooltip for ${id}`);

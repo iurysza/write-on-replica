@@ -44,6 +44,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     var onScanSpeed: ((AppSettings.ScanSpeed) -> Void)?
     var onScanStyle: ((AppSettings.ScanStyle) -> Void)?
     var onVimVisualLines: ((Bool) -> Void)?
+    var onShareThreads: ((Bool) -> Void)?
+    var onShareLinkedIn: ((Bool) -> Void)?
+    var onLinkedInJoke: ((Bool) -> Void)?
     var onFont: ((String) -> Void)?
     var onLook: (() -> Void)?
     var systemIsDark: () -> Bool = { true }
@@ -90,6 +93,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     let strengthSlider = NSSlider(value: Double(AppSettings.usualTranslucency), minValue: 0, maxValue: 100, target: nil, action: nil)
     private(set) var listed: Theme.Kind?
     let soundSwitch = NSSwitch()
+    let shareThreadsSwitch = NSSwitch()
+    let shareLinkedInSwitch = NSSwitch()
+    let linkedInJokeSwitch = NSSwitch()
     let vimSwitch = NSSwitch()
     let vimVisualLinesSwitch = NSSwitch()
     let updatesSwitch = NSSwitch()
@@ -145,7 +151,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             (textSizePopup as NSControl, #selector(saveTextSize(_:))), (textWidthPopup, #selector(saveTextWidth(_:))), (uiSizeControl, #selector(saveUISize(_:))), (fontPopup, #selector(saveFont(_:))),
             (keyField as NSControl, #selector(saveKey(_:))), (forgetButton, #selector(forgetKey(_:))),
             (addressField, #selector(saveAddress(_:))), (formatPopup, #selector(saveFormat(_:))), (modelField, #selector(saveModel(_:))),
-            (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))), (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
+            (testButton, #selector(test(_:))), (soundSwitch, #selector(saveSound(_:))),
+            (shareThreadsSwitch, #selector(saveShareThreads(_:))), (shareLinkedInSwitch, #selector(saveShareLinkedIn(_:))), (linkedInJokeSwitch, #selector(saveLinkedInJoke(_:))),
+            (vimSwitch, #selector(saveVim(_:))), (vimVisualLinesSwitch, #selector(saveVimVisualLines(_:))), (updatesSwitch, #selector(saveUpdates(_:))),
             (revealButton, #selector(revealKeys(_:))),
             (themeModeControl, #selector(saveThemeMode(_:))), (themeListControl, #selector(saveThemeList(_:))),
             (scanStrengthControl, #selector(saveScanStrength(_:))), (scanSpeedControl, #selector(saveScanSpeed(_:))), (scanStyleControl, #selector(saveScanStyle(_:))),
@@ -260,6 +268,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         let chosen = AIWire(named: settings.aiFormat)
         formatPopup.selectItem(at: chosen.flatMap { formatPopup.indexOfItem(withRepresentedObject: $0.rawValue) } ?? 0)
         soundSwitch.state = (settings.interface["sound"] as? Bool ?? true) ? .on : .off
+        showShareThreads()
+        showShareLinkedIn()
+        showLinkedInJoke()
         vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
         showVimVisualLines()
         showTextSize()
@@ -394,6 +405,24 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         onVimVisualLines?(on)
     }
 
+    @objc func saveShareThreads(_ sender: Any?) {
+        let on = shareThreadsSwitch.state == .on
+        settings.shareThreads = on
+        onShareThreads?(on)
+    }
+
+    @objc func saveShareLinkedIn(_ sender: Any?) {
+        let on = shareLinkedInSwitch.state == .on
+        settings.shareLinkedIn = on
+        onShareLinkedIn?(on)
+    }
+
+    @objc func saveLinkedInJoke(_ sender: Any?) {
+        let on = linkedInJokeSwitch.state == .on
+        settings.linkedInJoke = on
+        onLinkedInJoke?(on)
+    }
+
     func showVim() {
         vimSwitch.state = (settings.interface["vim"] as? Bool ?? false) ? .on : .off
     }
@@ -404,6 +433,18 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
 
     func showVimVisualLines() {
         vimVisualLinesSwitch.state = settings.vimVisualLines ? .on : .off
+    }
+
+    func showShareThreads() {
+        shareThreadsSwitch.state = settings.shareThreads ? .on : .off
+    }
+
+    func showShareLinkedIn() {
+        shareLinkedInSwitch.state = settings.shareLinkedIn ? .on : .off
+    }
+
+    func showLinkedInJoke() {
+        linkedInJokeSwitch.state = settings.linkedInJoke ? .on : .off
     }
 
     @objc func saveTextSize(_ sender: Any?) {
@@ -866,6 +907,11 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
             .general: page([
                 card("Sound", [
                     row("Play sounds", note: Self.note("Sound effects for cycling alternatives, undo, and other actions."), control: soundSwitch),
+                ]),
+                card("Sharing", [
+                    row("Threads", note: Self.note("Show Threads in the Share menu."), control: shareThreadsSwitch),
+                    row("LinkedIn", note: Self.note("Show LinkedIn in the Share menu."), control: shareLinkedInSwitch),
+                    row("Runaway LinkedIn button", note: Self.note("Show the gag LinkedIn toolbar button that dodges the pointer."), control: linkedInJokeSwitch),
                 ]),
                 card("Updates", [
                     row("Check for updates automatically", note: updatesNote, control: updatesSwitch),

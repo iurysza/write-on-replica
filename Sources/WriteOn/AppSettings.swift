@@ -247,6 +247,21 @@ final class AppSettings {
         set { updateInterface(["vimVisualLines": newValue]) }
     }
 
+    var shareThreads: Bool {
+        get { interface["shareThreads"] as? Bool ?? false }
+        set { updateInterface(["shareThreads": newValue]) }
+    }
+
+    var shareLinkedIn: Bool {
+        get { interface["shareLinkedIn"] as? Bool ?? false }
+        set { updateInterface(["shareLinkedIn": newValue]) }
+    }
+
+    var linkedInJoke: Bool {
+        get { interface["linkedInJoke"] as? Bool ?? false }
+        set { updateInterface(["linkedInJoke": newValue]) }
+    }
+
     struct WritingFont {
         enum Kind { case mono, serif, sans }
         let name: String

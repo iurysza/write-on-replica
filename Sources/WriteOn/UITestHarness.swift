@@ -315,6 +315,18 @@ final class UITestHarness {
                 panel.vimVisualLinesSwitch.state = visualLines ? .on : .off
                 send(panel.vimVisualLinesSwitch)
             }
+            if let shareThreads = params["shareThreads"] as? Bool {
+                panel.shareThreadsSwitch.state = shareThreads ? .on : .off
+                send(panel.shareThreadsSwitch)
+            }
+            if let shareLinkedIn = params["shareLinkedIn"] as? Bool {
+                panel.shareLinkedInSwitch.state = shareLinkedIn ? .on : .off
+                send(panel.shareLinkedInSwitch)
+            }
+            if let linkedInJoke = params["linkedInJoke"] as? Bool {
+                panel.linkedInJokeSwitch.state = linkedInJoke ? .on : .off
+                send(panel.linkedInJokeSwitch)
+            }
             if let name = params["section"] as? String {
                 guard let section = SettingsWindowController.Section(rawValue: name) else { return reply(.failure(Bridge.Failure("test.settings knows no section called \(name)"))) }
                 panel.show(section: section)
@@ -549,6 +561,9 @@ final class UITestHarness {
                     "modelHint": panel.modelField.placeholderString ?? "",
                     "models": panel.modelField.objectValues.compactMap { $0 as? String },
                     "sound": panel.soundSwitch.state == .on,
+                    "shareThreads": panel.shareThreadsSwitch.state == .on,
+                    "shareLinkedIn": panel.shareLinkedInSwitch.state == .on,
+                    "linkedInJoke": panel.linkedInJokeSwitch.state == .on,
                     "vim": panel.vimSwitch.state == .on,
                     "vimVisualLines": panel.vimVisualLinesSwitch.state == .on,
                     "section": panel.section.rawValue,

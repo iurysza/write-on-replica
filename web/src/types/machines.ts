@@ -104,7 +104,8 @@ export type ActiveOverlay =
   | { kind: 'palette' }
   | { kind: 'card'; name?: string }
   | { kind: 'source' }
-  | { kind: 'labMenu' };
+  | { kind: 'labMenu' }
+  | { kind: 'shareMenu' };
 
 export type OverlayState = { readonly kind: 'none' } | ActiveOverlay;
 

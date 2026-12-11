@@ -130,7 +130,7 @@ const tooltips = initTooltips();
 const overflow = createOverflow({ editor, ui, commands });
 const review = createReview({ editor, ui, decor, commands, native, tooltips });
 
-// While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
+// While a trim is out, the Markdown tab and Share actions use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
 const source = createSourceView({ editor, ui, commands, native, trimmed, overlays });
 const lab = createLab({ editor, ui, ai, commands, cards, source, keys, native, overlays, savedScanStrength: saved.scanStrength, savedScanSpeed: saved.scanSpeed, savedScanStyle: saved.scanStyle });
@@ -139,7 +139,21 @@ initReadMode({ editor, ui, commands });
 
 initReach({ editor });
 
-initSharing({ editor, ui, commands, native, tooltips, sound, explosions, trimmed });
+const share = initSharing({
+  editor,
+  ui,
+  commands,
+  keys,
+  native,
+  tooltips,
+  sound,
+  explosions,
+  overlays,
+  trimmed,
+  savedShareThreads: saved.shareThreads,
+  savedShareLinkedIn: saved.shareLinkedIn,
+  savedLinkedInJoke: saved.linkedInJoke,
+});
 
 // When a closing window hands over its last text, every AI request stops first, so that no
 // suggestion lands in the document after that text was taken.
@@ -224,7 +238,7 @@ keys.load(own.text ?? null);
 
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
-const writeOn = { editor, ui, native, overlays, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
+const writeOn = { editor, ui, native, overlays, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, share, tooltips, files, vim, palette };
 
 export type WriteOnHandle = typeof writeOn;
 

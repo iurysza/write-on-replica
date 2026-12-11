@@ -62,6 +62,9 @@ const GLOBAL_GROUPS: CommandGroups = {
   save: 'File',
   'save-as': 'File',
   post: 'File',
+  'post.threads': 'File',
+  'post.linkedin': 'File',
+  share: 'File',
   settings: 'Window & App',
   close: 'Window & App',
   minimize: 'Window & App',
@@ -69,7 +72,7 @@ const GLOBAL_GROUPS: CommandGroups = {
   'vim.toggle': 'Window & App',
 };
 
-const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
+export const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
 
 const VIM_META: VimMetas = {
   'vim.toggle': { label: 'Toggle Vim Mode', group: 'Window & App' },
@@ -110,7 +113,7 @@ const VIM_META: VimMetas = {
 
 const MODE_ORDER = [GLOBAL, 'normal', 'visual', 'insert'];
 
-function inferGlobalGroup(entry: { command: string; group?: string | undefined }): string {
+export function inferGlobalGroup(entry: { command: string; group?: string | undefined }): string {
   if (entry.group) return entry.group;
 
   if (GLOBAL_GROUPS[entry.command]) return GLOBAL_GROUPS[entry.command];
@@ -125,7 +128,7 @@ function inferGlobalGroup(entry: { command: string; group?: string | undefined }
 
   if (entry.command.startsWith('lab.')) return 'Overflow & Lab';
 
-  if (entry.command.startsWith('file.')) return 'File';
+  if (entry.command.startsWith('file.') || entry.command.startsWith('post.')) return 'File';
 
   if (entry.command.startsWith('vim.')) return 'Window & App';
 

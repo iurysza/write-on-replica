@@ -1,13 +1,21 @@
-const { editor, ui, commands, native, sound, explosions, tooltips } = window.writeOn;
+const { editor, ui, commands, native, sound, explosions, tooltips, share } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
 
 const $ = (s) => document.querySelector(s);
 const opened = async () => (await t.call('test.opened')).urls;
 const copied = async () => (await t.call('test.clipboard')).text;
+const settings = (params = {}) => t.call('test.settings', params);
 const tip = $('#tooltip');
 const noteShows = () => Number(getComputedStyle(tip).opacity) > 0.99;
 const noteGone = () => Number(getComputedStyle(tip).opacity) < 0.01;
+
+{
+  const initial = await settings({ section: 'general' });
+  t.equal([initial.shareThreads, initial.shareLinkedIn, initial.linkedInJoke], [false, false, false], 'Threads, LinkedIn, and the runaway LinkedIn joke all default to off');
+  t.equal($('#linkedin').hidden, true, 'the runaway LinkedIn button starts hidden');
+  t.equal(share.platforms(), ['twitter'], 'only Twitter is enabled in the Share menu by default');
+}
 
 editor.setState({
   html:
@@ -34,9 +42,52 @@ await t.key('p', { ctrl: true, shift: true });
   t.assert(noteGone(), 'and there is nothing to say about it');
   ui.set({ read: false });
 }
-await t.click(...t.center('#post-x'));
-t.equal((await opened()).length, 2, 'the X button does the same');
+await t.click(...t.center('#share'));
+await t.until(() => share.isOpen(), 1500, 'clicking Share opens the popover');
+{
+  const items = [...document.querySelectorAll('#sharemenu .item')];
+  t.equal(items.map((el) => el.dataset.platform), ['twitter'], 'the Share popover lists Twitter by default');
+  t.equal(items[0].querySelector('.label').textContent, 'Twitter', 'labeled Twitter');
+  t.equal(items[0].querySelector('.keys')?.textContent, 'Ctrl+Shift+P', 'showing its shortcut');
+  await t.snap('share-popover-default');
+  await t.click(...t.center('#sharemenu .item[data-platform="twitter"]'));
+  await t.until(() => !share.isOpen(), 1500, 'clicking a platform closes the Share popover');
+}
+t.equal((await opened()).length, 2, 'picking Twitter from the Share popover opens the same compose window');
 t.equal((await opened())[1], (await opened())[0], 'with the same page');
+
+{
+  await settings({ shareThreads: true, shareLinkedIn: true });
+  await t.until(() => share.platforms().length === 3, 1500, 'settings changes enable Threads and LinkedIn in the Share menu');
+  await t.click(...t.center('#share'));
+  await t.until(() => share.isOpen(), 1500, 'Share popover opens with all platforms');
+  const platforms = [...document.querySelectorAll('#sharemenu .item')].map((el) => el.dataset.platform);
+  t.equal(platforms, ['twitter', 'threads', 'linkedin'], 'popover lists Twitter, Threads, and LinkedIn');
+  await t.snap('share-popover-all');
+
+  await t.key('ArrowDown');
+  t.assert($('#sharemenu .item[data-platform="threads"]').classList.contains('is-current'), 'ArrowDown moves highlight to Threads');
+  await t.key('Enter');
+  await t.until(async () => (await opened()).length === 3, 1500, 'Enter posts to Threads');
+  const threadsUrl = new URL((await opened())[2] ?? 'https://none.invalid/');
+  t.equal([threadsUrl.origin, threadsUrl.pathname, threadsUrl.searchParams.get('text')], ['https://www.threads.net', '/intent/post', PIECE], 'Threads compose URL is filled in');
+
+  await t.click(...t.center('#share'));
+  await t.until(() => share.isOpen(), 1500, 'Share popover opens for LinkedIn');
+  await t.click(...t.center('#sharemenu .item[data-platform="linkedin"]'));
+  await t.until(async () => (await opened()).length === 4, 1500, 'clicking LinkedIn posts to LinkedIn');
+  const linkedInUrl = new URL((await opened())[3] ?? 'https://none.invalid/');
+  t.equal(
+    [linkedInUrl.origin, linkedInUrl.pathname, linkedInUrl.searchParams.get('shareActive'), linkedInUrl.searchParams.get('text')],
+    ['https://www.linkedin.com', '/feed/', 'true', PIECE],
+    'LinkedIn compose URL is filled in',
+  );
+
+  await t.click(...t.center('#share'));
+  await t.until(() => share.isOpen(), 1500, 'Share popover opens before Escape');
+  await t.key('Escape');
+  await t.until(() => !share.isOpen(), 1500, 'Escape closes the Share popover');
+}
 
 for (const url of [
   'https://example.com/intent/post',
@@ -44,6 +95,9 @@ for (const url of [
   'https://x.com.example.com/intent/post',
   'https://x.com@example.com/intent/post',
   'https://x.com/home',
+  'https://www.threads.net/home',
+  'https://www.linkedin.com/feed/',
+  'https://www.linkedin.com/in/someone',
   'file:///Applications',
   'x.com/intent/post',
 ]) {
@@ -53,7 +107,7 @@ for (const url of [
   );
   t.assert(refused, `the shell will not open ${url}`);
 }
-t.equal((await opened()).length, 2, 'and has opened none of them');
+t.equal((await opened()).length, 4, 'and has opened none of them');
 {
   window.open('https://example.com/?with=the-text');
   const link = Object.assign(document.createElement('a'), { href: 'https://example.com/elsewhere', target: '_blank', textContent: 'elsewhere' });
@@ -63,7 +117,7 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   link.click();
   link.remove();
   await t.wait(300);
-  t.equal((await opened()).length, 2, 'a link followed in the page, or a window opened from it, goes nowhere');
+  t.equal((await opened()).length, 4, 'a link followed in the page, or a window opened from it, goes nowhere');
   t.assert(location.href.startsWith('writeon://app/'), 'and the page stays where it is');
 }
 
@@ -76,8 +130,8 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   t.assert(`https://x.com/intent/post?text=${encodeURIComponent(piece)}`.length < 8000, 'which is the only thing against putting it in a link');
   ui.set({ read: true });
   await t.key('p', { ctrl: true, shift: true });
-  await t.until(async () => (await opened()).length === 3, 2000, 'the compose window to be asked for');
-  t.equal((await opened())[2], 'https://x.com/intent/post', 'the compose window opens empty');
+  await t.until(async () => (await opened()).length === 5, 2000, 'the compose window to be asked for');
+  t.equal((await opened())[4], 'https://x.com/intent/post', 'the compose window opens empty');
   t.same(await copied(), piece, 'and the piece is on the clipboard');
   await t.until(noteShows, 1500, 'a note to say so');
   t.equal(tip.textContent, 'Too long to fill in: it is on the clipboard, ready to paste.', 'the note');
@@ -85,8 +139,8 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   ui.set({ read: false });
   await t.settle();
   const note = tip.getBoundingClientRect();
-  const button = $('#post-x').getBoundingClientRect();
-  t.assert(note.bottom <= button.top && note.left >= 12 && note.right <= innerWidth, `it stands above the X button, inside the window (${note.left} to ${note.right}, down to ${note.bottom})`);
+  const button = $('#share').getBoundingClientRect();
+  t.assert(note.bottom <= button.top && note.left >= 12 && note.right <= innerWidth, `it stands above the Share button, inside the window (${note.left} to ${note.right}, down to ${note.bottom})`);
   await t.snap('too-long');
 }
 
@@ -95,8 +149,8 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   editor.setState({ html: `<p>${piece}</p>`, groups: {}, overflow: '' });
   await t.settle();
   await t.key('p', { ctrl: true, shift: true });
-  await t.until(async () => (await opened()).length === 4, 2000, 'the compose window to be asked for again');
-  t.equal((await opened())[3], 'https://x.com/intent/post', 'a piece whose link would run past 8,000 characters is not put in one');
+  await t.until(async () => (await opened()).length === 6, 2000, 'the compose window to be asked for again');
+  t.equal((await opened())[5], 'https://x.com/intent/post', 'a piece whose link would run past 8,000 characters is not put in one');
   t.same(await copied(), piece, 'it goes to the clipboard as well');
   await t.until(noteShows, 1500, 'the note again');
   await t.click(700, 500);
@@ -107,7 +161,7 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
 }
 
 {
-  tooltips.say($('#post-x'), 'A note to come back to.', 400);
+  tooltips.say($('#share'), 'A note to come back to.', 400);
   await t.settle();
   window.dispatchEvent(new Event('blur'));
   await t.wait(700);
@@ -138,10 +192,12 @@ editor.setState({ html: '<p><br></p><p><span data-ghost>Only ghosted text.</span
 await t.settle();
 t.equal(commands.can('post'), false, 'a page with nothing to read on it has nothing to post');
 await t.key('p', { ctrl: true, shift: true });
-t.equal((await opened()).length, 4, 'and nothing is opened');
+t.equal((await opened()).length, 6, 'and nothing is opened');
 
 editor.setState({ html: '<p>The page behind the chase.</p>', groups: {}, overflow: '' });
 await t.settle();
+await settings({ linkedInJoke: true });
+await t.until(() => !$('#linkedin').hidden, 1500, 'toggling Runaway LinkedIn button on shows the gag button');
 const button = $('#linkedin');
 const middle = () => {
   const r = button.getBoundingClientRect();
