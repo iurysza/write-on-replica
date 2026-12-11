@@ -11,11 +11,11 @@ What each major module does and how it fits the rest of the app. These notes use
   - Everything that changes structure or must respect marks is done on the blocks and rendered. That covers Return, joining lines, deleting across lines, pasting, typing at the edge of a group or ghost run, and all commands.
 
   Every change, of either kind, goes through one history and ends by normalizing the document. Groups therefore never end up duplicated, orphaned or out of step with their text.
-- **`editor/dom.ts`**: blocks to DOM and back. In the page a block is a `<p>`:
-  - Headings carry `data-h`, and their `# ` marker is not shown.
+- **`editor/dom.ts`**: blocks to DOM and back. In the page every block is a single flat `<p>`:
+  - Headings carry `data-h`, code blocks `data-code`, blockquotes `data-quote`, and lists `data-list="ul"` or `data-list="ol"`.
   - Paragraph groups carry `data-vid`.
   - Runs are text wrapped in `<span data-vid>` and `<span data-ghost>`, nested the way `doc/format.ts` writes them.
-  - Bold and italic use `<strong>` and `<em>`.
+  - Bold, italic and inline code use `<strong>`, `<em>` and `<code>`.
 - **`editor/selection-paint.ts`**: a custom selection layer painted inside `#underlay`.
   - Multi-paragraph and Vim Visual Line selections render as one padded frame with a left margin rail.
   - Partial and inline selections render as merged rounded pills.

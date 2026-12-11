@@ -1,9 +1,3 @@
-// Blocks to DOM and back. In the page every block is a single flat <p>: headings carry
-// data-h, code blocks carry data-code, blockquotes carry data-quote, lists carry
-// data-list="ul" | "ol", paragraph groups carry data-vid, and runs are text with
-// <span data-vid> and <span data-ghost> around them, nested as format.ts writes them, and
-// <strong>, <em> and <code> for bold, italic and inline code.
-
 import { runsToHtml } from '../doc/format.ts';
 import { isId } from '../doc/ids.ts';
 import type { Block, Run } from '../types/doc.ts';
