@@ -1,0 +1,10 @@
+{
+  "name": "write-on-anti-slop",
+  "private": true,
+  "description": "Lint-only tooling for scripts/anti-slop.mjs. Kept out of the root package.json so the app stays at zero dependencies.",
+  "type": "module",
+  "devDependencies": {
+    "@oxlint/plugins": "1.97.0",
+    "oxlint": "1.97.0"
+  }
+}

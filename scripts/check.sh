@@ -1,10 +1,11 @@
 #!/bin/bash
-# Everything that must be green: static lint, unit tests, a look for keys in the repository,
+# Everything that must be green: static lint, the anti-slop ratchet, unit tests, a look for keys in the repository,
 # a build, and the UI scenarios named on the command line (default: all of them).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 npm run lint --silent
+npm run anti-slop --silent
 npm test --silent 2>&1 | grep -E "^ℹ (tests|pass|fail)" | tr '\n' ' '
 echo
 # Where this folder is a repository of its own, with a history to look through. (A copy

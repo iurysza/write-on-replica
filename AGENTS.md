@@ -8,6 +8,7 @@ Native macOS writing app: Swift shell (`Sources/WriteOn/`), zero-dependency `WKW
 
 - `npm run lint` — static checks, Swift/JS bridge parity, and TypeScript checking
 - `npm run typecheck` — TypeScript check (`deno check`) on pure JS modules (`web/src/doc/`, `web/src/keys/`, `web/src/ai/`), `web/src/native.js`, `web/src/state.js`, and `web/src/bridge-contract.js`
+- `npm run anti-slop` — Oxlint with the vendored anti-slop plugin (`tools/oxlint/`, `.oxlintrc.json`) over `web/src`, held to a shrink-only baseline (`tools/oxlint/baseline.json`). New findings fail; never raise the baseline to pass. First run: `npm ci --prefix tools/oxlint`
 - `npm test` — Node unit tests and cached pure Swift state-machine tests
 - `scripts/build-app.sh` — build `build/Write_On.app` (`web/` edits need no rebuild)
 - `scripts/ui-test.sh <name> --ai mock` — headless UI scenario (`tests/ui/<name>.js`, list in `tests/ui/features.txt`)

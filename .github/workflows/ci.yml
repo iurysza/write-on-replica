@@ -19,5 +19,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Anti-slop
+        run: |
+          npm ci --prefix tools/oxlint
+          npm run anti-slop
+
       - name: Unit tests
         run: npm test
