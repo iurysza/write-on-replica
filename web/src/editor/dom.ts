@@ -1,7 +1,8 @@
-// Blocks to DOM and back. In the page a block is a <p>: headings carry data-h (their "# "
-// marker is not shown), paragraph groups carry data-vid, and runs are text with
+// Blocks to DOM and back. In the page every block is a single flat <p>: headings carry
+// data-h, code blocks carry data-code, blockquotes carry data-quote, lists carry
+// data-list="ul" | "ol", paragraph groups carry data-vid, and runs are text with
 // <span data-vid> and <span data-ghost> around them, nested as format.ts writes them, and
-// <strong> and <em> for bold and italic.
+// <strong>, <em> and <code> for bold, italic and inline code.
 
 import { runsToHtml } from '../doc/format.ts';
 import { isId } from '../doc/ids.ts';
@@ -15,7 +16,7 @@ export function blockKey(block: Block): string {
   let key = keyCache.get(block);
 
   if (key === undefined) {
-    key = `${block.kind === 'h' ? block.level : ''}|${block.vid ?? ''}|${block.runs.length ? runsToHtml(block.runs) : ''}`;
+    key = `${block.kind}|${block.kind === 'h' ? block.level : ''}|${block.vid ?? ''}|${block.runs.length ? runsToHtml(block.runs) : ''}`;
     keyCache.set(block, key);
   }
 
@@ -25,6 +26,15 @@ export function blockKey(block: Block): string {
 export function updateBlockElement(p: HTMLElement, block: Block): void {
   if (block.kind === 'h') p.dataset.h = String(block.level);
   else delete p.dataset.h;
+
+  if (block.kind === 'code') p.dataset.code = '';
+  else delete p.dataset.code;
+
+  if (block.kind === 'quote') p.dataset.quote = '';
+  else delete p.dataset.quote;
+
+  if (block.kind === 'ul' || block.kind === 'ol') p.dataset.list = block.kind;
+  else delete p.dataset.list;
 
   if (block.vid) p.dataset.vid = block.vid;
   else delete p.dataset.vid;
@@ -54,6 +64,7 @@ export function readBlock(p: HTMLElement): Block {
     let ghost = false;
     let bold = false;
     let italic = false;
+    let code = false;
 
     for (let el = node.parentElement; el && el !== p; el = el.parentElement) {
       if (!vid && isId(el.dataset.vid)) vid = el.dataset.vid;
@@ -63,12 +74,22 @@ export function readBlock(p: HTMLElement): Block {
       if (el.tagName === 'STRONG' || el.tagName === 'B') bold = true;
 
       if (el.tagName === 'EM' || el.tagName === 'I') italic = true;
+
+      if (el.tagName === 'CODE') code = true;
     }
 
     const last = runs[runs.length - 1];
 
-    if (last && last.vid === vid && Boolean(last.ghost) === ghost && Boolean(last.bold) === bold && Boolean(last.italic) === italic) last.text += node.data;
-    else {
+    if (
+      last &&
+      last.vid === vid &&
+      Boolean(last.ghost) === ghost &&
+      Boolean(last.bold) === bold &&
+      Boolean(last.italic) === italic &&
+      Boolean(last.code) === code
+    ) {
+      last.text += node.data;
+    } else {
       const run: Run = { text: node.data };
 
       if (vid) run.vid = vid;
@@ -78,14 +99,20 @@ export function readBlock(p: HTMLElement): Block {
       if (bold) run.bold = true;
 
       if (italic) run.italic = true;
+
+      if (code) run.code = true;
       runs.push(run);
     }
   }
 
   const level = Number(p.dataset?.h);
+  const list = p.dataset?.list;
   let block: Block;
 
   if (level >= 1 && level <= 6) block = { kind: 'h', level, runs };
+  else if (p.dataset && 'code' in p.dataset) block = { kind: 'code', runs };
+  else if (p.dataset && 'quote' in p.dataset) block = { kind: 'quote', runs };
+  else if (list === 'ul' || list === 'ol') block = { kind: list, runs };
   else block = runs.length ? { kind: 'p', runs } : { kind: 'blank', runs: [] };
   const blockVid = p.dataset?.vid;
 
@@ -96,10 +123,31 @@ export function readBlock(p: HTMLElement): Block {
 
 /**
  * Whether the element holds only what rendering would put there: text, the two kinds of
- * span, <strong> and <em>, and a lone <br> when empty. Browsers leave other things behind after some edits
- * (empty spans, style attributes, stray <br>s); such a block is rendered again.
+ * span, <strong>, <em> and <code> in canonical order, and a lone <br> when empty. Browsers
+ * leave other things behind after some edits (empty spans, style attributes, stray <br>s);
+ * such a block is rendered again.
  */
 const isText = (node: Node | null | undefined): node is Text => node?.nodeType === Node.TEXT_NODE;
+
+function isCleanInline(node: Element, rank: number): boolean {
+  if (node.attributes.length || node.textContent === '') return false;
+  const inner = [...node.childNodes];
+
+  if (inner.every(isText)) return true;
+
+  if (inner.length !== 1) return false;
+  const only = inner[0];
+
+  if (!(only instanceof Element)) return false;
+
+  if (rank === 3 && (only.tagName === 'EM' || only.tagName === 'CODE')) {
+    return isCleanInline(only, only.tagName === 'EM' ? 2 : 1);
+  }
+
+  if (rank === 2 && only.tagName === 'CODE') return isCleanInline(only, 1);
+
+  return false;
+}
 
 export function isTidy(p: HTMLElement): boolean {
   if (p.tagName !== 'P') return false;
@@ -122,13 +170,10 @@ export function isTidy(p: HTMLElement): boolean {
         continue;
       }
 
-      if (node.tagName === 'STRONG' || node.tagName === 'EM') {
-        // As rendering writes them: <strong> holds text or one <em>, and <em> holds text.
-        const inner = [...node.childNodes];
-        const only = inner[0];
-        const asRendered = node.tagName === 'EM' ? inner.every(isText) : inner.length === 1 && (isText(only) || (only instanceof Element && only.tagName === 'EM' && !only.attributes.length && only.childNodes.length === 1 && isText(only.firstChild)));
+      if (node.tagName === 'STRONG' || node.tagName === 'EM' || node.tagName === 'CODE') {
+        const rank = node.tagName === 'STRONG' ? 3 : node.tagName === 'EM' ? 2 : 1;
 
-        if (!asRendered || node.attributes.length || node.textContent === '') return false;
+        if (!isCleanInline(node, rank)) return false;
         hasText = true;
         continue;
       }

@@ -45,7 +45,8 @@ test('buildPaletteItems pulls dynamically from buildCatalog, keeps user commands
   const names = new Set(items.map((i) => i.command));
 
   for (const expected of [
-    'bold', 'italic', 'ghost', 'undo', 'redo',
+    'bold', 'italic', 'code', 'heading.1', 'heading.2', 'heading.3', 'codeblock', 'quote', 'list.bullet', 'list.number',
+    'ghost', 'undo', 'redo',
     'alternatives', 'ai-alternatives', 'alternatives.next', 'alternatives.previous', 'alternates',
     'stash', 'overflow', 'use', 'lab',
     'read', 'source', 'view.fontLarger', 'view.fontSmaller', 'view.fontReset', 'shortcuts',

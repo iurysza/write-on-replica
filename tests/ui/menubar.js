@@ -47,6 +47,24 @@ t.equal(
   'and the standard substitutions',
 );
 t.equal(
+  titles(await menu('Format')),
+  [
+    'Bold ⌘B',
+    'Italic ⌘I',
+    'Inline Code ⌘E',
+    '-',
+    'Heading 1 ⌥⌘1',
+    'Heading 2 ⌥⌘2',
+    'Heading 3 ⌥⌘3',
+    '-',
+    'Code Block ⌥⌘C',
+    'Blockquote ⌥⌘B',
+    'Bulleted List ⌥⌘U',
+    'Numbered List ⌥⌘O',
+  ],
+  'Format: inline and block formatting commands',
+);
+t.equal(
   titles(await menu('View')).slice(0, 14),
   ['Command Palette ⌘P', '-', 'Read Mode ⌃⇧R', 'Alternates', '-', 'Overflow ⌃⇧D', 'Review ⌃⇧C', 'Source ⌃U', '-', 'Larger Text ⌘=', 'Smaller Text ⌘-', 'Default Text Size ⌘0', '-', 'Enter Full Screen fnF'],
   'View: the page’s switches, under the Control keys they have on the page',
@@ -209,7 +227,7 @@ await t.until(async () => {
 await t.call('test.window', {
   index: 1,
   action: 'eval',
-  js: `window.writeOn.editor.focus(); document.execCommand('insertText', false, '# Menu Close\\nFlushed from File > Close.');`,
+  js: `window.writeOn.editor.focus(); window.writeOn.commands.run('heading.1'); document.execCommand('insertText', false, 'Menu Close\\nFlushed from File > Close.');`,
 });
 {
   const before = (await asked()).length;

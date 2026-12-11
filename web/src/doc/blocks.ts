@@ -6,7 +6,7 @@
 // deleting across lines, pasting, ghosting, grouping) and lets the browser do plain typing
 // inside a paragraph.
 
-import type { Block, Groups, MarkFlag, Marks, Pos, Range, Run } from '../types/doc.ts';
+import type { Block, Groups, MarkFlag, Marks, Pos, Range, RichBlockKind, Run } from '../types/doc.ts';
 import { tidyGroup, setVariantText } from './model.ts';
 import { fixArticle, wordAt } from './text.ts';
 import type { TextSpan } from './text.ts';
@@ -25,16 +25,16 @@ export interface GroupPlace {
   whole: boolean;
 }
 
-/** The marks the bold and italic commands set: every mark but ghost. */
+/** The marks the bold, italic and inline code commands set: every mark but ghost. */
 export type EmphasisMark = Exclude<MarkFlag, 'ghost'>;
 
-/** What the bold or italic command acts on, and whether it sets the mark or clears it. */
+/** What an inline mark command acts on, and whether it sets the mark or clears it. */
 export interface MarkPlan extends Range {
   on: boolean;
 }
 
 /** What withRuns copies from the block it is like: its kind, heading level and group. */
-type BlockKind = Pick<Block, 'kind' | 'level' | 'vid'>;
+type BlockLike = Pick<Block, 'kind' | 'level' | 'vid'>;
 
 // --- runs ---------------------------------------------------------------------------------
 
@@ -42,7 +42,9 @@ export const textOf = (block: Block): string => block.runs.map((run) => run.text
 export const lengthOf = (block: Block): number => block.runs.reduce((n, run) => n + run.text.length, 0);
 
 // The marks a run can carry besides its group: each is either true or absent.
-const FLAGS: readonly MarkFlag[] = ['ghost', 'bold', 'italic'];
+const FLAGS: readonly MarkFlag[] = ['ghost', 'bold', 'italic', 'code'];
+
+const isRichKind = (kind: Block['kind']): kind is RichBlockKind => kind === 'code' || kind === 'quote' || kind === 'ul' || kind === 'ol';
 
 const sameMarks = (a: Marks, b: Marks): boolean => a.vid === b.vid && FLAGS.every((flag) => Boolean(a[flag]) === Boolean(b[flag]));
 
@@ -92,13 +94,14 @@ function splitRuns(runs: readonly Run[], offset: number): [Run[], Run[]] {
 }
 
 /**
- * A block like `like` (its heading level and paragraph group) holding `runs`.
+ * A block like `like` (its kind, heading level and paragraph group) holding `runs`.
  */
-function withRuns(like: BlockKind, runs: readonly Run[]): Block {
+function withRuns(like: BlockLike, runs: readonly Run[]): Block {
   const merged = mergeRuns(runs);
   let block: Block;
 
   if (like.kind === 'h') block = { kind: 'h', level: like.level, runs: merged };
+  else if (isRichKind(like.kind)) block = { kind: like.kind, runs: merged };
   else block = merged.length ? { kind: 'p', runs: merged } : { kind: 'blank', runs: [] };
 
   if (like.vid) block.vid = like.vid;
@@ -163,9 +166,31 @@ function marksOf(piece: Run): Marks {
 
 // --- structure ------------------------------------------------------------------------------
 
-/** Return. The text after the caret moves to a new plain paragraph below. */
+/**
+ * Return. Inside a code block, blockquote or list: pressing Return on a non-empty block
+ * continues the same kind on the new line; pressing Return on an empty block exits cleanly
+ * back to a plain paragraph. Everywhere else, the text after the caret moves to a new plain
+ * paragraph below.
+ */
 export function splitBlock(blocks: Block[], pos: Pos): BlockEdit {
   const block = blocks[pos.block];
+
+  if (isRichKind(block.kind)) {
+    if (block.runs.length === 0) {
+      return { blocks: replaceBlocks(blocks, pos.block, 1, { kind: 'blank', runs: [] }), caret: { block: pos.block, offset: 0 } };
+    }
+
+    if (pos.offset === 0) {
+      return { blocks: replaceBlocks(blocks, pos.block, 0, { kind: block.kind, runs: [] }), caret: { block: pos.block + 1, offset: 0 } };
+    }
+
+    const [left, right] = splitRuns(block.runs, pos.offset);
+
+    return {
+      blocks: replaceBlocks(blocks, pos.block, 1, withRuns(block, left), withRuns({ kind: block.kind }, right)),
+      caret: { block: pos.block + 1, offset: 0 },
+    };
+  }
 
   if (pos.offset === 0 && block.kind !== 'blank') {
     return { blocks: replaceBlocks(blocks, pos.block, 0, { kind: 'blank', runs: [] }), caret: { block: pos.block + 1, offset: 0 } };
@@ -183,7 +208,7 @@ export function splitBlock(blocks: Block[], pos: Pos): BlockEdit {
 export function mergeBackward(blocks: Block[], index: number): BlockEdit | null {
   const block = blocks[index];
 
-  if (block.kind === 'h') {
+  if (block.kind === 'h' || isRichKind(block.kind)) {
     const demoted = withRuns({ kind: 'p', vid: block.vid }, block.runs);
 
     return { blocks: replaceBlocks(blocks, index, 1, demoted), caret: { block: index, offset: 0 } };
@@ -245,11 +270,12 @@ export function insertText(blocks: Block[], pos: Pos, text: string): BlockEdit {
   }
 
   const lastLine = lines[lines.length - 1];
+  const continuation: BlockLike = block.kind === 'code' ? { kind: 'code' } : { kind: 'p' };
 
   const made = [
     withRuns(block.kind === 'blank' ? { kind: 'p', vid: block.vid } : block, [...left, run(lines[0], marks)]),
-    ...lines.slice(1, -1).map((line) => plain([run(line)])),
-    plain([run(lastLine), ...right]),
+    ...lines.slice(1, -1).map((line) => withRuns(continuation, [run(line)])),
+    withRuns(continuation, [run(lastLine), ...right]),
   ];
 
   return {
@@ -270,20 +296,20 @@ export function extractText(blocks: Block[], start: Pos, end: Pos): string {
   return lines.join('\n');
 }
 
-/** The text between two positions as runs, one list per block, with bold and italic only. */
+/** The text between two positions as runs, one list per block, with bold, italic and code only. */
 export function extractRuns(blocks: Block[], start: Pos, end: Pos): Run[][] {
   const lines: Run[][] = [];
 
   for (let i = start.block; i <= end.block; i++) {
     const [, rest] = splitRuns(blocks[i].runs, i === start.block ? start.offset : 0);
     const [inside] = splitRuns(rest, (i === end.block ? end.offset : lengthOf(blocks[i])) - (i === start.block ? start.offset : 0));
-    lines.push(mergeRuns(inside.map((piece) => run(piece.text, { bold: piece.bold, italic: piece.italic }))));
+    lines.push(mergeRuns(inside.map((piece) => run(piece.text, { bold: piece.bold, italic: piece.italic, code: piece.code }))));
   }
 
   return lines;
 }
 
-/** Inserts runs from extractRuns at `pos`, each with its own bold and italic. */
+/** Inserts runs from extractRuns at `pos`, each with its own bold, italic and code. */
 export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly Run[])[]): BlockEdit {
   const text = lines.map((line) => line.map((piece) => piece.text).join('')).join('\n');
   const typed = insertText(blocks, pos, text);
@@ -295,7 +321,9 @@ export function insertRuns(blocks: Block[], pos: Pos, lines: readonly (readonly 
     for (const piece of line) {
       const from = { block, offset };
       const to = { block, offset: offset + piece.text.length };
-      made = setMark(setMark(made, from, to, 'bold', Boolean(piece.bold)), from, to, 'italic', Boolean(piece.italic));
+      made = setMark(made, from, to, 'bold', Boolean(piece.bold));
+      made = setMark(made, from, to, 'italic', Boolean(piece.italic));
+      made = setMark(made, from, to, 'code', Boolean(piece.code));
       offset = to.offset;
     }
   });
@@ -372,39 +400,66 @@ export function markPlan(blocks: Block[], selection: Range | null | undefined, m
   return { start: { ...start }, end: { ...end }, on: !all };
 }
 
-// A closing marker just typed after words that an opening one starts. The opener stands at
-// the start of the line or after a space or an opening bracket or quote, so that "5 * 3 *"
-// and "snake*case*" stay as they are; the words do not start or end with a space.
-const TYPED: ReadonlyArray<{ mark: EmphasisMark; size: number; pattern: RegExp }> = [
-  { mark: 'bold', size: 2, pattern: /(^|[\s(["'“‘])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/u },
-  { mark: 'italic', size: 1, pattern: /(^|[\s(["'“‘])\*([^\s*](?:[^*]*[^\s*])?)\*$/u },
-];
+// --- block formatting -------------------------------------------------------------------------
+
+function selectedSpan(blocks: readonly Block[], selection: Range | null | undefined): [number, number] | null {
+  if (!selection || blocks.length === 0) return null;
+  const from = Math.max(0, Math.min(blocks.length - 1, Math.min(selection.start.block, selection.end.block)));
+  const to = Math.max(0, Math.min(blocks.length - 1, Math.max(selection.start.block, selection.end.block)));
+
+  return [from, to];
+}
 
 /**
- * Typing Markdown: with a caret at `pos` just after "**words**" or "*words*", the words
- * become bold or italic and the asterisks go. Null if the text before the caret is not one
- * of those.
+ * Toggles heading `level` (1..6) on the selected block(s). If all non-blank selected blocks
+ * (or the single selected block) are already headings of `level`, toggles them back to plain
+ * paragraphs; otherwise sets them to heading `level`.
  */
-export function typedEmphasis(blocks: Block[], pos: Pos): BlockEdit | null {
-  const block = blocks[pos.block];
+export function toggleHeading(blocks: Block[], selection: Range | null | undefined, level: number): Block[] {
+  const span = selectedSpan(blocks, selection);
 
-  if (!block || block.kind === 'blank') return null;
-  const before = textOf(block).slice(0, pos.offset);
+  if (!span) return blocks;
+  const [from, to] = span;
+  const slice = blocks.slice(from, to + 1);
+  const nonBlank = slice.filter((block) => block.kind !== 'blank');
+  const targets = from === to || nonBlank.length === 0 ? slice : nonBlank;
+  const already = targets.every((block) => block.kind === 'h' && block.level === level);
+  const out = [...blocks];
 
-  for (const { mark, size, pattern } of TYPED) {
-    const found = pattern.exec(before);
+  for (let i = from; i <= to; i++) {
+    const block = blocks[i];
 
-    if (!found) continue;
-    const open = found.index + found[1].length;
-    const close = pos.offset - size;
-    const marked = setMark(blocks, { block: pos.block, offset: open + size }, { block: pos.block, offset: close }, mark, true);
-    const text = textOf(marked[pos.block]);
-    const marker = (i: number): boolean => (i >= open && i < open + size) || (i >= close && i < pos.offset);
-
-    return { blocks: rewriteBlock(marked, pos.block, (i) => (marker(i) ? '' : text[i])), caret: { block: pos.block, offset: pos.offset - 2 * size } };
+    if (from < to && nonBlank.length > 0 && block.kind === 'blank') continue;
+    out[i] = already ? withRuns({ kind: 'p', vid: block.vid }, block.runs) : withRuns({ kind: 'h', level, vid: block.vid }, block.runs);
   }
 
-  return null;
+  return out;
+}
+
+/**
+ * Toggles `kind` ('code' | 'quote' | 'ul' | 'ol') across the selected block(s). If all
+ * non-blank selected blocks (or the single selected block) already have `kind`, toggles
+ * them back to plain paragraphs; otherwise sets them to `kind`.
+ */
+export function toggleBlockKind(blocks: Block[], selection: Range | null | undefined, kind: RichBlockKind): Block[] {
+  const span = selectedSpan(blocks, selection);
+
+  if (!span) return blocks;
+  const [from, to] = span;
+  const slice = blocks.slice(from, to + 1);
+  const nonBlank = slice.filter((block) => block.kind !== 'blank');
+  const targets = from === to || nonBlank.length === 0 ? slice : nonBlank;
+  const already = targets.every((block) => block.kind === kind);
+  const out = [...blocks];
+
+  for (let i = from; i <= to; i++) {
+    const block = blocks[i];
+
+    if (from < to && nonBlank.length > 0 && block.kind === 'blank') continue;
+    out[i] = already ? withRuns({ kind: 'p', vid: block.vid }, block.runs) : withRuns({ kind, vid: block.vid }, block.runs);
+  }
+
+  return out;
 }
 
 // --- rewriting --------------------------------------------------------------------------------
@@ -526,8 +581,8 @@ export function setGroupText(blocks: Block[], vid: string, text: string): Block[
 
   if (!where) return blocks;
   const block = blocks[where.block];
-  // The new text takes the bold and italic of the group's first character.
-  const style = (first: Run | undefined): Marks => ({ bold: first?.bold, italic: first?.italic });
+  // The new text takes the bold, italic and code of the group's first character.
+  const style = (first: Run | undefined): Marks => ({ bold: first?.bold, italic: first?.italic, code: first?.code });
 
   if (where.whole) return replaceBlocks(blocks, where.block, 1, withRuns(block, [run(text, style(block.runs[0]))]));
   const [before, rest] = splitRuns(block.runs, where.start);
@@ -608,19 +663,6 @@ export function carryCaret(position: Pos, was: GroupPlace, end: Pos, grew: numbe
 
 // --- normalizing ------------------------------------------------------------------------------
 
-function promoteHeading(block: Block): Block {
-  if (block.kind !== 'p') return block;
-  const marker = /^(#{1,6}) /.exec(textOf(block));
-
-  if (!marker) return block;
-  const [, rest] = splitRuns(block.runs, marker[0].length);
-  const heading: Block = { kind: 'h', level: marker[1].length, runs: mergeRuns(rest) };
-
-  if (block.vid) heading.vid = block.vid;
-
-  return heading;
-}
-
 // Blocks that have been through normalizeBlocks and carry no group: in order already, and
 // nothing elsewhere in the document can put them out of it.
 const settled = new WeakSet<Block>();
@@ -646,7 +688,6 @@ export interface NormalizedBlocks {
 
 /**
  * Puts the document back in order after any edit:
- *  - a paragraph beginning "# " becomes a heading;
  *  - a group keeps one place: the first run of text that carries its id, or the first
  *    block for a paragraph group. Later copies (left by splitting) are unmarked;
  *  - groups do not nest, and a mark with no group, or of the wrong kind, is removed;
@@ -668,7 +709,7 @@ export function normalizeBlocks(blocks: Block[], groups: Groups): NormalizedBloc
       continue;
     }
 
-    let block = promoteHeading(original);
+    const block = original;
     let blockVid = block.vid;
 
     if (blockVid) {

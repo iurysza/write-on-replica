@@ -304,10 +304,11 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   let listed: ListedRows = { vid: null, rows: 0 };
   const dotsFor = (vid: string, model: VariantGroup): number => (vid === listed.vid ? Math.max(model.variants.length, listed.rows) : model.variants.length);
 
-  /** The page has two fonts for text, a heading's and a paragraph's. */
+  /** Measures and caches ascent per block style (heading levels, code blocks, body prose). */
   function ascentOf(element: HTMLElement): number {
     const line = element.tagName === 'P' ? element : element.closest('p');
-    const key = line?.hasAttribute('data-h') ? 'heading' : 'text';
+    const heading = line?.dataset.h;
+    const key = heading ? `h${heading}` : line?.hasAttribute('data-code') ? 'code' : 'text';
     const known = ascents.get(key);
 
     if (known !== undefined) return known;

@@ -44,16 +44,20 @@ t.equal(html(), '<p>First line gro</p><p><br></p><p>Second line here</p>', 'Back
 t.equal(caret(), { block: 2, offset: 6 }, 'with the caret at the join');
 consistent('after joining');
 
-// Return on the blank line, type a heading.
+// Typing "# " stays literal plain text; headings are created via command (Cmd+Alt+1).
 editor.select({ block: 1, offset: 0 });
 await t.type('# ');
-t.equal(editor.blocks[1], { kind: 'h', level: 1, runs: [] }, 'typing "# " starts a heading');
+t.equal(editor.blocks[1], { kind: 'p', runs: [{ text: '# ' }] }, 'typing "# " stays literal plain text');
+await t.key('Backspace');
+await t.key('Backspace');
+await t.key('1', { meta: true, alt: true });
+t.equal(editor.blocks[1], { kind: 'h', level: 1, runs: [] }, 'Cmd+Alt+1 starts a heading');
 t.equal(editor.root.children[1].dataset.h, '1', 'the paragraph is marked as a heading');
-t.equal(editor.root.children[1].textContent, '', 'and the marker is not shown');
+t.equal(editor.root.children[1].textContent, '', 'and no # marker is shown');
 await t.type('Title');
 t.equal(html(), '<p>First line gro</p><p># Title</p><p>Second line here</p>', 'the heading text follows');
 t.equal(getComputedStyle(editor.root.children[1]).fontWeight, '700', 'headings are bold');
-consistent('after typing a heading');
+consistent('after creating a heading');
 
 // Return at the end of a heading gives a plain paragraph.
 await t.key('Enter');

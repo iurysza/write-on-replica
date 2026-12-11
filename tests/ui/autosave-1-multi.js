@@ -11,7 +11,8 @@ const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
 
 // Window 1: save as first.md.
 editor.focus();
-await t.type('# First Window\nBase line.');
+window.writeOn.commands.run('heading.1');
+await t.type('First Window\nBase line.');
 await t.call('test.dialogs', { answers: [{ save: 'first.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => (await shell()).file === 'first.md', 2500, 'window 1 to save to first.md');

@@ -163,7 +163,7 @@ const sameKeys = (a: readonly (string | null)[], b: readonly (string | null)[]):
 // What a copy puts on the clipboard beside the text, for a paste in Write On: the runs.
 const RUNS_TYPE = 'application/x-write-on';
 
-/** One run as a copy from Write On writes it: one line of text, bold or italic only when true. */
+/** One run as a copy from Write On writes it: one line of text, bold, italic or code only when true. */
 function decodeRun(value: JsonValue): Run | null {
   if (!isJsonObject(value)) return null;
   const said = value.text;
@@ -174,7 +174,7 @@ function decodeRun(value: JsonValue): Run | null {
   for (const [key, mark] of Object.entries(value)) {
     if (key === 'text') continue;
 
-    if ((key !== 'bold' && key !== 'italic') || mark !== true) return null;
+    if ((key !== 'bold' && key !== 'italic' && key !== 'code') || mark !== true) return null;
     run[key] = true;
   }
 
@@ -369,27 +369,6 @@ export function createEditor(root: HTMLElement): Editor {
     );
   }
 
-  /**
-   * Typing Markdown: a "*" just typed that closes "**words**" or "*words*" makes the words
-   * bold or italic. It is a step of its own, so one undo leaves the asterisks as typed.
-   */
-  function typedMarkdown(): void {
-    const selection = readSelection(root);
-
-    if (!selection?.collapsed) return;
-    const { block, offset } = selection.start;
-    const typedIn = blocks[block];
-
-    if (!typedIn || doc.textOf(typedIn)[offset - 1] !== '*') return;
-    const made = doc.typedEmphasis(blocks, selection.start);
-
-    if (!made) return;
-    change('emphasis', (draft) => {
-      draft.blocks = made.blocks;
-      draft.selection = { start: made.caret };
-    });
-  }
-
   function remove(range: { start: Pos; end: Pos }, label = 'delete'): boolean {
     return change(
       label,
@@ -450,16 +429,6 @@ export function createEditor(root: HTMLElement): Editor {
 
     const tidy = doc.normalizeBlocks(next, groups);
 
-    // A paragraph that just became a heading lost its marker; move the caret back by as much.
-    if (selection) {
-      for (const end of selection.collapsed ? [selection.start] : [selection.start, selection.end]) {
-        const was = next[end.block];
-        const now = tidy.blocks[end.block];
-
-        if (was && now && was.kind !== 'h' && now.kind === 'h') end.offset = Math.max(0, end.offset - (doc.lengthOf(was) - doc.lengthOf(now)));
-      }
-    }
-
     const nextKeys = tidy.blocks.map(blockKey);
     const rerender = !sameKeys(nextKeys, keys); // the DOM does not yet show the tidied document
     const changed = !sameKeys(nextKeys, before.blocks.map(blockKey)) || JSON.stringify(tidy.groups) !== JSON.stringify(before.groups);
@@ -478,8 +447,6 @@ export function createEditor(root: HTMLElement): Editor {
     if (changed) {
       history.record(before, { coalesceKey: key, meta: { label: key ?? 'edit' } });
       emit('change', { label: key ?? 'edit' });
-
-      if (key === 'type') typedMarkdown();
     }
   }
 
@@ -585,7 +552,7 @@ export function createEditor(root: HTMLElement): Editor {
 
       event.preventDefault();
 
-      if (text && replace(range, text, pasted ? null : 'type') && !pasted) typedMarkdown();
+      if (text) replace(range, text, pasted ? null : 'type');
 
       return;
     }

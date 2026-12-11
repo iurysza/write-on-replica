@@ -24,7 +24,7 @@ import { clearGroup } from './blocks.ts';
 import { isId } from './ids.ts';
 import { readEmphasis, writeEmphasis, readingOf } from './emphasis.ts';
 import { tidyReviews, remapReviews } from './review.ts';
-import type { Block, DocState, Groups, Marks, ReviewItem, Run, VariantGroup } from '../types/doc.ts';
+import type { Block, DocState, Groups, Marks, ReviewItem, RichBlockKind, Run, VariantGroup } from '../types/doc.ts';
 import type { Incoming, JsonObject, JsonValue } from '../types/json.ts';
 import { isJsonObject, isString, parseJson } from '../types/json.ts';
 
@@ -113,7 +113,7 @@ const META_CLOSE = ' -->';
 
 // --- html <-> blocks --------------------------------------------------------------------
 //
-// A block is { kind: 'p' | 'h' | 'blank', level?, vid?, runs: [{ text, vid?, ghost?, bold?, italic? }] }.
+// A block is { kind: 'p' | 'h' | 'code' | 'quote' | 'ul' | 'ol' | 'blank', level?, vid?, runs: [{ text, vid?, ghost?, bold?, italic?, code? }] }.
 // Runs are flat; nesting of ghost and group spans is rebuilt when writing.
 
 const ENTITIES = new Map<string, string>(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }));
@@ -150,10 +150,15 @@ function attributes(source: string): Attributes {
 }
 
 function sameMarks(a: Marks, b: Marks): boolean {
-  return a.vid === b.vid && (['ghost', 'bold', 'italic'] as const).every((flag) => Boolean(a[flag]) === Boolean(b[flag]));
+  return a.vid === b.vid && (['ghost', 'bold', 'italic', 'code'] as const).every((flag) => Boolean(a[flag]) === Boolean(b[flag]));
 }
 
-function makeRun(text: string, vid: string | undefined, ghost: boolean, style: { bold?: boolean; italic?: boolean } = {}): Run {
+function makeRun(
+  text: string,
+  vid: string | undefined,
+  ghost: boolean,
+  style: { bold?: boolean; italic?: boolean; code?: boolean } = {},
+): Run {
   const run: Run = { text };
 
   if (vid) run.vid = vid;
@@ -164,10 +169,14 @@ function makeRun(text: string, vid: string | undefined, ghost: boolean, style: {
 
   if (style.italic) run.italic = true;
 
+  if (style.code) run.code = true;
+
   return run;
 }
 
-function finishBlock(vid: string | undefined, runs: Run[]): Block {
+type ParsedBlockKind = 'auto' | 'plain' | 'h' | RichBlockKind;
+
+function finishBlock(blockKind: ParsedBlockKind, blockLevel: number | undefined, vid: string | undefined, runs: Run[]): Block {
   const merged: Run[] = [];
 
   for (const run of runs) {
@@ -178,22 +187,31 @@ function finishBlock(vid: string | undefined, runs: Run[]): Block {
     else merged.push({ ...run });
   }
 
-  if (merged.length === 0) return { kind: 'blank', runs: [] };
-
-  const text = merged.map((r) => r.text).join('');
-  const marker = /^(#{1,6}) /.exec(text);
   let block: Block;
 
-  if (marker && merged[0].text.length >= marker[0].length) {
-    merged[0].text = merged[0].text.slice(marker[0].length);
-
-    if (!merged[0].text) merged.shift();
-    block = { kind: 'h', level: marker[1].length, runs: merged };
-  } else {
+  if (blockKind === 'code' || blockKind === 'quote' || blockKind === 'ul' || blockKind === 'ol') {
+    block = { kind: blockKind, runs: merged };
+  } else if (blockKind === 'h' && blockLevel && blockLevel >= 1 && blockLevel <= 6) {
+    block = { kind: 'h', level: blockLevel, runs: merged };
+  } else if (merged.length === 0) {
+    return { kind: 'blank', runs: [] };
+  } else if (blockKind === 'plain') {
     block = { kind: 'p', runs: merged };
+  } else {
+    const text = merged.map((r) => r.text).join('');
+    const marker = /^(#{1,6}) /.exec(text);
+
+    if (marker && merged[0].text.length >= marker[0].length) {
+      merged[0].text = merged[0].text.slice(marker[0].length);
+
+      if (!merged[0].text) merged.shift();
+      block = { kind: 'h', level: marker[1].length, runs: merged };
+    } else {
+      block = { kind: 'p', runs: merged };
+    }
   }
 
-  if (vid) block.vid = vid;
+  if (vid && block.runs.length) block.vid = vid;
 
   return block;
 }
@@ -206,11 +224,14 @@ function finishBlock(vid: string | undefined, runs: Run[]): Block {
 export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null = null): Block[] {
   const blocks: Block[] = [];
   let open = false;
+  let blockKind: ParsedBlockKind = 'auto';
+  let blockLevel: number | undefined;
   let blockVid: string | undefined;
   let runs: Run[] = [];
   let spans: OpenSpan[] = [];
   let bold = 0; // how many <strong> or <b> are open
   let italic = 0; // and <em> or <i>
+  let code = 0; // and <code>
 
   const idOf = (attrs: Attributes): string | undefined => {
     const value = attrs.get('data-vid');
@@ -224,13 +245,16 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   };
 
   const close = () => {
-    blocks.push(finishBlock(blockVid, runs));
+    blocks.push(finishBlock(blockKind, blockLevel, blockVid, runs));
     open = false;
+    blockKind = 'auto';
+    blockLevel = undefined;
     blockVid = undefined;
     runs = [];
     spans = [];
     bold = 0;
     italic = 0;
+    code = 0;
   };
 
   const token = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)|(<)/g;
@@ -248,7 +272,7 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
 
       const vid = [...spans].reverse().find((s) => s.vid)?.vid;
       const ghost = spans.some((s) => s.ghost);
-      runs.push(makeRun(value.replace(/[\r\n]+/g, ' '), vid, ghost, { bold: bold > 0, italic: italic > 0 }));
+      runs.push(makeRun(value.replace(/[\r\n]+/g, ' '), vid, ghost, { bold: bold > 0, italic: italic > 0, code: code > 0 }));
       continue;
     }
 
@@ -259,7 +283,22 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
 
       if (!closing) {
         open = true;
-        blockVid = idOf(attributes(rawAttrs));
+        const attrs = attributes(rawAttrs);
+        blockVid = idOf(attrs);
+        const list = attrs.get('data-list');
+        const hAttr = Number(attrs.get('data-h'));
+
+        if (attrs.has('data-code')) blockKind = 'code';
+        else if (attrs.has('data-quote')) blockKind = 'quote';
+        else if (list === 'ul' || list === 'ol') blockKind = list;
+        else if (hAttr >= 1 && hAttr <= 6) {
+          blockKind = 'h';
+          blockLevel = hAttr;
+        } else if (/^h[1-6]$/.test(tag)) {
+          blockKind = 'h';
+          blockLevel = Number(tag[1]);
+        } else if (attrs.has('data-plain')) blockKind = 'plain';
+        else blockKind = 'auto';
       }
     } else if (tag === 'span') {
       if (closing) spans.pop();
@@ -272,6 +311,8 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
       bold = Math.max(0, bold + (closing ? -1 : 1));
     } else if (tag === 'em' || tag === 'i') {
       italic = Math.max(0, italic + (closing ? -1 : 1));
+    } else if (tag === 'code') {
+      code = Math.max(0, code + (closing ? -1 : 1));
     }
     // <br> marks a blank block and carries no text; every other tag is ignored.
   }
@@ -281,9 +322,11 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   return blocks;
 }
 
-/** A run's text, in <strong> and <em> as it is bold and italic. */
+/** A run's text, in <strong>, <em> and <code> as it is bold, italic and inline code. */
 function styledText(run: Run): string {
   let html = escapeText(run.text);
+
+  if (run.code) html = `<code>${html}</code>`;
 
   if (run.italic) html = `<em>${html}</em>`;
 
@@ -339,10 +382,27 @@ function blockToHtml(block: Block): string {
   const attr = block.vid ? ` data-vid="${escapeAttribute(block.vid)}"` : '';
 
   if (block.kind === 'blank') return `<p${attr}><br></p>`;
-  // A heading always has its level.
-  const marker = block.kind === 'h' ? `${'#'.repeat(block.level!)} ` : '';
 
-  return `<p${attr}>${marker}${runsToHtml(block.runs)}</p>`;
+  if (block.kind === 'h') {
+    // A heading always has its level.
+    return `<p${attr}>${'#'.repeat(block.level!)} ${runsToHtml(block.runs)}</p>`;
+  }
+
+  if (block.kind === 'code') {
+    return `<p data-code${attr}>${block.runs.length ? runsToHtml(block.runs) : '<br>'}</p>`;
+  }
+
+  if (block.kind === 'quote') {
+    return `<p data-quote${attr}>${block.runs.length ? runsToHtml(block.runs) : '<br>'}</p>`;
+  }
+
+  if (block.kind === 'ul' || block.kind === 'ol') {
+    return `<p data-list="${block.kind}"${attr}>${block.runs.length ? runsToHtml(block.runs) : '<br>'}</p>`;
+  }
+
+  const plainAttr = /^#{1,6} /.test(block.runs.map((r) => r.text).join('')) ? ' data-plain' : '';
+
+  return `<p${plainAttr}${attr}>${runsToHtml(block.runs)}</p>`;
 }
 
 export function blocksToHtml(blocks: readonly Block[]): string {
@@ -440,36 +500,208 @@ function blockText(block: Block, options: LineOptions = {}): string {
     .join('');
 }
 
-function blockToLine(block: Block, options: LineOptions = {}): string {
-  if (block.kind === 'blank') return '';
-  const text = options.markdown ? writeEmphasis(blockPieces(block, options)) : blockText(block, options);
-  // A heading always has its level.
-  const marker = block.kind === 'h' && options.headingMarker !== false ? `${'#'.repeat(block.level!)} ` : '';
+/** Escapes block-level Markdown prefixes on plain paragraphs so literal syntax stays plain on reopen. */
+function escapeBlockStart(text: string): string {
+  if (/^#{1,6} /.test(text)) return `\\${text}`;
 
-  return marker + text;
+  if (/^>(?: |$)/.test(text)) return `\\${text}`;
+
+  if (/^[-*+] /.test(text)) return `\\${text}`;
+
+  if (/^\d+\. /.test(text)) return text.replace(/^(\d+)\. /, '$1\\. ');
+
+  if (/^`{3,}/.test(text)) return `\\${text}`;
+
+  return text;
+}
+
+/** Reverses block-start escapes (leaving `\*` and `\`` for `readEmphasis`). */
+function unescapeBlockStart(line: string): string {
+  if (/^\\(#{1,6} |>(?: |$)|[-+] )/.test(line)) return line.slice(1);
+
+  if (/^\d+\\\. /.test(line)) return line.replace(/^(\d+)\\\. /, '$1. ');
+
+  return line;
+}
+
+/** Chooses a backtick fence longer than any backtick run inside `lines`, at least 3. */
+function codeFenceFor(lines: readonly string[]): string {
+  let longest = 2;
+
+  for (const line of lines) {
+    let run = 0;
+
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '`') {
+        run += 1;
+
+        if (run > longest) longest = run;
+      } else {
+        run = 0;
+      }
+    }
+  }
+
+  return '`'.repeat(longest + 1);
+}
+
+interface SerializeBlockOptions extends LineOptions {
+  /** Drops blocks that become empty (used by plainText) and collapses consecutive blank lines. */
+  dropEmpty?: boolean;
+}
+
+function serializeBlocks(blocks: readonly Block[], options: SerializeBlockOptions = {}): string[] {
+  const { withoutGhost = false, headingMarker = true, markdown = false, dropEmpty = false } = options;
+  const lines: string[] = [];
+  let olCounter = 0;
+  let codeRun: string[] = [];
+
+  const flushCode = () => {
+    if (codeRun.length === 0) return;
+
+    if (dropEmpty && codeRun.every((line) => line === '')) {
+      codeRun = [];
+
+      return;
+    }
+
+    if (markdown) {
+      const fence = codeFenceFor(codeRun);
+      lines.push(fence, ...codeRun, fence);
+    } else {
+      lines.push(...codeRun);
+    }
+
+    codeRun = [];
+  };
+
+  for (const block of blocks) {
+    if (block.kind === 'code') {
+      olCounter = 0;
+      const raw = blockText(block, { withoutGhost });
+
+      if (dropEmpty && block.runs.length > 0 && raw === '') continue;
+      codeRun.push(raw);
+      continue;
+    }
+
+    flushCode();
+
+    if (block.kind !== 'ol') olCounter = 0;
+
+    if (block.kind === 'blank') {
+      if (dropEmpty && lines[lines.length - 1] === '') continue;
+      lines.push('');
+      continue;
+    }
+
+    const pieces = blockPieces(block, { withoutGhost });
+    const raw = pieces.map((piece) => piece.text).join('');
+
+    if (dropEmpty && raw === '') continue;
+    const text = markdown ? writeEmphasis(pieces) : raw;
+
+    if (block.kind === 'h') {
+      const marker = headingMarker !== false ? `${'#'.repeat(block.level!)} ` : '';
+      lines.push(marker + text);
+    } else if (block.kind === 'quote') {
+      lines.push((markdown ? '> ' : '') + text);
+    } else if (block.kind === 'ul') {
+      lines.push((markdown ? '- ' : '') + text);
+    } else if (block.kind === 'ol') {
+      olCounter += 1;
+      lines.push((markdown ? `${olCounter}. ` : '') + text);
+    } else {
+      lines.push(markdown ? escapeBlockStart(text) : text);
+    }
+  }
+
+  flushCode();
+
+  return lines;
 }
 
 /**
- * One line per block, with nothing trimmed. `marks: false` gives the text as 1.2.3 and
- * earlier wrote it: no `*` for bold or italic, and no `\*` for an asterisk.
+ * Blocks serialized as Markdown, with nothing trimmed. `marks: false` gives the text as
+ * 1.2.3 and earlier wrote it: no `*` or `` ` `` for inline marks, and no escapes.
  */
 export function blocksToMarkdown(blocks: readonly Block[], options: { marks?: boolean } = {}): string {
   const { marks = true } = options;
 
-  return blocks.map((block) => blockToLine(block, { markdown: marks })).join('\n');
+  return serializeBlocks(blocks, { markdown: marks }).join('\n');
 }
 
 const toRuns = (text: string): Run[] => readEmphasis(text).map((run) => makeRun(run.text, undefined, false, run));
 
 export function markdownToBlocks(markdown: string): Block[] {
-  return markdown.split('\n').map((line): Block => {
-    if (line === '') return { kind: 'blank', runs: [] };
+  const lines = markdown.split('\n');
+  const blocks: Block[] = [];
+  let fenceLen = 0;
+  let fenceLines = 0;
+
+  for (const line of lines) {
+    if (fenceLen > 0) {
+      const close = /^(`{3,})\s*$/.exec(line);
+
+      if (close && close[1].length >= fenceLen) {
+        if (fenceLines === 0) blocks.push({ kind: 'code', runs: [] });
+        fenceLen = 0;
+        fenceLines = 0;
+        continue;
+      }
+
+      blocks.push({ kind: 'code', runs: line ? [{ text: line }] : [] });
+      fenceLines += 1;
+      continue;
+    }
+
+    const openFence = /^(`{3,})[^`]*$/.exec(line);
+
+    if (openFence) {
+      fenceLen = openFence[1].length;
+      fenceLines = 0;
+      continue;
+    }
+
+    if (line === '') {
+      blocks.push({ kind: 'blank', runs: [] });
+      continue;
+    }
+
     const heading = /^(#{1,6}) (.*)$/.exec(line);
 
-    if (heading) return { kind: 'h', level: heading[1].length, runs: toRuns(heading[2]) };
+    if (heading) {
+      blocks.push({ kind: 'h', level: heading[1].length, runs: toRuns(heading[2]) });
+      continue;
+    }
 
-    return { kind: 'p', runs: toRuns(line) };
-  });
+    const quote = /^> ?(.*)$/.exec(line);
+
+    if (quote) {
+      blocks.push({ kind: 'quote', runs: toRuns(quote[1]) });
+      continue;
+    }
+
+    const ul = /^[-*+] (.*)$/.exec(line);
+
+    if (ul) {
+      blocks.push({ kind: 'ul', runs: toRuns(ul[1]) });
+      continue;
+    }
+
+    const ol = /^\d+\. (.*)$/.exec(line);
+
+    if (ol) {
+      blocks.push({ kind: 'ol', runs: toRuns(ol[1]) });
+      continue;
+    }
+
+    blocks.push({ kind: 'p', runs: toRuns(unescapeBlockStart(line)) });
+  }
+
+  if (fenceLen > 0 && fenceLines === 0) blocks.push({ kind: 'code', runs: [] });
+
+  return blocks;
 }
 
 /** Whether two lists of blocks read the same: kinds, text, and bold and italic. */
@@ -543,8 +775,15 @@ function layout(
   // Blank lines at the top are written as they stand, as in the author's files. Those at
   // the end would be lost among the blank lines that keep the parts of the file apart.
   const framedBody = trimBlankEnd(exactBody);
-  // Bold, italic or an asterisk: the Markdown has to read back as the same text to stand alone.
-  const styled = blocks.some((b) => b.runs.some((r) => r.bold || r.italic || r.text.includes('*')));
+
+  // Rich blocks, inline marks, or Markdown syntax chars: verify Markdown reads back identically.
+  const styled = blocks.some(
+    (b) =>
+      (b.kind !== 'p' && b.kind !== 'blank') ||
+      b.runs.some((r) => r.bold || r.italic || r.code || /[*`\\]/.test(r.text)) ||
+      /^(#{1,6} |>|[-*+] |\d+\. |`{3})/.test(blockText(b)),
+  );
+
   const plain = !hasMarks && (overflow || styled ? sameReading(markdownToBlocks(overflow ? framedBody : exactBody), blocks) : true);
   // A plain file with no overflow keeps its lines exactly, blank edges included.
   const body = plain && !overflow ? exactBody : framedBody;
@@ -839,16 +1078,13 @@ export function parse(fileText: string): ParsedFile {
  */
 export function plainText(state: Pick<DocState, 'html'>, options: LineOptions = {}): string {
   const { withoutGhost = false, headingMarker = true, markdown = false } = options;
-  const lines: string[] = [];
 
-  for (const block of trimBlankBlocks(htmlToBlocks(state.html))) {
-    // Nothing left of it (all of it ghosted, or a heading never written): it goes, mark and all.
-    if (block.kind !== 'blank' && blockText(block, { withoutGhost }) === '') continue;
-    const line = blockToLine(block, { withoutGhost, headingMarker, markdown });
-
-    if (line === '' && lines[lines.length - 1] === '') continue;
-    lines.push(line);
-  }
+  const lines = serializeBlocks(trimBlankBlocks(htmlToBlocks(state.html)), {
+    withoutGhost,
+    headingMarker,
+    markdown,
+    dropEmpty: true,
+  });
 
   return trimBlankLines(lines.join('\n'));
 }

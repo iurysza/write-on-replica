@@ -26,7 +26,8 @@ t.equal((await t.call('test.close')).closes, true, 'emptied untitled closes with
 t.equal((await shell()).drafts.length, 0, 'emptied untitled draft is discarded');
 
 // 3. A non-empty untitled document closed on purpose stays in Drafts (closed=true).
-await t.type('# Closed Thought\nSaved even after closing.');
+window.writeOn.commands.run('heading.1');
+await t.type('Closed Thought\nSaved even after closing.');
 t.equal((await t.call('test.close')).closes, true, 'non-empty untitled closes with no prompt');
 t.equal((await asked()).length, 0, 'no dialog on close');
 {

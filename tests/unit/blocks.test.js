@@ -278,13 +278,18 @@ test('a paragraph group emptied of text is forgotten', () => {
   assert.deepEqual(result.groups, {});
 });
 
-test('typing "# " at the start of a paragraph makes it a heading', () => {
-  const result = normalizeBlocks([{ kind: 'p', runs: [{ text: '## Title' }] }, { kind: 'p', runs: [{ text: '#hashtag stays' }] }], {});
-  assert.deepEqual(result.blocks, [
-    { kind: 'h', level: 2, runs: [{ text: 'Title' }] },
-    { kind: 'p', runs: [{ text: '#hashtag stays' }] },
-  ]);
-  assert.deepEqual(normalizeBlocks([{ kind: 'p', runs: [{ text: '# ' }] }], {}).blocks, [{ kind: 'h', level: 1, runs: [] }]);
+test('typing "# ", "**word**", "*word*", "`word`", "> ", "- " stays literal plain prose', () => {
+  const raw = [
+    { kind: 'p', runs: [{ text: '# Title' }] },
+    { kind: 'p', runs: [{ text: '## Subtitle' }] },
+    { kind: 'p', runs: [{ text: '# ' }] },
+    { kind: 'p', runs: [{ text: '**bold** *italic* `code`' }] },
+    { kind: 'p', runs: [{ text: '> quote' }] },
+    { kind: 'p', runs: [{ text: '- bullet' }] },
+    { kind: 'p', runs: [{ text: '1. numbered' }] },
+  ];
+  const result = normalizeBlocks(raw, {});
+  assert.deepEqual(result.blocks, raw);
 });
 
 test('a heading can be empty while its title is being typed, and round-trips through the file', () => {
@@ -426,11 +431,11 @@ test('a group that is gone takes its mark with it from a block that was in order
   assert.deepEqual(after.groups, {});
 });
 
-test('a line that comes to start with a heading mark is promoted though its neighbors are left alone', () => {
+test('a line edited to start with "# " stays a plain paragraph and leaves neighbors settled', () => {
   const first = normalizeBlocks(B('<p>Title</p><p>Text.</p>'), {}).blocks;
   const typed = [{ kind: 'p', runs: [{ text: '# Title' }] }, first[1]];
   const after = normalizeBlocks(typed, {}).blocks;
-  assert.deepEqual(after[0], { kind: 'h', level: 1, runs: [{ text: 'Title' }] });
+  assert.deepEqual(after[0], { kind: 'p', runs: [{ text: '# Title' }] });
   assert.equal(after[1], first[1]);
 });
 
@@ -474,9 +479,9 @@ test('every place in a paragraph group is inside it', () => {
   assert.deepEqual(carryCaret({ block: 4, offset: 5 }, was, end, -40), { block: 4, offset: 5 });
 });
 
-// --- bold and italic ---------------------------------------------------------------------------
+// --- bold, italic and inline code --------------------------------------------------------------
 
-import { markPlan, setMark, typedEmphasis, atMarkedEdge, extractRuns, insertRuns } from '../../web/src/doc/blocks.ts';
+import { markPlan, setMark, toggleHeading, toggleBlockKind, atMarkedEdge, extractRuns, insertRuns } from '../../web/src/doc/blocks.ts';
 
 const P = (...runs) => ({ kind: 'p', runs: runs.map((r) => (typeof r === 'string' ? { text: r } : r)) });
 const caretAt = (block, offset) => ({ start: at(block, offset), end: at(block, offset), collapsed: true });
@@ -537,23 +542,30 @@ test('runs copied from one place and pasted in another keep their bold and itali
   assert.deepEqual(pasted.caret, at(1, 3));
 });
 
-test('typing **word** makes the word bold, and *word* makes it italic', () => {
-  const bold = typedEmphasis([P('say **hi**')], at(0, 10));
-  assert.deepEqual(bold.blocks[0].runs, [{ text: 'say ' }, { text: 'hi', bold: true }]);
-  assert.deepEqual(bold.caret, at(0, 6));
-  const italic = typedEmphasis([P('a *b* c')], at(0, 5));
-  assert.deepEqual(italic.blocks[0].runs, [{ text: 'a ' }, { text: 'b', italic: true }, { text: ' c' }]);
-  assert.deepEqual(italic.caret, at(0, 3));
-  const quoted = typedEmphasis([P('("*so*')], at(0, 6));
-  assert.equal(textOf(quoted.blocks[0]), '("so');
+test('inline code mark toggles on caret word and selection, and round-trips through extractRuns/insertRuns', () => {
+  const blocks = [P('run npm test')];
+  const plan = markPlan(blocks, caretAt(0, 5), 'code');
+  assert.deepEqual(plan, { start: at(0, 4), end: at(0, 7), on: true });
+  const coded = setMark(blocks, plan.start, plan.end, 'code', true);
+  assert.deepEqual(coded[0].runs, [{ text: 'run ' }, { text: 'npm', code: true }, { text: ' test' }]);
+  assert.deepEqual(markPlan(coded, caretAt(0, 5), 'code'), { start: at(0, 4), end: at(0, 7), on: false });
+  assert.equal(atMarkedEdge(coded[0], 4), true);
+  assert.equal(atMarkedEdge(coded[0], 7), true);
+  const copied = extractRuns(coded, at(0, 4), at(0, 7));
+  assert.deepEqual(copied, [[{ text: 'npm', code: true }]]);
+  const pasted = insertRuns([P('use ')], at(0, 4), copied);
+  assert.deepEqual(pasted.blocks[0].runs, [{ text: 'use ' }, { text: 'npm', code: true }]);
 });
 
-test('asterisks that are not a pair around words stay as they are', () => {
-  assert.equal(typedEmphasis([P('**hi*')], at(0, 5)), null);
-  assert.equal(typedEmphasis([P('5 * 3 *')], at(0, 7)), null);
-  assert.equal(typedEmphasis([P('snake*case*')], at(0, 11)), null);
-  assert.equal(typedEmphasis([P('a ** b')], at(0, 6)), null);
-  assert.equal(typedEmphasis([P('a *b* c')], at(0, 7)), null);
+test('toggleHeading and toggleBlockKind toggle block kinds cleanly across single and multi-block selections', () => {
+  const h1 = toggleHeading([P('Title')], caretAt(0, 2), 1);
+  assert.deepEqual(h1, [{ kind: 'h', level: 1, runs: [{ text: 'Title' }] }]);
+  assert.deepEqual(toggleHeading(h1, caretAt(0, 2), 2), [{ kind: 'h', level: 2, runs: [{ text: 'Title' }] }]);
+  assert.deepEqual(toggleHeading(h1, caretAt(0, 2), 1), [P('Title')]);
+
+  const ul = toggleBlockKind([P('One'), { kind: 'blank', runs: [] }, P('Two')], { start: at(0, 0), end: at(2, 3) }, 'ul');
+  assert.deepEqual(ul, [{ kind: 'ul', runs: [{ text: 'One' }] }, { kind: 'blank', runs: [] }, { kind: 'ul', runs: [{ text: 'Two' }] }]);
+  assert.deepEqual(toggleBlockKind(ul, { start: at(0, 0), end: at(2, 3) }, 'ul'), [P('One'), { kind: 'blank', runs: [] }, P('Two')]);
 });
 
 test('spaces do not count when bold decides whether all of a selection is bold', () => {

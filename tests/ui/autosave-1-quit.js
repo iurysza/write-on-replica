@@ -12,7 +12,8 @@ const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
 
 // 1. Untitled document auto-saves after debounce with no prompt and clears the edited dot.
 editor.focus();
-await t.type('# First draft\nAutosaved quietly.');
+window.writeOn.commands.run('heading.1');
+await t.type('First draft\nAutosaved quietly.');
 await t.until(async () => {
   const s = await shell();
   return s.drafts.length === 1 && !s.dirty && !s.edited;

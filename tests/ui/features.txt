@@ -4,7 +4,7 @@
 # Scenarios run in the order given here. ai-live asks a real service and is never run by
 # verify.sh; it is listed so that it is not taken for one that was forgotten.
 harness: smoke verify-harness
-typing: typing caret paste drag emphasis tab-text
+typing: typing caret paste drag emphasis rich-format tab-text
 alternatives: marks cycle panel panel-escape pointed explode group-edits tab-cycle marks-default marks-left-off
 ai: ai-alts ai-paragraph-alts ai-gateway ai-anthropic ai-guard ai-panel-machines
 ghost: ghost

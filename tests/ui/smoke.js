@@ -61,6 +61,7 @@ const heading = paragraphs.find((p) => p.dataset.h);
 const body = paragraphs.find((p) => !p.dataset.h && p.textContent.length > 120);
 t.assert(heading && body, 'the sample shows a heading and a long paragraph');
 t.equal(getComputedStyle(heading).fontWeight, '700', 'heading weight');
+t.equal(getComputedStyle(heading).fontSize, '30px', 'h1 size (1.5em of 20px)');
 t.assert(!heading.textContent.startsWith('#'), 'the heading marker is hidden');
 
 // Character advance: forty characters of running text.
@@ -83,13 +84,13 @@ const page = document.getElementById('page').getBoundingClientRect();
 t.near(page.width, 780, 0.01, 'column width');
 t.near(page.left, 384, 0.5, 'column left edge');
 
-// First text baseline (the heading sits one blank line below the 18vh top padding).
+// First text baseline (the 1.5em heading sits one blank line below the 18vh top padding).
 const probe = document.createElement('span');
 probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
 heading.insertBefore(probe, heading.firstChild);
 const baseline = probe.getBoundingClientRect().top;
 probe.remove();
-t.near(baseline, 237.55, 0.3, 'first text baseline');
+t.near(baseline, 243.52, 0.3, 'first text baseline');
 
 t.equal(getComputedStyle(document.body).backgroundColor, 'rgb(5, 10, 28)', 'page color');
 t.equal(getComputedStyle(editor).color, 'rgb(245, 209, 192)', 'text color');

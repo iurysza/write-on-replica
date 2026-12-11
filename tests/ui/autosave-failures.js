@@ -15,7 +15,8 @@ const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
 const base64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
 editor.focus();
-await t.type('# Safe File\nOriginal line.');
+window.writeOn.commands.run('heading.1');
+await t.type('Safe File\nOriginal line.');
 await t.call('test.dialogs', { answers: [{ save: 'target.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => (await shell()).file === 'target.md', 2500, 'target.md to be saved');

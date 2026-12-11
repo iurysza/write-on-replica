@@ -291,6 +291,7 @@ body:not(.is-alternates) #decor {
   overflow-wrap: break-word;
   caret-color: var(--text);
   cursor: text;
+  counter-reset: list-ol;
   -webkit-user-select: text;
   user-select: text;
 }
@@ -300,8 +301,134 @@ body:not(.is-alternates) #decor {
   min-height: var(--line);
 }
 
+#editor p:not([data-list="ol"]) {
+  counter-reset: list-ol;
+}
+
+/* Headings: crisp typographic hierarchy without raw Markdown glyphs. */
 #editor p[data-h] {
   font-weight: 700;
+  color: var(--heading-color);
+  letter-spacing: -0.02em;
+}
+#editor p[data-h="1"] {
+  font-size: 1.5em;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
+}
+#editor p[data-h="2"] {
+  font-size: 1.25em;
+  line-height: 1.38;
+  letter-spacing: -0.02em;
+}
+#editor p[data-h="3"] {
+  font-size: 1.1em;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+}
+#editor p[data-h="4"],
+#editor p[data-h="5"],
+#editor p[data-h="6"] {
+  font-size: 1.02em;
+  line-height: 1.55;
+}
+
+/* Inline code chip: subtle tint and hairline edge, scaling cleanly inside headings, quotes and lists. */
+#editor code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 5px;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 1px var(--code-edge);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Code blocks: adjacent <p data-code> lines merge seamlessly into one rounded tinted block. */
+#editor p[data-code] {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  line-height: 1.65;
+  min-height: calc(var(--line) * 0.82);
+  padding: 2px 18px;
+  background: var(--code-block-bg);
+  border-left: 1px solid var(--code-block-edge);
+  border-right: 1px solid var(--code-block-edge);
+  border-radius: 0;
+}
+#editor p[data-code]:first-child,
+#editor p:not([data-code]) + p[data-code] {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--code-block-edge);
+  border-top-left-radius: 9px;
+  border-top-right-radius: 9px;
+}
+#editor p[data-code]:not(:has(+ p[data-code])) {
+  margin-bottom: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--code-block-edge);
+  border-bottom-left-radius: 9px;
+  border-bottom-right-radius: 9px;
+}
+#editor p[data-code] code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 1em;
+}
+
+/* Blockquotes: continuous left accent rail with softened prose tint. */
+#editor p[data-quote] {
+  position: relative;
+  padding: 2px 14px 2px 20px;
+  color: var(--quote-text);
+  border-left: 2.5px solid var(--quote-rail);
+  background: var(--quote-bg);
+}
+#editor p[data-quote]:first-child,
+#editor p:not([data-quote]) + p[data-quote] {
+  padding-top: 6px;
+  border-top-right-radius: 6px;
+}
+#editor p[data-quote]:not(:has(+ p[data-quote])) {
+  padding-bottom: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+/* Bulleted and numbered lists: hanging indent via CSS ::before with zero characters in text nodes. */
+#editor p[data-list="ul"] {
+  position: relative;
+  padding-left: 1.55em;
+}
+#editor p[data-list="ul"]::before {
+  content: "•";
+  position: absolute;
+  left: 0.42em;
+  color: var(--list-marker);
+  font-weight: 600;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#editor p[data-list="ol"] {
+  position: relative;
+  padding-left: 1.95em;
+  counter-increment: list-ol;
+}
+#editor p[data-list="ol"]::before {
+  content: counter(list-ol) ".";
+  position: absolute;
+  left: 0;
+  width: 1.55em;
+  text-align: right;
+  color: var(--list-marker);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Ghosted text: still there, still readable, easy to ignore. A selection over it is dimmed

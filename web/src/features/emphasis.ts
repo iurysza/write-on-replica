@@ -1,13 +1,13 @@
-// Bold and italic: Ctrl+B and Ctrl+I, and Format ▸ Bold and Italic. Each acts on the
-// selection, or on the word at the caret, and takes the mark off when all of it has it.
-// Typing "**words**" or "*words*" is in editor.ts.
+// Inline formatting: Bold (Cmd+B / Ctrl+B), Italic (Cmd+I / Ctrl+I) and Inline Code (Cmd+E).
+// Each acts on the selection, or on the word at the caret, and takes the mark off when all of
+// it has the mark already.
 
 import { markPlan, setMark } from '../doc/blocks.ts';
 import type { EmphasisMark } from '../doc/blocks.ts';
 import type { Commands } from '../commands.ts';
 import type { Editor } from '../editor/editor.ts';
 
-const MARKS: readonly EmphasisMark[] = ['bold', 'italic'];
+const MARKS: readonly EmphasisMark[] = ['bold', 'italic', 'code'];
 
 export function initEmphasis({ editor, commands }: { editor: Editor; commands: Commands }): void {
   for (const mark of MARKS) {

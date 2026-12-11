@@ -14,7 +14,8 @@ const base64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(te
 const inWindow = (index, js) => t.call('test.window', { index, action: 'eval', js });
 
 editor.focus();
-await t.type('# Target\nBase.');
+window.writeOn.commands.run('heading.1');
+await t.type('Target\nBase.');
 await t.call('test.dialogs', { answers: [{ save: 'target.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => !(await shell()).dirty && (await shell()).file === 'target.md', 2500, 'target.md to be saved');

@@ -15,6 +15,7 @@ import { createPalette } from './features/palette.ts';
 import { initAIAlternatives } from './features/ai-alternatives.ts';
 import { initGhost } from './features/ghost.ts';
 import { initEmphasis } from './features/emphasis.ts';
+import { initFormat } from './features/format.ts';
 import { createOverflow } from './features/overflow.ts';
 import { createReview } from './features/review.ts';
 import { createSourceView } from './features/sourceview.ts';
@@ -127,6 +128,8 @@ initTab({ editor, ui, keys, commands, alternatives });
 initGhost({ editor, commands });
 
 initEmphasis({ editor, commands });
+
+initFormat({ editor, commands });
 
 const overflow = createOverflow({ editor, ui, commands });
 const review = createReview({ editor, ui, decor, commands, native });

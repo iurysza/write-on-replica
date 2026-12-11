@@ -17,7 +17,8 @@ t.equal(document.getElementById('wordcount').textContent, '0 words 0 chars', 'wi
 // Typing can start at once, and the first thing typed makes it a document with something to save.
 ui.set({ read: false });
 editor.focus();
-await t.type('# Notes');
+await t.key('1', { meta: true, alt: true });
+await t.type('Notes');
 await t.key('Enter');
 await t.type('First line.');
 t.equal(editor.getState().html, '<p># Notes</p><p>First line.</p>', 'what is typed is the document');

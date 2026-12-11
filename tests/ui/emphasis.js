@@ -34,7 +34,24 @@ tidy('after the shortcuts');
 // --- the Format menu, and Command+B --------------------------------------------------------------
 
 t.equal(titles(await menu()), ['Write On', 'File', 'Edit', 'Format', 'View', 'Tools', 'Window', 'Help'], 'Format comes after Edit');
-t.equal(titles(await menu('Format')), ['Bold ⌘B', 'Italic ⌘I'], 'with Bold and Italic');
+t.equal(
+  titles(await menu('Format')),
+  [
+    'Bold ⌘B',
+    'Italic ⌘I',
+    'Inline Code ⌘E',
+    '-',
+    'Heading 1 ⌥⌘1',
+    'Heading 2 ⌥⌘2',
+    'Heading 3 ⌥⌘3',
+    '-',
+    'Code Block ⌥⌘C',
+    'Blockquote ⌥⌘B',
+    'Bulleted List ⌥⌘U',
+    'Numbered List ⌥⌘O',
+  ],
+  'Format lists all inline and block formatting commands',
+);
 editor.select({ block: 0, offset: 10 }, { block: 0, offset: 14 });
 await t.settle();
 await pick('Format', 'Bold');
@@ -43,26 +60,24 @@ await t.key('b', { meta: true });
 t.equal(html(), '<p>One <em>plain</em> word here.</p>', 'Command+B takes it off again, once');
 await t.key('i', { meta: true });
 t.equal(html(), '<p>One <em>plain</em> <em>word</em> here.</p>', 'Command+I makes it italic');
+await t.key('e', { meta: true });
+t.equal(html(), '<p>One <em>plain</em> <em><code>word</code></em> here.</p>', 'Command+E adds inline code');
+await t.key('e', { meta: true });
+t.equal(html(), '<p>One <em>plain</em> <em>word</em> here.</p>', 'Command+E again removes inline code');
 
-// --- typing Markdown ----------------------------------------------------------------------------------
+// --- typing Markdown stays literal plain prose -------------------------------------------------------
 
 load('<p><br></p>');
 editor.select({ block: 0, offset: 0 });
-await t.type('say **hi**');
-t.equal(html(), '<p>say <strong>hi</strong></p>', 'typing **hi** makes "hi" bold, asterisks gone');
-t.equal(editor.selection()?.start, { block: 0, offset: 6 }, 'with the caret after it');
-await t.type(' there');
-t.equal(html(), '<p>say <strong>hi</strong> there</p>', 'what comes after is plain');
-await t.type(' *so* 5 * 3 *');
-t.equal(html(), '<p>say <strong>hi</strong> there <em>so</em> 5 * 3 *</p>', '*so* is italic, and asterisks between spaces stay');
-tidy('after typing');
-await t.key('z', { meta: true });
-t.equal(editor.getState().html.startsWith('<p>say <strong>hi</strong> there'), true, 'undo works through it');
+await t.type('say **hi** *so* `code`');
+t.equal(html(), '<p>say **hi** *so* `code`</p>', 'typing **hi**, *so*, and `code` stays literal plain text');
+t.equal(editor.blocks[0].runs, [{ text: 'say **hi** *so* `code`' }], 'no auto-emphasis or auto-code runs created');
+tidy('after typing literal markdown');
 load('<p><br></p>');
 editor.select({ block: 0, offset: 0 });
-await t.type('a **b**');
-await t.key('z', { meta: true });
-t.equal(html(), '<p>a **b**</p>', 'one undo takes back the change to bold, and leaves what was typed');
+await t.type('# Not a heading');
+t.equal(editor.blocks[0], { kind: 'p', runs: [{ text: '# Not a heading' }] }, 'typing # stays a plain paragraph');
+t.equal(html(), '<p data-plain># Not a heading</p>', 'preserved cleanly as plain HTML');
 
 // --- copy and paste -------------------------------------------------------------------------------------
 

@@ -127,6 +127,16 @@
   /* What a menu cannot do just now, and its keys. */
   --off-text: rgba(var(--text-rgb), 0.3);
   --off-keys: rgba(var(--text-rgb), 0.18);
+  /* Rich formatting surfaces and accents (derived from theme variables; work on all 12 themes and translucent windows). */
+  --heading-color: color-mix(in srgb, var(--text) 82%, var(--accent) 18%);
+  --code-bg: rgba(var(--text-rgb), 0.065);
+  --code-edge: rgba(var(--text-rgb), 0.11);
+  --code-block-bg: rgba(var(--text-rgb), 0.045);
+  --code-block-edge: rgba(var(--text-rgb), 0.1);
+  --quote-rail: rgba(var(--accent-rgb), 0.52);
+  --quote-bg: rgba(var(--accent-rgb), 0.035);
+  --quote-text: rgba(var(--text-rgb), 0.8);
+  --list-marker: rgba(var(--accent-rgb), 0.72);
   /* The block of Vim's normal mode. */
   --block-caret: rgba(var(--accent-rgb), 0.32);
   /* Under a menu or a card, and under the smaller things. */

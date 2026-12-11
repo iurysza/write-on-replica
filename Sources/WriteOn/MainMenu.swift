@@ -130,11 +130,21 @@ struct MainMenu {
         return menu
     }
 
-    /// Bold and italic have the usual Command keys here, and Control keys in the page.
+    /// Formatting commands: inline marks, headings, and structured blocks.
     private func formatMenu() -> NSMenu {
         let menu = NSMenu(title: "Format")
         menu.addItem(command("Bold", "bold", "b", [.command]))
         menu.addItem(command("Italic", "italic", "i", [.command]))
+        menu.addItem(command("Inline Code", "code", "e", [.command]))
+        menu.addItem(.separator())
+        menu.addItem(command("Heading 1", "heading.1", "1", [.command, .option]))
+        menu.addItem(command("Heading 2", "heading.2", "2", [.command, .option]))
+        menu.addItem(command("Heading 3", "heading.3", "3", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(command("Code Block", "codeblock", "c", [.command, .option]))
+        menu.addItem(command("Blockquote", "quote", "b", [.command, .option]))
+        menu.addItem(command("Bulleted List", "list.bullet", "u", [.command, .option]))
+        menu.addItem(command("Numbered List", "list.number", "o", [.command, .option]))
         return menu
     }
 

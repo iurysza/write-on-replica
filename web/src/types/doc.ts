@@ -20,13 +20,14 @@ export interface Selection {
 }
 
 /** The marks a run can carry besides its group: each is either true or absent. */
-export type MarkFlag = 'ghost' | 'bold' | 'italic';
+export type MarkFlag = 'ghost' | 'bold' | 'italic' | 'code';
 
 export interface Marks {
   vid?: string;
   ghost?: boolean;
   bold?: boolean;
   italic?: boolean;
+  code?: boolean;
 }
 
 /** A piece of a block's text with the same marks throughout. */
@@ -34,7 +35,9 @@ export interface Run extends Marks {
   text: string;
 }
 
-export type BlockKind = 'p' | 'h' | 'blank';
+export type RichBlockKind = 'code' | 'quote' | 'ul' | 'ol';
+
+export type BlockKind = 'p' | 'h' | RichBlockKind | 'blank';
 
 /** One line of the document. `level` is set on headings, `vid` on a paragraph group. */
 export interface Block {
