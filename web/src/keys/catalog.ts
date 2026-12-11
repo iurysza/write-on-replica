@@ -85,6 +85,8 @@ const VIM_META: VimMetas = {
   'vim.lineEnd': { label: 'End of line', group: 'Motions' },
   'vim.top': { label: 'Top of document', group: 'Motions' },
   'vim.bottom': { label: 'Bottom of document', group: 'Motions' },
+  'vim.pageDown': { label: 'Half page down', group: 'Motions' },
+  'vim.pageUp': { label: 'Half page up', group: 'Motions' },
   'vim.insert': { label: 'Insert before caret', group: 'Insert' },
   'vim.append': { label: 'Insert after caret', group: 'Insert' },
   'vim.insertLineStart': { label: 'Insert at start of line', group: 'Insert' },

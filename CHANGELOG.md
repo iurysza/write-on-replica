@@ -6,6 +6,9 @@ release that brings it.
 
 ## Unreleased
 
+- Bound `Ctrl+D` and `Ctrl+U` in **Vim Normal and Visual modes** to half-page scroll down and up
+  (keeping `Ctrl+U` available for **Markdown Source** in Insert mode, when Vim is off, or to close
+  the Source view).
 - Improved **Alternatives** side-pane keyboard ergonomics:
   - Pressing the **Alternatives** shortcut (`Ctrl+Shift+A`) again while the side pane is open now toggles it closed.
   - Generating **AI Alternatives** (`Ctrl+Shift+G`) no longer auto-closes the side pane when suggestions finish streaming in Vim Normal or Visual mode.

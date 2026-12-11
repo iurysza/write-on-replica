@@ -170,3 +170,64 @@ t.equal(keys.mode, 'normal', 'back in normal mode');
   t.equal(pos(), { block: 0, offset: 2 }, 'rebound key f moves forward a word');
   await writeKeys(null);
 }
+
+// --- Ctrl+D / Ctrl+U half-page down and up in Normal and Visual modes ----------------------------
+
+{
+  const lines = Array.from({ length: 80 }, (_, i) => `<p>Line ${String(i + 1).padStart(2, '0')} of a long document for half-page scrolling in Vim mode.</p>`).join('');
+  editor.setState({ html: lines, groups: {}, overflow: '' });
+  await t.settle();
+  const scroller = document.getElementById('scroll');
+  scroller.scrollTop = 0;
+  editor.focus();
+  editor.select({ block: 0, offset: 0 });
+  await t.settle();
+  t.equal([keys.mode, pos().block, scroller.scrollTop], ['normal', 0, 0], 'starts at top in normal mode');
+
+  await t.key('d', { ctrl: true });
+  await t.settle();
+  const afterDownBlock = pos().block;
+  const afterDownScroll = scroller.scrollTop;
+  t.assert(afterDownBlock >= 8, `Ctrl+D moves cursor down by roughly half a page (block ${afterDownBlock})`);
+  t.assert(afterDownScroll > 100, `Ctrl+D scrolls the viewport down (scrollTop ${afterDownScroll})`);
+  t.equal(ui.get('source'), false, 'Ctrl+D does not open any overlay');
+
+  await t.key('d', { ctrl: true });
+  await t.settle();
+  t.assert(pos().block > afterDownBlock, 'second Ctrl+D moves further down');
+  t.assert(scroller.scrollTop > afterDownScroll, 'second Ctrl+D scrolls further down');
+
+  const midBlock = pos().block;
+  await t.key('u', { ctrl: true });
+  await t.settle();
+  t.equal(ui.get('source'), false, 'Ctrl+U in Vim normal mode scrolls up instead of opening Markdown Source');
+  t.assert(pos().block < midBlock, `Ctrl+U moves cursor back up (${pos().block} < ${midBlock})`);
+
+  await t.key('u', { ctrl: true });
+  await t.key('u', { ctrl: true });
+  await t.settle();
+  t.equal(pos().block, 0, 'repeated Ctrl+U clamps cleanly at the top');
+
+  // Visual mode: Ctrl+D extends selection downward, Ctrl+U contracts back up.
+  await t.key('v');
+  t.equal(keys.mode, 'visual', 'entered visual mode');
+  await t.key('d', { ctrl: true });
+  await t.settle();
+  const selDown = editor.selection();
+  t.equal(keys.mode, 'visual', 'stays in visual mode after Ctrl+D');
+  t.assert(selDown.end.block >= 8, `Ctrl+D in visual mode extends selection down (end block ${selDown.end.block})`);
+  await t.key('u', { ctrl: true });
+  await t.settle();
+  t.equal(keys.mode, 'visual', 'stays in visual mode after Ctrl+U');
+  t.assert(editor.selection().end.block < selDown.end.block, 'Ctrl+U in visual mode moves visual cursor back up');
+  await t.key('Escape');
+  t.equal(keys.mode, 'normal', 'Escape returns to normal mode');
+
+  // Insert mode: Ctrl+U still opens Markdown Source.
+  await t.key('i');
+  t.equal(keys.mode, 'insert', 'entered insert mode');
+  await t.key('u', { ctrl: true });
+  await t.until(() => ui.get('source'), 1500, 'Ctrl+U in insert mode still opens Markdown Source');
+  await t.key('Escape');
+  await t.until(() => !ui.get('source'), 1500, 'Escape closes Markdown Source');
+}

@@ -592,6 +592,41 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     paintIndicator();
   }
 
+  function runPage(direction: 'down' | 'up'): void {
+    if (cancelIfPendingOp()) return;
+
+    const n = consumeCount() ?? 1;
+    const viewHeight = scroller.clientHeight || window.innerHeight || 600;
+    const lineHeight = parseFloat(getComputedStyle(editor.root).lineHeight) || 32;
+    const halfPx = Math.max(lineHeight, Math.round(viewHeight * 0.5)) * n;
+    const lines = Math.max(1, Math.round(halfPx / lineHeight));
+    const pos = currentPos();
+    const visual = visualState();
+
+    const moved = applyVisualVerticalMotion(
+      editor.blocks,
+      pos,
+      direction,
+      lines,
+      goalX ?? (goalCol === Infinity ? Infinity : null),
+      measureBlockLines,
+    );
+
+    goalX = moved.goalX;
+    scroller.scrollTop += direction === 'down' ? halfPx : -halfPx;
+
+    if (visual) {
+      apply({ type: 'updateVisualCursor', cursor: moved.pos });
+      paintVisual();
+      paintIndicator();
+
+      return;
+    }
+
+    moveTo(moved.pos, { resetGoal: false });
+    paintIndicator();
+  }
+
   function runOperator(op: VimOperatorKey): void {
     const visual = visualState();
 
@@ -704,6 +739,9 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
   const modalCmd = (name: string, run: () => void): void => commands.register(name, run, { enabled: modalReady });
 
   for (const [name, motion] of MOTION_COMMANDS) modalCmd(name, () => runMotion(motion));
+
+  modalCmd('vim.pageDown', () => runPage('down'));
+  modalCmd('vim.pageUp', () => runPage('up'));
 
   modalCmd('vim.delete', () => runOperator('d'));
   modalCmd('vim.change', () => runOperator('c'));
@@ -869,6 +907,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     'vim.cancel': ['Escape'],
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
+    'vim.pageDown': ['Ctrl+D'],
+    'vim.pageUp': ['Ctrl+U'],
     'alternatives.next': ['Tab'],
     'alternatives.previous': ['Shift+Tab'],
   });
@@ -880,6 +920,8 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     'vim.visual': ['v'],
     'vim.visualLine': ['V'],
     'vim.visualExit': ['Escape'],
+    'vim.pageDown': ['Ctrl+D'],
+    'vim.pageUp': ['Ctrl+U'],
     'alternatives.next': ['Tab'],
     'alternatives.previous': ['Shift+Tab'],
   });
