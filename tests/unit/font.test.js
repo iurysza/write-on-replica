@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { USUAL, FONTS, nameFrom, familyOf, stackOf } from '../../web/src/font.js';
+import { USUAL, FONTS, nameFrom, familyOf, stackOf } from '../../web/src/font.ts';
 
 test('the usual font is the one the app comes with, and heads the short list', () => {
   assert.equal(USUAL, 'IBM Plex Mono');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isBlockwiseSelection, blockwiseSpan, mergeLineRects } from '../../web/src/editor/selection-paint.js';
+import { isBlockwiseSelection, blockwiseSpan, mergeLineRects } from '../../web/src/editor/selection-paint.ts';
 
 const block = (text) => (text ? { kind: 'p', runs: [{ text }] } : { kind: 'blank', runs: [] });
 

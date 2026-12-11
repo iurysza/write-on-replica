@@ -2,6 +2,8 @@
 // short tour: one group of each scope, an a/an pair, an AI-marked variant, a ghost run
 // and some overflow.
 
+import type { DocState } from './types/doc.ts';
+
 const GHOST_A =
   'Not sure a line belongs? Select it and ghost it. It stays where it is, dimmed, until you revive it or cut it. Anything you want nearby but not in the piece goes in Overflow.';
 const GHOST_B =
@@ -32,9 +34,9 @@ const OVERFLOW = [
 ].join('\n\n');
 
 /** A new document: one empty line. */
-export const blankState = () => ({ html: '<p><br></p>', groups: {}, overflow: '' });
+export const blankState = (): DocState => ({ html: '<p><br></p>', groups: {}, overflow: '' });
 
-export function sampleState() {
+export function sampleState(): DocState {
   return {
     html: BLOCKS.join(''),
     groups: {

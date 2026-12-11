@@ -1,15 +1,16 @@
 // Blocks to DOM and back. In the page a block is a <p>: headings carry data-h (their "# "
 // marker is not shown), paragraph groups carry data-vid, and runs are text with
-// <span data-vid> and <span data-ghost> around them, nested as format.js writes them, and
+// <span data-vid> and <span data-ghost> around them, nested as format.ts writes them, and
 // <strong> and <em> for bold and italic.
 
 import { runsToHtml } from '../doc/format.ts';
 import { isId } from '../doc/ids.ts';
+import type { Block, Run } from '../types/doc.ts';
 
-const keyCache = new WeakMap();
+const keyCache = new WeakMap<Block, string>();
 
 /** A string that is equal for two blocks exactly when they render the same. */
-export function blockKey(block) {
+export function blockKey(block: Block): string {
   // Blocks are never modified once made, so the key can be remembered per object.
   let key = keyCache.get(block);
   if (key === undefined) {
@@ -19,7 +20,7 @@ export function blockKey(block) {
   return key;
 }
 
-export function updateBlockElement(p, block) {
+export function updateBlockElement(p: HTMLElement, block: Block): void {
   if (block.kind === 'h') p.dataset.h = String(block.level);
   else delete p.dataset.h;
   if (block.vid) p.dataset.vid = block.vid;
@@ -28,7 +29,7 @@ export function updateBlockElement(p, block) {
   p.innerHTML = block.runs.length ? runsToHtml(block.runs) : '<br>';
 }
 
-export function createBlockElement(block) {
+export function createBlockElement(block: Block): HTMLParagraphElement {
   const p = document.createElement('p');
   updateBlockElement(p, block);
   return p;
@@ -36,15 +37,15 @@ export function createBlockElement(block) {
 
 // Spans the Lab adds while a proposal is showing. They are not part of the document.
 const TRANSIENT = ['trim', 'mark'];
-const isTransient = (el) => TRANSIENT.some((name) => name in el.dataset);
+const isTransient = (el: HTMLElement): boolean => TRANSIENT.some((name) => name in el.dataset);
 
 /** Reads a block back from its element, whatever the browser has done inside it. */
-export function readBlock(p) {
-  const runs = [];
+export function readBlock(p: HTMLElement): Block {
+  const runs: Run[] = [];
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.data) continue;
-    let vid;
+    if (!(node instanceof Text) || !node.data) continue;
+    let vid: string | undefined;
     let ghost = false;
     let bold = false;
     let italic = false;
@@ -57,7 +58,7 @@ export function readBlock(p) {
     const last = runs[runs.length - 1];
     if (last && last.vid === vid && Boolean(last.ghost) === ghost && Boolean(last.bold) === bold && Boolean(last.italic) === italic) last.text += node.data;
     else {
-      const run = { text: node.data };
+      const run: Run = { text: node.data };
       if (vid) run.vid = vid;
       if (ghost) run.ghost = true;
       if (bold) run.bold = true;
@@ -66,10 +67,11 @@ export function readBlock(p) {
     }
   }
   const level = Number(p.dataset?.h);
-  let block;
+  let block: Block;
   if (level >= 1 && level <= 6) block = { kind: 'h', level, runs };
   else block = runs.length ? { kind: 'p', runs } : { kind: 'blank', runs: [] };
-  if (isId(p.dataset?.vid) && runs.length) block.vid = p.dataset.vid;
+  const blockVid = p.dataset?.vid;
+  if (isId(blockVid) && runs.length) block.vid = blockVid;
   return block;
 }
 
@@ -78,17 +80,19 @@ export function readBlock(p) {
  * span, <strong> and <em>, and a lone <br> when empty. Browsers leave other things behind after some edits
  * (empty spans, style attributes, stray <br>s); such a block is rendered again.
  */
-export function isTidy(p) {
+const isText = (node: Node | null | undefined): node is Text => node?.nodeType === Node.TEXT_NODE;
+
+export function isTidy(p: HTMLElement): boolean {
   if (p.tagName !== 'P') return false;
   let hasText = false;
   let breaks = 0;
-  const check = (parent) => {
+  const check = (parent: Element): boolean => {
     for (const node of parent.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) {
+      if (isText(node)) {
         if (node.data) hasText = true;
         continue;
       }
-      if (node.nodeType !== Node.ELEMENT_NODE) return false;
+      if (!(node instanceof HTMLElement)) return false;
       if (node.tagName === 'BR') {
         breaks += 1;
         if (parent !== p) return false;
@@ -97,7 +101,8 @@ export function isTidy(p) {
       if (node.tagName === 'STRONG' || node.tagName === 'EM') {
         // As rendering writes them: <strong> holds text or one <em>, and <em> holds text.
         const inner = [...node.childNodes];
-        const shaped = node.tagName === 'EM' ? inner.every((n) => n.nodeType === Node.TEXT_NODE) : inner.length === 1 && (inner[0].nodeType === Node.TEXT_NODE || (inner[0].tagName === 'EM' && !inner[0].attributes.length && inner[0].childNodes.length === 1 && inner[0].firstChild.nodeType === Node.TEXT_NODE));
+        const only = inner[0];
+        const shaped = node.tagName === 'EM' ? inner.every(isText) : inner.length === 1 && (isText(only) || (only instanceof Element && only.tagName === 'EM' && !only.attributes.length && only.childNodes.length === 1 && isText(only.firstChild)));
         if (!shaped || node.attributes.length || node.textContent === '') return false;
         hasText = true;
         continue;

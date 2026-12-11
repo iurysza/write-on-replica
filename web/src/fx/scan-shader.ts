@@ -3,41 +3,90 @@
 // distort the real text with zero compositor-thread drift and <0.3ms/frame GPU cost.
 // Works in both opaque and translucent windows (sampling transparent RGBA glyphs + masking #editor).
 
-export const SCAN_SPEEDS = ['slow', 'usual', 'fast'];
-export const SCAN_SPEED_CONFIG = {
+export const SCAN_SPEEDS = ['slow', 'usual', 'fast'] as const;
+export type ScanSpeed = (typeof SCAN_SPEEDS)[number];
+export const SCAN_SPEED_CONFIG: Record<ScanSpeed, { pxPerSec: number; minMs: number; maxMs: number }> = {
   slow: { pxPerSec: 160, minMs: 1850, maxMs: 6500 },
   usual: { pxPerSec: 260, minMs: 1250, maxMs: 4500 },
   fast: { pxPerSec: 400, minMs: 850, maxMs: 3000 },
 };
 
 /** A scan speed preset the app knows, from a saved value (AppSettings.ScanSpeed agrees). */
-export function scanSpeedFrom(raw) {
-  return typeof raw === 'string' && SCAN_SPEEDS.includes(raw) ? raw : 'usual';
+export function scanSpeedFrom(raw: unknown): ScanSpeed {
+  return SCAN_SPEEDS.find((speed) => speed === raw) ?? 'usual';
 }
 
-export const SCAN_STRENGTHS = ['subtle', 'usual', 'vivid'];
-export const SCAN_STRENGTH_SCALE = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
-const SCAN_STRIP_HALF = { subtle: 28, usual: 42, vivid: 56 };
+export const SCAN_STRENGTHS = ['subtle', 'usual', 'vivid'] as const;
+export type ScanStrength = (typeof SCAN_STRENGTHS)[number];
+export const SCAN_STRENGTH_SCALE: Record<ScanStrength, number> = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
+const SCAN_STRIP_HALF: Record<ScanStrength, number> = { subtle: 28, usual: 42, vivid: 56 };
 
 /** A scan glow preset the app knows, from a saved value (AppSettings.ScanStrength agrees). */
-export function scanStrengthFrom(raw) {
-  return typeof raw === 'string' && SCAN_STRENGTHS.includes(raw) ? raw : 'usual';
+export function scanStrengthFrom(raw: unknown): ScanStrength {
+  return SCAN_STRENGTHS.find((strength) => strength === raw) ?? 'usual';
 }
 
-export const SCAN_STYLES = ['beam', 'liquid', 'prism'];
-const SCAN_STYLE_INDEX = { beam: 0, liquid: 1, prism: 2 };
+export const SCAN_STYLES = ['beam', 'liquid', 'prism'] as const;
+export type ScanStyle = (typeof SCAN_STYLES)[number];
+const SCAN_STYLE_INDEX: Record<ScanStyle, number> = { beam: 0, liquid: 1, prism: 2 };
 
 /** A scan shader style the app knows, from a saved value (AppSettings.ScanStyle agrees). */
-export function scanStyleFrom(raw) {
+export function scanStyleFrom(raw: unknown): ScanStyle {
   if (raw === 'aurora') return 'liquid';
-  return typeof raw === 'string' && SCAN_STYLES.includes(raw) ? raw : 'beam';
+  return SCAN_STYLES.find((style) => style === raw) ?? 'beam';
 }
+
+/** A vertical stretch of the page the scan sweeps over. */
+export interface SweepBox {
+  top: number;
+  bottom: number;
+}
+
+export interface SweepPlan {
+  frames: Keyframe[];
+  duration: number;
+  totalHeight: number;
+}
+
+/** A rectangle in viewport CSS px. */
+export interface ScanRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A Retina capture of the page under the scan, as RGBA bytes. */
+export interface ScanSnapshot {
+  bytes: Uint8Array | null;
+  width: number;
+  height: number;
+  rect: ScanRect | null;
+}
+
+/** The Lab's scan beam, drawn by a WebGL shader over the page. */
+export interface ScanShader {
+  start(): void;
+  stop(): void;
+  setStrength(level: unknown): void;
+  setStyle(style: unknown): void;
+  setSnapshot(snapshot: ScanSnapshot | null | undefined, options?: { immediate?: boolean }): void;
+  clearSnapshot(): void;
+  setCapturing(on: unknown): void;
+}
+
+type RGB = [number, number, number];
+
+type UniformName =
+  | 'time' | 'lab' | 'accent' | 'light' | 'translucent' | 'strength' | 'style'
+  | 'beamY' | 'stripHalf' | 'canvasH' | 'snap' | 'hasSnap' | 'snapMix' | 'texel';
+type Uniforms = Record<UniformName, WebGLUniformLocation | null>;
 
 /**
  * Computes WebGL bottom-up scissor `{ y, height }` in device pixels for a horizontal band
  * centered at `beamLocalY` (CSS px from canvas top) with half-height `stripHalf` (CSS px).
  */
-export function scissorBand(beamLocalY, stripHalf, canvasHeightCss, dpr = 1) {
+export function scissorBand(beamLocalY: number, stripHalf: number, canvasHeightCss: number, dpr = 1): { y: number; height: number } {
   const bufH = Math.max(1, Math.round(canvasHeightCss * dpr));
   const beamFromBottom = bufH - beamLocalY * dpr;
   const halfDev = Math.ceil(stripHalf * dpr) + 2;
@@ -51,14 +100,14 @@ export function scissorBand(beamLocalY, stripHalf, canvasHeightCss, dpr = 1) {
  * Deliberate and smooth (360 px/s, 900–1750ms) so the eye can follow the beam painting
  * each underline and fading each trim cut as it passes.
  */
-export function revealDuration(totalHeight) {
+export function revealDuration(totalHeight: number): number {
   return Math.min(1750, Math.max(900, Math.round((Math.max(1, totalHeight) / 360) * 1000)));
 }
 
 /**
  * Delay (ms) at which the reveal beam crosses a span at `spanTop` within `[top, bottom]`.
  */
-export function revealDelay(spanTop, top, bottom, duration) {
+export function revealDelay(spanTop: number, top: number, bottom: number, duration: number): number {
   const span = Math.max(1, bottom - top);
   const progress = Math.max(0, Math.min(1, (spanTop - top) / span));
   return Math.round(progress * duration);
@@ -69,23 +118,23 @@ export function revealDelay(spanTop, top, bottom, duration) {
  * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
  * a steady vertical speed up to `maxMs`.
  */
-export function sweepPlan(boxes, origin = 0, speed = 'usual') {
+export function sweepPlan(boxes: readonly SweepBox[] | null | undefined, origin = 0, speed: unknown = 'usual'): SweepPlan | null {
   if (!boxes?.length) return null;
   const { pxPerSec, minMs, maxMs } = SCAN_SPEED_CONFIG[scanSpeedFrom(speed)];
   const heights = boxes.map((box) => Math.max(1, box.bottom - box.top));
   const totalHeight = heights.reduce((sum, height) => sum + height, 0);
   const duration = Math.min(maxMs, Math.max(minMs, Math.round((totalHeight / pxPerSec) * 1000)));
-  const frames = [];
+  const frames: Keyframe[] = [];
   let covered = 0;
-  for (let i = 0; i < boxes.length; i += 1) {
+  boxes.forEach((box, i) => {
     const startOffset = covered / totalHeight;
-    covered += heights[i];
+    covered += heights[i] ?? 0;
     const endOffset = covered / totalHeight;
     frames.push(
-      { offset: startOffset, transform: `translateY(${boxes[i].top - origin}px)` },
-      { offset: endOffset, transform: `translateY(${boxes[i].bottom - origin}px)` },
+      { offset: startOffset, transform: `translateY(${box.top - origin}px)` },
+      { offset: endOffset, transform: `translateY(${box.bottom - origin}px)` },
     );
-  }
+  });
   return { frames, duration, totalHeight };
 }
 
@@ -273,16 +322,16 @@ void main() {
 }
 `;
 
-function parseRgbVar(name, fallback) {
+function parseRgbVar(name: string, fallback: RGB): RGB {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const parts = raw.split(',').map((part) => Number(part.trim()));
-  if (parts.length === 3 && parts.every(Number.isFinite)) {
-    return [parts[0] / 255, parts[1] / 255, parts[2] / 255];
+  const [r, g, b, ...rest] = raw.split(',').map((part) => Number(part.trim()));
+  if (r !== undefined && g !== undefined && b !== undefined && rest.length === 0 && [r, g, b].every(Number.isFinite)) {
+    return [r / 255, g / 255, b / 255];
   }
   return fallback;
 }
 
-function compile(gl, type, source) {
+function compile(gl: WebGLRenderingContext, type: GLenum, source: string): WebGLShader | null {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, source);
@@ -303,31 +352,37 @@ export const SCAN_EDGE_MARGIN = 24;
  * available to directly refract, blur, and chromatically split the real DOM text (in both opaque
  * and translucent windows).
  */
-export function createScanShader(canvas, { scan, page, editorEl } = {}) {
-  if (!canvas || !scan || !page) {
+export function createScanShader(
+  canvasArg: HTMLElement | null | undefined,
+  { scan: scanArg, page: pageArg, editorEl }: { scan?: HTMLElement | null; page?: HTMLElement | null; editorEl?: HTMLElement | null } = {},
+): ScanShader {
+  if (!(canvasArg instanceof HTMLCanvasElement) || !scanArg || !pageArg) {
     return { start() {}, stop() {}, setStrength() {}, setStyle() {}, setSnapshot() {}, clearSnapshot() {}, setCapturing() {} };
   }
+  const canvas = canvasArg;
+  const scan = scanArg;
+  const page = pageArg;
 
-  let gl = null;
-  let program = null;
-  let uniforms = null;
-  let dummyTex = null;
-  let snapTex = null;
-  let snapRect = null;
+  let gl: WebGLRenderingContext | null = null;
+  let program: WebGLProgram | null = null;
+  let uniforms: Uniforms | null = null;
+  let dummyTex: WebGLTexture | null = null;
+  let snapTex: WebGLTexture | null = null;
+  let snapRect: ScanRect | null = null;
   let snapLoadedAt = 0;
   let raf = 0;
   let startedAt = 0;
-  let labRgb = [200 / 255, 16 / 255, 66 / 255];
-  let accentRgb = [129 / 255, 124 / 255, 212 / 255];
+  let labRgb: RGB = [200 / 255, 16 / 255, 66 / 255];
+  let accentRgb: RGB = [129 / 255, 124 / 255, 212 / 255];
   let isLight = 0;
   let isTranslucent = 0;
-  let strengthLevel = 'usual';
+  let strengthLevel: ScanStrength = 'usual';
   let strength = SCAN_STRENGTH_SCALE.usual;
   let stripHalf = SCAN_STRIP_HALF.usual;
   let styleIndex = 0;
   let active = false;
 
-  function makeTexture(width, height, bytes) {
+  function makeTexture(gl: WebGLRenderingContext, width: number, height: number, bytes: Uint8Array): WebGLTexture | null {
     const tex = gl.createTexture();
     if (!tex) return null;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -340,52 +395,57 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     return tex;
   }
 
-  function init() {
+  function init(): boolean {
     if (program) return true;
-    gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true });
-    if (!gl) return false;
-    const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    const context = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true });
+    gl = context;
+    if (!context) return false;
+    const vs = compile(context, context.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = compile(context, context.FRAGMENT_SHADER, FRAGMENT_SHADER);
     if (!vs || !fs) return false;
-    program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program);
+    const made = context.createProgram();
+    program = made;
+    context.attachShader(made, vs);
+    context.attachShader(made, fs);
+    context.linkProgram(made);
+    context.deleteShader(vs);
+    context.deleteShader(fs);
+    if (!context.getProgramParameter(made, context.LINK_STATUS)) {
+      context.deleteProgram(made);
       program = null;
       return false;
     }
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(program, 'a_pos');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    dummyTex = makeTexture(1, 1, new Uint8Array([0, 0, 0, 0]));
+    const linked = made;
+    const g = context;
+    const buffer = g.createBuffer();
+    g.bindBuffer(g.ARRAY_BUFFER, buffer);
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    const loc = g.getAttribLocation(linked, 'a_pos');
+    g.enableVertexAttribArray(loc);
+    g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+    dummyTex = makeTexture(g, 1, 1, new Uint8Array([0, 0, 0, 0]));
+    const at = (name: string): WebGLUniformLocation | null => g.getUniformLocation(linked, name);
     uniforms = {
-      time: gl.getUniformLocation(program, 'u_time'),
-      lab: gl.getUniformLocation(program, 'u_lab'),
-      accent: gl.getUniformLocation(program, 'u_accent'),
-      light: gl.getUniformLocation(program, 'u_light'),
-      translucent: gl.getUniformLocation(program, 'u_translucent'),
-      strength: gl.getUniformLocation(program, 'u_strength'),
-      style: gl.getUniformLocation(program, 'u_style'),
-      beamY: gl.getUniformLocation(program, 'u_beamY'),
-      stripHalf: gl.getUniformLocation(program, 'u_stripHalf'),
-      canvasH: gl.getUniformLocation(program, 'u_canvasH'),
-      snap: gl.getUniformLocation(program, 'u_snap'),
-      hasSnap: gl.getUniformLocation(program, 'u_hasSnap'),
-      snapMix: gl.getUniformLocation(program, 'u_snapMix'),
-      texel: gl.getUniformLocation(program, 'u_texel'),
+      time: at('u_time'),
+      lab: at('u_lab'),
+      accent: at('u_accent'),
+      light: at('u_light'),
+      translucent: at('u_translucent'),
+      strength: at('u_strength'),
+      style: at('u_style'),
+      beamY: at('u_beamY'),
+      stripHalf: at('u_stripHalf'),
+      canvasH: at('u_canvasH'),
+      snap: at('u_snap'),
+      hasSnap: at('u_hasSnap'),
+      snapMix: at('u_snapMix'),
+      texel: at('u_texel'),
     };
     return true;
   }
 
   /** Positions the stationary canvas inside `#page` to cover `rect` (in viewport CSS px). */
-  function placeCanvas(rect) {
+  function placeCanvas(rect: ScanRect): void {
     const pageRect = page.getBoundingClientRect();
     canvas.style.left = `${rect.x - pageRect.left}px`;
     canvas.style.top = `${rect.y - pageRect.top}px`;
@@ -393,14 +453,14 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     canvas.style.height = `${rect.h}px`;
   }
 
-  function placeFallback() {
+  function placeFallback(): void {
     const pageRect = page.getBoundingClientRect();
     const x = Math.max(0, Math.floor(pageRect.left - SCAN_EDGE_MARGIN));
     const right = Math.min(window.innerWidth, Math.ceil(pageRect.right + SCAN_EDGE_MARGIN));
     placeCanvas({ x, y: 0, w: Math.max(2, right - x), h: Math.max(2, window.innerHeight) });
   }
 
-  function clearEditorMask() {
+  function clearEditorMask(): void {
     if (!editorEl) return;
     editorEl.classList.remove('is-scan-masked');
     editorEl.style.removeProperty('--scan-mask-y');
@@ -408,7 +468,7 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     editorEl.style.removeProperty('--scan-mask-outer');
   }
 
-  function resize() {
+  function resize(): number {
     if (!gl) return 1;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -421,9 +481,9 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     return dpr;
   }
 
-  function draw(now) {
+  function draw(now: number): void {
     raf = 0;
-    if (!gl || !program || !active) return;
+    if (!gl || !program || !uniforms || !active) return;
     const dpr = resize();
     const canvasRect = canvas.getBoundingClientRect();
     const canvasH = canvasRect.height;
@@ -433,7 +493,8 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     }
     const beamCenterY = scan.getBoundingClientRect().top + 0.75;
     const beamLocalY = beamCenterY - canvasRect.top;
-    const activeSnap = Boolean(snapTex && snapRect);
+    const activeRect = snapTex ? snapRect : null;
+    const activeSnap = Boolean(activeRect);
 
     // In translucent windows, punch out the horizontal beam band from #editor so sharp text
     // never ghosts underneath the distorted transparent-RGBA letters on live vibrancy.
@@ -463,7 +524,7 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
       gl.uniform1f(uniforms.hasSnap, activeSnap ? 1 : 0);
       const mixAmt = activeSnap ? Math.min(1, Math.max(0.01, (now - snapLoadedAt) / SNAP_FADE_MS)) : 0;
       gl.uniform1f(uniforms.snapMix, mixAmt);
-      gl.uniform2f(uniforms.texel, activeSnap ? 1 / snapRect.w : 0, activeSnap ? 1 / snapRect.h : 0);
+      gl.uniform2f(uniforms.texel, activeRect ? 1 / activeRect.w : 0, activeRect ? 1 / activeRect.h : 0);
       gl.uniform1f(uniforms.beamY, beamLocalY);
       gl.uniform1f(uniforms.stripHalf, stripHalf);
       gl.uniform1f(uniforms.canvasH, canvasH);
@@ -481,7 +542,7 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     raf = requestAnimationFrame(draw);
   }
 
-  function clearSnapshot() {
+  function clearSnapshot(): void {
     if (snapTex && gl) gl.deleteTexture(snapTex);
     snapTex = null;
     snapRect = null;
@@ -492,31 +553,32 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     if (active) placeFallback();
   }
 
-  function setSnapshot(snapshot, { immediate = false } = {}) {
+  function setSnapshot(snapshot: ScanSnapshot | null | undefined, { immediate = false }: { immediate?: boolean } = {}): void {
     if (!snapshot?.bytes || !snapshot.width || !snapshot.height || !snapshot.rect) {
       clearSnapshot();
       return;
     }
-    if (!init()) return;
+    if (!init() || !gl) return;
     if (snapTex) gl.deleteTexture(snapTex);
-    snapTex = makeTexture(snapshot.width, snapshot.height, snapshot.bytes);
+    snapTex = makeTexture(gl, snapshot.width, snapshot.height, snapshot.bytes);
     if (!snapTex) {
       clearSnapshot();
       return;
     }
-    snapRect = snapshot.rect;
+    const rect = snapshot.rect;
+    snapRect = rect;
     isTranslucent = document.documentElement.classList.contains('is-translucent') ? 1 : 0;
     snapLoadedAt = immediate ? performance.now() - SNAP_FADE_MS : performance.now();
-    placeCanvas(snapRect);
+    placeCanvas(rect);
     canvas.classList.add('has-snapshot');
     scan.classList.add('has-snapshot');
   }
 
-  function setCapturing(on) {
+  function setCapturing(on: unknown): void {
     canvas.classList.toggle('is-capturing', Boolean(on));
   }
 
-  function start() {
+  function start(): void {
     stop();
     if (!init()) return;
     active = true;
@@ -530,7 +592,7 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     raf = requestAnimationFrame(draw);
   }
 
-  function stop() {
+  function stop(): void {
     active = false;
     if (raf) {
       cancelAnimationFrame(raf);
@@ -545,13 +607,13 @@ export function createScanShader(canvas, { scan, page, editorEl } = {}) {
     }
   }
 
-  function setStrength(level) {
+  function setStrength(level: unknown): void {
     strengthLevel = scanStrengthFrom(level);
     strength = SCAN_STRENGTH_SCALE[strengthLevel];
     stripHalf = SCAN_STRIP_HALF[strengthLevel];
   }
 
-  function setStyle(style) {
+  function setStyle(style: unknown): void {
     styleIndex = SCAN_STYLE_INDEX[scanStyleFrom(style)];
   }
 

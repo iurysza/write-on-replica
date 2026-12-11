@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { htmlToBlocks, blocksToHtml, blocksToMarkdown, markdownToBlocks, serialize, readable, sourceLines, parse, plainText, suggestedName } from '../../web/src/doc/format.ts';
-import { sampleState } from '../../web/src/sample.js';
+import { sampleState } from '../../web/src/sample.ts';
 import { isId, newId } from '../../web/src/doc/ids.ts';
 
 // A small document with the same shape as the file in the author's clip: a blank first

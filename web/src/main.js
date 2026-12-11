@@ -1,8 +1,8 @@
 import { native } from './native.ts';
 import { ui } from './state.ts';
-import { commands } from './commands.js';
-import { createEditor } from './editor/editor.js';
-import { createDecor } from './editor/decor.js';
+import { commands } from './commands.ts';
+import { createEditor } from './editor/editor.ts';
+import { createDecor } from './editor/decor.ts';
 import { initReadMode } from './features/readmode.js';
 import { initVim } from './features/vim.js';
 import { initTooltips } from './features/tooltips.js';
@@ -30,8 +30,8 @@ import { initTheme } from './features/theme.js';
 import { initTab } from './features/tab.js';
 import { createOverlays } from './doc/overlays.ts';
 import { createAIClient } from './ai/client.ts';
-import { createSound } from './fx/sound.js';
-import { createExplosions } from './fx/explosion.js';
+import { createSound } from './fx/sound.ts';
+import { createExplosions } from './fx/explosion.ts';
 
 // What the shell keeps between launches. The alternates toggle is not among them: the marks
 // of alternatives are on in every window that opens, and the toggle hides them in that

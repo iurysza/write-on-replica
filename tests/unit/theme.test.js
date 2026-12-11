@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import {
   USUAL, USUAL_LIGHT, REQUIRED, DERIVED, NAMES, PROPERTIES, STRENGTH, READABLE, LEAST_GROUND,
   rgbOf, hexOf, mix, contrast, themeFrom, propertiesOf, groundAt, readings, modeFrom, idFrom, strengthFrom,
-} from '../../web/src/theme.js';
+} from '../../web/src/theme.ts';
 
 const folder = new URL('../../web/themes/', import.meta.url);
 const files = readdirSync(folder).filter((name) => name.endsWith('.json')).sort();

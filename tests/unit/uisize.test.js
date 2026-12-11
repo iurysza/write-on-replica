@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { USUAL, SIZES, uiSizeFrom, cssScaleOf, scaleOf } from '../../web/src/uisize.js';
+import { USUAL, SIZES, uiSizeFrom, cssScaleOf, scaleOf } from '../../web/src/uisize.ts';
 
 test('usual is the default UI size and leaves the stylesheet property untouched', () => {
   assert.equal(USUAL, 'usual');

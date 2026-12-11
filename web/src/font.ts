@@ -7,12 +7,21 @@ export const USUAL = 'IBM Plex Mono';
 const USUAL_STACK = '"IBM Plex Mono", ui-monospace, Menlo, monospace';
 const LONGEST = 100;
 
+export type FontKind = 'mono' | 'serif' | 'sans';
+
+export interface FontChoice {
+  readonly name: string;
+  readonly kind: FontKind;
+  /** The general CSS name a font macOS ships under no family name is asked for by. */
+  readonly generic?: string;
+}
+
 /**
  * The short list Settings offers before "Other…" (AppSettings.fonts has the same names).
  * Three of them come with macOS under no family name a page can ask for: those are asked
  * for by the general name in `generic`.
  */
-export const FONTS = [
+export const FONTS: readonly FontChoice[] = [
   { name: USUAL, kind: 'mono' },
   { name: 'SF Mono', kind: 'mono', generic: 'ui-monospace' },
   { name: 'New York', kind: 'serif', generic: 'ui-serif' },
@@ -26,7 +35,7 @@ export const FONTS = [
  * The name of a font, from what was kept: text of a sensible length with nothing in it but
  * what a name has. Anything else is the usual font. (AppSettings.fontName(from:) does the same.)
  */
-export function nameFrom(value) {
+export function nameFrom(value: unknown): string {
   if (typeof value !== 'string') return USUAL;
   const name = value.trim();
   // eslint-disable-next-line no-control-regex
@@ -35,7 +44,7 @@ export function nameFrom(value) {
 }
 
 /** How a stylesheet asks for the font called `name`: a general name, or the name in quotes. */
-export function familyOf(name) {
+export function familyOf(name: unknown): string {
   const wanted = nameFrom(name);
   const listed = FONTS.find((font) => font.name === wanted);
   return listed?.generic ?? `"${wanted.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -46,7 +55,7 @@ export function familyOf(name) {
  * that a letter the font lacks, or a font that has gone, leaves text that can be read.
  * Null for the usual font: there is nothing to say then.
  */
-export function stackOf(name) {
+export function stackOf(name: unknown): string | null {
   const wanted = nameFrom(name);
   return wanted === USUAL ? null : `${familyOf(wanted)}, ${USUAL_STACK}`;
 }

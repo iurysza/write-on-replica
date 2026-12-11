@@ -5,7 +5,7 @@
 // The stylesheets take the size from two properties on <html>: --size and --line (the
 // distance between lines). The marks are drawn to the same scale (editor/decor.js).
 
-import { USUAL, sizeFrom, larger, smaller, scaleOf, lineOf } from '../textsize.js';
+import { USUAL, sizeFrom, larger, smaller, scaleOf, lineOf } from '../textsize.ts';
 
 export function initTextSize({ commands, native, decor, saved = undefined }) {
   const root = document.documentElement;

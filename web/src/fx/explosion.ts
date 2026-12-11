@@ -6,49 +6,96 @@
 // time, can be drawn at any moment for a scenario to look at, and can be run backward,
 // which is how undo puts a blown-up alternative back.
 
-import { seededRandom } from '../editor/wobble.js';
+import { seededRandom } from '../editor/wobble.ts';
+
+/** A line to blow up, in window pixels; with its `text` (and `font`) the text itself flies apart. */
+export interface BurstLine {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  text?: string | null;
+  font?: string;
+}
+
+/** The explosions layer over the whole window. */
+export interface Explosions {
+  burst(lines: readonly BurstLine[] | null | undefined, options?: { reverse?: boolean }): void;
+  active(): number;
+  seek(ms: number): void;
+  resume(): void;
+  clear(): void;
+}
+
+type Color = readonly [number, number, number];
+type Cell = readonly [number, number];
+
+interface Piece { x: number; y: number; vx: number; vy: number; delay: number; life: number; size: number }
+interface Ball { x: number; y: number; radius: number; delay: number; drift: number }
+interface Glow { x: number; y: number; rx: number; ry: number }
+interface Spark { x: number; y: number; cos: number; sin: number; speed: number; life: number; length: number }
+interface Debris { x: number; y: number; vx: number; vy: number; delay: number; life: number; size: number }
+interface Ember { x: number; y: number; vx: number; vy: number; start: number; life: number; radius: number }
+interface Smoke { x: number; y: number; start: number; life: number; vy: number; vx: number; from: number; to: number }
+interface Flash { x: number; y: number }
+
+interface Burst {
+  pieces: Piece[];
+  balls: Ball[];
+  glows: Glow[];
+  sparks: Spark[];
+  debris: Debris[];
+  embers: Ember[];
+  smoke: Smoke[];
+  flashes: Flash[];
+}
 
 const DURATION = 1300; // ms, all of it; the fire itself is out by 330
 const REVERSE = { from: 330, over: 280 }; // undo: the first 330 ms played backward in 280
 
-const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
-const easeOut = (x) => 1 - (1 - clamp(x)) ** 2;
-const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * clamp(k));
-const rgba = ([r, g, b], a) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${clamp(a).toFixed(3)})`;
+const clamp = (x: number, lo = 0, hi = 1): number => Math.max(lo, Math.min(hi, x));
+const easeOut = (x: number): number => 1 - (1 - clamp(x)) ** 2;
+const mix = (a: Color, b: Color, k: number): Color => {
+  const at = clamp(k);
+  return [a[0] + (b[0] - a[0]) * at, a[1] + (b[1] - a[1]) * at, a[2] + (b[2] - a[2]) * at];
+};
+const rgba = ([r, g, b]: Color, a: number): string => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${clamp(a).toFixed(3)})`;
 
-const CREAM = [245, 222, 205];
-const YELLOW = [255, 228, 135];
-const ORANGE = [255, 150, 50];
-const RUST = [190, 70, 25];
+const CREAM: Color = [245, 222, 205];
+const YELLOW: Color = [255, 228, 135];
+const ORANGE: Color = [255, 150, 50];
+const RUST: Color = [190, 70, 25];
 /** Hot things cool: cream, yellow by 120 ms, orange by 280, rust by 700. */
-function heat(t) {
+function heat(t: number): Color {
   if (t < 120) return mix(CREAM, YELLOW, t / 120);
   if (t < 280) return mix(YELLOW, ORANGE, (t - 120) / 160);
   return mix(ORANGE, RUST, (t - 280) / 420);
 }
 
 /** Where something thrown at speed (vx, vy) px/s is after `s` seconds of drag and gravity. */
-function thrown(x, y, vx, vy, s, drag, gravity) {
+function thrown(x: number, y: number, vx: number, vy: number, s: number, drag: number, gravity: number): [number, number] {
   const reach = drag * (1 - Math.exp(-s / drag));
   return [x + vx * reach, y + vy * reach + 0.5 * gravity * s * s];
 }
 
 /** The pixels of a line of text as 2px cells, relative to the line's box. */
-function cellsOfText(text, font, width, height) {
+function cellsOfText(text: string, font: string, width: number, height: number): Cell[] {
   const scratch = document.createElement('canvas');
   scratch.width = Math.ceil(width);
   scratch.height = Math.ceil(height);
   const ink = scratch.getContext('2d', { willReadFrequently: true });
+  if (!ink) return [];
   ink.font = font;
   ink.textBaseline = 'alphabetic';
   ink.fillStyle = '#fff';
   ink.fillText(text, 0, Math.round(parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? '20')));
   const data = ink.getImageData(0, 0, scratch.width, scratch.height).data;
-  const cells = [];
+  const cells: Cell[] = [];
+  const alpha = (index: number): number => data[index] ?? 0;
   for (let y = 0; y + 1 < scratch.height; y += 2) {
     for (let x = 0; x + 1 < scratch.width; x += 2) {
       const at = (y * scratch.width + x) * 4 + 3;
-      const cover = data[at] + data[at + 4] + data[at + scratch.width * 4] + data[at + scratch.width * 4 + 4];
+      const cover = alpha(at) + alpha(at + 4) + alpha(at + scratch.width * 4) + alpha(at + scratch.width * 4 + 4);
       if (cover > 380) cells.push([x, y]);
     }
   }
@@ -56,10 +103,10 @@ function cellsOfText(text, font, width, height) {
 }
 
 /** Everything in one burst over `lines` ({ left, top, right, bottom, text?, font? } in window pixels). */
-function build(lines, font) {
+function build(lines: readonly BurstLine[], font: string): Burst {
   const random = seededRandom(lines.map((l) => `${Math.round(l.left)},${Math.round(l.top)},${Math.round(l.right - l.left)},${l.text ?? ''}`).join('|'));
-  const between = (a, b) => a + (b - a) * random();
-  const burst = { pieces: [], balls: [], glows: [], sparks: [], debris: [], embers: [], smoke: [], flashes: [] };
+  const between = (a: number, b: number): number => a + (b - a) * random();
+  const burst: Burst = { pieces: [], balls: [], glows: [], sparks: [], debris: [], embers: [], smoke: [], flashes: [] };
   const share = Math.max(1, lines.length);
 
   for (const line of lines) {
@@ -67,13 +114,13 @@ function build(lines, font) {
     const height = line.bottom - line.top;
     const cx = line.left + width / 2;
     const cy = line.top + height * 0.56;
-    const star = [line.left + width * 0.6, cy];
+    const star: [number, number] = [line.left + width * 0.6, cy];
 
     // The text itself, in pieces. A line without its text gets pieces scattered like text.
     let cells = line.text && width <= 520 ? cellsOfText(line.text, line.font ?? font, width, height) : [];
     if (cells.length === 0) {
       const count = Math.min(420, Math.round(width * 1.4));
-      cells = Array.from({ length: count }, () => [between(0, width), height * between(0.34, 0.8)]);
+      cells = Array.from({ length: count }, (): Cell => [between(0, width), height * between(0.34, 0.8)]);
     }
     const keep = Math.min(1, 700 / share / cells.length);
     for (const [x, y] of cells) {
@@ -126,7 +173,7 @@ function build(lines, font) {
   return burst;
 }
 
-function blob(ctx, x, y, radius, stops) {
+function blob(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, stops: ReadonlyArray<readonly [number, string]>): void {
   if (radius <= 0) return;
   const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
   for (const [at, color] of stops) gradient.addColorStop(at, color);
@@ -137,7 +184,7 @@ function blob(ctx, x, y, radius, stops) {
 }
 
 /** Draws the burst as it is `t` ms after it went off. */
-function paint(ctx, burst, t) {
+function paint(ctx: CanvasRenderingContext2D, burst: Burst, t: number): void {
   if (t < 0 || t >= DURATION) return;
 
   ctx.globalCompositeOperation = 'source-over';
@@ -236,13 +283,21 @@ function paint(ctx, burst, t) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
-export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", monospace' }) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const running = []; // { burst, began, reverse }
-  let frozen = null; // a scenario's stopped clock: ms since each burst began
+interface Running {
+  burst: Burst;
+  began: number;
+  reverse: boolean;
+}
+
+export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", monospace' }: { canvas: HTMLCanvasElement; font?: string }): Explosions {
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('explosions: no 2D context for the canvas');
+  const ctx = context;
+  const running: Running[] = [];
+  let frozen: number | null = null; // a scenario's stopped clock: ms since each burst began
   let frame = 0;
 
-  function fit() {
+  function fit(): void {
     const scale = window.devicePixelRatio || 1;
     const width = Math.round(innerWidth * scale);
     const height = Math.round(innerHeight * scale);
@@ -253,13 +308,14 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
   }
 
-  const length = (entry) => (entry.reverse ? REVERSE.over : DURATION);
+  const length = (entry: Running): number => (entry.reverse ? REVERSE.over : DURATION);
 
-  function draw(now) {
+  function draw(now: number): void {
     fit();
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = running.length - 1; i >= 0; i--) {
       const entry = running[i];
+      if (!entry) continue;
       const elapsed = frozen ?? now - entry.began;
       if (elapsed >= length(entry)) {
         if (frozen === null) running.splice(i, 1);
@@ -269,14 +325,14 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
     }
   }
 
-  function tick(now) {
+  function tick(now: number): void {
     frame = 0;
     if (frozen !== null) return;
     draw(now);
     if (running.length) frame = requestAnimationFrame(tick);
   }
 
-  function run() {
+  function run(): void {
     if (frozen !== null) draw(performance.now());
     else if (!frame) frame = requestAnimationFrame(tick);
   }
@@ -292,7 +348,7 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
      * to have the text itself fly apart, its `text` (and `font`, if not the page's).
      * @param reverse run it backward, from what an explosion leaves to the text in pieces
      */
-    burst(lines, { reverse = false } = {}) {
+    burst(lines: readonly BurstLine[] | null | undefined, { reverse = false }: { reverse?: boolean } = {}) {
       if (!lines?.length) return;
       running.push({ burst: build(lines, font), began: performance.now(), reverse });
       run();
@@ -302,7 +358,7 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
     active: () => running.length,
 
     /** For scenarios: stops the clock and shows every burst as it is `ms` after it began. */
-    seek(ms) {
+    seek(ms: number) {
       frozen = ms;
       draw(performance.now());
     },

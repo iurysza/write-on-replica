@@ -1,9 +1,19 @@
 // The width of the writing column. The app comes with 780px (web/styles/base.css); a person
 // can narrow or widen it, or let it fill the window inside the gutters.
 
-export const USUAL = 'usual';
+export type WidthId = 'narrow' | 'compact' | 'usual' | 'wide' | 'wider' | 'full';
 
-export const WIDTHS = [
+export interface TextWidth {
+  readonly id: WidthId;
+  readonly label: string;
+  readonly css: string;
+  /** The width in px, or null when the column fills the window. */
+  readonly px: number | null;
+}
+
+export const USUAL: WidthId = 'usual';
+
+export const WIDTHS: readonly TextWidth[] = [
   { id: 'narrow', label: 'Narrow (600 px)', css: '600px', px: 600 },
   { id: 'compact', label: 'Compact (680 px)', css: '680px', px: 680 },
   { id: 'usual', label: 'Default (780 px)', css: '780px', px: 780 },
@@ -12,16 +22,16 @@ export const WIDTHS = [
   { id: 'full', label: 'Full', css: '100%', px: null },
 ];
 
-const BY_ID = new Map(WIDTHS.map((entry) => [entry.id, entry]));
+const BY_ID = new Map<string, TextWidth>(WIDTHS.map((entry) => [entry.id, entry]));
 
 /** A width id the app knows, from what was kept. Anything else is the usual. */
-export function widthFrom(value) {
+export function widthFrom(value: unknown): WidthId {
   if (typeof value !== 'string') return USUAL;
-  return BY_ID.has(value) ? value : USUAL;
+  return BY_ID.get(value)?.id ?? USUAL;
 }
 
 /** The CSS value for `--column`, or null when the stylesheet's usual value should stand. */
-export function cssWidthOf(value) {
+export function cssWidthOf(value: unknown): string | null {
   const id = widthFrom(value);
-  return id === USUAL ? null : BY_ID.get(id).css;
+  return id === USUAL ? null : (BY_ID.get(id)?.css ?? null);
 }

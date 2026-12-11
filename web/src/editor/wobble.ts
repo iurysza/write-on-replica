@@ -2,7 +2,7 @@
 // The shape comes from a seed, so a given underline looks the same every time it is drawn.
 
 /** A repeatable random source in [0, 1) for a string seed. */
-export function seededRandom(seed) {
+export function seededRandom(seed: string): () => number {
   // FNV-1a to spread the seed, then mulberry32.
   let h = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) {
@@ -19,7 +19,7 @@ export function seededRandom(seed) {
   };
 }
 
-const round = (n) => Math.round(n * 100) / 100;
+const round = (n: number): number => Math.round(n * 100) / 100;
 
 /**
  * SVG path data for a hand-drawn horizontal line from x0 to x1 around height y.
@@ -31,7 +31,19 @@ const round = (n) => Math.round(n * 100) / 100;
  * @param vertical draw the line top to bottom instead: x0 and x1 are then heights and y
  *   is the horizontal position
  */
-export function wobblePath({ x0, x1, y, seed, amp = 0.3, period = 100, tilt = 0.4, step = 6, vertical = false }) {
+export interface WobbleOptions {
+  x0: number;
+  x1: number;
+  y: number;
+  seed: string | number;
+  amp?: number;
+  period?: number;
+  tilt?: number;
+  step?: number;
+  vertical?: boolean;
+}
+
+export function wobblePath({ x0, x1, y, seed, amp = 0.3, period = 100, tilt = 0.4, step = 6, vertical = false }: WobbleOptions): string {
   const length = x1 - x0;
   if (!(length > 0)) return '';
   const random = seededRandom(String(seed));
@@ -44,13 +56,13 @@ export function wobblePath({ x0, x1, y, seed, amp = 0.3, period = 100, tilt = 0.
   const finePhase = random() * Math.PI * 2;
   const slope = (random() - 0.5) * tilt;
 
-  const at = (x) => {
+  const at = (x: number): number => {
     const along = x - x0;
     const wave = mainAmp * Math.sin((along / mainLen) * Math.PI * 2 + mainPhase) + fineAmp * Math.sin((along / fineLen) * Math.PI * 2 + finePhase);
     return y + wave + slope * (along / length - 0.5);
   };
 
-  const point = (x) => (vertical ? `${round(at(x))} ${round(x)}` : `${round(x)} ${round(at(x))}`);
+  const point = (x: number): string => (vertical ? `${round(at(x))} ${round(x)}` : `${round(x)} ${round(at(x))}`);
   const count = Math.max(1, Math.round(length / step));
   let d = `M${point(x0)}`;
   for (let i = 1; i <= count; i++) d += ` L${point(i === count ? x1 : x0 + (length * i) / count)}`;

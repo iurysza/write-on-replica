@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, scissorBand, revealDuration, revealDelay, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.js';
+import { sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, scissorBand, revealDuration, revealDelay, SCAN_STRENGTHS, SCAN_STRENGTH_SCALE, SCAN_SPEEDS, SCAN_STYLES } from '../../web/src/fx/scan-shader.ts';
 
 test('single paragraph scope uses calm minimum duration (slower vertical Y speed)', () => {
   const plan = sweepPlan([{ top: 100, bottom: 208 }], 100);

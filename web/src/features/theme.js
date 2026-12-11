@@ -8,7 +8,7 @@
 // A translucent window has no ground of the page's: the shell paints the theme's ground
 // behind the page, as thin as the strength in Settings says.
 
-import { USUAL, PROPERTIES, idFrom, themeFrom, propertiesOf } from '../theme.js';
+import { USUAL, PROPERTIES, idFrom, themeFrom, propertiesOf } from '../theme.ts';
 
 /** Reads the file of the theme called `id`: a theme (theme.js), or null if there is none to be had. */
 export async function readTheme(id) {

@@ -1,7 +1,7 @@
 // UI font size (Settings ▸ Appearance ▸ Interface): scales chrome text via `--ui-scale`
 // on <html> while leaving editor prose controlled solely by Text size.
 
-import { USUAL, uiSizeFrom, cssScaleOf } from '../uisize.js';
+import { USUAL, uiSizeFrom, cssScaleOf } from '../uisize.ts';
 
 /**
  * @param saved the UI size as it was left.

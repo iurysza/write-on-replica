@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as textsize from '../../web/src/textsize.js';
-import * as textwidth from '../../web/src/textwidth.js';
-import * as uisize from '../../web/src/uisize.js';
-import * as font from '../../web/src/font.js';
-import * as theme from '../../web/src/theme.js';
+import * as textsize from '../../web/src/textsize.ts';
+import * as textwidth from '../../web/src/textwidth.ts';
+import * as uisize from '../../web/src/uisize.ts';
+import * as font from '../../web/src/font.ts';
+import * as theme from '../../web/src/theme.ts';
 import { MUST_KEEP_KEY, RESERVED_OWNER } from '../../web/src/keys/keymap.ts';
 import {
   SCAN_SPEEDS,
@@ -17,7 +17,7 @@ import {
   scanSpeedFrom,
   scanStrengthFrom,
   scanStyleFrom,
-} from '../../web/src/fx/scan-shader.js';
+} from '../../web/src/fx/scan-shader.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const appSettingsSwift = readFileSync(join(ROOT, 'Sources/WriteOn/AppSettings.swift'), 'utf8');
@@ -48,7 +48,7 @@ function extractSwiftStringArray(src, constName) {
   return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 
-test('Swift AppSettings and web/src/textsize.js agree on defaults, bounds, and step', () => {
+test('Swift AppSettings and web/src/textsize.ts agree on defaults, bounds, and step', () => {
   const usual = /static\s+let\s+usualTextSize\s*=\s*(\d+)/.exec(appSettingsSwift);
   const stride = /static\s+let\s+textSizes\s*=\s*Array\(stride\(from:\s*(\d+),\s*through:\s*(\d+),\s*by:\s*(\d+)\)\)/.exec(
     appSettingsSwift,
@@ -61,7 +61,7 @@ test('Swift AppSettings and web/src/textsize.js agree on defaults, bounds, and s
   assert.equal(Number(stride[3]), textsize.STEP);
 });
 
-test('Swift AppSettings.TextWidth and web/src/textwidth.js agree on cases, titles, and default', () => {
+test('Swift AppSettings.TextWidth and web/src/textwidth.ts agree on cases, titles, and default', () => {
   const swiftCases = extractSwiftEnumCases(appSettingsSwift, 'TextWidth');
   assert.deepEqual(
     swiftCases,
@@ -78,7 +78,7 @@ test('Swift AppSettings.TextWidth and web/src/textwidth.js agree on cases, title
   assert.equal(fallback[1], textwidth.USUAL);
 });
 
-test('Swift AppSettings.UISize and web/src/uisize.js agree on cases, titles, and default', () => {
+test('Swift AppSettings.UISize and web/src/uisize.ts agree on cases, titles, and default', () => {
   const swiftCases = extractSwiftEnumCases(appSettingsSwift, 'UISize');
   assert.deepEqual(
     swiftCases,
@@ -97,7 +97,7 @@ test('Swift AppSettings.UISize and web/src/uisize.js agree on cases, titles, and
   assert.equal(fallback[1], uisize.USUAL);
 });
 
-test('Swift AppSettings scan presets and web/src/fx/scan-shader.js agree on cases and defaults', () => {
+test('Swift AppSettings scan presets and web/src/fx/scan-shader.ts agree on cases and defaults', () => {
   assert.deepEqual(extractSwiftEnumCases(appSettingsSwift, 'ScanStrength'), SCAN_STRENGTHS);
   assert.deepEqual(extractSwiftEnumCases(appSettingsSwift, 'ScanSpeed'), SCAN_SPEEDS);
   assert.deepEqual(extractSwiftEnumCases(appSettingsSwift, 'ScanStyle'), SCAN_STYLES);
@@ -116,7 +116,7 @@ test('Swift AppSettings scan presets and web/src/fx/scan-shader.js agree on case
   assert.equal(styleFallback?.[1], scanStyleFrom(null));
 });
 
-test('Swift AppSettings fonts and web/src/font.js agree on default and curated list', () => {
+test('Swift AppSettings fonts and web/src/font.ts agree on default and curated list', () => {
   const usual = /static\s+let\s+usualFont\s*=\s*"([^"]+)"/.exec(appSettingsSwift);
   assert.equal(usual?.[1], font.USUAL);
 
@@ -134,7 +134,7 @@ test('Swift AppSettings fonts and web/src/font.js agree on default and curated l
   );
 });
 
-test('Swift Theme/AppSettings and web/src/theme.js agree on theme defaults, color keys, and translucency', () => {
+test('Swift Theme/AppSettings and web/src/theme.ts agree on theme defaults, color keys, and translucency', () => {
   const usualID = /static\s+let\s+usualID\s*=\s*"([^"]+)"/.exec(themesSwift);
   const usualLightID = /static\s+let\s+usualLightID\s*=\s*"([^"]+)"/.exec(themesSwift);
   assert.equal(usualID?.[1], theme.USUAL);

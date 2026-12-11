@@ -5,7 +5,7 @@
 import { serialize, parse, suggestedName } from '../doc/format.ts';
 import { createAutosaveController } from '../doc/autosave.ts';
 import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.ts';
-import { sampleState, blankState } from '../sample.js';
+import { sampleState, blankState } from '../sample.ts';
 
 // After the last change, before working out whether there is anything pending to save and
 // letting the Save icon say so. In the clips the icon follows the document, both ways,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { USUAL, SMALLEST, LARGEST, sizeFrom, larger, smaller, scaleOf, lineOf } from '../../web/src/textsize.js';
+import { USUAL, SMALLEST, LARGEST, sizeFrom, larger, smaller, scaleOf, lineOf } from '../../web/src/textsize.ts';
 
 test('the usual size is the one the app comes with', () => {
   assert.equal(USUAL, 20);

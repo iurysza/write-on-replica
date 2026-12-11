@@ -4,13 +4,33 @@
 // Native DOM selection remains active underneath for copy, paste, drag, and commands.
 
 import { lengthOf } from '../doc/blocks.ts';
+import type { Block } from '../types/doc.ts';
+import type { Editor, EditorSelection } from './editor.ts';
+
+export interface LineRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** A box `Range.getClientRects()` reports, or anything shaped like one. */
+type ClientRectLike = Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
+
+export interface SelectionPainter {
+  paint(): void;
+  clear(): void;
+  setScale(next: number): void;
+}
+
+type SelectionLike = Pick<EditorSelection, 'start' | 'end' | 'collapsed'>;
 
 /**
  * Tells whether `selection` should render as the unified editorial frame (Option A) rather
  * than snug per-line inline pills. True for Vim Visual Line (`V`) and full-paragraph spans
  * (e.g. `Cmd+A` or selecting from offset 0 through the end of a later paragraph).
  */
-export function isBlockwiseSelection(selection, blocks, { linewise = false } = {}) {
+export function isBlockwiseSelection(selection: SelectionLike | null | undefined, blocks: readonly Block[] | null | undefined, { linewise = false }: { linewise?: boolean } = {}): boolean {
   if (!selection || !blocks?.length) return false;
   if (linewise) return true;
   if (selection.collapsed) return false;
@@ -28,7 +48,11 @@ export function isBlockwiseSelection(selection, blocks, { linewise = false } = {
  * never hangs orphaned below it; for non-linewise selections ending at `{ block: k, offset: 0 }`,
  * the trailing unselected block `k` is excluded.
  */
-export function blockwiseSpan(selection, blocks, { linewise = false } = {}) {
+export function blockwiseSpan(
+  selection: Pick<EditorSelection, 'start' | 'end'> | null | undefined,
+  blocks: readonly Block[] | null | undefined,
+  { linewise = false }: { linewise?: boolean } = {},
+): { firstBlock: number; lastBlock: number } | null {
   if (!selection || !blocks?.length) return null;
   const maxIndex = blocks.length - 1;
   const firstBlock = Math.max(0, Math.min(maxIndex, selection.start.block));
@@ -43,11 +67,10 @@ export function blockwiseSpan(selection, blocks, { linewise = false } = {}) {
  * Merges raw `Range.getClientRects()` boxes that lie on the same visual line into one clean
  * rectangle per line, removing mid-line inline-span seams and tiny trailing-space nubs.
  */
-export function mergeLineRects(rects) {
-  const valid = [...(rects ?? [])].filter((r) => r && r.height > 0 && r.width > 0.5);
-  if (!valid.length) return [];
-  const merged = [];
-  for (const r of valid) {
+export function mergeLineRects(rects: Iterable<ClientRectLike | null | undefined> | null | undefined): LineRect[] {
+  const merged: LineRect[] = [];
+  for (const r of rects ?? []) {
+    if (!r || !(r.height > 0 && r.width > 0.5)) continue;
     const mid = r.top + r.height / 2;
     const prev = merged[merged.length - 1];
     if (prev && Math.abs(mid - (prev.top + prev.bottom) / 2) <= Math.max(4, r.height * 0.35)) {
@@ -67,7 +90,7 @@ export function mergeLineRects(rects) {
  * Keeps persistent frame + rail DOM nodes so Vim keyboard steps (`Vj`, `Vk`, `Vip`) glide
  * smoothly while mouse drags track 1:1 with zero latency.
  */
-export function createSelectionPainter({ layer, editor, page }) {
+export function createSelectionPainter({ layer, editor, page }: { layer: HTMLElement; editor: Editor; page: HTMLElement }): SelectionPainter {
   const frame = document.createElement('div');
   frame.className = 'sel-frame';
   const rail = document.createElement('div');
@@ -200,7 +223,7 @@ export function createSelectionPainter({ layer, editor, page }) {
   return {
     paint,
     clear,
-    setScale(next) {
+    setScale(next: number) {
       scale = next;
       paint();
     },

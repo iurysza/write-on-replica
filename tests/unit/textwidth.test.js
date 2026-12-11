@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { USUAL, WIDTHS, widthFrom, cssWidthOf } from '../../web/src/textwidth.js';
+import { USUAL, WIDTHS, widthFrom, cssWidthOf } from '../../web/src/textwidth.ts';
 
 test('the usual width is the default and leaves the stylesheet property untouched', () => {
   assert.equal(USUAL, 'usual');

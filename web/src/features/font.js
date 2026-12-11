@@ -6,7 +6,7 @@
 // The stylesheets take the font from one property on <html>: --write. The editor, the
 // versions in the alternatives panel, Overflow and the source view are set in it.
 
-import { USUAL, nameFrom, familyOf, stackOf } from '../font.js';
+import { USUAL, nameFrom, familyOf, stackOf } from '../font.ts';
 
 /**
  * Whether the page can set text in `family` (as a stylesheet names it). The same words are

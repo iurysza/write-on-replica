@@ -4,7 +4,7 @@
 // The stylesheets take the width from one property on <html>: --column. Narrower windows
 // still clamp the page inside the gutters (web/styles/editor.css).
 
-import { USUAL, widthFrom, cssWidthOf } from '../textwidth.js';
+import { USUAL, widthFrom, cssWidthOf } from '../textwidth.ts';
 
 /**
  * @param saved the width as it was left.

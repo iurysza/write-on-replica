@@ -2,7 +2,7 @@
 // button is there to be chased: it cannot be pressed.
 
 import { plainText } from '../doc/format.ts';
-import { isNear, fleeTo } from '../fx/flee.js';
+import { isNear, fleeTo } from '../fx/flee.ts';
 
 const COMPOSE = 'https://x.com/intent/post';
 // What a link to the compose window is trusted with. X's servers refuse a request much past

@@ -20,7 +20,7 @@ import { blocksToHtml } from '../doc/format.ts';
 import { chordOf } from '../keys/chord.ts';
 import { GLOBAL } from '../keys/keymap.ts';
 import { LAB_WALK, LAB_WALK_DEFAULTS, openLabMenu, moveLabRow, moveLabLevel, hoverLabRow, classifyLabMenuKey, formatKeyBadge } from '../keys/lab.ts';
-import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_EDGE_MARGIN } from '../fx/scan-shader.js';
+import { createScanShader, sweepPlan, scanStrengthFrom, scanSpeedFrom, scanStyleFrom, revealDuration, revealDelay, SCAN_EDGE_MARGIN } from '../fx/scan-shader.ts';
 
 const NATIVE_PASS = ['new', 'close', 'settings', 'minimize', 'quit'];
 const WALK_COMMANDS = new Set(Object.keys(LAB_WALK_DEFAULTS));
