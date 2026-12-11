@@ -1,8 +1,4 @@
 // launch: --multi-window --setting welcomed=true --state build/results/ui/autosave-1-legacy/state
-// Old-format (v1) drafts at launch:
-// - old untitled draft opens
-// - old draft whose file already matches disk is discarded and NOT offered back
-// - old draft whose file differs recovers with its text while leaving the file on disk intact
 await document.fonts.ready;
 
 const shell = () => t.call('test.shell');

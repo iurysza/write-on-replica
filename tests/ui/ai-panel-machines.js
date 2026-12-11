@@ -1,5 +1,3 @@
-// The panel, AI alternatives and the Lab's trim cache as explicit machines: what used to
-// go wrong when an undo, an edit or a dismissal came while the AI was still answering.
 const { editor, ui, panel, lab } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -17,7 +15,6 @@ const load = async (html, groups = {}) => {
   editor.focus();
   await t.settle();
 };
-/** Puts the caret at the end of row `index`'s text, as a click there would. */
 const intoRow = (index) => {
   const text = rows()[index].querySelector('.text');
   text.focus({ preventScroll: true });
@@ -25,8 +22,6 @@ const intoRow = (index) => {
   getSelection().collapseToEnd();
 };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// --- B1: an undo while asking calls the AI off; a late failure writes nothing ---------------------
 
 await load('<p>One plain sentence here.</p>');
 editor.select({ block: 0, offset: docText(0).indexOf('plain') + 2 });
@@ -48,13 +43,11 @@ t.equal(panel.state().kind, 'browsing', 'Cmd+Z while asking leaves the asking st
 t.equal(el.querySelector('.row.asking'), null, 'no row is asking any more');
 await release();
 await wait(150);
-panel.ai.fail('a failure that comes late'); // even if one reached the panel now
+panel.ai.fail('a failure that comes late');
 await t.settle();
 t.equal(rowTexts(), ['plain'], 'the real variant row keeps its own text, not ??');
 t.equal(el.querySelector('.row.shake'), null, 'and nothing shakes');
 t.equal(editor.groups[panel.target()].variants, ['plain'], 'the document is as it was');
-
-// --- B5: ?? in a real "?" row forgets only the step that made that "?" -----------------------------
 
 await load('<p>It was <span data-vid="qm0000a">fine</span> today.</p>', { qm0000a: { scope: 'word', variants: ['fine', '?'], active: 0 } });
 editor.select({ block: 0, offset: docText(0).indexOf('fine') + 1 });
@@ -78,8 +71,6 @@ t.equal(editor.groups.qm0000a.variants, ['fine', '?', 'Y'], 'undo brings the rea
 editor.undo();
 t.equal(editor.groups.qm0000a.variants, ['fine', '?'], 'and the next undo takes Y away: its step was not dropped');
 
-// --- B4: an edit around the target while it streams calls it off -----------------------------------
-
 await load('<p>The weather was nice all week.</p>');
 editor.select({ block: 0, offset: docText(0).indexOf('nice') + 1 });
 panel.open();
@@ -88,7 +79,6 @@ before = (await provider()).requests.length;
 t.assert(panel.ai.begin(), 'the panel asks for alternatives');
 await t.until(async () => (await provider()).requests.length === before + 1, 3000, 'the request to reach the provider');
 const vid = panel.target();
-// The writer edits the sentence around the word while the answer is on its way.
 editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.type('So ');
@@ -103,8 +93,6 @@ await wait(1200);
 t.equal(editor.groups[vid]?.variants ?? ['nice'], ['nice'], 'no suggestion written for the old wording is added');
 t.equal(el.querySelectorAll('.row.arriving').length, 0, 'and none arrives in the list');
 panel.close();
-
-// --- B9: dismiss then trim in the same task asks afresh ----------------------------------------------
 
 const P3 = [
   'A last paragraph that the trim leaves alone, at least to begin with.',
@@ -135,7 +123,6 @@ await t.until(() => menu.getAnimations({ subtree: false }).length === 0, 1500, '
 await t.click(...t.center(level('Slight trim')));
 t.equal(lab.pass(), 'reading', 'the trim pass is reading');
 await t.until(async () => (await provider()).requests.length === before + 1, 3000, 'the first request to reach the provider');
-// In one task: the pass is put away, and a trim is chosen again.
 lab.dismiss();
 level('Slight trim').click();
 t.equal(lab.pass(), 'reading', 'the new pass reads');

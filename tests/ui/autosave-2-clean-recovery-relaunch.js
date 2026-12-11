@@ -1,7 +1,4 @@
 // launch: --multi-window --setting welcomed=true --state build/results/ui/autosave-1-clean-recovery/state
-// Clean recovery, part two: the launch after autosave-1-clean-recovery.js quit cleanly with a
-// conflict draft. The draft comes back without saying Write On quit unexpectedly (Finding 13),
-// and the draft closed with Discard stays closed (Finding 12).
 const { editor } = window.writeOn;
 await document.fonts.ready;
 

@@ -1,5 +1,4 @@
 // launch: --setting welcomed=true --state build/results/ui/autosave-1-quit/state
-// Auto Save, part two: relaunch after clean quit restores the open file cleanly with all text.
 const { editor } = window.writeOn;
 await document.fonts.ready;
 

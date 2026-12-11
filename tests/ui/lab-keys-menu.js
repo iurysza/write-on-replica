@@ -1,6 +1,3 @@
-// Lab menu keyboard driving: Cmd+K open/close from anywhere (editor, read mode, Overflow,
-// shortcuts card, Markdown view, alternatives panel), Ctrl+J/K and ArrowUp/Down row navigation,
-// hover sharing, Tab/Shift+Tab trim-level cycling, key & IME isolation, and caret restoration.
 const { editor, ui, lab, cards } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -33,15 +30,12 @@ const load = async () => {
 await load();
 const before = html();
 
-// --- Cmd+K tooltip, native menu, and open/close from anywhere -------------------------------------
-
 t.equal($('#lab').dataset.tip, 'Cmd+K', 'the LAB button shows Cmd+K as its tooltip');
 {
   const tools = (await t.call('test.menu', { path: ['Tools'] })).items;
   t.equal(tools.find((item) => item.title === 'The Lab')?.key, '⌘K', 'Tools ▸ The Lab shows ⌘K');
 }
 
-// Open and toggle close from the editor; menu takes focus while open and restores caret on close.
 await t.chord('Cmd+K');
 await waitMenuOpen();
 t.equal([litRows(), litLevels(), pendingLevel()], [['The Lab guide…'], [], 'Original'], 'opening lights the guide row and marks Original as pending');
@@ -53,7 +47,6 @@ await t.type('X');
 t.equal(editor.blocks[3].runs.map((r) => r.text).join('').slice(8, 15), 't Xpara', 'typing after closing lands at the body caret');
 await t.key('z', { meta: true });
 
-// Caret in the title (heading): Escape puts it back at the exact offset in the title.
 editor.focus();
 editor.select({ block: 1, offset: 4 });
 await t.settle();
@@ -67,7 +60,6 @@ await t.key('z', { meta: true });
 editor.select({ block: 3, offset: 10 });
 await t.settle();
 
-// Backward range selection is restored exactly on Escape.
 editor.select({ block: 3, offset: 20 }, { block: 3, offset: 4 });
 await t.settle();
 const rangeBefore = editor.selection();
@@ -78,7 +70,6 @@ await t.key('Escape');
 await waitMenuClosed();
 t.equal(editor.selection(), rangeBefore, 'Escape restores a backward range selection exactly');
 
-// Open from Read mode: leaves read mode; Escape closes and restores the caret.
 ui.set({ read: true });
 await t.settle();
 editor.focus();
@@ -91,7 +82,6 @@ await t.key('Escape');
 await waitMenuClosed();
 t.equal([document.activeElement === editor.root, editor.selection()?.start], [true, { block: 3, offset: 14 }], 'Escape closes and restores the caret after read mode');
 
-// Open from Overflow textarea: Escape returns focus and caret to Overflow, not the title.
 ui.set({ overflow: true });
 await t.settle();
 const overflowField = $('#overflow textarea');
@@ -109,7 +99,6 @@ t.same(html(), before, 'and does not land in the title or body');
 ui.set({ overflow: false });
 await t.settle();
 
-// Open over the Markdown / Source view: closes the source view so the menu is never hidden behind it.
 editor.focus();
 editor.select({ block: 3, offset: 10 });
 await t.settle();
@@ -123,7 +112,6 @@ await t.key('Escape');
 await waitMenuClosed();
 t.equal([ui.get('lab'), ui.get('source'), document.activeElement === editor.root, editor.selection()?.start], [false, false, true, { block: 3, offset: 10 }], 'one Escape closes the menu and puts the caret back');
 
-// Open over a modal card (shortcuts card): closes the card before opening the menu.
 cards.open('shortcuts');
 t.equal(cards.showing(), 'shortcuts', 'shortcuts card is open');
 await t.chord('Cmd+K');
@@ -132,8 +120,6 @@ t.equal([ui.get('lab'), cards.showing()], [true, null], 'Cmd+K closes an open ca
 await t.key('Escape');
 await waitMenuClosed();
 
-// Open with the alternatives panel open: both stay open; Escape closes menu first and restores
-// the exact caret in the active panel row, then a second Escape closes the panel.
 editor.focus();
 editor.select({ block: 3, offset: 4 }, { block: 3, offset: 9 });
 await t.settle();
@@ -153,8 +139,6 @@ await t.type('X');
 t.equal(panelRow.textContent, 'unoX', 'typing after Escape continues at the caret at the end of the panel row');
 await t.key('Escape');
 await t.until(() => !ui.get('panel'), 1500, 'second Escape to close the panel');
-
-// --- Row navigation, hover sharing, Tab trim levels, key & IME isolation --------------------------
 
 await load();
 await t.chord('Cmd+K');
@@ -178,13 +162,11 @@ await t.chord('Ctrl+K');
 t.equal(litRows(), ['Mark words that don’t fit the tone'], 'one step up to tone');
 await t.snap('menu-row');
 
-// Pointer hover and keys share the single lit row.
 await t.hover(...t.center(rows()[3]));
 t.equal(litRows(), ['Mark sentences that run long'], 'pointer hover moves the single lit row');
 await t.chord('Ctrl+J');
 t.equal(litRows(), ['Mark convoluted sentences'], 'keys continue from the hovered row');
 
-// Tab and Shift+Tab move along the trim levels, wrapping at the ends and clearing the lit row.
 await t.key('Tab');
 t.equal([litRows(), litLevels()], [[], ['Slight trim']], 'first Tab moves from pending Original to Slight trim and clears the lit row');
 await t.key('Tab');
@@ -203,7 +185,6 @@ t.equal([litRows(), litLevels()], [['Mark hedges and filler'], []], 'ArrowUp ret
 await t.key('Tab');
 t.equal(litLevels(), ['Slight trim'], 'Tab re-enters levels from pending Original');
 
-// Editing keys, WebKit Ctrl+K, dead keys, and composing events must not reach the editor.
 await t.type('xyz');
 await t.key('Backspace');
 await t.key(' ');

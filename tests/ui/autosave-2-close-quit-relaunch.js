@@ -1,6 +1,4 @@
 // launch: --multi-window --setting welcomed=true --state build/results/ui/autosave-1-close-quit/state
-// Relaunch after Cmd+W then Cmd+Q: only the open window comes back; the closed untitled window
-// does not auto-reopen and stays reachable in File ▸ Open Recent ▸ Drafts.
 const { editor } = window.writeOn;
 await document.fonts.ready;
 

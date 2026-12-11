@@ -26,7 +26,6 @@
         clearTimeout(lost);
         resolve();
       };
-      // A key that never arrives is a failure with a name, not a wait for the run to end.
       const lost = setTimeout(() => {
         removeEventListener('keyup', released, true);
         reject(new Error(`the page never had the release of the key ${show(params.key)}`));
@@ -45,7 +44,6 @@
     call,
     wait: sleep,
     frame,
-    /** Two frames: enough for layout and the page's own requestAnimationFrame work. */
     async settle() {
       await frame();
       await frame();
@@ -63,7 +61,6 @@
       if (a !== e) failures.push(`${message || 'values differ'}: expected ${e}, got ${a}`);
       return a === e;
     },
-    /** For long strings: the whole of each must match, and a failure shows only where they part. */
     same(actual, expected, message) {
       if (actual === expected) return true;
       let i = 0;
@@ -84,7 +81,6 @@
           const value = await check();
           if (value) return value;
         } catch {
-          // keep waiting
         }
         await sleep(16);
       }
@@ -95,24 +91,14 @@
       await t.settle();
       return call('test.snap', { name });
     },
-    /**
-     * The colors painted in a part of the page: `ground` is what most of it shows (what
-     * lies behind the text), `ink` the brightest fiftieth of it (the text). Each is [r, g, b].
-     * With `color` as { near: [r, g, b], within }, `matching` counts the pixels that close to it.
-     */
     async pixels(x, y, w, h, color = {}) {
       await t.settle();
       return call('test.pixels', { x, y, w, h, ...color });
     },
-    // Input. Coordinates are CSS pixels in the page.
-    //
-    // Presses, releases, drags, moves and keys are native events sent through the app's
-    // window, so WebKit itself finds what is under the pointer, as it does for a person.
     async hover(x, y) {
       await call('test.mouse', { type: 'move', x, y });
       await t.settle();
     },
-    /** Turns the wheel by `dy` px with the pointer at x, y; positive scrolls the page down. */
     async wheel(x, y, dy) {
       await call('test.mouse', { type: 'wheel', x, y, dy });
       await t.settle();
@@ -127,7 +113,6 @@
     async rightClick(x, y, o = {}) {
       await t.click(x, y, { ...o, button: 'right' });
     },
-    /** Press at one point, move with the button held, release at another. */
     async drag(from, to, steps = 6) {
       await t.hover(from[0], from[1]);
       await call('test.mouse', { type: 'down', x: from[0], y: from[1] });
@@ -143,13 +128,8 @@
       await press({ key, ...mods(o) });
       await t.settle();
     },
-    /**
-     * A shortcut as it is written: 'Cmd+Shift+Z', 'Ctrl+/', 'Alt+ArrowLeft', 'F5'. The last
-     * part is the key, by the names t.key takes; the parts before it are held down.
-     */
     async chord(shortcut) {
       const held = { cmd: 'meta', command: 'meta', meta: 'meta', '⌘': 'meta', ctrl: 'ctrl', control: 'ctrl', '⌃': 'ctrl', alt: 'alt', option: 'alt', opt: 'alt', '⌥': 'alt', shift: 'shift', '⇧': 'shift' };
-      // 'Ctrl++' is Control and the plus key.
       const parts = shortcut.endsWith('++') ? [...shortcut.slice(0, -2).split('+'), '+'] : shortcut.split('+');
       // A letter is written as on its keycap: 'Cmd+B' is Command and b, with no Shift.
       const last = parts.pop();
@@ -162,18 +142,13 @@
       }
       await t.key(key, o);
     },
-    // The menu bar, which a scripted run never shows. A path is the titles on the way:
-    // t.menu('File', 'Open Recent').
-    /** The items of the menu there, as it would open now: { title, key, enabled, on, separator, submenu, alternate }. */
     async menu(...path) {
       return (await call('test.menu', { path })).items;
     },
-    /** One item, by the path to it, or null: t.item('View', 'Read Mode').on */
     async item(...path) {
       const title = path.pop();
       return (await t.menu(...path)).find((item) => item.title === title) ?? null;
     },
-    /** Chooses the item there as a click on it would. False if it is dimmed. */
     async pick(...path) {
       const { picked } = await call('test.pick', { path });
       await t.settle();
@@ -191,13 +166,11 @@
     async writeFile(name, base64) {
       await call('test.writeFile', { name, base64 });
     },
-    // Geometry helpers.
     center(target) {
       const el = typeof target === 'string' ? document.querySelector(target) : target;
       const r = el.getBoundingClientRect();
       return [r.left + r.width / 2, r.top + r.height / 2];
     },
-    /** Range covering the nth occurrence of `needle` in the text under `root`. */
     rangeOfText(needle, { root = document.getElementById('editor'), nth = 0 } = {}) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       const nodes = [];

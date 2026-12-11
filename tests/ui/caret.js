@@ -1,13 +1,9 @@
-// The caret is always somewhere the writer can use it: in the text from the moment a window
-// opens, never under the page's faded edges, and a press on the page beside or below the
-// text lands in the text.
 const { editor, ui } = window.writeOn;
 await document.fonts.ready;
 await t.settle();
 
 const textOf = (i) => editor.blocks[i].runs.map((r) => r.text).join('');
 const scroller = document.getElementById('scroll');
-/** The line the caret is on, in the window: its top and bottom. */
 function caretLine() {
   const caret = editor.selection().start;
   const boxes = editor.rangeFor(caret.block, caret.offset, caret.offset).getClientRects();
@@ -16,16 +12,12 @@ function caretLine() {
   return { top: middle - 18, bottom: middle + 18 };
 }
 
-// --- a window just opened -----------------------------------------------------------------------
-
 t.equal(document.activeElement, editor.root, 'a window opens with the keyboard in the text');
 t.equal(editor.selection()?.start, { block: 0, offset: 0 }, 'and the caret at its start');
 await t.type('Hi');
 t.equal(textOf(0), 'Hi', 'so typing lands in the piece without a click first');
 await t.key('z', { meta: true });
 t.equal(editor.blocks[0].kind, 'blank', 'and undo takes it back');
-
-// --- the faded edges ----------------------------------------------------------------------------
 
 // The page fades its text out toward the top and bottom of the window: nothing can be read
 // within 53px of an edge, and text is at full strength only from 96px. The caret is kept on
@@ -51,7 +43,6 @@ await t.settle();
   }
   t.assert(highest >= 96 + 24, `going up, the same: its top got to ${Math.round(highest)}`);
 }
-// Typing does the same as the arrows.
 {
   editor.select({ block: 40, offset: 0 });
   await t.settle();
@@ -61,8 +52,6 @@ await t.settle();
   await t.key('z', { meta: true });
   await t.key('z', { meta: true });
 }
-
-// --- beside and below the text ------------------------------------------------------------------
 
 scroller.scrollTop = 0;
 editor.setState({ html: '<p>A short line.</p><p><br></p><p>The second paragraph, also short.</p>', groups: {}, overflow: '' });
@@ -86,7 +75,6 @@ await t.settle();
   await t.click(column.left + 300, first.top - 60);
   t.equal(editor.selection()?.start, { block: 0, offset: 0 }, 'and one above it, at the start');
 
-  // The controls are not the page: a press on one is its own.
   editor.select({ block: 2, offset: 5 });
   await t.settle();
   await t.click(...t.center('#toggle-alternates'));

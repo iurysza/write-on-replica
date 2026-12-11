@@ -1,7 +1,4 @@
 // launch: --setting font=Nosuchfontonthismac
-// A font that is not on the Mac any more (it was removed, or the settings came from
-// another Mac): the text is in the usual font, nothing is broken, and the choice is kept
-// in case the font comes back.
 const { editor, font, decor } = window.writeOn;
 await document.fonts.ready;
 const style = getComputedStyle(document.getElementById('editor'));
@@ -16,7 +13,6 @@ t.assert(shown.fonts.includes('Nosuchfontonthismac (missing)'), `and says the fo
 t.equal(shown.fontNote, 'Nosuchfontonthismac is not installed on this Mac. Using IBM Plex Mono until it returns.', 'with a line about it');
 t.equal(shown.clipped, [], 'none of it cut short');
 
-// The page works as it does with any font.
 editor.setState({ html: '<p>One <span data-vid="w1">plain</span> word here.</p>', groups: { w1: { scope: 'word', active: 0, variants: ['plain', 'simple'] } }, overflow: '' });
 editor.focus();
 editor.select({ block: 0, offset: 20 });
@@ -26,7 +22,6 @@ decor.draw();
 t.assert(document.querySelector('#decor .mark[data-vid="w1"] .line'), 'and the marks are drawn');
 await t.snap('font-missing');
 
-// Another font can be chosen, and the one that is gone leaves the list.
 const after = await t.call('test.settings', { font: 'Charter' });
 await t.until(() => font.shown === 'Charter', 1500, 'the window to follow');
 t.assert(!after.fonts.some((name) => name.startsWith('Nosuchfont')), 'a font chosen in its place takes its place');

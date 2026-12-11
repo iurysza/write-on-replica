@@ -1,7 +1,4 @@
 // launch: --setting welcomed=true
-// Damaged write_on record, part one: when a file's saved versions cannot be read on open,
-// auto-save must leave the file on disk byte-identical on typing, focus loss, close and quit,
-// keep edits in Drafts with no blocking prompts, and tell the user plainly.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -26,7 +23,6 @@ t.assert(tip.textContent.toLowerCase().includes('auto-save'), `open notice expla
 t.same(await onDisk('damaged.md'), DAMAGED, 'opening leaves damaged.md byte-identical');
 const dialogsAfterOpen = (await asked()).length;
 
-// 1. Keystroke + debounce: file stays byte-identical, edits kept in Drafts, user told plainly.
 editor.focus();
 editor.select({ block: 2, offset: 21 });
 await t.settle();
@@ -44,21 +40,18 @@ await t.until(async () => (await shell()).problem === 'held', 3000, 'autosave to
   await t.snap('damaged-held');
 }
 
-// 2. Focus loss (resignActive): file stays byte-identical, draft updated.
 await t.type(' Focus.');
 await t.call('test.appEvent', { name: 'resignActive' });
 await t.until(async () => (await shell()).drafts[0]?.text.includes('Focus.'), 2000, 'focus loss to flush draft');
 t.same(await onDisk('damaged.md'), DAMAGED, 'focus loss leaves damaged.md byte-identical');
 t.equal((await asked()).length, dialogsAfterOpen, 'no dialog on focus loss');
 
-// 3. Window close (Cmd+W / test.close): file stays byte-identical, no dialog, draft holds edit.
 await t.type(' Close.');
 t.equal((await t.call('test.close')).closes, true, 'close succeeds with no dialog');
 t.equal((await asked()).length, dialogsAfterOpen, 'no dialog on close');
 t.same(await onDisk('damaged.md'), DAMAGED, 'close leaves damaged.md byte-identical');
 t.assert((await shell()).drafts[0]?.text.includes('Close.'), 'draft holds pre-close edit');
 
-// 4. Quit (Cmd+Q / test.quit): file stays byte-identical, no dialog, draft kept open for relaunch.
 await t.type(' Quit.');
 t.equal((await t.call('test.quit')).quits, true, 'quit succeeds with no dialog');
 t.equal((await asked()).length, dialogsAfterOpen, 'no dialog on quit');

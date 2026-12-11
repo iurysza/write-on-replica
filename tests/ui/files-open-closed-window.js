@@ -1,7 +1,4 @@
 // launch: --multi-window --setting welcomed=true
-// Opening into a window that is closing or closed (M3): a file chosen in an Open panel from a
-// window that closed meanwhile opens in a new live window (Finding 2), and so does a file handed
-// over by Finder while a blank window is mid-close (Finding 20).
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -32,7 +29,6 @@ await t.type('# Busy\nNot pristine.');
 await t.writeFile('reopen.md', base64('# Reopen\nFrom disk.\n'));
 await t.writeFile('finder.md', base64('# Finder\nHanded over.\n'));
 
-// --- Finding 2: the Open panel answers after its window closed ----------------------------------
 await newWindow(2);
 const blankId = (await shell()).openWindows[1].id;
 await t.call('test.dialogs', { answers: [{ open: ['reopen.md'], after: 400 }] });
@@ -52,7 +48,6 @@ await typeIn(await indexOf('reopen.md'), ' Typed later.');
 await t.until(async () => (await onDisk('reopen.md')).includes('Typed later.'), 4000, 'the edit in reopen.md to autosave');
 t.same(await onDisk('reopen.md'), '# Reopen\nFrom disk. Typed later.\n', 'typing in it autosaves to reopen.md');
 
-// --- Finding 20: Finder hands a file over while a blank window is mid-close --------------------
 const before = (await shell()).openWindows.length;
 await newWindow(before + 1);
 const closingIndex = before;

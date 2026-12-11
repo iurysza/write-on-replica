@@ -1,5 +1,3 @@
-// Editing through groups and ghost runs. Whatever the edit, a group must end up in one
-// place with its showing variant equal to its text, or be gone.
 const { editor } = window.writeOn;
 const { sampleState } = await import('./dist/modules/sample.js');
 const { blocksToHtml } = await import('./dist/modules/doc/format.js');
@@ -33,7 +31,6 @@ const fresh = () => {
   sound('sample');
 };
 
-// Return inside a sentence group: the first part keeps the group.
 fresh();
 const title = find('Write it more');
 editor.select(shift(title, 5));
@@ -45,7 +42,6 @@ await t.key('z', { meta: true });
 t.equal(editor.groups.t1tle01.variants[0], 'Write it more than one way', 'undo restores the group whole');
 sound('after undoing it');
 
-// Typing inside a word group edits its showing variant; at its edge the text stays outside.
 fresh();
 const bench = find('workbench');
 editor.select(shift(bench, 4));
@@ -61,7 +57,6 @@ await t.type('big ');
 t.equal(editor.groups.wb3nch1.variants[0], 'work-bench', 'typing at the start edge stays outside');
 sound('after typing at the edges of a word group');
 
-// Selecting from inside one group to inside another and typing.
 fresh();
 const keeps = find('keeps');
 editor.select(shift(keeps, 2), shift(find('workbench'), 4));
@@ -71,7 +66,6 @@ t.equal(editor.groups.wb3nch1.variants[0], 'bench', 'and so does the second');
 t.assert(text(keeps.block).includes('keXbench'), 'with the typed text between them');
 sound('after typing across two groups');
 
-// Deleting all of a group's text forgets the group and leaves no empty span behind.
 fresh();
 const word = find('workbench');
 editor.select(word, shift(word, 9));
@@ -83,7 +77,6 @@ await t.key('z', { meta: true });
 t.equal(editor.groups.wb3nch1?.variants, ['workbench', 'easel', 'sketchpad'], 'undo brings the group and its alternatives back');
 sound('after undoing that');
 
-// Cutting across groups.
 fresh();
 const from = find('This one');
 editor.select(from, { block: from.block, offset: text(from.block).length });
@@ -94,7 +87,6 @@ t.assert(clipboard.getData('text/plain').startsWith('This one keeps the others t
 t.assert(!('k33ps01' in editor.groups) && !('wb3nch1' in editor.groups), 'both groups in the cut text are forgotten');
 sound('after cutting across groups');
 
-// A paragraph group: Return keeps it on the first half; joining it into the paragraph above dissolves it.
 fresh();
 const para = find('Not sure a line belongs?');
 editor.select(shift(para, 24));
@@ -112,7 +104,6 @@ t.assert(!('gh0stpa' in editor.groups), 'joined into the paragraph above, it is 
 t.assert(text(para.block - 2).endsWith('goes in Overflow.'), 'its text is kept');
 sound('after joining a paragraph group upward');
 
-// Ghost runs: typing inside stays ghosted, typing at the edge does not.
 fresh();
 const ghost = find('You decide what actually goes.');
 editor.select(shift(ghost, 4));
@@ -123,7 +114,6 @@ await t.type('!');
 t.assert(!editor.root.querySelector('[data-ghost]').textContent.includes('!'), 'typing at the edge of ghosted text is not ghosted');
 sound('after typing in and next to ghost text');
 
-// Select everything and type.
 fresh();
 editor.select({ block: 0, offset: 0 }, { block: editor.blocks.length - 1, offset: text(editor.blocks.length - 1).length });
 await t.type('gone');

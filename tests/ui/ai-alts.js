@@ -1,4 +1,3 @@
-// AI alternatives (design spec 6.6), against the scripted provider of a scripted run.
 const { editor, ui, panel, sound, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -8,7 +7,6 @@ const ticks = [];
 sound.tick = (tone) => ticks.push(tone);
 const heard = () => ticks.splice(0).join(' ');
 
-/** Tells the provider what to answer next: { chunks, firstMs, everyMs } or { error, firstMs }. */
 const answer = (script) => t.call('test.ai', { set: script });
 const provider = () => t.call('test.ai', {});
 const lines = (...items) => ({ chunks: items.map((item) => `${item}\n`), firstMs: 40, everyMs: 20 });
@@ -24,12 +22,9 @@ const until = (check, what, ms = 4000) => t.until(check, ms, what);
 const PARA = 3;
 const KEEPS = ['keeps', 'remembers', 'holds on to'];
 
-// --- ?? in a row ----------------------------------------------------------------------------------
-
 editor.select({ block: PARA, offset: docText(PARA).indexOf('keeps') + 2 });
 panel.open();
 t.equal(rowTexts(), KEEPS, 'the panel is on a word with three variants');
-// The model answers in pieces, with a repeat, bullets, quotes, numbering and one too many.
 await answer({ chunks: ['ret', 'ains\nkeeps\n', '- stores\n"guards"\n', '1. saves\nhoards\nextra one\n'], firstMs: 60, everyMs: 40 });
 
 await t.key('Enter');
@@ -51,7 +46,6 @@ t.equal(heard(), 'high low', 'what shows went to "?" and back');
   t.equal(row.querySelector('.text').isContentEditable, false, 'and is not for typing in while it asks');
 }
 
-// What was asked: the paragraph with the target marked, what the writer already has, and how many.
 await until(async () => (await provider()).requests.length === 1, 'the request to reach the provider');
 {
   const [request] = (await provider()).requests;
@@ -62,11 +56,9 @@ await until(async () => (await provider()).requests.length === 1, 'the request t
   t.equal([request.effort, request.maxTokens >= 120], ['low', true], 'quickly, with room to answer');
 }
 
-// The answer is back within a quarter of a second, but the marks dance for at least 750ms,
-// and then the suggestions come one after another.
 const arrivals = [];
-const seen = []; // the list as it stood at each arrival
-const dotsAt = []; // and, a frame later, the dots under the word in the page
+const seen = [];
+const dotsAt = [];
 const dotsUnderWord = () => document.querySelectorAll(`#decor g[data-vid="${panel.target()}"] circle.dot`).length;
 const watcher = new MutationObserver(() => {
   const count = el.querySelectorAll('.row.arriving').length;
@@ -88,7 +80,6 @@ t.equal(arrivals.length, 5, 'five of them');
 t.assert(arrivals.slice(1).every((at, i) => at - arrivals[i] >= 90), `one after another (${arrivals.map(Math.round).join(', ')})`);
 t.equal(seen[0], { texts: [...KEEPS, 'retains', '??'], asking: 4 }, 'each arrives as a row of its own, above the marks');
 t.equal(seen[2], { texts: [...KEEPS, 'retains', 'stores', 'guards', '??'], asking: 6 }, 'in the order they came');
-// The word in the page gains a dot with each row, the asking row's among them, as in the clip.
 t.assert(dotsAt.length >= 3 && dotsAt.every(([rowsThen, dots]) => dots >= rowsThen), `the dots under the word keep up with the list: ${JSON.stringify(dotsAt)}`);
 
 const WITH_AI = [...KEEPS, 'retains', 'stores', 'guards', 'saves', 'hoards'];
@@ -99,13 +90,11 @@ t.assert(docText(PARA).includes('This one keeps the others'), 'what shows has no
 t.equal(heard(), '', 'and their arrival is silent');
 t.equal(focusedRow(), 0, 'the caret is back in the active row');
 
-// The batch is one step.
 await t.key('z', { meta: true });
 t.equal(editor.groups.k33ps01.variants, KEEPS, 'one undo takes the whole batch away');
 t.equal(rowTexts().filter(Boolean), KEEPS, 'rows and all');
 await t.key('z', { meta: true, shift: true });
 t.equal(editor.groups.k33ps01.variants, WITH_AI, 'and redo brings it back');
-// An AI row is an ordinary row: it can be shown, and edited into the writer's own.
 await t.key('ArrowDown');
 await t.key('ArrowDown');
 await t.key('ArrowDown');
@@ -119,8 +108,6 @@ for (let i = 0; i < 3; i++) await t.key('ArrowUp');
 t.assert(docText(PARA).includes('This one keeps the others'), 'back to the first');
 await t.key('Escape');
 heard();
-
-// --- from the shortcut, on a plain word -----------------------------------------------------------
 
 await answer(lines('nook', 'edge', 'angle', 'bend', 'spot'));
 editor.select({ block: 5, offset: docText(5).indexOf('corner') + 2 });
@@ -141,7 +128,6 @@ await until(() => !asking() && rows().length === 6, 'the suggestions for it');
   t.equal(editor.groups[vid], undefined, 'one undo and the word is plain again');
 }
 
-// A sentence gets three, however many are offered.
 await answer(lines('Say it several ways', 'More than one way to say it', 'Write it twice', 'Try it again', 'One more'));
 editor.select({ block: 1, offset: 4 });
 commands.run('ai-alternatives');
@@ -154,9 +140,6 @@ t.equal(editor.groups.t1tle01.variants.slice(3), ['Say it several ways', 'More t
 await t.key('z', { meta: true });
 await t.key('Escape');
 
-// --- a model that goes on, or breaks off ----------------------------------------------------------
-// Found with muse-spark-open: the five words come at once, and the model then goes on writing
-// until it runs out of room. The app needs only the five, so it stops listening and puts them in.
 {
   await answer({ chunks: ['nook\nedge\nangle\nbend\nspot\n', 'Here is why I chose these.\n', 'And more besides.\n'], firstMs: 40, everyMs: 5000 });
   editor.select({ block: 5, offset: docText(5).indexOf('corner') + 2 });
@@ -168,7 +151,6 @@ await t.key('Escape');
   await t.key('z', { meta: true });
   await t.key('Escape');
 }
-// An answer that breaks off still gives the lines that came whole. A line cut off is not one.
 {
   await answer({ chunks: ['nook\nedge\nang'], firstMs: 40, everyMs: 20, error: 'The AI ran out of room before it finished its answer. Try again.' });
   editor.select({ block: 5, offset: docText(5).indexOf('corner') + 2 });
@@ -179,8 +161,6 @@ await t.key('Escape');
   await t.key('z', { meta: true });
   await t.key('Escape');
 }
-
-// --- when it fails --------------------------------------------------------------------------------
 
 const before = JSON.stringify(editor.getState());
 await answer({ error: 'The gateway is not answering (503).', firstMs: 60 });
@@ -200,7 +180,6 @@ await until(() => !asking(), 'the failure to come back');
   t.equal(el.querySelectorAll('.row.arriving').length, 0, 'nothing half-arrived is left');
   t.equal(focusedRow(), rows().length - 1, 'the caret is in the row, to try again or type over it');
 }
-// Trying again: deleting a mark and typing it back asks again; a good answer replaces the reason.
 await answer(lines('clings to'));
 await t.key('Backspace');
 t.equal(asking(), null, 'one question mark is not a request');
@@ -210,7 +189,6 @@ await until(() => !asking() && editor.groups.k33ps01.variants.includes('clings t
 t.equal(hint(), 'return adds · esc closes', 'the hint is back');
 await t.key('z', { meta: true });
 
-// An answer with nothing usable in it is a failure too.
 await answer(lines('keeps', '  ', 'Remembers', '"holds on to"'));
 await t.key('Enter');
 await t.type('??');
@@ -222,9 +200,6 @@ t.equal(JSON.stringify(editor.getState()) === before, true, 'with the document a
 await t.wait(4300);
 t.equal(hint(), 'return adds · esc closes', 'the reason goes away by itself');
 
-// --- stopping -------------------------------------------------------------------------------------
-
-// Closing the panel while it asks calls the request off.
 await answer({ chunks: ['late\n'], firstMs: 900, everyMs: 10 });
 const sent = (await provider()).requests.length;
 for (let i = 0; i < 2; i++) await t.key('Backspace');
@@ -238,7 +213,6 @@ await t.wait(1100);
 t.equal(editor.groups.k33ps01.variants.includes('late'), false, 'and its answer goes nowhere');
 t.equal(JSON.stringify(editor.getState()) === before, true, 'the document is as it was');
 
-// So does moving the panel to another word.
 await answer({ chunks: ['later\n'], firstMs: 900, everyMs: 10 });
 editor.select({ block: PARA, offset: docText(PARA).indexOf('keeps') + 2 });
 commands.run('ai-alternatives');

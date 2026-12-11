@@ -1,9 +1,4 @@
 // launch: --multi-window --setting welcomed=true
-// Clean recovery, part one (M3, M4). An older write landing never makes the window look clean
-// while a newer edit waits (Finding 6). A conflict leaves a fallback draft, and a clean quit
-// records the session as clean (Finding 13). A window whose page never answers its close, closed
-// with Discard, marks its draft closed so the next launch leaves it alone (Finding 12).
-// Part two is autosave-2-clean-recovery-relaunch.js, which starts from this run's state.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -20,7 +15,6 @@ await t.call('test.dialogs', { answers: [{ save: 'target.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => !(await shell()).dirty && (await shell()).file === 'target.md', 2500, 'target.md to be saved');
 
-// --- Finding 6: an older write finishing while a newer edit waits ------------------------------
 await t.type(' Edit A.');
 const revA = (await shell(true)).revision;
 await t.call('test.holdIO', { hold: true });
@@ -39,7 +33,6 @@ await t.until(async () => {
 t.equal(seen.filter(([persisted, dirty]) => !dirty && persisted < revB).length, 0, `never clean before B is on disk (${JSON.stringify(seen.slice(0, 8))})`);
 t.same(await onDisk('target.md'), '# Target\nBase. Edit A. Edit B.\n', 'both edits are on disk');
 
-// --- Finding 13: a conflict leaves a fallback draft --------------------------------------------
 const EXTERNAL = '# Target\nChanged by another tool.\n';
 await t.writeFile('target.md', base64(EXTERNAL));
 await t.type(' Local edit.');
@@ -50,7 +43,6 @@ await t.until(async () => (await shell()).problem === 'conflict', 3000, 'autosav
   t.equal(s.drafts.filter((d) => d.file === 'target.md').length, 1, 'the local edits are kept in a fallback draft');
 }
 
-// --- Finding 12: Discard on a page that never answers its close ---------------------------------
 await t.chord('Cmd+N');
 await t.until(async () => {
   const s = await shell();
@@ -63,7 +55,6 @@ await inWindow(1, `
   window.__writeon.answer = (question, params) =>
     question === 'flush' && params && params.closing ? new Promise(() => {}) : real(question, params);
 `);
-// An edit the draft does not have yet, so the close owes the page an answer.
 await inWindow(1, `
   const { editor } = window.writeOn;
   const last = editor.blocks.length - 1;
@@ -78,8 +69,6 @@ t.equal((await t.call('test.dialogs')).asked.filter((q) => q.kind === 'unrespons
 await t.until(async () => (await shell()).drafts.find((d) => d.name === 'Stuck')?.closed === true, 2000, 'its draft to be marked closed');
 t.equal((await shell()).session?.windows.map((w) => w.kind), ['file'], 'the session no longer lists it');
 
-// --- Clean quit ---------------------------------------------------------------------------------
-// Left quitting, as a real quit is: nothing after it may rewrite the clean session.
 t.equal((await t.call('test.quit', { stayTerminating: true })).quits, true, 'quit succeeds');
 {
   const s = await shell();

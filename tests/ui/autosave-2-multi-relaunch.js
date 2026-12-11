@@ -1,6 +1,4 @@
 // launch: --multi-window --setting welcomed=true --state build/results/ui/autosave-1-multi/state
-// Two windows relaunch: both windows come back cleanly; closing the second window on purpose
-// asks nothing, moves it to Open Recent ▸ Drafts, and removes it from session.json.
 const { editor } = window.writeOn;
 await document.fonts.ready;
 
@@ -24,7 +22,6 @@ await t.until(async () => {
   t.assert(win2Html.includes('Untitled work kept in Drafts.'), 'window 2 has its untitled draft text');
 }
 
-// Type a last-moment edit in Window 2 and close it for real via performClose: zero dialogs, kept in Drafts!
 await t.call('test.window', {
   index: 1,
   action: 'eval',

@@ -1,9 +1,4 @@
 // launch: --ai real
-// A scripted run cannot ask the real AI service by accident. It is given the real client here,
-// and no stand-in gateway to point it at. The key in the environment of whoever runs the tests
-// is then withheld from it (only `--ai live` may use it), so the request stops before it starts.
-// And given a key after all, it is still not let out: unless it is live, a run asks nothing
-// that is not on this Mac.
 const { ai } = window.writeOn;
 
 const ask = () =>

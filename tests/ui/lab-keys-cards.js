@@ -1,5 +1,3 @@
-// Lab cards and walkthroughs driven entirely by keys (Vim off): guide card, marking passes,
-// typo proposal + walkthrough, trim proposal + walkthrough, Escape at every stage, and badges.
 const { editor, ui, lab, cards } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -76,8 +74,6 @@ const load = async () => {
 await load();
 const before = html();
 
-// --- Guide card via keys only ---------------------------------------------------------------------
-
 await t.chord('Cmd+K');
 await waitMenuOpen();
 await t.key('Enter');
@@ -87,12 +83,9 @@ t.assert(shown(sheet) && sheet.querySelector('.card-close .kbd')?.textContent ==
 await t.key('Escape');
 t.equal([cards.showing(), document.activeElement === editor.root, editor.selection()?.start], [null, true, { block: 3, offset: 10 }], 'Escape closes the guide card and restores focus and caret');
 
-// With no pass out, Cmd+Return and Cmd+Shift+Return leave the text untouched.
 await t.chord('Cmd+Enter');
 await t.chord('Cmd+Shift+Enter');
 t.same(html(), before, 'Cmd+Return and Cmd+Shift+Return do nothing with no pass out');
-
-// --- Marking idea + Escape during reading and proposal --------------------------------------------
 
 await t.call('test.ai', { set: { chunks: [JSON.stringify(MARKS)], firstMs: 0, everyMs: 20, hold: true } });
 await t.chord('Cmd+K');
@@ -123,8 +116,6 @@ t.equal(lab.pass(), 'proposal', 'Cmd+Return and Cmd+Shift+Return do nothing on a
 await t.key('Escape');
 t.equal([lab.pass(), marked().length, shown(card)], [null, 0, false], 'Escape dismisses marks and closes the card');
 
-// --- Typos idea + walkthrough + Overflow isolation ------------------------------------------------
-
 await t.call('test.ai', { set: { chunks: [JSON.stringify(FIXES)], firstMs: 20, everyMs: 10 } });
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -138,7 +129,6 @@ await t.chord('Cmd+Shift+Enter');
 t.equal(lab.pass(), 'walking', 'Cmd+Shift+Return starts the typos walkthrough');
 t.equal(cardButtons(), [['Fix', 'f'], ['Keep', 'k'], ['Stop', 'Esc']], 'typos walkthrough shows Fix f, Keep k, Stop Esc');
 
-// Walk keys must not steal typing in the Overflow field.
 ui.set({ overflow: true });
 await t.settle();
 const field = $('#overflow textarea');
@@ -161,8 +151,6 @@ await t.chord('Cmd+Enter');
 t.equal([lab.pass(), textOf(5).startsWith('Hold')], [null, true], 'Cmd+Return applies the remaining fixes');
 await load();
 
-// --- Trim proposal + walkthrough + Original via Shift+Tab -----------------------------------------
-
 await t.call('test.ai', { set: { chunks: [JSON.stringify({ sentences: SAID })], firstMs: 20, everyMs: 10 } });
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -173,7 +161,6 @@ await t.until(() => lab.pass() === 'proposal' && faded().length === 4, 4000, 'tr
 t.equal(cardButtons(), [['Ghost all', '⌘↵'], ['Walk through', '⇧⌘↵'], ['Cancel', 'Esc']], 'trim proposal card shows key badges');
 await t.snap('trim-card');
 
-// Re-opening menu while Slight trim is pending: Tab steps to Tighten more, Shift+Tab to Original.
 await t.chord('Cmd+K');
 await waitMenuOpen();
 t.equal(pendingLevel(), 'Slight trim', 'Slight trim is outlined as pending');
@@ -187,7 +174,6 @@ await t.key('Escape');
 await waitMenuClosed();
 t.equal(lab.pass(), 'proposal', 'Escape closes only the menu and leaves the trim proposal open');
 
-// Trim walkthrough via keys only.
 await t.chord('Cmd+Shift+Enter');
 t.equal(lab.pass(), 'walking', 'Cmd+Shift+Return enters trim walkthrough');
 t.equal(cardButtons(), [['Ghost', 'g'], ['Revive', 'r'], ['Next', 'n'], ['Cancel', 'c']], 'trim walkthrough shows g, r, n, c badges');
@@ -206,7 +192,6 @@ await t.type('c');
 t.equal([lab.pass(), faded().length, shown(card)], [null, 0, false], 'c cancels the trim directly from walkthrough');
 t.same(html(), before, 'with no text changed');
 
-// Cached trim via Tab + Return, Ghost all via Cmd+Return, undo, and Original via Shift+Tab.
 await t.chord('Cmd+K');
 await waitMenuOpen();
 await t.key('Tab');

@@ -1,4 +1,3 @@
-// Ghost text (design spec 6.7): dimming a passage where it stands, and bringing it back.
 const { editor, ui, commands, alternatives } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -53,14 +52,11 @@ await t.settle();
 
 const before = html();
 const count = $('#wordcount').textContent;
-// The paragraph's second line lies wholly inside the passage.
 const para = editor.blockElement(A).getBoundingClientRect();
 const LINE = [para.left, para.top + 36, para.width, 36];
 const plain = await t.pixels(...LINE);
 t.equal(plain.ground, [5, 10, 28], 'the measured ground is the page color');
 t.assert(plain.ink[0] > 225 && plain.ink[1] > 190 && plain.ink[2] > 170, `and the ink the text color: ${plain.ink.map(Math.round)}`);
-
-// --- a selection, from the menu -------------------------------------------------------------------
 
 const [from, to] = selectIn(A, PASSAGE);
 await t.settle();
@@ -78,8 +74,6 @@ t.equal(ghosts(), [PASSAGE], 'as one run');
 t.equal(textOf(A), `Some lines earn their place at once. ${PASSAGE} Dim the doubtful ones and read on without them.`, 'the words themselves are as they were');
 await t.until(() => editor.root.querySelector('[data-ghost]').getAnimations({ subtree: false }).length === 0, 1000, 'ghost fade to settle');
 t.equal(getComputedStyle(editor.root.querySelector('[data-ghost]')).opacity, '0.11', 'ghosted text is drawn at 11%');
-// In the clip the words stay selected, and the selection is dimmed along with them: for
-// as long as it lasts it is what shows where the ghosting was done.
 t.equal(selected(), [A, from, A, to], 'they stay selected');
 t.equal($('#wordcount').textContent, counted, 'and counted as the selection');
 {
@@ -90,7 +84,6 @@ t.equal($('#wordcount').textContent, counted, 'and counted as the selection');
 }
 await t.snap('ghosted-selected');
 
-// With the selection gone there is only the dimmed text.
 {
   const [x, y] = t.pointOfText('The last one');
   await t.click(x, y);
@@ -105,8 +98,6 @@ await t.snap('ghosted-selected');
   await t.snap('ghosted');
 }
 
-// --- reviving, from the menu ------------------------------------------------------------------------
-
 await t.rightClick(px, py);
 t.equal(third(), 'Revive it', 'inside ghosted text the item reads Revive it');
 await choose('Revive it');
@@ -114,7 +105,6 @@ t.same(html(), before, 'the whole passage comes back, though nothing was selecte
 t.assert(editor.selection().collapsed, 'and nothing is selected now');
 t.equal((await t.pixels(...LINE)).ink.map(Math.round), plain.ink.map(Math.round), 'at full strength');
 
-// Each is one step to undo.
 await t.key('z', { meta: true });
 t.equal(ghosts(), [PASSAGE], 'undo ghosts it again');
 await t.key('z', { meta: true });
@@ -124,8 +114,6 @@ await t.key('z', { meta: true, shift: true });
 t.equal(ghosts(), [PASSAGE], 'redo ghosts');
 await t.key('z', { meta: true, shift: true });
 t.same(html(), before, 'and redo revives');
-
-// --- Ctrl+/ on the word at the caret ----------------------------------------------------------------
 
 {
   const at = textOf(A).indexOf('doubtful') + 3;
@@ -138,8 +126,6 @@ t.same(html(), before, 'and redo revives');
   t.same(html(), before, 'again, and it is revived');
 }
 
-// --- across paragraphs ------------------------------------------------------------------------------
-
 {
   const tail = textOf(A).indexOf('Dim the doubtful');
   const head = 'A second paragraph'.length;
@@ -148,18 +134,14 @@ t.same(html(), before, 'and redo revives');
   t.equal(ghosts(), ['Dim the doubtful ones and read on without them.', 'A second paragraph'], 'a selection across paragraphs ghosts its part of each');
   t.equal(editor.blocks.map((b) => b.kind).join(' '), 'h blank p blank p blank p', 'the lines themselves are as they were');
   t.equal(selected(), [A, tail, B, head], 'and it stays selected');
-  // At the caret, only the stretch the caret is in comes back.
   editor.select({ block: B, offset: 4 });
   await t.key('/', { ctrl: true });
   t.equal(ghosts(), ['Dim the doubtful ones and read on without them.'], 'reviving at the caret brings back the stretch it is in');
-  // A selection brings back whatever it touches, all of it.
   selectIn(A, 'without');
   t.equal(commands.can('ghost'), true, 'a selection inside ghosted text can be acted on');
   await t.key('/', { ctrl: true });
   t.same(html(), before, 'a selection that touches a ghosted stretch brings all of it back');
 }
-
-// --- where there are groups -------------------------------------------------------------------------
 
 {
   const cut = textOf(B).indexOf('too. It can be');
@@ -179,16 +161,12 @@ t.same(html(), before, 'and redo revives');
     `a group wholly inside the selection is ghosted with what is around it: ${brief(html())}`,
   );
 
-  // Ghosting inside a group belongs to the words that were showing.
   alternatives.activate('s3ntgrp', 1);
   await t.settle();
   t.assert(html().includes(`<span data-ghost>too. </span><span data-vid="s3ntgrp">${OTHERWISE}</span>`), 'another variant of the sentence comes in undimmed');
-  // Which variant shows is not a step to undo, except where showing another loses something:
-  // here, the ghosting of words in the variant that was showing. That can be undone.
   editor.undo();
   t.equal(ghosts(), ['a plain word', 'too. ', 'It can be'], 'undo, and the sentence is half ghosted again');
 
-  // One stretch, though it is two runs: the caret in either part revives both.
   editor.select({ block: B, offset: cut + 'too. It'.length });
   await t.key('/', { ctrl: true });
   t.assert(html().includes(`them too. <span data-vid="s3ntgrp">${SAID}</span>`), `reviving inside the group brings back the part before it as well: ${brief(html().slice(html().indexOf('too')))}`);
@@ -197,8 +175,6 @@ t.same(html(), before, 'and redo revives');
   await t.key('/', { ctrl: true });
   t.same(html(), before, 'which a selection over it revives');
 }
-
-// --- where there is nothing to act on ---------------------------------------------------------------
 
 {
   editor.select({ block: BLANK, offset: 0 });
@@ -210,8 +186,6 @@ t.same(html(), before, 'and redo revives');
   t.equal(item('Ghost it')?.getAttribute('aria-disabled'), 'true', 'the menu item is dimmed there');
   await t.key('Escape');
 }
-
-// --- it is content, not chrome ----------------------------------------------------------------------
 
 {
   selectIn(HEADING, 'not sure of');

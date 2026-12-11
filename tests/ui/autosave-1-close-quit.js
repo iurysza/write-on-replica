@@ -1,6 +1,4 @@
 // launch: --multi-window --setting welcomed=true
-// Cmd+W on an untitled window immediately followed by Cmd+Q inside the debounce window:
-// the close flush must finish with closed=true and session.json must not list the closed window.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -21,7 +19,6 @@ await t.call('test.window', {
   js: `window.writeOn.editor.focus(); document.execCommand('insertText', false, '# Closed Before Quit\\nClosed on purpose.');`,
 });
 
-// Close window 2 via real performClose and immediately quit without waiting for close to settle.
 const closing = t.call('test.window', { index: 1, action: 'close' });
 const quitting = t.call('test.quit');
 await Promise.all([closing, quitting]);

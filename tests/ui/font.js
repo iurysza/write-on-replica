@@ -1,9 +1,3 @@
-// The font of the text of the piece: one of the short list in Settings, or any font on the
-// Mac through "Other…". The writing follows (the piece, its versions in the panel, Overflow,
-// the source view); the labels of the page do not. What is measured from the text, the
-// marks of alternatives and Vim's block caret, stays with it in a serif and in a font
-// whose letters differ in width, small and large. Kept between launches: font-kept.js. A
-// font that is not on the Mac: font-missing.js.
 const { editor, ui, commands, font, decor, textSize } = window.writeOn;
 const { nameFrom, FONTS } = await import('./dist/modules/font.js');
 ui.set({ read: false });
@@ -45,15 +39,12 @@ const under = (vid) => {
 };
 const marks = () => Object.fromEntries(['w1', 'w2', 'w3'].map((vid) => [vid, under(vid)]));
 
-// --- as the app comes --------------------------------------------------------------------------
-
 {
   const shown = await settings({ section: 'appearance' });
   t.equal([font.chosen, font.shown, await saved()], ['IBM Plex Mono', 'IBM Plex Mono', null], 'the text is in IBM Plex Mono, and nothing is kept about it');
   t.equal(shown.font, 'IBM Plex Mono', 'Settings shows it');
   t.equal(shown.fonts, [...FONTS.map((f) => f.name), 'Other…'], `and offers the short list, then Other…: ${shown.fonts.join(', ')}`);
   t.assert(family('#editor') === 'IBM Plex Mono', `the piece is set in it: ${family('#editor')}`);
-  // Every name on the short list is a font this Mac can set text in.
   const { resolves } = await import('./dist/modules/features/font.js');
   const { familyOf } = await import('./dist/modules/font.js');
   t.equal(FONTS.filter((f) => !resolves(familyOf(f.name))).map((f) => f.name), [], 'every font on the short list is on this Mac');
@@ -61,8 +52,6 @@ const marks = () => Object.fromEntries(['w1', 'w2', 'w3'].map((vid) => [vid, und
 decor.draw();
 const usual = marks();
 t.log(`marks in IBM Plex Mono at 20px: ${JSON.stringify(usual)}`);
-
-// --- one of the short list -----------------------------------------------------------------------
 
 {
   const shown = await settings({ font: 'Charter' });
@@ -73,7 +62,6 @@ t.log(`marks in IBM Plex Mono at 20px: ${JSON.stringify(usual)}`);
   t.assert(family('#source .body') === 'Charter', 'and the source view');
   t.assert(family('#wordcount') === 'IBM Plex Mono' && family('#menu') === 'IBM Plex Mono', 'the labels of the page keep their own');
   t.assert(document.documentElement.style.getPropertyValue('--write').endsWith('"IBM Plex Mono", ui-monospace, Menlo, monospace'), 'with the usual font behind it, for a letter Charter lacks');
-  // A serif whose letters differ in width: narrow letters make a narrower word than wide ones.
   await t.settle();
   decor.draw();
   const now = marks();
@@ -88,11 +76,9 @@ t.log(`marks in IBM Plex Mono at 20px: ${JSON.stringify(usual)}`);
   await t.snap('font-charter');
 }
 
-// The versions in the panel are in the font too.
 {
   editor.select({ block: 1, offset: 5 });
   commands.run('alternatives');
-  // The panel slides in from the left: it is in the picture once it has come to rest.
   const panelEl = document.getElementById('panel');
   await t.until(() => document.body.classList.contains('is-panel') && panelEl.getBoundingClientRect().left >= 0, 1500, 'the panel to slide in');
   const row = document.querySelector('#panel .row .text') ?? document.querySelector('#panel .row');
@@ -102,8 +88,6 @@ t.log(`marks in IBM Plex Mono at 20px: ${JSON.stringify(usual)}`);
   await t.key('Escape');
   await t.settle();
 }
-
-// --- small and large, serif and sans -------------------------------------------------------------
 
 for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'], ['Charter', 'Charter']]) {
   await settings({ font: name });
@@ -128,8 +112,6 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   await t.settle();
 }
 
-// --- Vim's block caret covers one letter, whatever its width ---------------------------------------
-
 {
   await settings({ vim: true });
   await t.until(() => ui.get('vim') === true, 1500, 'Vim mode');
@@ -137,7 +119,6 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   await t.key('Escape');
   const caret = document.getElementById('vim-caret');
   const text = root.querySelectorAll('p')[1].textContent;
-  // (Not on the first letter of a line the paragraph has wrapped to: see the PR's findings.)
   for (const [what, offset] of [['i', text.indexOf('illimitable')], ['W', text.indexOf('WWMMWW')], ['p', text.indexOf('plain')]]) {
     editor.select({ block: 1, offset });
     await t.settle();
@@ -156,8 +137,6 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   await settings({ vim: false });
   await t.until(() => ui.get('vim') === false, 1500, 'Vim mode off');
 }
-
-// --- Other…: any font on this Mac -------------------------------------------------------------------
 
 {
   let shown = await settings({ otherFont: true });
@@ -184,10 +163,7 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   await settings({ section: 'appearance', picture: 'settings-font-georgia' });
 }
 
-// --- Other…, by the keyboard alone: type a name, and Return takes it -------------------------------
-
 {
-  // The field looks for what was typed a moment after the key, as it does for a person.
   const listed = async (count) => {
     let shown;
     await t.until(async () => (shown = await settings({ section: 'appearance' })).chooserFonts === count, 1500, `the list to come down to ${count}`);
@@ -203,7 +179,6 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   t.equal([shown.font, await saved()], ['Palatino', 'Palatino'], 'Return in the field chooses it, and it is kept');
   t.equal(family('#editor'), 'Palatino', 'the piece is set in it');
 
-  // Return with nothing to take leaves everything as it was.
   await settings({ otherFont: true });
   await settings({ fontKeys: 'no font is called this' });
   shown = await listed(0);
@@ -212,14 +187,11 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   t.equal([shown.font, font.shown, await saved()], ['Palatino', 'Palatino', 'Palatino'], 'and Return then chooses nothing');
   await settings({ fontCancel: true });
 
-  // Typed and Return at once, before the field has looked: it is what was typed that is taken.
   await settings({ otherFont: true });
   shown = await settings({ fontKeys: 'georg', fontReturn: true });
   await t.until(() => font.shown === 'Georgia', 1500, 'Return straight after typing to choose');
   t.equal([shown.font, await saved()], ['Georgia', 'Georgia'], 'Return straight after the last letter takes the font typed, not the one picked out before');
 }
-
-// --- back to the usual -------------------------------------------------------------------------------
 
 {
   const shown = await settings({ font: 'IBM Plex Mono' });
@@ -230,8 +202,6 @@ for (const [name, starts] of [['New York', 'ui-serif'], ['SF Pro', 'system-ui'],
   decor.draw();
   t.equal(JSON.stringify(marks()), JSON.stringify(usual), 'the marks are where they were to begin with');
 }
-
-// --- the shell and the page read what is kept alike ----------------------------------------------
 
 {
   const kept = ['Charter', '  Georgia ', '', '   ', 12, true, null, 'two\nlines', 'x'.repeat(100), 'x'.repeat(101), 'Odd"name'];

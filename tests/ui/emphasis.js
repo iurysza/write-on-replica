@@ -1,4 +1,3 @@
-// Bold and italic: the shortcuts, the Format menu, typing Markdown, and copy and paste.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -14,8 +13,6 @@ const load = (h) => {
 };
 const tidy = (when) => t.assert([...editor.root.children].every(isTidy), `${when}: every paragraph is as rendering left it`);
 
-// --- the shortcuts, on the word at the caret ------------------------------------------------------
-
 load('<p>One plain word here.</p>');
 editor.select({ block: 0, offset: 6 });
 await t.settle();
@@ -30,8 +27,6 @@ const style = getComputedStyle(editor.root.querySelector('em'));
 t.equal([style.fontStyle, style.fontFamily.includes('IBM Plex Mono')], ['italic', true], 'italic shows in Plex Mono');
 t.assert([...document.fonts].some((f) => f.style === 'italic' && f.status === 'loaded'), 'with its own italic face');
 tidy('after the shortcuts');
-
-// --- the Format menu, and Command+B --------------------------------------------------------------
 
 t.equal(titles(await menu()), ['Write On', 'File', 'Edit', 'Format', 'View', 'Tools', 'Window', 'Help'], 'Format comes after Edit');
 t.equal(
@@ -79,8 +74,6 @@ await t.type('# Not a heading');
 t.equal(editor.blocks[0], { kind: 'p', runs: [{ text: '# Not a heading' }] }, 'typing # stays a plain paragraph');
 t.equal(html(), '<p data-plain># Not a heading</p>', 'preserved cleanly as plain HTML');
 
-// --- copy and paste -------------------------------------------------------------------------------------
-
 load('<p>Copy <strong>this</strong> <em>bit</em> please.</p><p>Here: </p>');
 editor.select({ block: 0, offset: 5 }, { block: 0, offset: 13 });
 await t.settle();
@@ -92,8 +85,6 @@ editor.root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bub
 await t.settle();
 t.equal(editor.getState().html, '<p>Copy <strong>this</strong> <em>bit</em> please.</p><p>Here: <strong>this</strong> <em>bit</em></p>', 'pasted in Write On, it is still bold and italic');
 
-// Through the app's own pasteboard: Edit ▸ Copy and Paste, which Command+C and V choose. (A
-// scripted run is never in front, so a scripted key does not reach the menu's first responder.)
 load('<p><strong>Real</strong> keys</p><p>To: </p>');
 editor.select({ block: 0, offset: 0 }, { block: 0, offset: 4 });
 await t.settle();
@@ -104,7 +95,6 @@ await t.settle();
 await pick('Edit', 'Paste');
 await t.until(() => html().includes('<p>To: <strong>Real</strong></p>'), 1500, 'Edit ▸ Copy and Paste to keep bold');
 
-// From another app, only the text comes.
 load('<p>To: </p>');
 editor.select({ block: 0, offset: 4 });
 const other = new DataTransfer();
@@ -119,8 +109,6 @@ forged.setData('application/x-write-on', '{"lines":[[{"text":"x","vid":"aaaaaa1"
 editor.root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: forged, bubbles: true, cancelable: true }));
 await t.settle();
 t.equal(html(), '<p>To: Bold?plain</p>', 'and runs that are not what Write On writes are not taken');
-
-// --- dragging inside the page -----------------------------------------------------------------------
 
 load('<p><strong>Move</strong> me <em>here</em> please.</p>');
 editor.select({ block: 0, offset: 0 }, { block: 0, offset: 5 });

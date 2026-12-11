@@ -1,4 +1,3 @@
-// Paragraph-scope AI alternatives send existing paragraph variants in the prompt (design spec 6.6).
 const { editor, ui, panel } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;

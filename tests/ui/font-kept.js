@@ -1,5 +1,4 @@
 // launch: --setting font=Charter --setting textSize=24
-// The font the text was left in comes back at the next launch.
 const { font } = window.writeOn;
 await document.fonts.ready;
 const style = getComputedStyle(document.getElementById('editor'));

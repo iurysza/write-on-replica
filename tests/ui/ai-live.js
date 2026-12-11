@@ -1,22 +1,4 @@
 // launch: --timeout 1200
-// The real AI service (design spec 7.1; plan: Task 22). This asks for real, with the real key,
-// so under scripts/check.sh, where every scenario is given the scripted provider, it steps
-// aside. To run it:
-//
-//   scripts/ui-test.sh ai-live --ai live
-//
-// The service is the one your login shell names (WRITEON_BASE_URL, WRITEON_MODEL), or
-// LunaRoute and glm-5.3 if it names none; the times it allows are that model's, and
-// they are long, which is why the run is given twenty minutes (above) where others get one.
-// It is spoken to OpenAI's way unless the shell or the address says Anthropic's, and both
-// ways are worth a run (LunaRoute speaks both):
-//
-//   WRITEON_API_FORMAT=anthropic scripts/ui-test.sh ai-live --ai live
-//
-// It asks for five other words, three other sentences, the hedges in the welcome piece, a
-// trim of that piece and of a longer draft at every level, and the slips put into that draft,
-// then mends one by hand and fixes another on a walk through them. It never sees the key: the
-// shell holds it and says only where it came from.
 const { editor, ui, commands, lab } = window.writeOn;
 const { plainText } = await import('./dist/modules/doc/format.js');
 if (!(await t.call('test.options')).aiLive) {
@@ -39,7 +21,6 @@ const anthropic = await (async () => {
 const MOST = anthropic ? { word: 15, sentence: 20, mark: 120, trim: 120, draft: 240 } : { word: 15, sentence: 20, mark: 60, trim: 60, draft: 120 }; // seconds
 t.log(`asked ${anthropic ? 'Anthropic' : 'OpenAI'}’s way`);
 
-// How many requests this scenario has made of the service, and the last of them.
 let asked = 0;
 let lastAsked = null;
 {
@@ -67,27 +48,21 @@ const groupAt = (block, offset) => {
   return null;
 };
 
-// --- the connection, and where the key is found ---------------------------------------------------
-
 {
   const s = await t.call('test.settings', { test: true });
   t.assert(/^Connected: \S+ answered in [\d.]+ s, with the key from /.test(s.testNote), `Test connection: ${s.testNote}`);
   t.log(`Test connection: ${s.testNote}`);
-  // Started from Finder the app has no environment to speak of, and asks the login shell.
   const shell = await t.call('test.loginShell');
   t.equal(shell.hasKey, true, 'the login shell has a key too, for when the app is started from Finder');
   t.log(`the login shell answered in ${seconds(shell.ms)}`);
 }
 
-// What Settings lists to pick from: what the service says it has that can answer the app.
 {
   const { models, modelHint } = await t.call('test.settings');
   t.log(`Settings lists ${models.length} models: ${models.join(', ')}`);
   t.assert(models.includes(modelHint), `among them the model in force (${modelHint})`);
   t.assert(!models.some((name) => /whisper|transcribe|image/.test(name)), 'and none that only transcribes or draws');
 }
-
-// --- five other words -------------------------------------------------------------------------------
 
 const PARA = 5; // "Click the word count in the top-left corner to turn the tools on. Then rest the pointer…"
 {
@@ -116,8 +91,6 @@ const PARA = 5; // "Click the word count in the top-left corner to turn the tool
   await t.until(() => !ui.get('panel'), 1500, 'the panel to close');
 }
 
-// --- three other versions of a sentence -------------------------------------------------------------
-
 {
   const sentence = 'Then rest the pointer on anything underlined and press the arrow keys.';
   const at = textOf(PARA).indexOf(sentence);
@@ -140,9 +113,6 @@ const PARA = 5; // "Click the word count in the top-left corner to turn the tool
   await t.until(() => !ui.get('panel'), 1500, 'the panel to close');
 }
 
-// --- a pass that marks, and cuts nothing ----------------------------------------------------------------
-
-/** Runs one of the Lab's marking passes and waits for its card to say what it found. */
 const mark = async (label, counted) => {
   const card = $('#labcard');
   const menu = $('#labmenu');
@@ -161,8 +131,6 @@ const mark = async (label, counted) => {
   return { found: counted.test(title()), said: hint(), marked: [...marked.values()] };
 };
 {
-  // Hedges and filler in the welcome piece. What the model finds there is its own affair; that
-  // its answer could be read, in the shape the Lab asked for, is what is looked for.
   const before = editor.getState().html;
   const pass = await mark('Mark hedges and filler', /^Mark hedges and filler \d+ marked$/);
   t.assert(pass.found ? pass.marked.length > 0 : pass.said === 'Nothing to mark.', `the answer could be read: ${pass.said}`);
@@ -171,12 +139,6 @@ const mark = async (label, counted) => {
   await t.settle();
 }
 
-// --- trims ---------------------------------------------------------------------------------------
-
-// A trim is asked for once: of each sentence, what it could lose and how much the piece needs
-// it. The four levels are then counted out from that one answer, so the first is the wait and
-// the rest are there at once. (Asked level by level to cut to a number of words, this model
-// took 24 seconds to four minutes a level, and gave a twelfth where half was asked.)
 /**
  * Reads the piece on the page at "Slight trim", then goes to each of the other levels.
  * `bounds` is the percentage each may come to, lightest first; `most` the seconds the reading may take.
@@ -194,7 +156,6 @@ const trims = async (what, bounds, most) => {
   const cuts = () => [...new Set([...editor.root.querySelectorAll('[data-trim]')].map((span) => span.dataset.trim))].length;
   const before = editor.getState().html;
   const asks = asked;
-  // When the first cuts are faded: the answer is every sentence again, and they are shown as they come.
   let firstCut = null;
   const began = performance.now();
   const watcher = new MutationObserver(() => {
@@ -229,25 +190,20 @@ const trims = async (what, bounds, most) => {
   }
   t.assert(asked - asks <= 2, `for all four the model was asked once, or twice if its first answer left most of the piece out: ${asked - asks}`);
   t.equal(editor.getState().html, before, 'and until the writer says so, nothing is cut');
-  // What the deepest would leave is still writing: every sentence whole, a space between them.
-  // (The cuts are ghosted: the piece as it reads leaves them out.)
   await t.click(...t.center([...card.querySelectorAll('.actions button')].find((button) => button.textContent === 'Ghost all')));
   await t.settle();
   const left = plainText(editor.getState(), { withoutGhost: true, headingMarker: false }).split('\n').filter((line) => line !== '');
-  // No space at either end, no two together, none before a comma or a stop, and one after every sentence.
   const untidy = (text) => text !== text.trim() || /\s{2,}|[.!?][A-Za-z]|\s[,.;:]/.test(text);
   t.assert(left.length > 0 && !left.some(untidy), `cut in half it still reads as text: ${JSON.stringify(left.find(untidy) ?? '')}`);
   for (const text of left) t.log(`        | ${text}`);
   await t.key('z', { meta: true });
   t.equal(editor.getState().html, before, 'and one undo has it all back');
   lab.dismiss();
-  lab.forget(); // nothing more is asked once this is over
+  lab.forget();
 };
 
-// The welcome piece: fifteen short sentences in six paragraphs, most of them its point.
 await trims('the welcome piece', [[5, 15], [14, 26], [23, 37], [35, 60]], MOST.trim);
 
-// A draft of about five hundred words with padding in it, written for this test.
 const DRAFT = [
   '# Why we stopped doing weekly status meetings',
   'For about three years, we basically had a standing status meeting every single Monday morning at ten, and honestly I think most of us kind of assumed that it was just one of those things that a team has to do in order to stay coordinated.',
@@ -265,11 +221,6 @@ const DRAFT = [
   await trims('a longer draft', [[6, 14], [15, 25], [24, 36], [42, 58]], MOST.draft);
 }
 
-// --- slips of the pen ---------------------------------------------------------------------------------
-
-// The last thing, since it puts another page in the window: the draft again, with slips put in
-// it that any reader would catch, so that there is something for the answer to hold. Then what
-// a writer does with them: one mended by hand, and a walk through the rest, fixing as it goes.
 {
   // [as it was, as it is put in, the slip]
   const PUT_IN = [
@@ -303,14 +254,12 @@ const DRAFT = [
     if (t.assert(button, `the card has a ${label} button`)) await t.click(...t.center(button));
   };
 
-  // "Teh" mended by hand: its mark goes, and only its mark.
   const others = pass.marked.filter((text) => !text.includes('Teh'));
   t.selectText('Teh');
   await t.type('The');
   t.equal(marks(), others, 'mending a slip by hand takes away its mark and leaves the rest');
   t.equal(title(), `Fix punctuation and typos ${others.length} found`, 'and the card counts what is left');
 
-  // A walk: Fix makes the first fix in the text, there and then.
   await act('Walk through');
   const asked = hint();
   const current = editor.root.querySelector('[data-mark].is-current');

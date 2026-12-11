@@ -1,5 +1,3 @@
-// The person's own keys (keybindings.json), the menu bar that follows them, and modes
-// (docs/keybindings.md). A scripted run keeps the file in its own folder.
 const { editor, ui, commands, keys } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -16,7 +14,6 @@ const fresh = async () => {
   editor.select({ block: 0, offset: 6 });
   await t.settle();
 };
-/** Writes the file and waits until the page has read it. */
 const write = async (text) => {
   let heard = false;
   const stop = keys.on(() => (heard = true));
@@ -25,8 +22,6 @@ const write = async (text) => {
   stop();
   await t.wait(50); // and the shell to hear what it made of them
 };
-
-// --- as the app comes --------------------------------------------------------------------------
 
 {
   const file = await t.call('test.keys');
@@ -39,8 +34,6 @@ await fresh();
 await t.key('b', { ctrl: true });
 t.equal(html(), '<p>One <strong>plain</strong> word here.</p>', 'Ctrl+B is bold');
 
-// --- the file to start from ------------------------------------------------------------------------
-
 t.equal(await pick('Write On', 'Open Keybindings File…'), true, 'Write On ▸ Open Keybindings File… can be chosen');
 {
   const file = await t.call('test.keys');
@@ -51,11 +44,7 @@ t.equal(await pick('Write On', 'Open Keybindings File…'), true, 'Write On ▸ 
   t.equal(await shown('Bold', 'Format'), '⌘B', 'the keys are as they were');
 }
 
-// --- keys of one's own -----------------------------------------------------------------------------
-
 await write(`{
-  // bold moves, read mode moves, Post to X has no key, New is asked for with Control,
-  // larger text moves
   "keys": {
     "view.fontLarger": ["Ctrl+Shift+L"],
     "bold": ["Cmd+Shift+B"],
@@ -104,14 +93,12 @@ ui.set({ read: false });
   t.equal((await t.call('test.opened')).urls.length, before, 'Post to X has no key');
   t.assert(commands.can('post') && (await pick('File', 'Post to X')), 'and is still in the menu');
 }
-// What the shell does itself is asked of it by a key that the menu bar cannot be relied on for.
 await t.key('n', { ctrl: true });
 await t.until(async () => (await t.call('test.shell')).windows.length === 1, 1500, 'Ctrl+N to ask for a window');
 await t.key('n', { meta: true });
 await t.wait(150);
 t.equal((await t.call('test.shell')).windows.length, 1, 'and Command+N no longer');
 
-// The card and the context menu show the keys there are now.
 commands.run('shortcuts');
 {
   const rows = [...document.querySelectorAll('#card .shortcut')].map((row) => `${row.querySelector('.label').textContent}: ${row.querySelector('.keys').textContent}`);
@@ -121,20 +108,15 @@ commands.run('shortcuts');
 }
 await t.key('Escape');
 
-// A file that is not JSON is said to be so, and the app goes on with the keys it comes with.
 await write('{ "keys": { "bold": ');
 t.assert(/not JSON/.test((await t.call('test.keys')).problems[0] ?? ''), 'a file that is not JSON is reported');
 t.equal((await told()).length, 2, 'to the person too');
 t.equal(await shown('Bold', 'Format'), '⌘B', 'and the defaults hold');
 
-// Without the file, everything is as the app comes.
 await write(null);
 t.equal([(await t.call('test.keys')).problems, await shown('Read Mode', 'View'), await shown('New', 'File')], [[], '⌃⇧R', '⌘N'], 'with the file gone the defaults are back');
 t.equal((await told()).length, 2, 'and nothing more is said');
 
-// --- modes -----------------------------------------------------------------------------------------
-
-// A mode has keys of its own, looked up before the ones that hold everywhere.
 const ran = [];
 for (const name of ['test.left', 'test.top', 'test.insert', 'test.down', 'test.escape']) commands.register(name, () => ran.push(name));
 commands.register('test.insert', () => keys.setMode('insert'));
@@ -148,7 +130,6 @@ keys.setMode('custom');
 t.equal([keys.mode, document.documentElement.dataset.keys], ['custom', 'custom'], 'the mode is set, and the page says so');
 await t.type('h');
 t.equal([ran.splice(0), html()], [['test.left'], '<p>One plhain word here.</p>'], 'in the mode, h runs its command and writes nothing');
-// Whoever shows a key that is part-way is told when it begins and when it ends.
 const heard = [];
 const stopHearing = keys.on(() => heard.push(keys.keymap.pending));
 await t.type('g');
@@ -167,8 +148,6 @@ await t.key('Backspace');
 t.equal([unbound.splice(0), html()], [['x', 'Backspace'], '<p>One plhain word here.</p>'], 'a key with no command is offered to the mode, and not written');
 await t.key('b', { ctrl: true });
 t.equal(html(), '<p>One <strong>plhain</strong> word here.</p>', 'the keys that hold everywhere still do');
-// What is open over the page has its keys first: with Escape and an arrow bound in the mode,
-// a press does the one thing, and the mode's command does not run behind it.
 keys.keymap.addDefaults('custom', { 'test.down': ['Down'], 'test.escape': ['Escape'] });
 keys.load((await t.call('test.keys')).text);
 await t.key('ArrowDown');
@@ -196,7 +175,6 @@ t.equal(ran.splice(0), ['test.down', 'test.escape'], 'with nothing open, Down an
   await t.key('Escape');
   t.equal(ran.splice(0), ['test.escape'], 'and with both gone the key is the mode’s again');
 }
-// A field of its own is written in, whatever the mode.
 ui.set({ overflow: true });
 await t.settle();
 document.querySelector('#overflow textarea').focus();

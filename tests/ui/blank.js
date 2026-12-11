@@ -1,6 +1,4 @@
 // launch: --setting welcomed=true
-// A new document (design spec 6.11). The welcome piece is shown once, the first time the app
-// is opened; this run starts as every launch after that does, on a blank page.
 const { editor, ui } = window.writeOn;
 await document.fonts.ready;
 
@@ -14,7 +12,6 @@ t.equal(document.getElementById('wordcount').textContent, '0 words 0 chars', 'wi
   t.equal([s.file, s.dirty, s.title, s.drafts.length], [null, false, 'Untitled', 0], 'called Untitled, with nothing to save');
 }
 
-// Typing can start at once, and the first thing typed makes it a document with something to save.
 ui.set({ read: false });
 editor.focus();
 await t.key('1', { meta: true, alt: true });

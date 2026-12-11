@@ -1,6 +1,4 @@
 // launch: --multi-window --setting welcomed=true
-// Two windows open at once (one file-backed, one untitled): quitting right after typing in both
-// flushes both with no dialogs and records both in session.json.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -9,7 +7,6 @@ const shell = () => t.call('test.shell');
 const asked = async () => (await t.call('test.dialogs')).asked;
 const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
 
-// Window 1: save as first.md.
 editor.focus();
 window.writeOn.commands.run('heading.1');
 await t.type('First Window\nBase line.');
@@ -17,7 +14,6 @@ await t.call('test.dialogs', { answers: [{ save: 'first.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => (await shell()).file === 'first.md', 2500, 'window 1 to save to first.md');
 
-// Window 2: open a real second blank window with Cmd+N and write in it.
 await t.chord('Cmd+N');
 await t.until(async () => {
   const s = await shell();
@@ -30,7 +26,6 @@ await t.call('test.window', {
   js: `window.writeOn.editor.setState({ html: '<p># Second Window</p><p>Untitled work kept in Drafts.</p>', groups: {}, overflow: '' });`,
 });
 
-// Type in Window 1 right before quitting (inside debounce for both windows).
 await t.type(' Tail 1.');
 const dialogsBefore = (await asked()).length;
 t.equal((await t.call('test.quit')).quits, true, 'quit with two windows succeeds immediately');

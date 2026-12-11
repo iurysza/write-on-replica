@@ -1,7 +1,4 @@
 // launch: --setting welcomed=true
-// Overlapping writes against an in-flight autosave (held deterministically on FileStore.ioQueue
-// with test.holdIO): Close, focus loss, Cmd+S and Save As must never see a false "changed outside
-// Write On" conflict or lose the latest words.
 const { editor, ui, native, commands } = window.writeOn;
 const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
@@ -18,7 +15,6 @@ await t.call('test.dialogs', { answers: [{ save: 'overlap.md' }] });
 await t.chord('Cmd+S');
 await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell()).dirty, 2500, 'initial save');
 
-// --- 1. Close overlapping an in-flight autosave --------------------------------------------------
 {
   await t.insert(' one');
   const older = asIs();
@@ -36,7 +32,6 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
   t.equal([s.problem, s.drafts.length], [null, 0], 'no false conflict and no fallback draft on close overlap');
 }
 
-// --- 2. Focus loss (resignActive) overlapping an in-flight autosave ------------------------------
 {
   await t.insert(' two');
   const older = asIs();
@@ -54,7 +49,6 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
   t.equal([s.problem, s.dirty, s.edited, s.drafts.length], [null, false, false, 0], 'no false conflict on focus-loss overlap');
 }
 
-// --- 3. Cmd+S overlapping an in-flight autosave --------------------------------------------------
 {
   const dialogsBefore = (await asked()).length;
   await t.call('test.dialogs', { answers: [{ changed: 'cancel' }] });
@@ -75,7 +69,6 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
   t.equal([s.problem, s.dirty, s.edited, s.drafts.length], [null, false, false, 0], 'clean state after Cmd+S overlap');
 }
 
-// --- 4. Save As overlapping an in-flight autosave ------------------------------------------------
 {
   await t.call('test.dialogs', { answers: [{ save: 'other.md' }] });
   const dialogsBefore = (await asked()).length;
@@ -94,7 +87,6 @@ await t.until(async () => (await shell()).file === 'overlap.md' && !(await shell
   await t.until(async () => (await shell()).file === 'other.md' && !(await shell()).dirty, 2500, 'Save As to switch to other.md');
   t.same(await onDisk('other.md'), savedAs, 'other.md has the Save As text');
 
-  // Next edit in other.md must autosave cleanly without a stale knownText conflict from overlap.md.
   await t.insert(' AFTER_SAVEAS');
   const finalText = asIs();
   await t.call('test.appEvent', { name: 'resignActive' });

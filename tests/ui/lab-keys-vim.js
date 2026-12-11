@@ -1,7 +1,3 @@
-// Keyboard-driven Lab with Vim mode ON (normal, insert, visual, and pending keys):
-// menu keys stay isolated, Escape goes to Vim first when a pass is out (leaving insert, visual,
-// or clearing a pending key) and dismisses the pass only from plain normal mode, and walk keys
-// run without triggering Vim commands.
 const { editor, ui, lab, keys, vim } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -54,8 +50,6 @@ const load = async () => {
 await load();
 const before = html();
 
-// --- Menu in normal and insert modes --------------------------------------------------------------
-
 t.equal(keys.mode, 'normal', 'Vim starts in normal mode');
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -80,9 +74,6 @@ t.same(html(), before, 'Ctrl+K and Tab did not touch the text in Vim insert mode
 await t.key('Escape');
 t.equal(keys.mode, 'normal', 'next Escape returns to normal mode');
 
-// --- Escape priority with a pass out: insert, visual, and pending keys ----------------------------
-
-// 1. Marks proposal out + Vim insert mode: first Escape leaves insert, second dismisses marks.
 await t.call('test.ai', { set: { chunks: [JSON.stringify(MARKS)], firstMs: 10, everyMs: 10 } });
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -100,7 +91,6 @@ await t.key('Escape');
 t.equal([keys.mode, lab.pass(), shown(card)], ['normal', null, false], 'second Escape from plain normal mode dismisses the marks');
 await load();
 
-// 2. Trim proposal out + Vim visual mode: first Escape leaves visual, second dismisses trim.
 await t.call('test.ai', { set: { chunks: [JSON.stringify({ sentences: SAID })], firstMs: 10, everyMs: 10 } });
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -113,7 +103,6 @@ t.equal(keys.mode, 'visual', 'entered visual mode with trim proposal out');
 await t.key('Escape');
 t.equal([keys.mode, lab.pass()], ['normal', 'proposal'], 'first Escape in visual mode returns to normal and keeps the trim');
 
-// 3. Pending operator (d) and pending sequence (g): first Escape cancels pending, keeping the trim.
 await t.type('d');
 t.equal(vim.pending(), 'd', 'd is pending');
 await t.key('Escape');
@@ -124,8 +113,6 @@ await t.key('Escape');
 t.equal([keys.mode, vim.pending(), lab.pass()], ['normal', '', 'proposal'], 'Escape cancels pending g without dismissing the trim');
 await t.key('Escape');
 t.equal([keys.mode, lab.pass(), shown(card)], ['normal', null, false], 'Escape from plain normal mode dismisses the trim');
-
-// --- Walkthroughs in Vim mode (starting from visual mode, and typos walkthrough) ------------------
 
 await t.type('vw');
 t.equal(keys.mode, 'visual', 'visual selection before Cmd+K');
@@ -149,7 +136,6 @@ await t.key('Escape');
 t.equal([keys.mode, lab.pass(), shown(card)], ['normal', null, false], 'second Escape dismisses summary and stays in normal mode');
 t.same(html(), before, 'Vim trim walkthrough left text unchanged');
 
-// Typos walkthrough in Vim normal mode: f and k run without Vim side effects.
 await t.call('test.ai', { set: { chunks: [JSON.stringify(FIXES)], firstMs: 10, everyMs: 10 } });
 await t.chord('Cmd+K');
 await waitMenuOpen();

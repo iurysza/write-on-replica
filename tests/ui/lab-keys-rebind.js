@@ -1,6 +1,3 @@
-// Lab keybindings in keybindings.json: rebinding lab, lab.apply, lab.walk and lab-walk mode keys,
-// unbinding lab, native Tools menu and button badge updates, and fixed menu keys winning over
-// user bindings on Ctrl+J / Ctrl+K.
 const { editor, ui, lab, keys } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -45,8 +42,6 @@ editor.select({ block: 3, offset: 10 });
 await t.settle();
 const before = html();
 
-// --- Rebind lab, lab.apply, lab.walk, and lab-walk mode keys --------------------------------------
-
 await writeKeys(`{
   "keys": {
     "lab": ["Ctrl+L"],
@@ -88,15 +83,11 @@ t.equal(editor.root.querySelectorAll('[data-trim].is-ghosted').length, 1, 'rebou
 await t.type('c');
 t.equal(lab.pass(), null, 'c still cancels');
 
-// --- Unbinding lab removes its key cleanly --------------------------------------------------------
-
 await writeKeys('{ "keys": { "lab": [] } }');
 t.equal([$('#lab').dataset.tip ?? null, await labMenuKey()], [null, ''], 'unbinding lab clears its tooltip and native menu key');
 await t.chord('Cmd+K');
 await t.wait(100);
 t.equal(ui.get('lab'), false, 'Cmd+K does nothing when lab is unbound');
-
-// --- Fixed menu Ctrl+J / Ctrl+K win over global user bindings while the menu is open --------------
 
 await writeKeys('{ "keys": { "lab": ["Cmd+K"], "bold": ["Ctrl+K"], "stash": ["Ctrl+J"] } }');
 editor.focus();

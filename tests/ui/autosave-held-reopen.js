@@ -1,9 +1,4 @@
 // launch: --setting welcomed=true
-// Reopening a closed held damaged-record document from File ▸ Open Recent ▸ Drafts into a
-// pristine window (AppDelegate.openDraft -> DocumentWindowController.loadHeld):
-// - restores bound to the original file with the real held notice (not "quit unexpectedly")
-// - keeps the file on disk byte-identical on further edits
-// - manual Cmd+S writes straight to the original file with no Save panel and resumes auto-save
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -34,7 +29,6 @@ await t.until(async () => {
   return s.openWindows.length === 2 && s.openWindows[1].ready;
 }, 4000, 'held-closed.md to open in window 1');
 
-// Edit in window 1, then close window 1 on purpose via real File ▸ Close.
 await t.call('test.window', {
   index: 1,
   action: 'eval',
@@ -58,7 +52,6 @@ await t.until(async () => {
 const recentTitles = (await menu('File', 'Open Recent')).map((i) => (i.separator ? '-' : i.title));
 t.assert(recentTitles.includes('held-closed'), `held-closed appears in Open Recent ▸ Drafts: ${JSON.stringify(recentTitles)}`);
 
-// Reopen held-closed from Open Recent ▸ Drafts (exercises DocumentWindowController.loadHeld).
 t.equal(await t.pick('File', 'Open Recent', 'held-closed'), true, 'pick held-closed from Open Recent ▸ Drafts');
 await t.until(() => editor.getState().html.includes('ClosedHeld.'), 2500, 'held-closed draft to load in window 0');
 
@@ -71,7 +64,6 @@ await t.until(() => editor.getState().html.includes('ClosedHeld.'), 2500, 'held-
   t.assert(tip.textContent.includes('Not auto-saving') && tip.textContent.includes('saved versions'), `notice gives real reason: ${tip.textContent}`);
 }
 
-// Further typing still keeps held-closed.md byte-identical on disk.
 editor.focus();
 editor.select({ block: 2, offset: editor.blocks[2].runs.map((r) => r.text).join('').length });
 await t.settle();
@@ -79,7 +71,6 @@ await t.type(' AfterReopen.');
 await t.until(async () => (await shell()).drafts.some((d) => d.file === 'held-closed.md' && !d.closed && d.text.includes('AfterReopen.')), 3000, 'edit after reopen to update draft');
 t.same(await onDisk('held-closed.md'), DAMAGED, 'typing after reopen still leaves held-closed.md byte-identical');
 
-// Manual Cmd+S writes straight to held-closed.md with NO Save panel and resumes auto-save.
 const dialogsBeforeSave = (await asked()).length;
 await t.chord('Cmd+S');
 await t.until(async () => !(await shell()).dirty && !(await shell()).edited, 3000, 'manual Cmd+S to write straight to held-closed.md');
@@ -87,7 +78,6 @@ t.equal((await asked()).length, dialogsBeforeSave, 'Cmd+S wrote straight to held
 t.assert((await onDisk('held-closed.md'))?.includes('ClosedHeld. AfterReopen.'), 'held-closed.md on disk now has the saved edits');
 t.equal((await shell()).drafts.length, 0, 'draft removed after manual Save');
 
-// Auto-save resumes as normal after manual Save.
 await t.type(' Resumed.');
 await t.until(async () => (await onDisk('held-closed.md'))?.includes('Resumed.') && !(await shell()).dirty, 3000, 'auto-save to resume after manual Save');
 {

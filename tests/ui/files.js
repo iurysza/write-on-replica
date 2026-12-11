@@ -1,6 +1,3 @@
-// Files (design spec 6.11): saving, opening, the mark of unsaved changes, the copy kept
-// against a crash, and being asked before changes are lost. A scripted run shows no panel
-// and no alert: it answers them itself (test.dialogs), in a folder of its own.
 const { editor, ui, commands } = window.writeOn;
 const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
@@ -15,7 +12,7 @@ const onDisk = async (name) => (await t.call('test.readFile', { name })).text;
 const base64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const unsaved = () => $('#save').classList.contains('is-on');
 const told = (check, what, ms = 2500) => t.until(async () => check(await shell()), ms, what);
-const KEPT_MS = 5000; // unsaved work is copied aside within a few seconds
+const KEPT_MS = 5000;
 const asIs = () => serialize(editor.getState());
 const typeAt = async (block, offset, text) => {
   editor.focus();
@@ -24,16 +21,12 @@ const typeAt = async (block, offset, text) => {
   await t.type(text);
 };
 
-// --- a window as it opens -------------------------------------------------------------------------
-
 {
   const s = await shell();
   t.equal([s.file, s.dirty, s.edited, s.title], [null, false, false, 'Write it more than one way'], 'a new window has no file and nothing to save, and is called by its heading');
   t.equal([unsaved(), s.drafts.length, s.recents.length, s.windows.length], [false, 0, 0, 0], 'the Save icon is dim; nothing is kept anywhere');
 }
 
-// The shell hears of a change at once. The Save icon follows what the document says a
-// moment after the last change (0.42 s in the clips), fading over 0.13 s.
 {
   editor.focus();
   editor.select({ block: 5, offset: 0 });
@@ -49,7 +42,6 @@ const typeAt = async (block, offset, text) => {
 }
 await told((s) => s.dirty && s.edited, 'the shell to hear of the change');
 
-// Saving a document that has no file asks where, offering the heading as its name.
 await answer({ save: null });
 await t.key('s', { ctrl: true });
 await told(async () => (await asked()).length === 1, 'Ctrl+S to ask where to save');
@@ -57,7 +49,6 @@ t.equal(await asked(), [['save', 'Write it more than one way.md', null]], 'offer
 t.equal((await shell()).file, null, 'calling the panel off saves to no external file');
 t.equal(ui.get('read'), false, 'and the tools stay as they were');
 
-// Untitled work is auto-saved into the app's own Drafts folder and clears the edited dot.
 {
   const s = await told((state) => state.drafts.length === 1 && !state.dirty && !state.edited && state, 'the untitled work to be auto-saved', KEPT_MS);
   t.same(s?.drafts[0].text ?? '', asIs(), 'the copy is the file as it would be saved');
@@ -65,14 +56,10 @@ t.equal(ui.get('read'), false, 'and the tools stay as they were');
   t.equal(unsaved(), false, 'Save icon dims once auto-saved');
 }
 
-// Taking the change back to the untouched welcome piece drops the draft.
 await t.key('z', { meta: true });
 await told((s) => !s.dirty && !s.edited && s.drafts.length === 0, 'the shell to drop the welcome draft');
 t.equal(unsaved(), false, 'Save icon stays dim');
 
-// --- opening --------------------------------------------------------------------------------------
-
-// A window nobody has written in is where a file opens.
 const OTHER =
   '# A file from elsewhere\r\n\r\nIts second line has a group in it.\r\n\r\n' +
   '<!-- write_on {"version":1,"html":"<p># A file from elsewhere</p><p><br></p><p>Its second line has a <span data-vid=\\"gr0up01\\">group</span> in it.</p>","groups":{"gr0up01":{"scope":"word","variants":["group","set"],"active":0}}} -->\r\n';
@@ -89,7 +76,6 @@ t.equal([editor.canUndo, unsaved()], [false, false], 'a document just opened has
 }
 t.same(await onDisk('other.md'), OTHER, 'opening leaves the file as it was, line endings and all');
 
-// Looking at a word is not a change.
 editor.focus();
 editor.select({ block: 2, offset: 6 });
 await t.settle();
@@ -101,7 +87,6 @@ t.equal(unsaved(), false, 'and leaves nothing to save');
 await t.key('Escape');
 await t.until(() => !ui.get('panel'), 1500, 'the panel to close');
 
-// Saving a document that has a file writes it there, and asks nothing.
 await typeAt(2, 0, 'Now, ');
 await t.until(() => unsaved(), 1500, 'a change to it to light the icon');
 await t.click(...t.center('#save'));
@@ -111,7 +96,6 @@ t.assert(!(await onDisk('other.md')).includes('\r') && (await onDisk('other.md')
 t.equal((await asked()).length, 2, 'no panel was shown');
 await told((s) => !s.dirty && !s.edited && s.drafts.length === 0, 'the shell to know it is saved');
 
-// Save As asks where, offering the name it has, and the document goes on under the new one.
 await typeAt(2, 0, 'And ');
 await answer({ save: 'copy.md' });
 commands.run('save-as');
@@ -123,7 +107,6 @@ commands.run('save-as');
   t.assert((await onDisk('other.md')).startsWith('# A file from elsewhere\n\nNow, Its second'), 'and the old one is as it was last saved');
 }
 
-// A Save As panel called off, or a destination that cannot be written, keeps the current file and reports failure.
 await typeAt(2, 0, 'Then ');
 await answer({ save: null });
 commands.run('save-as');
@@ -138,11 +121,9 @@ await told(async () => (await asked()).length === 6, 'the failure to be reported
   t.assert(alert[2].length > 10, `with the system's reason: ${alert[2]}`);
   t.equal((await shell()).file, 'copy.md', 'and the document stays open under its own name');
 }
-// Meanwhile the edit auto-saves back to copy.md.
 await told((s) => !s.dirty && !s.edited, 'auto-save to persist the edit to copy.md');
 t.same(await onDisk('copy.md'), asIs(), 'copy.md has the auto-saved edit');
 
-// With something in the window already, a file opens in a window of its own.
 await t.writeFile('third.md', base64('# Third\n\nPlain.\n'));
 await answer({ open: ['third.md'] });
 await t.key('o', { ctrl: true });
@@ -152,12 +133,10 @@ await t.key('o', { ctrl: true });
   t.equal([s?.file, s?.recents[0]], ['copy.md', 'third.md'], 'this window keeps its document');
   t.assert(editor.getState().html.includes('Then And Now, Its second line'), 'untouched');
 }
-// The file already in the window is not opened twice.
 await answer({ open: ['copy.md'] });
 await t.key('o', { ctrl: true });
 await told(async () => (await asked()).length === 8, 'the panel to be asked');
 t.equal((await shell()).windows.length, 1, 'a file that is already open is only brought forward');
-// A file that is not there.
 await answer({ open: ['nowhere.md'] });
 await t.key('o', { ctrl: true });
 await told(async () => (await asked()).length === 10, 'the failure to be reported');
@@ -167,13 +146,9 @@ await told(async () => (await asked()).length === 10, 'the failure to be reporte
   t.assert(alert[2].length > 10, `with the system's reason: ${alert[2]}`);
   t.equal((await shell()).windows.length, 1, 'and nothing opens');
 }
-// Files handed over by Finder go the same way.
 await t.call('test.openFiles', { names: ['third.md'] });
 await told((s) => s.windows.length === 2, 'a file from Finder to ask for its window');
 
-// --- closing and quitting never prompt -----------------------------------------------------------
-
-// Closing right after a keystroke flushes to the file and never asks "Save?".
 await typeAt(2, 0, 'Closed, ');
 {
   const before = (await asked()).length;
@@ -182,7 +157,6 @@ await typeAt(2, 0, 'Closed, ');
   t.same(await onDisk('copy.md'), asIs(), 'with the latest keystrokes flushed to disk');
 }
 
-// Quitting right after a keystroke flushes to the file and never asks "Save?".
 await typeAt(2, 0, 'Last, ');
 {
   const before = (await asked()).length;
@@ -192,7 +166,6 @@ await typeAt(2, 0, 'Last, ');
   t.equal((await shell()).drafts.length, 0, 'no stray draft needed once written to the file');
 }
 
-// If the page has to start over after auto-save, it gets back the latest text from its file.
 await typeAt(2, 0, 'Again, ');
 await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-save to write the edit to copy.md', KEPT_MS);
 {
@@ -201,11 +174,6 @@ await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-
   t.same(again.text, asIs(), 'as it is on disk');
 }
 
-// --- a file that something else has changed -------------------------------------------------------
-
-// Another editor, a sync or a script may change the file while it is open here. Auto-save
-// never overwrites their work: it keeps a fallback copy in Drafts and marks the document edited.
-// Explicit Save still asks before replacing, and closing/quitting never blocks on a dialog.
 {
   const ELSEWHERE = '# A file from elsewhere\n\nRewritten by another editor while it was open here.\n';
   await t.writeFile('copy.md', base64(ELSEWHERE));
@@ -222,7 +190,6 @@ await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-
   t.same(await onDisk('copy.md'), ELSEWHERE, 'Cancel leaves what the other editor wrote');
   t.equal([unsaved(), (await shell()).dirty, (await shell()).file], [true, true, 'copy.md'], 'and leaves this window edited on the same file');
 
-  // Closing while in conflict still asks nothing and keeps both the external file and fallback draft.
   const beforeClose = (await asked()).length;
   t.equal((await t.call('test.close')).closes, true, 'closing in conflict does not block');
   t.equal((await asked()).length, beforeClose, 'no dialog shown on close');
@@ -235,7 +202,6 @@ await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-
   t.same(await onDisk('copy.md'), asIs(), 'Save Anyway writes this window’s text');
   t.equal((await shell()).drafts.length, 0, 'and removes the fallback draft');
 
-  // Once written, the file is as this window knows it, and there is nothing more to ask.
   const sofar = (await asked()).length;
   await typeAt(2, 0, 'And then ');
   await t.key('s', { ctrl: true });
@@ -244,11 +210,6 @@ await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-
   t.same(await onDisk('copy.md'), asIs(), 'and writes');
 }
 
-// --- what a file has besides its text -------------------------------------------------------------
-
-// Saving replaces the text and nothing else: who may read the file, what Finder has attached
-// to it (its tags, for one), and, where the file is a link, the link. (Found in review: each
-// save put a new file in its place, with none of these.)
 {
   await t.writeFile('real.md', base64('# Linked\n\nFirst.\n'));
   await t.call('test.file', { name: 'real.md', mode: '600', attribute: 'com.apple.metadata:_kMDItemUserTags' });
@@ -267,8 +228,6 @@ await told(async (s) => !s.dirty && (await onDisk('copy.md')) === asIs(), 'auto-
   t.equal(real.mode, '600', 'which is still private to its owner');
   t.equal(['com.apple.metadata:_kMDItemUserTags', 'org.example.note'].filter((name) => !real.attributes.includes(name)), [], 'and still has what was attached to it');
 }
-
-// --- what the Open panel lets be chosen -----------------------------------------------------------
 
 // Markdown and plain text, whatever this Mac calls a Markdown file. That differs between
 // Macs: where something says Markdown is plain text (Notes does, from macOS 26) a .md file

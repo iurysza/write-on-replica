@@ -1,8 +1,3 @@
-// Settings ▸ Shortcuts Keys editor: grouped runtime catalog from defaults.js, recording,
-// conflicts (cancel & replace), refusing macOS/menu/plain keys, clearing, resetting one and
-// all, per-mode Vim bindings, full keyboard operation, hand edits showing up with comments
-// and unknown entries preserved, live update across two open windows, and JS/Swift parity.
-// Leaves customized keybindings.json in state for keys-editor-relaunch.js.
 const { editor, ui, keys } = window.writeOn;
 const { DEFAULTS } = await import('./dist/modules/keys/defaults.js');
 const { readConfig } = await import('./dist/modules/keys/config.js');
@@ -29,15 +24,12 @@ const writeDisk = async (text) => {
   await t.wait(60);
 };
 
-// --- 1. Runtime catalog, grouping, and light/dark/smallest screenshots -----------------------------
-
 let shown = await settings({ section: 'shortcuts', dark: false, picture: 'keys-editor-light' });
 t.equal(shown.section, 'shortcuts', 'Shortcuts section shows');
 t.equal(shown.keysScope, 'global', 'Settings exposes Global app shortcuts');
 t.equal(shown.keysHasModeTabs, false, 'Vim mode tabs are not exposed in Settings');
 t.equal(shown.clipped, [], 'no clipped text in light mode');
 
-// Every command in defaults.js appears at runtime (never a hardcoded copy), while Vim motion keys do not.
 const listedCommands = new Set(shown.keysRows.map((r) => r.command));
 for (const entry of DEFAULTS) {
   t.assert(listedCommands.has(entry.command), `runtime catalog includes ${entry.command}`);
@@ -54,8 +46,6 @@ const darkShot = await settings({ section: 'shortcuts', dark: true, picture: 'ke
 t.equal(darkShot.clipped, [], 'no clipped text in dark mode');
 const smallShot = await settings({ section: 'shortcuts', dark: false, size: [680, 400], picture: 'keys-editor-smallest' });
 t.equal(smallShot.clipped, [], 'no clipped text at smallest size (680x400)');
-
-// --- 2. Record a new key: writes keybindings.json, updates menu & page at once ---------------------
 
 shown = await settings({ section: 'shortcuts', keysStartRecord: 'bold', picture: 'keys-editor-recording' });
 t.equal(shown.keysRecording, 'bold', 'bold row is recording');
@@ -82,8 +72,6 @@ await fresh();
 await t.key('b', { meta: true });
 t.equal(html(), '<p>One plain word here.</p>', 'old key no longer triggers bold');
 
-// --- 3. Conflicts: cancel and replace --------------------------------------------------------------
-
 t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab starts with its Cmd+K default from defaults.js');
 t.assert(rowOf(shown, 'lab.apply') && rowOf(shown, 'lab.walk'), 'runtime catalog includes lab.apply and lab.walk');
 await settings({ keysStartRecord: 'lab' });
@@ -93,13 +81,11 @@ t.assert(shown.keysNotice.includes('Read Mode'), `conflict names the conflicting
 t.equal(shown.clipped, [], 'conflict banner does not clip');
 t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab unchanged before user chooses');
 
-// Cancel leaves both commands untouched.
 shown = await settings({ keysConflictCancel: true });
 t.equal([shown.keysHasConflict, shown.keysNotice], [false, ''], 'cancel clears conflict banner');
 t.equal(rowOf(shown, 'lab')?.keys, ['Cmd+K'], 'lab still keeps Cmd+K after cancel');
 t.equal(rowOf(shown, 'read')?.keys, ['Ctrl+Shift+R'], 'read still keeps Ctrl+Shift+R');
 
-// Replace moves the key from read to lab cleanly.
 await settings({ keysStartRecord: 'lab' });
 await settings({ keysPress: { key: 'r', ctrl: true, shift: true } });
 shown = await settings({ keysConflictReplace: true });
@@ -110,21 +96,16 @@ await t.until(() => keys.label('lab') === 'Ctrl+Shift+R', 1500, 'page to receive
 t.equal([await menuKey('The Lab', 'Tools'), await menuKey('Read Mode', 'View')], ['⌃⇧R', ''], 'menu bar follows conflict replace');
 t.equal((await t.call('test.keys')).problems, [], 'zero keybindings.json problems after replace');
 
-// --- 4. Refuse macOS, fixed menu, and plain typing keys --------------------------------------------
-
 const beforeRefuse = (await t.call('test.keys')).text;
-// Fixed menu key: Cmd+C (Edit ▸ Copy)
 await settings({ keysStartRecord: 'italic' });
 shown = await settings({ keysPress: { key: 'c', meta: true } });
 t.assert(shown.keysNotice.includes('Edit ▸ Copy'), `Cmd+C refused with menu reason: ${shown.keysNotice}`);
 t.equal(rowOf(shown, 'italic')?.keys, ['Ctrl+I', 'Cmd+I'], 'italic unchanged');
 
-// Fixed menu key: Ctrl+Cmd+F (View ▸ Enter Full Screen)
 await settings({ keysStartRecord: 'italic' });
 shown = await settings({ keysPress: { key: 'f', ctrl: true, meta: true } });
 t.assert(shown.keysNotice.includes('Enter Full Screen'), `Ctrl+Cmd+F refused: ${shown.keysNotice}`);
 
-// macOS reserved key: Cmd+Tab and Cmd+Space
 await settings({ keysStartRecord: 'italic' });
 shown = await settings({ keysPress: { key: 'Tab', meta: true } });
 t.assert(shown.keysNotice.includes('macOS'), `Cmd+Tab refused by macOS: ${shown.keysNotice}`);
@@ -133,14 +114,11 @@ await settings({ keysStartRecord: 'italic' });
 shown = await settings({ keysPress: { key: ' ', meta: true } });
 t.assert(shown.keysNotice.includes('macOS'), `Cmd+Space refused by macOS: ${shown.keysNotice}`);
 
-// Plain typing key in Global mode: refused
 await settings({ keysStartRecord: 'italic' });
 shown = await settings({ keysPress: { key: 'a' } });
 t.assert(shown.keysNotice.includes('Control, Command, Option'), `plain letter refused in global: ${shown.keysNotice}`);
 t.equal((await t.call('test.keys')).text, beforeRefuse, 'refused keys never modify keybindings.json');
 await settings({ keysDismissNotice: true });
-
-// --- 5. Clear & Reset one row ----------------------------------------------------------------------
 
 shown = await settings({ keysClear: 'post' });
 t.equal(rowOf(shown, 'post')?.keys, [], 'post cleared');
@@ -156,8 +134,6 @@ t.equal(rowOf(shown, 'bold')?.canReset, false, 'Reset button disabled when at de
 await t.until(() => keys.label('bold') === 'Ctrl+B', 1500, 'page to restore bold defaults');
 t.equal(await menuKey('Bold', 'Format'), '⌘B', 'menu bar restores ⌘B');
 
-// --- 6. Vim keybindings are not editable in Settings ("Vim is Vim"), while keybindings.json stays compatible ---
-
 for (const vimScope of ['normal', 'visual', 'insert']) {
   let rejected = false;
   try {
@@ -169,8 +145,6 @@ for (const vimScope of ['normal', 'visual', 'insert']) {
 }
 t.equal(shown.keysHasModeTabs, false, 'no Vim mode tabs exist in Shortcuts editor');
 
-// --- 7. Full keyboard usability (arrows, Return, Escape, Space, Backspace) -------------------------
-
 shown = await settings({ keysScope: 'global', keysFocus: 'bold' });
 t.equal(shown.keysFocused, 'bold', 'bold recorder focused');
 shown = await settings({ keysPress: { key: 'ArrowDown' } });
@@ -178,14 +152,12 @@ t.equal(shown.keysFocused, 'italic', 'ArrowDown moves focus to italic');
 shown = await settings({ keysPress: { key: 'ArrowUp' } });
 t.equal(shown.keysFocused, 'bold', 'ArrowUp moves focus back to bold');
 
-// Return starts recording; Escape cancels recording.
 shown = await settings({ keysPress: { key: 'Enter' } });
 t.equal(shown.keysRecording, 'bold', 'Return starts recording');
 shown = await settings({ keysPress: { key: 'Escape' } });
 t.equal(shown.keysRecording, null, 'Escape cancels recording');
 t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'Escape leaves binding untouched');
 
-// Space starts recording; F6 records; Shift+Backspace resets; Backspace clears.
 shown = await settings({ keysPress: { key: ' ' } });
 t.equal(shown.keysRecording, 'bold', 'Space starts recording');
 shown = await settings({ keysPress: { key: 'F6' } });
@@ -195,14 +167,11 @@ t.equal(rowOf(shown, 'bold')?.keys, ['Ctrl+B', 'Cmd+B'], 'Shift+Backspace resets
 shown = await settings({ keysPress: { key: 'Backspace' } });
 t.equal(rowOf(shown, 'bold')?.keys, [], 'Backspace clears the focused shortcut');
 
-// Switching away from Shortcuts removes hidden recorders from the key view loop.
 t.equal(rowOf(shown, 'bold')?.canFocus, true, 'visible recorder is focusable');
 const hidden = await settings({ section: 'general' });
 t.equal(rowOf(hidden, 'bold')?.canFocus, false, 'hidden recorder is excluded from key view loop');
 t.equal(hidden.keysFocused, null, 'focus moved off hidden recorder');
 await settings({ section: 'shortcuts' });
-
-// --- 8. Hand edit shows up; comments & unknown entries preserved across edits and Reset All --------
 
 const handEdited = `// Hand-crafted keybindings — do not lose me
 {
@@ -226,7 +195,6 @@ t.equal(rowOf(shown, 'read')?.keys, ['F5'], 'hand-edited read=F5 shows up in Set
 t.equal(rowOf(shown, 'read')?.custom, true, 'hand-edited read marked custom');
 t.equal(await menuKey('Read Mode', 'View'), 'F5', 'menu shows F5');
 
-// Make an edit via Settings and verify EVERY comment and unknown entry survived.
 await settings({ keysStartRecord: 'italic' });
 await settings({ keysPress: { key: 'i', meta: true, shift: true } });
 {
@@ -240,7 +208,6 @@ await settings({ keysPress: { key: 'i', meta: true, shift: true } });
   t.assert(text.includes('"italic": ["Cmd+Shift+I"]'), 'new italic binding written');
 }
 
-// Reset All clears all Global app bindings while keeping comments, unknown entries, and hand-edited Vim modes.
 shown = await settings({ keysResetAll: true });
 await t.until(() => keys.label('read') === 'Ctrl+Shift+R', 1500, 'page to restore defaults after Reset All');
 t.equal(rowOf(shown, 'read')?.keys, ['Ctrl+Shift+R'], 'read restored to default');
@@ -258,14 +225,11 @@ t.equal(shown.keysCanResetAll, false, 'Reset All disabled once all Global bindin
   t.assert(text.includes('"vim.left": ["q"]'), 'hand-edited Vim mode override stays untouched by Global Reset All');
 }
 
-// Broken JSON is reported and never overwritten.
 await writeDisk('{ "keys": { "bold": ');
 shown = await settings({ section: 'shortcuts' });
 t.assert(shown.keysNotice.includes('not JSON'), `invalid JSON reported in Settings: ${shown.keysNotice}`);
 t.equal((await t.call('test.keys')).text, '{ "keys": { "bold": ', 'broken file left untouched');
 await writeDisk(null);
-
-// --- 9. Two open windows: changed key works at once in BOTH windows --------------------------------
 
 await t.call('test.secondWindow', { action: 'open' });
 await t.call('test.secondWindow', {
@@ -297,8 +261,6 @@ await t.until(
 );
 await t.call('test.secondWindow', { action: 'close' });
 
-// --- 10. Swift JSONCEditor & KeyBindingsRules checks (CRLF, comments, reserved, parseKeys) ---------
-
 {
   const base = '// header\n{\n  "keys": {\n    "bold": ["Cmd+B"] // note\n  }\n}\n';
   const swSet = (await t.call('test.keysEdit', { op: 'set', text: base, mode: 'global', command: 'read', keys: ['F5'] })).text;
@@ -313,7 +275,6 @@ await t.call('test.secondWindow', { action: 'close' });
   t.assert(swReset.includes('// header') && swReset.includes('// note'), 'Swift resetAll keeps all comments');
   t.equal(readConfig(swReset), { config: { keys: {} }, problems: [] }, 'Swift resetAll clears known keys');
 
-  // CRLF files keep CRLF line endings on inserted lines.
   const crlf = '// crlf\r\n{\r\n  "keys": {\r\n    "bold": ["Cmd+B"]\r\n  }\r\n}\r\n';
   const crlfSet = (await t.call('test.keysEdit', { op: 'set', text: crlf, mode: 'global', command: 'read', keys: ['F5'] })).text;
   t.assert(!/(?<!\r)\n/.test(crlfSet), 'CRLF file gets no bare LF on inserted lines');
@@ -354,8 +315,6 @@ await t.call('test.secondWindow', { action: 'close' });
   }
 }
 
-// --- 10b. Escape priority in Settings: recording -> conflict banner -> close window ----------------
-
 {
   await settings({ section: 'shortcuts', keysResetAll: true });
   await settings({ section: 'shortcuts', keysStartRecord: 'bold' });
@@ -379,12 +338,9 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(after.closeRequests, before + 2, 'Escape on General closes Settings');
 }
 
-// --- 10c. Search bar, By Key lookup, filtered navigation, Escape ladder, and screenshots -----------
-
 {
   await settings({ section: 'shortcuts', keysResetAll: true });
 
-  // Cmd+F focuses the search field on Shortcuts tab (and not on General).
   await settings({ section: 'general' });
   let st = await settings({ keysPress: { key: 'f', meta: true } });
   t.equal(st.keysSearchFocused, false, 'Cmd+F on General does not focus Shortcuts search');
@@ -393,7 +349,6 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ keysPress: { key: 'f', meta: true } });
   t.equal(st.keysSearchFocused, true, 'Cmd+F on Shortcuts focuses the search field');
 
-  // Text search: by label, group name, command ID, canonical key, and macOS symbol key.
   st = await settings({ keysSearch: 'bold' });
   t.equal(st.keysSearch, 'bold', 'search query stored');
   t.assert(st.keysVisibleRows.includes('bold') && !st.keysVisibleRows.includes('quit'), `label search filters rows (${st.keysVisibleRows.join(', ')})`);
@@ -409,7 +364,6 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ dark: true, picture: 'keys-editor-search-dark' });
   t.equal(st.clipped, [], 'no clipped text in dark search view');
 
-  // Filtered Up/Down arrow navigation and keyReachable only visit visible rows.
   t.assert(
     st.keyReachable.includes('Bold') && st.keyReachable.includes('Italic') && !st.keyReachable.includes('Close Window'),
     `keyReachable excludes hidden rows (${st.keyReachable.join(', ')})`,
@@ -424,11 +378,9 @@ await t.call('test.secondWindow', { action: 'close' });
   }
   t.equal(st.keysFocused, lastVisible, 'ArrowDown stops at last visible filtered row (never hidden rows)');
 
-  // Command ID search.
   st = await settings({ keysSearch: 'lab.walk' });
   t.equal(st.keysVisibleRows, ['lab.walk'], 'command ID search matches lab.walk');
 
-  // Canonical shortcut search (case-insensitive) and macOS symbol search.
   st = await settings({ keysSearch: 'cmd+b' });
   t.assert(st.keysVisibleRows.includes('bold') && !st.keysVisibleRows.includes('italic'), 'canonical Cmd+B matches bold');
   st = await settings({ keysSearch: '⌘b' });
@@ -442,14 +394,12 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ keysSearch: '⇧⇥' });
   t.equal(st.keysVisibleRows, ['text.tabBack'], 'symbol ⇧⇥ matches text.tabBack');
 
-  // Zero matches empty state.
   st = await settings({ keysSearch: 'zzznomatch' });
   t.equal(st.keysVisibleRows, [], 'zero visible rows for unmatched search');
   t.equal(st.keysVisibleGroups, [], 'all group headers hidden when zero matches');
   t.equal(st.keysEmptyMessage, 'No matching shortcuts.', 'concise empty state shown');
   t.equal(st.clipped, [], 'no clipping on search empty state');
 
-  // By Key lookup: arming clears text search and captures menu/window/focus chords safely.
   const closeBeforeByKey = st.closeRequests;
   st = await settings({ keysToggleByKey: true });
   t.equal(st.keysByKey, true, 'By Key armed');
@@ -457,7 +407,6 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(st.keysFilterChord, null, 'no chord captured yet');
   t.assert(st.keysVisibleRows.length >= DEFAULTS.length, 'all rows shown until first chord pressed');
 
-  // Multi-binding lookup: both Cmd+B and Ctrl+B match Bold, staying armed for repeat lookups.
   st = await settings({ keysPress: { key: 'b', meta: true }, dark: false, picture: 'keys-editor-by-key-light' });
   t.equal(st.keysByKey, true, 'By Key stays armed after Cmd+B');
   t.equal(st.keysFilterChord, 'Cmd+B', 'captured Cmd+B');
@@ -475,7 +424,6 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(st.keysFilterChord, 'Ctrl+B', 'captured Ctrl+B');
   t.equal(st.keysVisibleRows, ['bold'], 'Ctrl+B also matches multi-binding Bold');
 
-  // Window/menu/navigation shortcuts captured without closing Settings, quitting, or moving focus.
   st = await settings({ keysPress: { key: 'w', meta: true } });
   t.equal(st.keysFilterChord, 'Cmd+W', 'captured Cmd+W');
   t.equal(st.keysVisibleRows, ['close'], 'Cmd+W matches Close Window');
@@ -501,7 +449,6 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(st.keysFilterChord, 'Shift+Tab', 'captured Shift+Tab without moving focus');
   t.equal(st.keysVisibleRows, ['text.tabBack'], 'Shift+Tab matches Keep Focus on Shift+Tab');
 
-  // Unbound key shows 'No command bound to <displayKey>.'
   st = await settings({ keysPress: { key: '9', meta: true, shift: true }, dark: false, picture: 'keys-editor-by-key-empty-light' });
   t.equal(st.keysByKey, true, 'stays armed after unbound lookup');
   t.equal(st.keysFilterChord, 'Cmd+Shift+9', 'captured unbound Cmd+Shift+9');
@@ -512,7 +459,6 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ dark: true, picture: 'keys-editor-by-key-empty-dark' });
   t.equal(st.clipped, [], 'no clipping on unbound By Key empty state (dark)');
 
-  // Starting row recording while By Key is armed disarms By Key and keeps the row editable while filtered.
   st = await settings({ keysPress: { key: 'b', meta: true } });
   t.equal(st.keysByKey, true, 'armed on Cmd+B');
   st = await settings({ keysStartRecord: 'bold' });
@@ -520,15 +466,12 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(st.keysRecording, 'bold', 'bold row is recording');
   t.equal(st.keysFilterChord, 'Cmd+B', 'chord filter stays active while recording the matched row');
 
-  // Full 5-step Escape priority ladder:
-  // (1) cancel recording -> (2) disarm By Key -> (3) clear filter -> (4) cancel conflict -> (5) close Settings.
   const escBase = st.closeRequests;
   st = await settings({ keysPress: { key: 'Escape' } });
   t.equal(st.keysRecording, null, 'Escape (1) cancels active row recording');
   t.equal(st.keysFilterChord, 'Cmd+B', 'filter kept after cancelling recording');
   t.equal(st.closeRequests, escBase, 'Settings stays open after Escape (1)');
 
-  // Create a conflict while filtered, then re-arm By Key to exercise (2) -> (3) -> (4) -> (5).
   await settings({ keysClearChord: true });
   st = await settings({ keysByKey: true });
   st = await settings({ keysPress: { key: 'k', meta: true } });
@@ -553,13 +496,11 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ keysPress: { key: 'Escape' } });
   t.equal(st.closeRequests, escBase + 1, 'Escape (5) closes Settings when idle');
 
-  // Escape also clears text search before closing Settings.
   await settings({ section: 'shortcuts', keysSearch: 'read' });
   st = await settings({ keysPress: { key: 'Escape' } });
   t.equal(st.keysSearch, '', 'Escape clears active text search');
   t.equal(st.closeRequests, escBase + 1, 'clearing text search does not close Settings');
 
-  // Disarm triggers: clicking/focusing search, switching away from Shortcuts tab, and resigning key.
   st = await settings({ keysByKey: true });
   t.equal(st.keysByKey, true, 'By Key armed before focusSearch');
   st = await settings({ keysFocusSearch: true });
@@ -575,8 +516,6 @@ await t.call('test.secondWindow', { action: 'close' });
   st = await settings({ keysResignKey: true });
   t.equal(st.keysByKey, false, 'resigning key disarms By Key');
 }
-
-// --- 11. Leave persisted state for keys-editor-relaunch.js -----------------------------------------
 
 await writeDisk(`// Persisted across relaunch\n{\n  "keys": {\n    "future.keep": ["F9"]\n  },\n  "modes": {\n    "normal": {\n      "vim.left": ["q"]\n    }\n  }\n}\n`);
 await settings({ section: 'shortcuts', keysScope: 'global', keysStartRecord: 'bold' });
