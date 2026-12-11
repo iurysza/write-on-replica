@@ -6,6 +6,12 @@ release that brings it.
 
 ## Unreleased
 
+- Fixed multi-line and multi-paragraph characterwise selection rendering in `#underlay`: selection
+  highlights now measure clamped `Text` node sub-ranges instead of raw cross-block
+  `Range.getClientRects()` boxes so WebKit no longer leaks full-width `<p>` containers, double-tinted
+  nested boxes, or blank `<p><br></p>` bars, and multi-line inline selections render as a calm,
+  borderless flush wash with rounded outer corners while single-line pills and Vim Visual Line (`V`)
+  unified editorial frames remain intact.
 - Enabled **The Lab** hints, highlight, tooltip, and bottom-bar actions (`Return` / `Shift+Return`)
   in **Vim Normal mode** whenever the block caret is on a marked passage, typo, or trim cut
   (matching Visual mode while keeping Insert mode untouched).

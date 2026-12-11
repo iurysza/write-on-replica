@@ -116,6 +116,10 @@ body.has-custom-selection #editor *::selection {
   box-shadow: inset 0 0 0 1px var(--selection-edge);
   box-sizing: border-box;
 }
+#underlay .sel-pill.is-multiline {
+  border-radius: 4px;
+  box-shadow: none;
+}
 @media (prefers-reduced-motion: reduce) {
   #underlay .sel-frame,
   #underlay .sel-rail {
