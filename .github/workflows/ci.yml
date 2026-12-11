@@ -12,17 +12,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install oxlint
+        run: npm ci --prefix tools/oxlint
+
+      # Lint also bundles the page (Bun), type-checks it (Deno) and runs anti-slop (oxlint).
       - name: Lint
         run: npm run lint
-
-      - name: Anti-slop
-        run: |
-          npm ci --prefix tools/oxlint
-          npm run anti-slop
 
       - name: Unit tests
         run: npm test

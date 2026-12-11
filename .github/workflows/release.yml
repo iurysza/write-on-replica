@@ -24,6 +24,11 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
+      # scripts/build-app.sh bundles the page with Bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
       - name: The tag names the version in Info.plist
         run: |
           version="$(plutil -extract CFBundleShortVersionString raw -o - packaging/Info.plist)"
