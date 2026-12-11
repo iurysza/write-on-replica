@@ -348,10 +348,17 @@ final class AppSettings {
         set { updateInterface(["translucency": Self.translucency(from: newValue as NSNumber)]) }
     }
 
-    /// Merges `changes` into the interface settings. Only flags, numbers and text are kept.
+    /// How many times the interface settings have changed in this run (M31). Every
+    /// `settings.changed` broadcast carries it as `_generation`, so a page drops one that
+    /// arrives after a newer one. It is not kept, and `interface` never has it.
+    var generation: Int { changes.value }
+    private var changes = SettingsGeneration()
+
+    /// Merges `changes` into the interface settings. Only flags, numbers and text are kept;
+    /// a `_generation` a page echoed back is not.
     func updateInterface(_ changes: [String: Any]) {
         var next = interface
-        for (name, value) in changes where value is NSNumber || value is String {
+        for (name, value) in SettingsGeneration.keepable(changes) where value is NSNumber || value is String {
             next[name] = value
         }
         if let defaults {
@@ -359,5 +366,11 @@ final class AppSettings {
         } else {
             memory = next
         }
+        self.changes.advance()
+    }
+
+    /// `changed` as a `settings.changed` broadcast: stamped with the generation it belongs to.
+    func broadcast(_ changed: [String: Any]) -> [String: Any] {
+        SettingsGeneration.stamped(changed, generation)
     }
 }

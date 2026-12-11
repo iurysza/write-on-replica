@@ -144,3 +144,22 @@ await t.until(() => keys.label('text.tab') === 'F8', 1500, 'page uses F8 for tex
 shown = await settings({ keysReset: 'text.tab' });
 t.equal(rowOf(shown, 'text.tab')?.keys, ['Tab'], 'text.tab reset back to Tab');
 t.equal(shown.shown, false, 'all without a window on the screen');
+
+// --- B10: a broken file clears a conflict, and Escape then closes Settings ------------------------
+
+await t.call('test.keys', { text: null });
+await settings({ section: 'shortcuts', keysScope: 'global', keysStartRecord: 'lab' });
+shown = await settings({ keysPress: { key: 'r', ctrl: true, shift: true } });
+t.equal(shown.keysHasConflict, true, 'a conflict is shown');
+// The file breaks while the conflict waits, and Settings looks at it again.
+await t.call('test.keys', { text: damaged, silent: true });
+shown = await settings({ section: 'shortcuts' });
+t.equal(shown.keysHasConflict, false, 'the broken file clears the conflict (B10)');
+t.assert(shown.keysNotice.includes('The file is not JSON'), `the banner says the file is broken: "${shown.keysNotice}"`);
+const beforeEscape = shown.closeRequests;
+shown = await settings({ keysPress: { key: 'Escape' } });
+t.equal(shown.closeRequests, beforeEscape + 1, 'Escape is not swallowed by a stale conflict: Settings closes (B10)');
+t.same((await t.call('test.keys')).text, damaged, 'the broken file is untouched');
+await t.call('test.keys', { text: null });
+shown = await settings({ section: 'shortcuts' });
+t.equal([shown.keysHasConflict, shown.keysNotice], [false, ''], 'a mended file clears the notice');

@@ -53,12 +53,7 @@ struct KeyBindingEntry: Equatable {
     }
 }
 
-/// Another command in the same mode that already uses a recorded key (or conflicts as a prefix).
-struct KeyBindingConflict: Equatable {
-    let command: String
-    let label: String
-    let key: String
-}
+// KeyBindingConflict is in ShellServiceMachines.swift, beside the banner machine (M33).
 
 /// Rules for Settings ▸ Shortcuts: reserved macOS / menu keys, commands that must keep a key,
 /// conflict detection, canonical chord parsing, `NSEvent` -> chord conversion, and macOS

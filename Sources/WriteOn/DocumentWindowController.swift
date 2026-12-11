@@ -104,6 +104,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
     var onOpenRequest: ((DocumentWindowController) -> Void)?
     /// The page has worked out the keys: which the menu bar shows, and what it could not use.
     var onKeysResolved: ((_ untold: [String], DocumentWindowController) -> Void)?
+    /// This page read keybindings.json and found it changed since the other pages were given
+    /// it: they are to be told (Finding 16 / B7).
+    var onKeysDiskChanged: ((_ text: String?, DocumentWindowController) -> Void)?
+    /// The revision of keybindings.json this page was last given (`KeyBindings.revision`).
+    private(set) var keysRevision = 0
     /// The theme the window is in and whether it is translucent (`apply(look:)`).
     private(set) var look: WindowLook
     /// What is behind the window, blurred: under the page, and out of sight unless the
@@ -531,7 +536,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
         }
         // The person's own keys: the file's text for the page to read, and what it made of it.
         bridge.on("keys.get", sync: { [weak self] _ in
-            ["text": self?.keys.read() ?? NSNull()] as [String: Any]
+            guard let self else { return ["text": NSNull()] as [String: Any] }
+            let outcome = self.keys.readAndDetectChange()
+            self.keysRevision = outcome.revision
+            if outcome.changed { self.onKeysDiskChanged?(outcome.text, self) }
+            return ["text": outcome.text ?? NSNull()] as [String: Any]
         })
         bridge.on("keys.resolved", sync: { [weak self] params in
             if let self { self.onKeysResolved?(self.keys.resolved(params), self) }
@@ -1191,6 +1200,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate, WKNavigationDe
 
     /// Has the page read the person's keys again: the file has changed.
     func keysChanged(_ text: String?) {
+        keysRevision = keys.revision
         bridge.emit("keys.changed", ["text": text ?? NSNull()] as [String: Any])
     }
 

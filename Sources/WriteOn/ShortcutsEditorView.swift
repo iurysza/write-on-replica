@@ -266,13 +266,6 @@ final class KeyRecorderControl: NSView {
 /// runtime catalog (defaults.js + keymap). Vim motions are fixed ("Vim is Vim") and not
 /// edited here; existing keybindings.json mode overrides remain backwards-compatible.
 final class ShortcutsEditorView: NSView {
-    struct PendingConflict {
-        let mode: String
-        let command: String
-        let chord: String
-        let conflicts: [KeyBindingConflict]
-    }
-
     final class CommandRow {
         var entry: KeyBindingEntry
         let view: NSView
@@ -300,10 +293,22 @@ final class ShortcutsEditorView: NSView {
 
     let scope: String = KeyBindingsRules.globalMode
     private(set) var catalog: [KeyBindingEntry] = []
-    private(set) var invalidJson: String?
     private(set) var rows: [CommandRow] = []
-    private(set) var pendingConflict: PendingConflict?
-    private(set) var noticeMessage: String = ""
+    /// What the editor is in the middle of: the one source of truth for the recorder, the
+    /// conflict, the notice and a broken file (M33, Finding 23 / B10).
+    private(set) var bannerState: ShortcutsBannerState = .idle
+    /// Non-nil while keybindings.json is not JSON: nothing is written then.
+    var invalidJson: String? { bannerState.invalidJSON }
+    /// The key that waits for Replace or Cancel.
+    var pendingConflict: ShortcutsConflict? { bannerState.conflict }
+    /// What the banner says; "" when it is hidden.
+    var noticeMessage: String {
+        switch bannerState {
+        case .idle, .recording: return ""
+        case .conflict(let conflict): return Self.conflictMessage(conflict)
+        case .notice(let message), .invalidJSON(let message): return message
+        }
+    }
 
     let resetAllButton = NSButton(title: "Reset All", target: nil, action: nil)
     let conflictCancelButton = NSButton(title: "Cancel", target: nil, action: nil)
@@ -316,7 +321,6 @@ final class ShortcutsEditorView: NSView {
     private let cardGround = ShortcutsCardGround()
     private let listStack = NSStackView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "Loading commands…")
-    private var activeRecorder: KeyRecorderControl?
     private var renderedSignature: [String] = []
 
     override init(frame frameRect: NSRect) {
@@ -432,15 +436,10 @@ final class ShortcutsEditorView: NSView {
 
     func update(catalog: [KeyBindingEntry], invalidJson: String?) {
         self.catalog = catalog
-        self.invalidJson = invalidJson
+        // A broken file clears a recording or a conflict; a mended one clears its notice (B10).
+        send(.setInvalidJSON(invalidJson))
         let scoped = catalog.filter { $0.mode == scope }
         resetAllButton.isEnabled = invalidJson == nil && scoped.contains { $0.custom || $0.inFile || $0.problem != nil }
-
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-        } else if pendingConflict == nil && noticeMessage.hasPrefix("The file is not JSON") {
-            clearBanner(keepInvalidJson: false)
-        }
 
         let signature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
         if signature == renderedSignature && !rows.isEmpty {
@@ -475,39 +474,57 @@ final class ShortcutsEditorView: NSView {
     }
 
     func stopRecording() {
-        activeRecorder?.stopRecording()
-        activeRecorder = nil
+        if let recording = bannerState.recordingCommand {
+            row(for: recording.command, in: recording.mode)?.recorder.stopRecording()
+        }
+        send(.stopRecording)
     }
 
     var recordingCommand: String? {
-        activeRecorder?.isRecording == true ? activeRecorder?.command : nil
+        guard let recording = bannerState.recordingCommand,
+              row(for: recording.command, in: recording.mode)?.recorder.isRecording == true else { return nil }
+        return recording.command
     }
 
+    /// Escape in Settings: taken only to end a recording or a conflict that is shown. Any
+    /// other time, Settings closes (B10).
     func handleEscape() -> Bool {
-        guard pendingConflict != nil else { return false }
-        cancelConflict(nil)
-        return true
+        !send(.escapePressed).isEmpty
+    }
+
+    /// Moves the banner machine on, carries out what it asks for and shows the result.
+    @discardableResult
+    private func send(_ event: ShortcutsBannerEvent) -> [ShortcutsBannerEffect] {
+        let before = bannerState
+        let effects = bannerState.apply(event)
+        for effect in effects {
+            switch effect {
+            case .stopRecorder(let mode, let command):
+                row(for: command, in: mode)?.recorder.stopRecording()
+            case .focusCommand(let mode, let command):
+                if let recorder = row(for: command, in: mode)?.recorder { window?.makeFirstResponder(recorder) }
+            }
+        }
+        if bannerState != before { render() }
+        return effects
     }
 
     // MARK: Actions
 
     @objc func resetAllClicked(_ sender: Any?) {
         stopRecording()
-        clearBanner(keepInvalidJson: false)
+        send(.dismissBanner)
         onSyncFromDisk?()
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
+        if invalidJson != nil { return }
         if let error = onApplyResetAll?() {
-            showNotice(error, isConflict: false)
+            send(.showNotice(error))
         }
     }
 
     @objc func cancelConflict(_ sender: Any?) {
-        let cmd = pendingConflict?.command
-        clearBanner(keepInvalidJson: true)
-        if let cmd, let recorder = row(for: cmd)?.recorder {
+        guard let pending = pendingConflict else { return }
+        send(.dismissBanner)
+        if let recorder = row(for: pending.command, in: pending.mode)?.recorder {
             window?.makeFirstResponder(recorder)
         }
     }
@@ -515,16 +532,13 @@ final class ShortcutsEditorView: NSView {
     @objc func confirmConflict(_ sender: Any?) {
         guard let pending = pendingConflict else { return }
         let cmd = pending.command
-        clearBanner(keepInvalidJson: false)
+        send(.dismissBanner)
         // Re-read keybindings.json before writing so external edits never get clobbered or duplicated.
         onSyncFromDisk?()
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
+        if invalidJson != nil { return }
         let freshConflicts = KeyBindingsRules.findConflicts(chord: pending.chord, mode: pending.mode, command: pending.command, in: catalog)
         if let blocked = mustKeepConflictMessage(for: pending.chord, mode: pending.mode, conflicts: freshConflicts) {
-            showNotice(blocked, isConflict: false)
+            send(.showNotice(blocked))
             return
         }
         let knownOwners = Set(pending.conflicts.map(\.command))
@@ -533,7 +547,7 @@ final class ShortcutsEditorView: NSView {
             return
         }
         if let error = onApplySet?(pending.mode, pending.command, [pending.chord], freshConflicts) {
-            showNotice(error, isConflict: false)
+            send(.showNotice(error))
         }
         if let recorder = row(for: cmd)?.recorder {
             window?.makeFirstResponder(recorder)
@@ -541,7 +555,7 @@ final class ShortcutsEditorView: NSView {
     }
 
     @objc func dismissNotice(_ sender: Any?) {
-        clearBanner(keepInvalidJson: false)
+        send(.dismissBanner)
     }
 
     @objc private func clearRowClicked(_ sender: NSButton) {
@@ -557,21 +571,22 @@ final class ShortcutsEditorView: NSView {
     // MARK: Recording & Validation
 
     private func handleStartRecording(_ recorder: KeyRecorderControl) {
-        if let previous = activeRecorder, previous !== recorder {
-            previous.stopRecording()
-        }
-        activeRecorder = recorder
-        clearBanner(keepInvalidJson: true)
+        // A broken file takes no keys: look at it again first, and if it is still broken the
+        // recorder stops at once and the banner says why.
+        if invalidJson != nil { onSyncFromDisk?() }
+        send(.startRecording(mode: recorder.mode, command: recorder.command))
     }
 
     private func handleCancelRecording(_ recorder: KeyRecorderControl) {
-        if activeRecorder === recorder { activeRecorder = nil }
+        if let recording = bannerState.recordingCommand, recording.mode == recorder.mode, recording.command == recorder.command {
+            send(.stopRecording)
+        }
     }
 
     func handleRecordedEvent(_ event: NSEvent, on recorder: KeyRecorderControl) {
         guard let chord = KeyBindingsRules.chord(from: event) else { return }
         recorder.stopRecording()
-        if activeRecorder === recorder { activeRecorder = nil }
+        handleCancelRecording(recorder)
 
         // Always sync with keybindings.json on disk before validating or checking conflicts,
         // so external edits while Settings stayed open never produce duplicate keys.
@@ -579,36 +594,33 @@ final class ShortcutsEditorView: NSView {
 
         guard let entry = catalog.first(where: { $0.mode == recorder.mode && $0.command == recorder.command }) else { return }
 
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
+        if invalidJson != nil { return }
 
         if let reason = KeyBindingsRules.reservedReason(for: chord, mode: entry.mode, command: entry.command, yields: entry.yields) {
-            showNotice(reason, isConflict: false)
+            send(.showNotice(reason))
             return
         }
 
         // Recording the exact single key the command already has is a no-op, unless a
         // hand-edited entry in keybindings.json needs to be repaired.
         if entry.keys == [chord] && !entry.custom && !entry.inFile && entry.problem == nil {
-            clearBanner(keepInvalidJson: true)
+            send(.dismissBanner)
             return
         }
 
         let conflicts = KeyBindingsRules.findConflicts(chord: chord, mode: entry.mode, command: entry.command, in: catalog)
         if !conflicts.isEmpty {
             if let blocked = mustKeepConflictMessage(for: chord, mode: entry.mode, conflicts: conflicts) {
-                showNotice(blocked, isConflict: false)
+                send(.showNotice(blocked))
                 return
             }
             promptConflict(mode: entry.mode, command: entry.command, chord: chord, conflicts: conflicts)
             return
         }
 
-        clearBanner(keepInvalidJson: false)
+        send(.dismissBanner)
         if let error = onApplySet?(entry.mode, entry.command, [chord], []) {
-            showNotice(error, isConflict: false)
+            send(.showNotice(error))
         }
     }
 
@@ -629,46 +641,37 @@ final class ShortcutsEditorView: NSView {
     }
 
     private func promptConflict(mode: String, command: String, chord: String, conflicts: [KeyBindingConflict]) {
-        pendingConflict = PendingConflict(mode: mode, command: command, chord: chord, conflicts: conflicts)
-        let names = Array(NSOrderedSet(array: conflicts.map(\.label))).compactMap { $0 as? String }
-        let joined = names.map { "“\($0)”" }.joined(separator: ", ")
-        let shownKey = KeyBindingsRules.display(chord)
-        showNotice("\(shownKey) is already used by \(joined). Replace it?", isConflict: true)
+        send(.recordConflict(ShortcutsConflict(mode: mode, command: command, chord: chord, conflicts: conflicts)))
+        guard pendingConflict != nil else { return }
         // Cancel is the safe default button so pressing Return never overwrites another command's key.
         window?.makeFirstResponder(conflictCancelButton)
     }
 
     private func triggerClear(_ entry: KeyBindingEntry) {
         stopRecording()
-        clearBanner(keepInvalidJson: true)
+        send(.dismissBanner)
         onSyncFromDisk?()
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
+        if invalidJson != nil { return }
         if KeyBindingsRules.requiresKey(mode: entry.mode, command: entry.command) {
-            showNotice("\(entry.label) must keep a shortcut.", isConflict: false)
+            send(.showNotice("\(entry.label) must keep a shortcut."))
             return
         }
         let fresh = catalog.first { $0.mode == entry.mode && $0.command == entry.command } ?? entry
         guard !fresh.keys.isEmpty else { return }
         if let error = onApplyClear?(fresh.mode, fresh.command) {
-            showNotice(error, isConflict: false)
+            send(.showNotice(error))
         }
     }
 
     private func triggerReset(_ entry: KeyBindingEntry) {
         stopRecording()
-        clearBanner(keepInvalidJson: true)
+        send(.dismissBanner)
         onSyncFromDisk?()
-        if let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
+        if invalidJson != nil { return }
         let fresh = catalog.first { $0.mode == entry.mode && $0.command == entry.command } ?? entry
         guard fresh.custom || fresh.inFile || fresh.problem != nil else { return }
         if let error = onApplyReset?(fresh.mode, fresh.command) {
-            showNotice(error, isConflict: false)
+            send(.showNotice(error))
         }
     }
 
@@ -682,34 +685,34 @@ final class ShortcutsEditorView: NSView {
 
     // MARK: Banner
 
-    private func showNotice(_ message: String, isConflict: Bool) {
-        noticeMessage = message
+    static func conflictMessage(_ conflict: ShortcutsConflict) -> String {
+        let names = Array(NSOrderedSet(array: conflict.conflicts.map(\.label))).compactMap { $0 as? String }
+        let joined = names.map { "“\($0)”" }.joined(separator: ", ")
+        return "\(KeyBindingsRules.display(conflict.chord)) is already used by \(joined). Replace it?"
+    }
+
+    /// Shows the banner as `bannerState` says: hidden, a conflict with Replace and Cancel, or
+    /// a notice with Dismiss.
+    private func render() {
+        let message = noticeMessage
+        let isConflict = pendingConflict != nil
+        conflictReplaceButton.keyEquivalent = ""
+        conflictCancelButton.keyEquivalent = isConflict ? "\r" : ""
         noticeLabel.stringValue = message
+        guard !message.isEmpty else {
+            banner.isHidden = true
+            onLayoutChanged?()
+            return
+        }
         banner.isConflict = isConflict
         conflictCancelButton.isHidden = !isConflict
         conflictReplaceButton.isHidden = !isConflict
-        conflictCancelButton.keyEquivalent = isConflict ? "\r" : ""
-        conflictReplaceButton.keyEquivalent = ""
         dismissNoticeButton.isHidden = isConflict
         banner.isHidden = false
         banner.needsDisplay = true
         onLayoutChanged?()
         window?.contentView?.layoutSubtreeIfNeeded()
         banner.scrollToVisible(banner.bounds.insetBy(dx: 0, dy: -12))
-    }
-
-    private func clearBanner(keepInvalidJson: Bool) {
-        pendingConflict = nil
-        conflictReplaceButton.keyEquivalent = ""
-        conflictCancelButton.keyEquivalent = ""
-        if keepInvalidJson, let invalidJson {
-            showNotice(invalidJson, isConflict: false)
-            return
-        }
-        noticeMessage = ""
-        noticeLabel.stringValue = ""
-        banner.isHidden = true
-        onLayoutChanged?()
     }
 
     // MARK: Row construction

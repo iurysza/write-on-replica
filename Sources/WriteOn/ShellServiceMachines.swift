@@ -1,7 +1,8 @@
 import Foundation
 
-// Shell services A: the pure machines behind Check for Updates (M28), the control server's
-// request deduplication (M29/M30) and the login-shell cache (M14). Foundation only, so they
+// Shell services: the pure machines behind Check for Updates (M28), the control server's
+// request deduplication (M29/M30), the login-shell cache (M14), the settings fan-out
+// generation (M31), the keybindings cache (M32) and the Shortcuts banner (M33). Foundation only, so they
 // are unit-tested without AppKit (tests/swift/shell_services_test.swift).
 
 // MARK: - M28 Check for Updates
@@ -225,4 +226,204 @@ struct ShellEnvCache: Equatable {
         state = .loaded(result)
         return result
     }
+}
+
+// MARK: - M31 settings fan-out generation
+
+/// A count of the interface settings' changes, carried on every `settings.changed` broadcast
+/// as `_generation` so a page can drop one that arrives after a newer one. It is never
+/// stored, and never part of `settings.get` (tests/ui/remembered.js).
+struct SettingsGeneration: Equatable {
+    static let key = "_generation"
+    private(set) var value = 0
+
+    /// One more change was made.
+    mutating func advance() { value += 1 }
+
+    /// What a page sent to be kept, without the generation it may have echoed back.
+    static func keepable(_ changes: [String: Any]) -> [String: Any] {
+        changes.filter { $0.key != key }
+    }
+
+    /// A broadcast with the generation it belongs to.
+    static func stamped(_ changed: [String: Any], _ generation: Int) -> [String: Any] {
+        var payload = changed
+        payload[key] = generation
+        return payload
+    }
+}
+
+// MARK: - M32 keybindings cache
+
+/// What the pages were last given of `keybindings.json`, and a revision that goes up every
+/// time that changes: a read that finds the file changed, a sync, or an edit from Settings.
+/// A read by one window that finds the file changed says so, so every other window can be
+/// told too (Finding 16 / B7).
+struct KeyBindingsCache: Equatable {
+    enum Outcome: Equatable {
+        case unchanged(text: String?, revision: Int)
+        case diskChanged(text: String?, revision: Int)
+
+        var text: String? {
+            switch self {
+            case .unchanged(let text, _), .diskChanged(let text, _): return text
+            }
+        }
+        var revision: Int {
+            switch self {
+            case .unchanged(_, let revision), .diskChanged(_, let revision): return revision
+            }
+        }
+        var changed: Bool {
+            if case .diskChanged = self { return true }
+            return false
+        }
+    }
+
+    private(set) var handed: String?
+    private(set) var revision = 0
+    private(set) var hasReadOnce = false
+
+    func differs(from disk: String?) -> Bool { disk != handed }
+
+    /// A page asks for the file (`keys.get`). The first read of the run is no change to tell
+    /// anyone of; a later one that finds the file changed is.
+    mutating func read(disk: String?) -> Outcome {
+        guard hasReadOnce else {
+            hasReadOnce = true
+            handed = disk
+            revision += 1
+            return .unchanged(text: disk, revision: revision)
+        }
+        return sync(disk: disk)
+    }
+
+    /// The shell looks at the file again (coming back to the app, before an edit).
+    mutating func sync(disk: String?) -> Outcome {
+        guard differs(from: disk) else { return .unchanged(text: disk, revision: revision) }
+        hasReadOnce = true
+        handed = disk
+        revision += 1
+        return .diskChanged(text: disk, revision: revision)
+    }
+
+    /// Settings wrote the file.
+    mutating func wrote(_ text: String) {
+        hasReadOnce = true
+        handed = text
+        revision += 1
+    }
+}
+
+// MARK: - M33 shortcut recorder & conflict banner
+
+/// Another command in the same mode that already uses a recorded key (or conflicts as a prefix).
+struct KeyBindingConflict: Equatable {
+    let command: String
+    let label: String
+    let key: String
+}
+
+/// A key recorded for `command` that others already use: Replace or Cancel.
+struct ShortcutsConflict: Equatable {
+    let mode: String
+    let command: String
+    let chord: String
+    let conflicts: [KeyBindingConflict]
+}
+
+/// The one thing Settings ▸ Shortcuts is in the middle of. A broken file outranks
+/// everything: it clears a recording or a conflict, and Escape is not taken for a
+/// conflict that is no longer shown (Finding 23 / B10).
+enum ShortcutsBannerState: Equatable {
+    case idle
+    case recording(mode: String, command: String)
+    case conflict(ShortcutsConflict)
+    case notice(String)
+    case invalidJSON(String)
+
+    var conflict: ShortcutsConflict? {
+        if case .conflict(let conflict) = self { return conflict }
+        return nil
+    }
+
+    var invalidJSON: String? {
+        if case .invalidJSON(let message) = self { return message }
+        return nil
+    }
+
+    var recordingCommand: (mode: String, command: String)? {
+        if case .recording(let mode, let command) = self { return (mode, command) }
+        return nil
+    }
+
+    /// Moves to the next state and says what to do.
+    mutating func apply(_ event: ShortcutsBannerEvent) -> [ShortcutsBannerEffect] {
+        switch (self, event) {
+        case (.invalidJSON, .setInvalidJSON(nil)):
+            self = .idle
+            return []
+        case (_, .setInvalidJSON(let message?)):
+            let stop = recordingCommand.map { [ShortcutsBannerEffect.stopRecorder(mode: $0.mode, command: $0.command)] } ?? []
+            self = .invalidJSON(message)
+            return stop
+        case (_, .setInvalidJSON(nil)):
+            return []
+        case (.invalidJSON, .startRecording(let mode, let command)):
+            // Nothing can be written to a broken file: the recorder stops at once.
+            return [.stopRecorder(mode: mode, command: command)]
+        case (.invalidJSON, _):
+            // Only a file that reads again ends this.
+            return []
+        case (.recording(let mode, let command), .startRecording(let nextMode, let nextCommand)):
+            self = .recording(mode: nextMode, command: nextCommand)
+            return mode == nextMode && command == nextCommand ? [] : [.stopRecorder(mode: mode, command: command)]
+        case (_, .startRecording(let mode, let command)):
+            self = .recording(mode: mode, command: command)
+            return []
+        case (.recording, .stopRecording):
+            self = .idle
+            return []
+        case (_, .stopRecording):
+            return []
+        case (_, .recordConflict(let conflict)):
+            self = .conflict(conflict)
+            return []
+        case (_, .showNotice(let message)):
+            self = .notice(message)
+            return []
+        case (.recording(let mode, let command), .applySucceeded), (.recording(let mode, let command), .dismissBanner):
+            self = .idle
+            return [.stopRecorder(mode: mode, command: command)]
+        case (_, .applySucceeded), (_, .dismissBanner):
+            self = .idle
+            return []
+        case (.recording(let mode, let command), .escapePressed):
+            self = .idle
+            return [.stopRecorder(mode: mode, command: command)]
+        case (.conflict(let conflict), .escapePressed):
+            self = .idle
+            return [.focusCommand(mode: conflict.mode, command: conflict.command)]
+        case (_, .escapePressed):
+            // Not taken: Settings closes.
+            return []
+        }
+    }
+}
+
+enum ShortcutsBannerEvent: Equatable {
+    case startRecording(mode: String, command: String)
+    case stopRecording
+    case recordConflict(ShortcutsConflict)
+    case showNotice(String)
+    case applySucceeded
+    case dismissBanner
+    /// What the file's state is now: a message when it is not JSON, nil when it reads.
+    case setInvalidJSON(String?)
+    case escapePressed
+}
+
+enum ShortcutsBannerEffect: Equatable {
+    case stopRecorder(mode: String, command: String)
+    case focusCommand(mode: String, command: String)
 }

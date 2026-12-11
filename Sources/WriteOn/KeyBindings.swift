@@ -20,8 +20,10 @@ final class KeyBindings {
     private(set) var invalidJson: String?
     /// A file to start from, with every default in it. The page writes it, since it knows them.
     private var template: String?
-    /// The file's text as the page was last given it.
-    private var handed: String?
+    /// The file's text as the pages were last given it, and its revision (M32).
+    private var cache = KeyBindingsCache()
+    /// Goes up every time the text the pages are given changes (Finding 16 / B7).
+    var revision: Int { cache.revision }
     private var reported: [String] = []
 
     /// - Parameter directory: where a scripted run keeps the file. Left out, it is in the
@@ -48,13 +50,19 @@ final class KeyBindings {
     private var onDisk: String? { Self.readTextPreservingBOM(at: fileURL) }
 
     /// The file's text for the page; nil if there is no file.
-    func read() -> String? {
-        handed = onDisk
-        return handed
+    func read() -> String? { readAndDetectChange().text }
+
+    /// The file's text for a page that asks for it (`keys.get`), and whether it is not what
+    /// the other pages were given: then they are to be told too (Finding 16 / B7). The first
+    /// read of the run is no change.
+    func readAndDetectChange() -> KeyBindingsCache.Outcome {
+        let outcome = cache.read(disk: onDisk)
+        if outcome.changed { reResolveLocally(from: outcome.text) }
+        return outcome
     }
 
     /// Whether the file is no longer what the page was given.
-    var hasChanged: Bool { onDisk != handed }
+    var hasChanged: Bool { cache.differs(from: onDisk) }
 
     /// Takes what a page made of the file. Returns the problems that have not been told yet, if any.
     func resolved(_ params: [String: Any]) -> [String] {
@@ -65,7 +73,9 @@ final class KeyBindings {
         if let rawCatalog = params["catalog"] as? [[String: Any]] {
             catalog = rawCatalog.compactMap(KeyBindingEntry.init(from:))
         }
-        invalidJson = params["invalidJson"] as? String
+        // The page reads plain JSON; the shell, which writes the file, also refuses one that is
+        // not an object. Either verdict keeps the file from being written.
+        invalidJson = params["invalidJson"] as? String ?? Self.unreadable(cache.handed)
         guard dialogProblems != reported else { return [] }
         reported = dialogProblems
         return dialogProblems
@@ -80,11 +90,9 @@ final class KeyBindings {
     /// updating `catalog`, `menu` and `invalidJson` before any conflict check or write.
     /// Returns `(true, text)` when the file differed from what was last handed out.
     func syncFromDisk() -> (changed: Bool, text: String?) {
-        let disk = onDisk
-        guard disk != handed else { return (false, disk) }
-        handed = disk
-        reResolveLocally(from: disk)
-        return (true, disk)
+        let outcome = cache.sync(disk: onDisk)
+        if outcome.changed { reResolveLocally(from: outcome.text) }
+        return (outcome.changed, outcome.text)
     }
 
     /// Sets `command` in `mode` to `newKeys` (replacing any conflicting entries), writes
@@ -92,8 +100,7 @@ final class KeyBindings {
     /// the in-memory catalog and menu map, and returns the written text.
     func applySet(mode: String, command: String, keys newKeys: [String], replacing conflicts: [KeyBindingConflict]) throws -> String {
         let currentDisk = onDisk
-        if currentDisk != handed {
-            handed = currentDisk
+        if cache.sync(disk: currentDisk).changed {
             reResolveLocally(from: currentDisk)
         }
         if let invalidJson {
@@ -137,8 +144,7 @@ final class KeyBindings {
             throw JSONCEditor.Failure(message: "\(label) must keep a shortcut.")
         }
         let currentDisk = onDisk
-        if currentDisk != handed {
-            handed = currentDisk
+        if cache.sync(disk: currentDisk).changed {
             reResolveLocally(from: currentDisk)
         }
         if let invalidJson {
@@ -158,8 +164,7 @@ final class KeyBindings {
     /// Resets `command` in `mode` back to its default keys by removing its entry from keybindings.json.
     func applyReset(mode: String, command: String) throws -> String? {
         let currentDisk = onDisk
-        if currentDisk != handed {
-            handed = currentDisk
+        if cache.sync(disk: currentDisk).changed {
             reResolveLocally(from: currentDisk)
         }
         if let invalidJson {
@@ -175,8 +180,7 @@ final class KeyBindings {
     /// unknown entries, and any hand-edited mode entries in keybindings.json.
     func applyResetAll() throws -> String? {
         let currentDisk = onDisk
-        if currentDisk != handed {
-            handed = currentDisk
+        if cache.sync(disk: currentDisk).changed {
             reResolveLocally(from: currentDisk)
         }
         if let invalidJson {
@@ -196,7 +200,7 @@ final class KeyBindings {
     private func write(_ text: String) throws {
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: fileURL, options: .atomic)
-        handed = text
+        cache.wrote(text)
         reResolveLocally(from: text)
     }
 
@@ -275,8 +279,22 @@ final class KeyBindings {
             }
             menu = nextMenu
         } catch {
-            invalidJson = "The file is not JSON, so none of it is used: \(error.localizedDescription)"
+            invalidJson = Self.unreadableMessage(error)
         }
+    }
+
+    /// Why the shell cannot edit `text`, or nil when it can.
+    static func unreadable(_ text: String?) -> String? {
+        do {
+            _ = try JSONCEditor.readOverrides(text)
+            return nil
+        } catch {
+            return unreadableMessage(error)
+        }
+    }
+
+    private static func unreadableMessage(_ error: Error) -> String {
+        "The file is not JSON, so none of it is used: \(error.localizedDescription)"
     }
 
     /// Makes the file if there is none: every command with its default keys, commented out.

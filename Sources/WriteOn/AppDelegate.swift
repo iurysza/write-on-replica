@@ -22,10 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             whyNoUpdates: { [weak self] in self?.updates.whyNot() },
             onSound: { [weak self] on in
                 // Every open window hears that the sound was turned on or off.
-                self?.controllers.forEach { $0.bridge.emit("settings.changed", ["sound": on]) }
+                guard let self else { return }
+                self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["sound": on])) }
             },
             onVim: { [weak self] on in
-                self?.controllers.forEach { $0.bridge.emit("settings.changed", ["vim": on]) }
+                guard let self else { return }
+                self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["vim": on])) }
             }
         )
         panel.onTextSize = { [weak self] _ in self?.showTextSize() }
@@ -37,7 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         panel.onVimVisualLines = { [weak self] _ in self?.showVimVisualLines() }
         panel.onFont = { [weak self] name in
             // Every open window sets its text in the font that was chosen.
-            self?.controllers.forEach { $0.bridge.emit("settings.changed", ["font": name]) }
+            guard let self else { return }
+            self.controllers.forEach { $0.bridge.emit("settings.changed", self.settings.broadcast(["font": name])) }
         }
         panel.systemIsDark = { [weak self] in self?.systemIsDark ?? true }
         panel.themes = themes
@@ -79,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let look = look
         for controller in controllers where controller.look != look {
             controller.apply(look: look)
-            controller.bridge.emit("settings.changed", look.told)
+            controller.bridge.emit("settings.changed", settings.broadcast(look.told))
         }
         if settingsMade { settingsPanel.showThemes() }
     }
@@ -287,6 +290,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         controllers.forEach { $0.keysChanged(text) }
     }
 
+    /// A page read keybindings.json and found it changed (Finding 16 / B7): the menu bar and
+    /// Settings follow, and every other window is given the new text, so none stays behind
+    /// `keys.revision`.
+    private func keysDiskChanged(_ text: String?, from source: DocumentWindowController) {
+        MainMenu.show(keys.menu, in: NSApp.mainMenu)
+        if settingsMade { settingsPanel.refreshKeys() }
+        for controller in controllers where controller !== source && controller.keysRevision < keys.revision {
+            controller.keysChanged(text)
+        }
+    }
+
     /// Runs a keybindings.json edit from Settings, updates the menu bar and Settings at once,
     /// and pushes the updated file text to every open document window.
     private func editKeys(_ work: (KeyBindings) throws -> String?) -> String? {
@@ -378,6 +392,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         controller.onOpenRequest = { [weak self] from in
             self?.chooseAndOpen(from: from)
+        }
+        controller.onKeysDiskChanged = { [weak self] text, from in
+            self?.keysDiskChanged(text, from: from)
         }
         controller.onKeysResolved = { [weak self] untold, from in
             guard let self else { return }
@@ -654,7 +671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showTextSize(except source: DocumentWindowController? = nil) {
         let size = settings.textSize
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["textSize": size])
+            controller.bridge.emit("settings.changed", settings.broadcast(["textSize": size]))
         }
         if settingsMade { settingsPanel.showTextSize() }
     }
@@ -663,7 +680,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showTextWidth(except source: DocumentWindowController? = nil) {
         let width = settings.textWidth.rawValue
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["textWidth": width])
+            controller.bridge.emit("settings.changed", settings.broadcast(["textWidth": width]))
         }
         if settingsMade { settingsPanel.showTextWidth() }
     }
@@ -672,7 +689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showUISize(except source: DocumentWindowController? = nil) {
         let size = settings.uiSize.rawValue
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["uiSize": size])
+            controller.bridge.emit("settings.changed", settings.broadcast(["uiSize": size]))
         }
         if settingsMade { settingsPanel.showUISize() }
     }
@@ -681,7 +698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showScanStrength(except source: DocumentWindowController? = nil) {
         let strength = settings.scanStrength.rawValue
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["scanStrength": strength])
+            controller.bridge.emit("settings.changed", settings.broadcast(["scanStrength": strength]))
         }
         if settingsMade { settingsPanel.showScanStrength() }
     }
@@ -690,7 +707,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showScanSpeed(except source: DocumentWindowController? = nil) {
         let speed = settings.scanSpeed.rawValue
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["scanSpeed": speed])
+            controller.bridge.emit("settings.changed", settings.broadcast(["scanSpeed": speed]))
         }
         if settingsMade { settingsPanel.showScanSpeed() }
     }
@@ -699,7 +716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showScanStyle(except source: DocumentWindowController? = nil) {
         let style = settings.scanStyle.rawValue
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["scanStyle": style])
+            controller.bridge.emit("settings.changed", settings.broadcast(["scanStyle": style]))
         }
         if settingsMade { settingsPanel.showScanStyle() }
     }
@@ -708,7 +725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func showVimVisualLines(except source: DocumentWindowController? = nil) {
         let on = settings.vimVisualLines
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", ["vimVisualLines": on])
+            controller.bridge.emit("settings.changed", settings.broadcast(["vimVisualLines": on]))
         }
         if settingsMade { settingsPanel.showVimVisualLines() }
     }
@@ -716,7 +733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// Vim, sound or read mode was toggled in a window: every other window follows, and Settings if it is there.
     private func showSharedSettings(_ changed: [String: Bool], except source: DocumentWindowController? = nil) {
         for controller in controllers where controller !== source {
-            controller.bridge.emit("settings.changed", changed)
+            controller.bridge.emit("settings.changed", settings.broadcast(changed))
         }
         guard settingsMade else { return }
         if changed["vim"] != nil { settingsPanel.showVim() }

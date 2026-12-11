@@ -1,10 +1,10 @@
 import Foundation
 import Darwin
 
-// Tests for shell services A: UpdateMachine (M28), RequestDeduplicator and the control
-// server's socket lock (M29/M30), and Credentials with its login-shell cache (M14). Built
-// with ShellServiceMachines.swift, ControlServer.swift and Credentials.swift by
-// tests/unit/swift-machines.test.js.
+// Tests for shell services: UpdateMachine (M28), RequestDeduplicator and the control
+// server's socket lock (M29/M30), Credentials with its login-shell cache (M14), the settings
+// generation (M31), the keybindings cache (M32) and the Shortcuts banner (M33). Built
+// with the sources tests/unit/swift-machines.test.js lists for it.
 
 var failures: [String] = []
 var checks = 0
@@ -367,6 +367,124 @@ func testServerDedup() {
 
 /// Runs a blocking call off the main thread while the main run loop turns (the server's
 /// handler runs on main).
+// MARK: - M31 settings generation
+
+func testSettingsGeneration() {
+    let settings = AppSettings(defaults: nil)
+    expectEqual(settings.generation, 0, "no change yet")
+    settings.updateInterface(["read": true])
+    expectEqual(settings.generation, 1, "one change")
+    settings.updateInterface(["sound": false, "_generation": 99])
+    expectEqual(settings.generation, 2, "the generation is the shell's count, not a page's echo")
+    settings.textSize = 24
+    expectEqual(settings.generation, 3, "a setter is a change too")
+    expect(settings.interface["_generation"] == nil, "the generation is never kept in the interface (remembered.js)")
+    expectEqual(Set(settings.interface.keys), ["read", "sound", "textSize"], "only what was set is kept")
+    let told = settings.broadcast(["read": true])
+    expectEqual(told["_generation"] as? Int, 3, "a broadcast carries the generation")
+    expectEqual(told["read"] as? Bool, true, "with what changed")
+    expectEqual(SettingsGeneration.keepable(["_generation": 4, "vim": true]).keys.sorted(), ["vim"], "keepable drops the generation")
+}
+
+// MARK: - M32 keybindings cache
+
+func testKeyBindingsCacheFirstRead() {
+    var cache = KeyBindingsCache()
+    let first = cache.read(disk: "{}")
+    expect(!first.changed, "the first read of the run tells nobody")
+    expectEqual(first.revision, 1, "but is a revision")
+    let again = cache.read(disk: "{}")
+    expect(!again.changed, "the same text again is no change")
+    expectEqual(again.revision, 1, "and no new revision")
+
+    var none = KeyBindingsCache()
+    expect(!none.read(disk: nil).changed, "no file at the first read is no change")
+    expect(!none.sync(disk: nil).changed, "nor at a sync after it")
+}
+
+func testKeyBindingsCacheWindowBReadsExternalEdit() {
+    // Window A read the file; it is edited on disk; window B opens and reads first (B7).
+    var cache = KeyBindingsCache()
+    _ = cache.read(disk: "{\"keys\":{}}")
+    let b = cache.read(disk: "{\"keys\":{\"italic\":[\"F6\"]}}")
+    expect(b.changed, "window B's read finds the file changed, so window A is told (B7)")
+    expectEqual(b.revision, 2, "a new revision")
+    expectEqual(b.text, "{\"keys\":{\"italic\":[\"F6\"]}}", "with the new text")
+    let sync = cache.sync(disk: "{\"keys\":{\"italic\":[\"F6\"]}}")
+    expect(!sync.changed, "a sync after it has nothing more to tell")
+    cache.wrote("{\"keys\":{\"bold\":[\"F7\"]}}")
+    expectEqual(cache.revision, 3, "an edit from Settings is a revision")
+    expect(!cache.sync(disk: "{\"keys\":{\"bold\":[\"F7\"]}}").changed, "and what it wrote is what the pages have")
+    let removed = cache.sync(disk: nil)
+    expect(removed.changed, "the file taken away is a change")
+    expectEqual(removed.revision, 4, "with its own revision")
+}
+
+func testKeyBindingsReadAndDetectChange() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("keys-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let keys = KeyBindings(directory: folder)
+    let a = keys.readAndDetectChange()
+    expect(!a.changed, "window A's first read (no file) tells nobody")
+    try? Data("{ \"keys\": { \"italic\": [\"Cmd+Shift+I\"] } }".utf8).write(to: keys.fileURL)
+    let b = keys.readAndDetectChange()
+    expect(b.changed, "window B's read sees the external edit and says so (B7)")
+    expectEqual(keys.revision, b.revision, "the revision is the cache's")
+    expect(!keys.syncFromDisk().changed, "the sync after it finds nothing new, but A was told already")
+    expect(!keys.hasChanged, "nothing is pending")
+}
+
+// MARK: - M33 Shortcuts banner
+
+let sampleConflict = ShortcutsConflict(mode: "global", command: "lab", chord: "Ctrl+Shift+R", conflicts: [KeyBindingConflict(command: "read", label: "Read Mode", key: "Ctrl+Shift+R")])
+
+func testBannerRecordingAndConflict() {
+    var m = ShortcutsBannerState.idle
+    expectEqual(m.apply(.startRecording(mode: "global", command: "lab")), [], "recording starts")
+    expectEqual(m, .recording(mode: "global", command: "lab"), "recording")
+    expectEqual(m.apply(.startRecording(mode: "global", command: "bold")), [.stopRecorder(mode: "global", command: "lab")], "another recorder stops the first")
+    expectEqual(m.apply(.escapePressed), [.stopRecorder(mode: "global", command: "bold")], "Escape in recording is taken")
+    expectEqual(m, .idle, "and ends it")
+
+    m = .recording(mode: "global", command: "lab")
+    _ = m.apply(.recordConflict(sampleConflict))
+    expectEqual(m, .conflict(sampleConflict), "a conflict is shown")
+    expectEqual(m.apply(.escapePressed), [.focusCommand(mode: "global", command: "lab")], "Escape in a conflict is taken")
+    expectEqual(m, .idle, "and cancels it")
+
+    m = .idle
+    expectEqual(m.apply(.escapePressed), [], "Escape when idle is not taken: Settings closes")
+    _ = m.apply(.showNotice("refused"))
+    expectEqual(m.apply(.escapePressed), [], "nor with a notice")
+    expectEqual(m, .notice("refused"), "the notice stays")
+    _ = m.apply(.dismissBanner)
+    expectEqual(m, .idle, "dismissed")
+    _ = m.apply(.startRecording(mode: "global", command: "bold"))
+    _ = m.apply(.stopRecording)
+    expectEqual(m, .idle, "a recording that stops is idle")
+}
+
+func testBannerInvalidJSONClearsConflict() {
+    var m = ShortcutsBannerState.conflict(sampleConflict)
+    expectEqual(m.apply(.setInvalidJSON("bad")), [], "a broken file arrives during a conflict")
+    expectEqual(m, .invalidJSON("bad"), "the conflict is cleared (B10)")
+    expect(m.conflict == nil, "no conflict left behind")
+    expectEqual(m.apply(.escapePressed), [], "Escape is not swallowed by a stale conflict (B10)")
+    expectEqual(m.apply(.startRecording(mode: "global", command: "bold")), [.stopRecorder(mode: "global", command: "bold")], "a broken file takes no keys")
+    expectEqual(m, .invalidJSON("bad"), "still broken")
+    _ = m.apply(.dismissBanner)
+    expectEqual(m, .invalidJSON("bad"), "dismiss does not hide a broken file")
+    _ = m.apply(.setInvalidJSON(nil))
+    expectEqual(m, .idle, "a mended file ends it")
+
+    m = .recording(mode: "global", command: "lab")
+    expectEqual(m.apply(.setInvalidJSON("bad")), [.stopRecorder(mode: "global", command: "lab")], "a broken file stops a recording")
+    m = .notice("kept")
+    _ = m.apply(.setInvalidJSON(nil))
+    expectEqual(m, .notice("kept"), "a file that reads leaves other notices alone")
+}
+
 func callOnMain<T>(_ work: @escaping () -> T) -> T {
     var result: T?
     let done = DispatchSemaphore(value: 0)
@@ -393,6 +511,12 @@ struct ShellServicesTests {
         testLoginShellFailures()
         testSocketLock()
         testServerDedup()
+        testSettingsGeneration()
+        testKeyBindingsCacheFirstRead()
+        testKeyBindingsCacheWindowBReadsExternalEdit()
+        testKeyBindingsReadAndDetectChange()
+        testBannerRecordingAndConflict()
+        testBannerInvalidJSONClearsConflict()
         if failures.isEmpty {
             print("PASS \(checks) checks")
             exit(0)

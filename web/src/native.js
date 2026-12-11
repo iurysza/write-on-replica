@@ -2,6 +2,8 @@
 // in an ordinary browser a small shim answers instead, so the page can be developed
 // without the app.
 
+import { acceptSettingsGeneration, withoutGeneration } from './doc/settings-generation.js';
+
 const handler = globalThis.webkit?.messageHandlers?.writeon;
 const listeners = new Map();
 const answers = new Map();
@@ -89,8 +91,21 @@ export const native = {
   },
 };
 
+// The newest settings broadcast taken (M31): one that arrives after a newer one is dropped,
+// and no listener ever sees the generation it came with.
+let settingsGeneration = -Infinity;
+
+/** The generation of the newest `settings.changed` the page has taken. */
+export const lastSettingsGeneration = () => settingsGeneration;
+
 globalThis.__writeon = {
   emit(event, payload) {
+    if (event === 'settings.changed' && payload && typeof payload === 'object') {
+      const { accept, current } = acceptSettingsGeneration(settingsGeneration, payload._generation);
+      if (!accept) return;
+      settingsGeneration = current;
+      payload = withoutGeneration(payload);
+    }
     for (const listener of listeners.get(event) ?? []) listener(payload);
   },
   async answer(question, params) {

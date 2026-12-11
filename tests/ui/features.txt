@@ -19,7 +19,7 @@ share: linkedin
 sound: sound
 updates: updates
 font: font font-kept font-missing
-settings: settings-look settings-ai settings-keys settings-multi-window-sync keys-editor keys-editor-relaunch keys-editor-guards keys-editor-read-guard
+settings: settings-look settings-ai settings-keys settings-multi-window-sync keys-editor keys-editor-relaunch keys-editor-guards keys-editor-read-guard keys-multi-window-sync
 theme: theme theme-kept theme-missing theme-windows translucent
 vim: vim-off vim-motions vim-operators vim-visual vim-visual-alts vim-visual-ai vim-caret-wrap vim-visual-lines vim-visual-lines-kept vim-lab-visual-reset
 performance: bigfile

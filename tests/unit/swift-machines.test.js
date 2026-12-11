@@ -22,10 +22,14 @@ const SUITES = [
     ],
   },
   {
-    name: 'shell service machines (M14, M28, M29, M30)',
+    name: 'shell service machines (M14, M28-M33)',
     binary: 'shell_services_test',
     sources: [
       'Sources/WriteOn/ShellServiceMachines.swift',
+      'Sources/WriteOn/AppSettings.swift',
+      'Sources/WriteOn/Themes.swift',
+      'Sources/WriteOn/KeyBindings.swift',
+      'Sources/WriteOn/KeyBindingsEditor.swift',
       'Sources/WriteOn/ControlServer.swift',
       'Sources/WriteOn/Credentials.swift',
       'tests/swift/shell_services_test.swift',
