@@ -1,8 +1,3 @@
-/* The chrome: the word count and the controls around the text. Each control is placed
-   from the nearest edge of the window, at the offsets measured in the clips (design
-   spec, section 4.3). The top row is centered 32px from the top, the bottom row 32px
-   from the bottom. */
-
 .control {
   position: fixed;
   z-index: 20;
@@ -20,7 +15,6 @@
 .control:not(#linkedin):active {
   transform: scale(0.97);
 }
-/* A kinder target than the drawing itself. */
 .control::after {
   content: "";
   position: absolute;
@@ -34,13 +28,10 @@
   color: var(--accent);
 }
 
-/* Until the page knows which mode it was left in, no control shows, so none flashes by. */
 body.is-booting .control {
   visibility: hidden;
 }
 
-/* Read mode: everything but the word count steps back, and comes back, at once. In the
-   clip the controls are at full strength in the frame after the click on the word count. */
 body.is-read .chrome {
   opacity: 0;
   visibility: hidden;
@@ -63,8 +54,6 @@ body.is-read .chrome {
   stroke: none;
 }
 
-/* --- word count ------------------------------------------------------------------------- */
-
 #wordcount {
   left: 16px;
   top: 20px;
@@ -83,8 +72,6 @@ body.is-read .chrome {
 #wordcount.is-hovered {
   color: var(--faint-lit);
 }
-
-/* --- vim mode indicator ----------------------------------------------------------------- */
 
 #vim-mode {
   display: none;
@@ -115,8 +102,6 @@ body.is-read #vim-mode {
   color: var(--accent);
 }
 
-/* --- icons ------------------------------------------------------------------------------ */
-
 .icon {
   width: 20px;
   height: 20px;
@@ -142,7 +127,6 @@ body.is-read #vim-mode {
 #save {
   left: 21px;
   bottom: 22px;
-  /* Lit while there is something to save; it changes over 0.13 s, as in the clips. */
   transition:
     color 130ms ease,
     transform 140ms var(--ease-out);
@@ -162,15 +146,12 @@ body.is-read #vim-mode {
   bottom: clamp(8px, calc(var(--up, 32px) - 10px), calc(100vh - 28px));
 }
 
-/* --- the Lab button --------------------------------------------------------------------- */
-
 #lab {
   left: calc(50% - 23px);
   bottom: 13px;
   width: 46px;
   height: 26px;
   color: var(--lab-label);
-  /* Two pixels more than the height: the label sits a pixel below the middle. */
   font: 400 10px/28px var(--mono);
   letter-spacing: 1.74px;
   text-align: center;
@@ -196,8 +177,6 @@ body.is-lab #lab,
 body.is-lab #lab svg {
   color: var(--accent);
 }
-
-/* --- the Review & Overflow toggles ------------------------------------------------------ */
 
 #toggle-review {
   right: 60px;
@@ -238,8 +217,6 @@ body.is-overflow #toggle-overflow {
   color: var(--accent);
 }
 
-/* --- tooltips --------------------------------------------------------------------------- */
-
 #tooltip {
   position: fixed;
   z-index: 30;
@@ -268,15 +245,12 @@ body.is-overflow #toggle-overflow {
   opacity: 1;
   transform: none;
 }
-/* Skip animation when moving directly from one toolbar control to another. */
 #tooltip[data-instant] {
   transition-duration: 0ms;
 }
-/* A note from a control is there to be noticed, as a label is not. */
 #tooltip.is-note {
   color: var(--lit-icon);
 }
-/* In read mode there is nothing to label, but a note is still for reading. */
 body.is-read #tooltip:not(.is-note) {
   opacity: 0;
 }

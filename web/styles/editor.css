@@ -1,5 +1,3 @@
-/* The scrolling page. Text dissolves near the top and bottom edges instead of running
-   into the chrome: invisible within 53px of an edge, full strength from 96px. */
 #scroll {
   position: absolute;
   inset: 0;
@@ -34,16 +32,11 @@
 
 #page {
   position: relative;
-  /* As wide as in the clips wherever there is room, and narrower in a window that has none. */
   width: min(var(--column), calc(100% - 2 * var(--gutter)));
   margin: 0 auto;
-  /* 18vh, plus the fraction that puts the first text baseline where the clips have it. */
   padding: calc(18vh + 0.85px) 0 45vh;
 }
 
-/* What is painted behind the text: the tint under the group the pointer is on, plus
-   review highlights and applied-suggestion flashes. A word or sentence is tinted line by
-   line, the ends of the run fading out; a paragraph as a block. */
 #underlay {
   position: absolute;
   inset: 0;
@@ -57,7 +50,6 @@
   inset: 0;
   pointer-events: none;
 }
-/* Custom editorial selection (Option A unified frame + snug merged inline pills). */
 body.has-custom-selection #editor::selection,
 body.has-custom-selection #editor *::selection {
   background: transparent;
@@ -140,7 +132,6 @@ body.has-custom-selection #editor *::selection {
   border-radius: 4px;
 }
 
-/* Review highlights in #underlay: never mutate #editor text DOM. */
 body.is-booting #underlay .review-layer,
 body.is-read #underlay .review-layer,
 body.is-booting #underlay .flash-layer,
@@ -226,7 +217,6 @@ body.is-read #underlay .review-bar {
   pointer-events: none;
 }
 
-/* The marks under and beside text that has alternatives; drawn by editor/decor.js. */
 #decor {
   position: absolute;
   inset: 0;
@@ -234,10 +224,8 @@ body.is-read #underlay .review-bar {
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  /* Above the text, so a selection does not paint over the marks. */
   z-index: 1;
 }
-/* The marks come and go with the tools, at once, as the controls do. */
 body.is-booting #decor,
 body.is-read #decor,
 body:not(.is-alternates) #decor {
@@ -270,8 +258,6 @@ body:not(.is-alternates) #decor {
 #decor .paragraph .line {
   stroke-width: 2;
 }
-/* One dot per variant: a ring, filled for the one that is showing. The ring's line is one
-   pixel of the display, which editor/decor.js works out. */
 #decor .dot {
   fill: none;
   stroke: var(--ring);
@@ -287,7 +273,7 @@ body:not(.is-alternates) #decor {
   outline: none;
   font: 400 var(--size, 20px) / var(--line) var(--write);
   white-space: pre-wrap;
-  tab-size: 4; /* a tab is four characters wide, to the next stop */
+  tab-size: 4;
   overflow-wrap: break-word;
   caret-color: var(--text);
   cursor: text;
@@ -431,8 +417,6 @@ body:not(.is-alternates) #decor {
   user-select: none;
 }
 
-/* Ghosted text: still there, still readable, easy to ignore. A selection over it is dimmed
-   along with it. */
 #editor [data-ghost] {
   opacity: 0.11;
   transition: opacity 160ms var(--ease-out);
@@ -441,7 +425,6 @@ body:not(.is-alternates) #decor {
   }
 }
 
-/* Vim normal and visual mode: fixed block cursor painted outside #editor so the document DOM stays clean. */
 #vim-caret {
   display: none;
   position: absolute;
@@ -454,9 +437,6 @@ body:not(.is-alternates) #decor {
 body.is-vim #vim-caret.is-showing {
   display: block;
 }
-/* In visual mode the cursor character sits inside a ::selection wash; paint a crisp frame
-   above #editor and #decor without covering the glyph inside, so the active cursor end is
-   unmistakable across every theme and on translucent windows. */
 [data-keys="visual"] body.is-vim #vim-caret::after {
   content: "";
   position: absolute;

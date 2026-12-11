@@ -1,6 +1,3 @@
-/* Things that float over the page: the context menu and cards. Measurements of the menu
-   are from the clips (design spec 6.9). */
-
 #menu {
   position: fixed;
   z-index: 40;
@@ -56,13 +53,6 @@
   color: var(--off-keys);
 }
 
-/* --- cards -------------------------------------------------------------------------------- */
-
-/* A card stands over the page as the clip's source view does: the page behind is not
-   dimmed, and a click anywhere off the card puts it away. Under the source view the page
-   still answers to the pointer, as it does in the clip; the cards that are this app's own
-   (the shortcuts, the Lab's guide) have a scrim to take that click. Edge, corners and
-   shadow are measured from the clip. */
 #scrim {
   position: fixed;
   z-index: 50;
@@ -296,10 +286,6 @@ body.is-card #card {
   line-height: 1.45;
 }
 
-/* --- the source view ---------------------------------------------------------------------- */
-
-/* The piece as Markdown and the file as saved, in a card 70px clear of the top and bottom of
-   the window (design spec 6.11). Measurements are from the clip of it. */
 #source {
   left: 0;
   right: 0;
@@ -398,8 +384,6 @@ body.is-source #source {
 #source .line.dim {
   color: var(--dim-text);
 }
-
-/* --- command palette ---------------------------------------------------------------------- */
 
 #palette {
   position: fixed;
@@ -551,8 +535,6 @@ body.is-palette #palette {
   font-size: calc(13px * var(--ui-scale));
   line-height: calc(20px * var(--ui-scale));
 }
-
-/* --- explosions --------------------------------------------------------------------------- */
 
 #fx {
   position: fixed;

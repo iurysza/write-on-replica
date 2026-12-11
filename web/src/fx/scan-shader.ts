@@ -1,8 +1,3 @@
-// WebGL fragment shader for the Lab scan beam: a stationary, gl.scissor-clipped GPU layer
-// locked 1:1 to editor pixels so refraction, liquid waves, and RGB chromatic aberration
-// distort the real text with zero compositor-thread drift and <0.3ms/frame GPU cost.
-// Works in both opaque and translucent windows (sampling transparent RGBA glyphs + masking #editor).
-
 import type { Incoming } from '../types/json.ts';
 
 export const SCAN_SPEEDS = ['slow', 'usual', 'fast'] as const;
@@ -15,7 +10,6 @@ export const SCAN_SPEED_CONFIG: Record<ScanSpeed, { pxPerSec: number; minMs: num
   fast: { pxPerSec: 400, minMs: 850, maxMs: 3000 },
 };
 
-/** A scan speed preset the app knows, from a saved value (AppSettings.ScanSpeed agrees). */
 export function scanSpeedFrom(raw: Incoming): ScanSpeed {
   return SCAN_SPEEDS.find((speed) => speed === raw) ?? 'usual';
 }
@@ -27,7 +21,6 @@ export type ScanStrength = (typeof SCAN_STRENGTHS)[number];
 export const SCAN_STRENGTH_SCALE: Record<ScanStrength, number> = { subtle: 0.45, usual: 1.0, vivid: 1.55 };
 const SCAN_STRIP_HALF: Record<ScanStrength, number> = { subtle: 28, usual: 42, vivid: 56 };
 
-/** A scan glow preset the app knows, from a saved value (AppSettings.ScanStrength agrees). */
 export function scanStrengthFrom(raw: Incoming): ScanStrength {
   return SCAN_STRENGTHS.find((strength) => strength === raw) ?? 'usual';
 }
@@ -38,14 +31,12 @@ export type ScanStyle = (typeof SCAN_STYLES)[number];
 
 const SCAN_STYLE_INDEX: Record<ScanStyle, number> = { beam: 0, liquid: 1, prism: 2 };
 
-/** A scan shader style the app knows, from a saved value (AppSettings.ScanStyle agrees). */
 export function scanStyleFrom(raw: Incoming): ScanStyle {
   if (raw === 'aurora') return 'liquid';
 
   return SCAN_STYLES.find((style) => style === raw) ?? 'beam';
 }
 
-/** A vertical stretch of the page the scan sweeps over. */
 export interface SweepBox {
   top: number;
   bottom: number;
@@ -57,7 +48,6 @@ export interface SweepPlan {
   totalHeight: number;
 }
 
-/** A rectangle in viewport CSS px. */
 export interface ScanRect {
   x: number;
   y: number;
@@ -65,7 +55,6 @@ export interface ScanRect {
   h: number;
 }
 
-/** A Retina capture of the page under the scan, as RGBA bytes. */
 export interface ScanSnapshot {
   bytes: Uint8Array | null;
   width: number;
@@ -73,7 +62,6 @@ export interface ScanSnapshot {
   rect: ScanRect | null;
 }
 
-/** The Lab's scan beam, drawn by a WebGL shader over the page. */
 export interface ScanShader {
   start(): void;
   stop(): void;
@@ -92,7 +80,6 @@ type UniformName =
 
 type Uniforms = Record<UniformName, WebGLUniformLocation | null>;
 
-/** A WebGL scissor band in device pixels, measured from the bottom of the buffer. */
 export interface ScissorBand {
   y: number;
   height: number;
@@ -121,9 +108,6 @@ export function revealDuration(totalHeight: number): number {
   return Math.min(1750, Math.max(900, Math.round((Math.max(1, totalHeight) / 360) * 1000)));
 }
 
-/**
- * Delay (ms) at which the reveal beam crosses a span at `spanTop` within `[top, bottom]`.
- */
 export function revealDelay(spanTop: number, top: number, bottom: number, duration: number): number {
   const span = Math.max(1, bottom - top);
   const progress = Math.max(0, Math.min(1, (spanTop - top) / span));
@@ -131,11 +115,6 @@ export function revealDelay(spanTop: number, top: number, bottom: number, durati
   return Math.round(progress * duration);
 }
 
-/**
- * Builds height-proportional WAAPI keyframes and duration for sweeping `#scan` over `boxes`.
- * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
- * a steady vertical speed up to `maxMs`.
- */
 export function sweepPlan(boxes: readonly SweepBox[] | null | undefined, origin = 0, speed: Incoming = 'usual'): SweepPlan | null {
   if (!boxes?.length) return null;
   const { pxPerSec, minMs, maxMs } = SCAN_SPEED_CONFIG[scanSpeedFrom(speed)];
@@ -371,12 +350,6 @@ function compile(gl: WebGLRenderingContext, type: GLenum, source: string): WebGL
 const SNAP_FADE_MS = 120;
 export const SCAN_EDGE_MARGIN = 24;
 
-/**
- * Drives the stationary WebGL shader on `canvas` aligned 1:1 with the editor page, clipping each
- * frame with `gl.scissor` to the narrow band around `scan`. Samples a Retina page snapshot when
- * available to directly refract, blur, and chromatically split the real DOM text (in both opaque
- * and translucent windows).
- */
 export function createScanShader(
   canvasArg: HTMLElement | null | undefined,
   { scan: scanArg, page: pageArg, editorEl }: { scan?: HTMLElement | null; page?: HTMLElement | null; editorEl?: HTMLElement | null } = {},
@@ -478,7 +451,6 @@ export function createScanShader(
     return true;
   }
 
-  /** Positions the stationary canvas inside `#page` to cover `rect` (in viewport CSS px). */
   function placeCanvas(rect: ScanRect): void {
     const pageRect = page.getBoundingClientRect();
     canvas.style.left = `${rect.x - pageRect.left}px`;
@@ -549,7 +521,6 @@ export function createScanShader(
       clearEditorMask();
     }
 
-    // Fast tile-clear across canvas, then gl.scissor strictly to the strip around the beam.
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);

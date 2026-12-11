@@ -70,8 +70,6 @@ export const SHELL_ONLY_OR_INJECTED = Object.freeze({
   shellToPageRequests: Object.freeze(['save'] as const satisfies readonly ShellRequestName[]),
 });
 
-// Compile-time completeness: each list names every message its type declares. A gap shows
-// as `{ missing: 'name' }` not satisfying `true`. Type-only: nothing of it runs.
 type Exhaustive<Missing> = [Missing] extends [never] ? true : { missing: Missing };
 
 type Assert<T extends true> = T;

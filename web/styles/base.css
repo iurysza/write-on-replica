@@ -36,10 +36,6 @@
   font-display: block;
 }
 
-/* Values measured from the source clips; see the design spec, section 4. These are the
-   colors of the theme the app comes in (web/themes/write-on.json says the same, and a test
-   holds the two together). Another theme sets the ones a theme can name over these, on
-   <html> (features/theme.js); the rest follow from those. No other stylesheet names a color. */
 :root {
   --bg: #050a1c;
   --text-rgb: 245, 209, 192;
@@ -59,7 +55,6 @@
   --lab-label: #847c83;
   --lab-dash: #605f69;
   --selection: rgba(var(--accent-rgb), 0.28);
-  /* Editorial editor selection overlay (#underlay .selection-layer). */
   --selection-wash: rgba(var(--accent-rgb), 0.13);
   --selection-pill: rgba(var(--accent-rgb), 0.2);
   --selection-edge: rgba(var(--accent-rgb), 0.24);
@@ -78,10 +73,8 @@
   --ring: #6c6879;
   --lab-rgb: 200, 16, 66;
   --lab: rgb(var(--lab-rgb));
-  /* Behind the fix a walk-through is asking about. */
   --lab-wash: rgba(var(--lab-rgb), 0.22);
   --lab-glow: rgba(var(--lab-rgb), 0.55);
-  /* Review annotations and in-place suggestions: warm amber/gold distinct from accent and Lab. */
   --review-rgb: 232, 179, 86;
   --review: rgb(var(--review-rgb));
   --review-wash: rgba(var(--review-rgb), 0.14);
@@ -107,11 +100,8 @@
   --review-ins: rgb(var(--review-ins-rgb));
   --review-ins-bg: rgba(var(--review-ins-rgb), 0.16);
   --review-resolved-text: rgba(var(--text-rgb), 0.44);
-  /* The row of a menu the pointer or the keyboard is on. */
   --row-lit: rgba(var(--text-rgb), 0.09);
-  /* Subtle pill ground for group labels in the command palette. */
   --palette-group-bg: rgba(var(--text-rgb), 0.06);
-  /* Modal card surfaces, hairlines, keycaps, and callout banners. */
   --card-surface: rgba(var(--text-rgb), 0.035);
   --card-divider: rgba(var(--text-rgb), 0.08);
   --card-callout-bg: rgba(var(--accent-rgb), 0.08);
@@ -137,12 +127,9 @@
   --quote-bg: rgba(var(--accent-rgb), 0.035);
   --quote-text: rgba(var(--text-rgb), 0.8);
   --list-marker: rgba(var(--accent-rgb), 0.72);
-  /* The block of Vim's normal mode. */
   --block-caret: rgba(var(--accent-rgb), 0.32);
-  /* Under a menu or a card, and under the smaller things. */
   --shadow-deep: rgba(0, 0, 0, 0.45);
   --shadow: rgba(0, 0, 0, 0.4);
-  /* What a mask lets through: any solid color would do. */
   --mask-ink: #000;
 
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -151,21 +138,13 @@
   /* The font of the writing: the piece, its versions in the panel, Overflow and the source
      view. Settings can name another (features/font.js); the labels keep --mono / --ui. */
   --write: var(--mono);
-  /* UI chrome font size scale (Settings ▸ Appearance ▸ Interface); leaves editor prose alone. */
   --ui-scale: 1;
-  /* The handwritten labels: panel tabs, "Overflow", Review title. */
   --label: 400 20.2px/28px var(--hand);
 
   --column: 780px;
-  /* The least there is between the column and the window's edge, when the window is too
-     narrow for the column: room for the marks that stand beside the text. */
   --gutter: 44px;
-  /* The clips average 36.4px between lines. WebKit places line boxes on whole pixels,
-     so the nearest crisp value is used. */
   --line: 36px;
 
-  /* Motion curves: strong ease-out for UI, iOS-like drawer curve for side panels,
-     strong ease-in-out for on-screen movement. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -178,13 +157,10 @@ body {
   background: var(--bg);
   color: var(--text);
 }
-/* A translucent window (Settings ▸ Appearance ▸ Window): the shell paints the theme's ground
-   behind the page, thinned, and what is behind the window shows through it. */
 html.is-translucent,
 html.is-translucent body {
   background: transparent;
 }
-/* Soften light/dark theme switches without affecting typing or steady-state rendering. */
 html.is-theme-switching,
 html.is-theme-switching body,
 html.is-theme-switching #panel,
@@ -202,8 +178,6 @@ html.is-theme-switching #menu {
 
 body {
   font-family: var(--mono);
-  /* Matches the stroke weight in the clips; WebKit's default smoothing runs about a
-     quarter heavier. */
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   cursor: default;

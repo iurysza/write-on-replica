@@ -45,7 +45,6 @@ import { isBoolean } from './types/json.ts';
 // not read.
 const REMEMBERED = ['read', 'sound', 'vim', 'vimVisualLines'] as const;
 
-/** The remembered flags `from` holds as booleans, and nothing else. */
 function rememberedIn(from: InterfaceSettings | null | undefined): UIPatch {
   const patch: UIPatch = {};
 
@@ -60,7 +59,6 @@ function rememberedIn(from: InterfaceSettings | null | undefined): UIPatch {
 
 const editor = createEditor(byId('editor', HTMLElement));
 
-// A browser checks spelling unless told not to. In the app that is the Edit menu's to say.
 if (!native.inApp) document.documentElement.spellcheck = false;
 
 // Start as the app was left, with the document the shell has for this window. The controls
@@ -104,10 +102,8 @@ ui.on((flags, patch) => {
   if (Object.keys(changed).length) native.call('settings.set', changed).catch(() => {});
 });
 
-// The keyboard: which keys ask for which command. The features below say what the commands do.
 const keys = initShortcuts({ editor, ui, commands, native });
 
-// Keys that are commands (Vim normal or visual) write nothing, even through an input method.
 editor.setCanType(() => keys.typing);
 
 const decor = createDecor({ svg: byId('decor', SVGSVGElement), underlay: byId('underlay', HTMLElement), editor });
@@ -116,7 +112,6 @@ const explosions = createExplosions({ canvas: byId('fx', HTMLCanvasElement) });
 const alternatives = createAlternatives({ editor, ui, decor, sound, explosions, keys, commands });
 const panel = createPanel({ editor, ui, alternatives, commands, decor });
 
-// One modal overlay at a time (doc/overlays.ts): the palette, a card, the source view or the Lab's menu.
 const overlays = createOverlays();
 const menu = createContextMenu({ editor, ui, alternatives, commands, keys, overlays });
 const cards = createCards({ editor, keys, ui, overlays });
@@ -161,10 +156,8 @@ const files = createFiles({
   },
 });
 
-// The menu bar's items run the same commands as the keys.
 native.on('menu.command', ({ name }) => keys.perform(name));
 
-// Settings changed in the Settings window apply to every open window at once.
 native.on('settings.changed', (changed) => {
   const patch = rememberedIn(changed);
 
@@ -178,7 +171,6 @@ native.on('settings.changed', (changed) => {
   }
 });
 
-// The size and width of the text, as they were left.
 const textSize = initTextSize({ commands, native, decor, saved: saved.textSize });
 
 const textWidth = initTextWidth({
@@ -210,7 +202,6 @@ const font = initFont({
   },
 });
 
-// Undo is the document's own: the browser's history knows nothing of groups.
 commands.register('undo', () => editor.undo());
 
 commands.register('redo', () => editor.redo());
@@ -234,7 +225,6 @@ keys.load(own.text ?? null);
 
 native.on('keys.changed', ({ text }) => keys.load(text ?? null));
 
-// One handle on the running app, for the console and for UI scenarios.
 const writeOn = { editor, ui, native, overlays, commands, keys, textSize, textWidth, uiSize, font, theme, ai, decor, sound, explosions, alternatives, panel, menu, cards, overflow, review, source, lab, tooltips, files, vim, palette };
 
 export type WriteOnHandle = typeof writeOn;
@@ -248,7 +238,6 @@ Promise.all([document.fonts.ready, theme.ready]).then(() => native.call('app.rea
 
 declare global {
   interface Window {
-    /** One handle on the running app, for the console and for UI scenarios. */
     writeOn?: WriteOnHandle;
   }
 }

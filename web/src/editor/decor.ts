@@ -1,21 +1,13 @@
-// The marks that show where alternatives are (design spec 6.2): an underline with dots
-// beneath it for a word, a lower underline ending in dots for a sentence, and a bar in the
-// margin for a paragraph. They are drawn in an SVG laid over the page, from where the
-// text is; nothing is added to the text itself. The tint behind the group under the
-// pointer (6.3) is drawn the same way, in a layer beneath the text.
-
 import { wobblePath } from './wobble.ts';
 import { createSelectionPainter } from './selection-paint.ts';
 import type { Editor } from './editor.ts';
 import type { ReviewItem, ReviewKind, VariantGroup } from '../types/doc.ts';
 
-/** A line of a group's text in window coordinates, as `Decor.lines` gives it. */
 export interface DecorLine {
   left: number;
   top: number;
   right: number;
   bottom: number;
-  /** The CSS font shorthand the line is set in. */
   font: string;
   /** The group's text, for a group that sits on one line. */
   text?: string | null;
@@ -35,7 +27,6 @@ export interface AppliedRange {
   scope?: string;
 }
 
-/** The marks for the groups, the hover tint and the review highlights over the page. */
 export interface Decor {
   draw(): void;
   schedule(): void;
@@ -59,7 +50,6 @@ interface Box {
   bottom: number;
 }
 
-/** A line of a group's text relative to the overlay: no bottom is needed there. */
 interface Line {
   left: number;
   right: number;
@@ -112,7 +102,6 @@ type Draw = (group: SVGGElement, model: VariantGroup, vid: string, lines: Line[]
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-// Measured from the clips, in px. Heights are from the text baseline, downward.
 const DOT_PITCH = 5; // a 3px dot and 2px of air
 const DOT_SIZE = 3; // across, for the filled dot and for a ring with its line
 const RING_LINE = 0.5; // one pixel of the display the clips were made on
@@ -129,8 +118,6 @@ type SentenceMarkSize = typeof SENTENCE;
 
 type ParagraphMarkSize = typeof PARAGRAPH;
 
-// The tint under a hovered group: how far it reaches past the text at each end, above and
-// below the baseline, and the lengths over which its ends fade.
 const TINT = {
   word: { before: 1, after: 0.5, above: 20.45, below: 9.3, lead: 8, trail: 8 },
   sentence: { before: 0, after: -1, above: 20.55, below: 13, lead: 13, trail: 12 },
@@ -138,7 +125,6 @@ const TINT = {
 
 type TintSize = typeof TINT.word;
 
-/** How many rows the panel lists for group `vid` (null when the panel has let go). */
 interface ListedRows {
   vid: string | null;
   rows: number;
@@ -175,7 +161,6 @@ function dotGrid(origin: DOMRect, ratio: number): Grid {
   };
 }
 
-/** How far below the top of an inline box its text baseline sits, for an element's font. */
 function measureAscent(source: Element): number {
   const style = getComputedStyle(source);
   const host = document.createElement('div');
@@ -197,7 +182,6 @@ function measureAscent(source: Element): number {
   return ascent;
 }
 
-/** One box per line of text, top to bottom, from the boxes the browser reports. */
 function lineBoxes(rects: Iterable<DOMRect>): Box[] {
   const lines: Box[] = [];
 
@@ -224,16 +208,12 @@ function lineBoxes(rects: Iterable<DOMRect>): Box[] {
  */
 export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; underlay: HTMLElement; editor: Editor }): Decor {
   const ascents = new Map<string, number>(); // kind of line -> ascent
-  // The measurements above are for text at its usual size. For larger or smaller text
-  // (features/textsize.js) the distances from the text grow or shrink with it; the dots
-  // stay the size they are.
   let scale = 1;
   let word: WordMarkSize = WORD;
   let sentence: SentenceMarkSize = SENTENCE;
   let paragraph: ParagraphMarkSize = PARAGRAPH;
   let tint: Tint = TINT;
 
-  // Every value of a size is a length: each is multiplied by the scale, and the keys stay.
   const scaled = <T extends Record<string, number>>(lengths: T): T => {
     const out = { ...lengths };
 
@@ -245,8 +225,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     return out;
   };
 
-  // The marks as they stand, by group: { key, node }. A mark is drawn again only when its
-  // key changes, which is everything its shape depends on. Most keystrokes move nothing.
   const drawn = new Map<string, { key: string; node: SVGGElement }>();
   let tintKey = '';
   let reviewKey = '';
@@ -256,11 +234,9 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   let reviewHoverHandler: ((id: string | null) => void) | null = null;
   let queued = false;
   let serial = 0;
-  let hovered: string | null = null; // id of the group to tint: the one under the pointer
-  let careted: string | null = null; // and the one the caret is on
+  let hovered: string | null = null;
+  let careted: string | null = null;
 
-  // Split #underlay into dedicated layers so review highlights and applied-suggestion
-  // flashes never collide with alternatives hover/caret tints or custom selection masks.
   const tintLayer = document.createElement('div');
   tintLayer.className = 'tint-layer';
   const selectionLayer = document.createElement('div');
@@ -274,7 +250,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   const page = underlay.parentElement ?? underlay;
   const selectionPainter = createSelectionPainter({ layer: selectionLayer, editor, page });
 
-  /** The review bar an event happened on, if any. */
   const barOf = (event: Event): HTMLElement | null => {
     const target = event.target;
     const bar = target instanceof Element ? target.closest('.review-bar') : null;
@@ -298,9 +273,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   reviewLayer.addEventListener('mouseout', (event) => {
     if (barOf(event)) reviewHoverHandler?.(null);
   });
-  // The group the panel is working on has a dot for every row of the panel's list, which
-  // can be longer than the group: the empty row, the row that is asking, suggestions
-  // arriving. In the clips the dots under the word keep step with that list.
   let listed: ListedRows = { vid: null, rows: 0 };
   const dotsFor = (vid: string, model: VariantGroup): number => (vid === listed.vid ? Math.max(model.variants.length, listed.rows) : model.variants.length);
 
@@ -318,7 +290,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     return ascent;
   }
 
-  /** A stroke along one axis that fades in over `lead` px and out over `trail` px. */
   function stroke(
     group: SVGGElement,
     { from, to, across, seed, lead, trail, vertical = false, amp = 0.3 }: { from: number; to: number; across: number; seed: string; lead: number; trail: number; vertical?: boolean; amp?: number },
@@ -341,7 +312,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     group.append(gradient, el('path', { class: 'line', d, stroke: `url(#${id})` }));
   }
 
-  /** `count` dots at `place(index)`, moved onto whole pixels; the showing variant's is filled. */
   function dots(group: SVGGElement, model: VariantGroup, count: number, grid: Grid, place: (index: number) => [number, number]): void {
     for (let index = 0; index < count; index++) {
       const active = index === model.active;
@@ -354,7 +324,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     lines.forEach((line, index) => {
       stroke(group, { from: line.left, to: line.right - 0.5, across: line.top + ascent + word.line, seed: `${vid}:${index}`, lead: word.lead, trail: word.trail });
     });
-    // Dots sit in 5px cells, the row of cells centered under the last line of the word.
     const last = lines[lines.length - 1];
 
     if (!last) return;
@@ -363,7 +332,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   };
 
   const drawSentence: Draw = (group, model, vid, lines, ascent, grid, count) => {
-    // The dots take the end of the last line; the underline stops short of them.
     const reserved = count * DOT_PITCH;
     lines.forEach((line, index) => {
       const final = index === lines.length - 1;
@@ -401,7 +369,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   // something until it is collected, and this is asked many times a second.
   let probe: Range | null = null;
 
-  /** The boxes the browser reports for a group's text: of its span, or of all the text in its paragraph. */
   function rectsOf(target: Element): DOMRectList {
     if (target.tagName !== 'P') return target.getClientRects();
     probe ??= document.createRange();
@@ -410,7 +377,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     return probe.getClientRects();
   }
 
-  /** Where a group's text is: its lines, relative to `origin`, and how to read them. */
   function layoutOf(target: HTMLElement, model: VariantGroup, origin: DOMRect): Layout | null {
     const block = target.tagName === 'P';
     const lines = lineBoxes(rectsOf(target)).map((line) => ({ left: line.left - origin.left, right: line.right - origin.left, top: line.top - origin.top }));
@@ -432,7 +398,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     return group;
   }
 
-  /** The boxes to tint for a group, relative to `origin`, each with the lengths its ends fade over. */
   function tintBoxes({ target, scope, lines, ascent }: Layout, origin: DOMRect): TintBox[] {
     if (scope === 'paragraph') {
       const box = target.getBoundingClientRect();
@@ -440,7 +405,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       return [{ name: 'paragraph', left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top, lead: 0, trail: 0 }];
     }
 
-    // One piece per line; only the outer ends of the whole run fade.
     const reach = tint[scope];
 
     return lines.map((line, index): TintBox => {
@@ -476,7 +440,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   const fixed = (value: number): string => value.toFixed(2);
   const reducedMotion = (): boolean => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  /** Computes highlight boxes for a single anchored review item, relative to `origin`. */
   function reviewBoxes(item: ReviewItem, origin: DOMRect): ReviewBox[] {
     const anchor = item.anchor;
 
@@ -623,11 +586,9 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     const grid = dotGrid(origin, ratio);
 
     if (svg.style.getPropertyValue('--ring-line') !== String(grid.line)) svg.style.setProperty('--ring-line', String(grid.line));
-    // Where the dots are seated depends on where the page lies on the display's pixels.
     const part = (value: number): string => fixed((((value * ratio) % 1) + 1) % 1);
     const seating = `${ratio}|${part(origin.left)}|${part(origin.top)}`;
 
-    // One pass over the page finds the element of every group.
     const targets = new Map<string, HTMLElement>();
 
     for (const element of editor.root.querySelectorAll<HTMLElement>('[data-vid]')) {
@@ -676,7 +637,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     selectionPainter.paint();
   }
 
-  /** Redraws before the next frame; any number of calls make one drawing. */
   function schedule(): void {
     if (queued) return;
     queued = true;
@@ -693,7 +653,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     ascents.clear();
     schedule();
   });
-  // The window can be moved to a display with other pixels, and the dots must follow.
   (function watchPixels(): void {
     matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => { schedule(); watchPixels(); }, { once: true });
   })();
@@ -703,10 +662,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   return {
     draw,
     schedule,
-    /**
-     * The lines of a group's text in window coordinates, each { left, top, right, bottom,
-     * font }, and for a group that sits on one line its `text`.
-     */
     lines(vid: string): DecorLine[] {
       const target = editor.elementFor(vid);
 
@@ -718,17 +673,12 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       return boxes.map((box): DecorLine => (boxes.length === 1 ? { ...box, font, text: target.textContent } : { ...box, font }));
     },
 
-    /**
-     * The panel's list for group `vid` has `rows` rows: the group is given as many dots.
-     * Null when the panel has let go.
-     */
     setRows(vid: string | null, rows = 0) {
       if (vid === listed.vid && rows === listed.rows) return;
       listed = { vid, rows };
       schedule();
     },
 
-    /** The text is `next` times its usual size: the marks keep their place under it. */
     setScale(next: number) {
       if (next === scale) return;
       scale = next;
@@ -743,21 +693,18 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       schedule();
     },
 
-    /** Tints the group with this id, as under the pointer; null for none. */
     setHover(vid: string | null) {
       if (vid === hovered) return;
       hovered = vid;
       schedule();
     },
 
-    /** Tints the group the caret is on, in the same way; null for none. */
     setCaret(vid: string | null) {
       if (vid === careted) return;
       careted = vid;
       schedule();
     },
 
-    /** Updates active/hovered review IDs for in-text highlight syncing. */
     setReviewState({ activeId = reviewActiveId, hoveredId = reviewHoveredId }: { activeId?: string | null; hoveredId?: string | null } = {}) {
       if (activeId === reviewActiveId && hoveredId === reviewHoveredId) return;
       reviewActiveId = activeId;
@@ -765,13 +712,11 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       schedule();
     },
 
-    /** Registers handlers for margin-bar clicks and hover. */
     onReviewInteract({ onClick, onHover }: ReviewInteractHandlers = {}) {
       reviewClickHandler = onClick ?? null;
       reviewHoverHandler = onHover ?? null;
     },
 
-    /** Plays a crisp arrival or focus pulse on a review highlight. */
     pulseReview(id: string | null | undefined, mode: ReviewPulseMode = 'focus') {
       if (!id) return;
       draw();
@@ -803,7 +748,6 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
       );
     },
 
-    /** Plays a crisp 130ms arrival highlight over newly applied suggestion text. */
     flashAppliedRange({ block, start, end, scope = 'inline' }: AppliedRange = {}) {
       if (block === undefined || !Number.isInteger(block) || block < 0 || block >= editor.blocks.length) return;
       const target = editor.blockElement(block);

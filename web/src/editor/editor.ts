@@ -28,13 +28,11 @@ import { isJsonArray, isJsonObject, isString, parseJson } from '../types/json.ts
 
 export type { EditorSelection } from './selection.ts';
 
-/** Where a change leaves the selection: `end` defaults to `start`. */
 export interface DraftSelection {
   start: Pos;
   end?: Pos;
 }
 
-/** What `change` hands its function to modify: a copy of the document. */
 export interface EditorDraft {
   blocks: Block[];
   groups: Groups;
@@ -43,7 +41,6 @@ export interface EditorDraft {
   selection: DraftSelection | null;
 }
 
-/** The document as one history step holds it. */
 export interface EditorSnapshot {
   blocks: Block[];
   groups: Groups;
@@ -51,17 +48,12 @@ export interface EditorSnapshot {
   selection: EditorSelection | null;
 }
 
-/** What applying a review suggestion was, so undo and redo can put its status back. */
 export interface ReviewApplyMeta {
   id: string;
   prevStatus?: ReviewStatus;
   prevAnchor?: ReviewAnchor | null;
 }
 
-/**
- * What a history step says about itself. Every step has a label; the rest is said by the
- * feature that made it (the panel's rows, alternatives, the review's applied suggestion).
- */
 export interface HistoryMeta {
   label?: string;
   /** A step that is only the interface's (the panel's open row), not a change to the document. */
@@ -98,7 +90,6 @@ export interface HistoryEvent extends TravelEvent {
   claim: { taken: boolean };
 }
 
-/** What each editor event tells its listeners. */
 export interface EditorEvents {
   change: ChangeEvent;
   selection: EditorSelection | null;
@@ -110,7 +101,6 @@ export type EditorEventName = keyof EditorEvents;
 
 export type EditorListener<K extends EditorEventName> = (detail: EditorEvents[K]) => void;
 
-/** The editing surface every feature works through. */
 export interface Editor {
   readonly root: HTMLElement;
   readonly blocks: Block[];
@@ -119,28 +109,18 @@ export interface Editor {
   readonly reviews: ReviewItem[];
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  /** The document as it is saved. */
   getState(): DocState;
-  /** Loads a document, discarding the current one and its history. */
   setState(state: Partial<DocState>, options?: { caret?: Pos }): void;
   setReviews(next: ReviewItem[], options?: { label?: string }): boolean;
-  /** Makes one change to the document; whether anything changed. */
   change(label: string, fn: (draft: EditorDraft) => void, options?: ChangeOptions): boolean;
-  /** Replaces a range (possibly empty) with text, as typing or pasting does. */
   replace(range: { start: Pos; end: Pos }, text: string, coalesceKey: string | null): boolean;
   undo(): boolean;
   redo(): boolean;
-  /** Makes a step to undo out of something that is not a change to the document. */
   mark(meta: HistoryMeta): void;
-  /** Ends the undo step typing was adding to: the next edit is a step of its own. */
   breakUndoGroup(): void;
-  /** Says whether keys write (false in Vim normal or visual). */
   setCanType(fn: (() => boolean) | null | undefined): void;
-  /** The native edit in flight. */
   editSession(): EditSessionState['kind'];
-  /** Forgets the latest step if `match(meta)` says it is the one meant. */
   forget(match: (meta: HistoryMeta | null) => boolean): boolean;
-  /** Forgets every mark that `match(meta)` picks out. */
   unmark(match: (meta: HistoryMeta) => boolean): void;
   selection(): EditorSelection | null;
   select(start: Pos, end?: Pos): void;
@@ -181,7 +161,6 @@ function decodeRun(value: JsonValue): Run | null {
   return run;
 }
 
-/** At least one line of runs, or null if any part is not what a copy from Write On writes. */
 function decodeLines(value: Incoming): Run[][] | null {
   if (!isJsonArray(value) || value.length === 0) return null;
   const lines: Run[][] = [];
@@ -203,7 +182,6 @@ function decodeLines(value: Incoming): Run[][] | null {
   return lines;
 }
 
-/** The lines of runs in a copy from Write On, or null if they are not what it writes. */
 function readRuns(json: string, text: string): Run[][] | null {
   try {
     const parsed = parseJson(json);
@@ -212,7 +190,6 @@ function readRuns(json: string, text: string): Run[][] | null {
     // The text beside them must be the same, or they belong to an older copy.
     if (lines && lines.map((line) => line.map((run) => run.text).join('')).join('\n') === text) return lines;
   } catch {
-    // not ours
   }
 
   return null;
@@ -242,16 +219,12 @@ export function createEditor(root: HTMLElement): Editor {
     for (const listener of set) listener(detail);
   };
 
-  /** The <p> at `index`, as the page shows it. */
   const blockAt = (index: number): HTMLElement | null => {
     const el = root.children[index];
 
     return el instanceof HTMLElement ? el : null;
   };
 
-  // --- rendering ----------------------------------------------------------------------------
-
-  /** Makes the DOM show `next`, touching only the paragraphs that differ. */
   function render(next: Block[]): void {
     const nextKeys = next.map(blockKey);
 
@@ -299,16 +272,6 @@ export function createEditor(root: HTMLElement): Editor {
     writeSelection(root, start, end);
   }
 
-  // --- changes made on the blocks -------------------------------------------------------------
-
-  /**
-   * Makes one change to the document. `fn` receives a draft { blocks, groups, overflow,
-   * selection } to modify with the functions in doc/blocks.js; set `draft.selection` to
-   * { start, end? } to place the selection afterward.
-   * @param record false for a change that is not the writer's edit and so not a step to
-   *   undo (the panel marking the word it is looking at); listeners are told as much
-   * @returns whether anything changed
-   */
   function change(label: string, fn: (draft: EditorDraft) => void, { coalesceKey = null, meta = null, record = true }: ChangeOptions = {}): boolean {
     const before = snapshot();
     const draft: EditorDraft = { blocks, groups: cloneGroups(groups), overflow, reviews, selection: null };
@@ -348,7 +311,6 @@ export function createEditor(root: HTMLElement): Editor {
     return !same;
   }
 
-  /** Replaces a range (possibly empty) with text, as typing or pasting does. */
   function replace(range: { start: Pos; end: Pos }, text: string, coalesceKey: string | null): boolean {
     return change(
       'type',
@@ -390,9 +352,6 @@ export function createEditor(root: HTMLElement): Editor {
     });
   }
 
-  // --- changes the browser makes --------------------------------------------------------------
-
-  /** Reads back the paragraph the browser just edited and brings the document in line. */
   function syncFromDom({ before: was = null, key = null }: { before?: unknown; key?: string | null } = {}): void {
     const before = isSnapshot(was) ? was : snapshot();
 
@@ -430,7 +389,7 @@ export function createEditor(root: HTMLElement): Editor {
     const tidy = doc.normalizeBlocks(next, groups);
 
     const nextKeys = tidy.blocks.map(blockKey);
-    const rerender = !sameKeys(nextKeys, keys); // the DOM does not yet show the tidied document
+    const rerender = !sameKeys(nextKeys, keys);
     const changed = !sameKeys(nextKeys, before.blocks.map(blockKey)) || JSON.stringify(tidy.groups) !== JSON.stringify(before.groups);
 
     blocks = tidy.blocks;
@@ -473,14 +432,11 @@ export function createEditor(root: HTMLElement): Editor {
     const type = event.inputType;
 
     if (editSession.kind === 'composing' || event.isComposing) {
-      // An input method owns the text until it commits, unless keys are commands here.
       if (!canType() && insertsText(type)) event.preventDefault();
 
       return;
     }
 
-    // Keys are commands (Vim normal or visual): nothing the keyboard sends writes, whatever
-    // way it arrives (a dead key, a character palette, dictation).
     if (!canType() && insertsText(type)) {
       runSession({ type: 'beforeInput', before: null, key: null, inserts: true, canType: false }, event);
 
@@ -587,8 +543,6 @@ export function createEditor(root: HTMLElement): Editor {
     }
   }
 
-  // --- clipboard and drag ------------------------------------------------------------------
-
   function onCopy(event: ClipboardEvent): void {
     const selection = readSelection(root);
 
@@ -609,7 +563,6 @@ export function createEditor(root: HTMLElement): Editor {
     const text = event.clipboardData?.getData('text/plain') ?? '';
 
     if (!selection || !text) return;
-    // From Write On, bold and italic come too. From anywhere else, only the text.
     const lines = readRuns(event.clipboardData?.getData(RUNS_TYPE) ?? '', text.replace(/\r\n?/g, '\n'));
 
     if (!lines) {
@@ -643,10 +596,9 @@ export function createEditor(root: HTMLElement): Editor {
     if (!text || !at) return;
     const inside = (range: { start: Pos; end: Pos }, pos: Pos): boolean => !precedes(pos, range.start) && !precedes(range.end, pos);
 
-    if (source && (inside(source, at) || samePosition(at, source.end))) return; // dropped on itself
+    if (source && (inside(source, at) || samePosition(at, source.end))) return;
     change('drop', (draft) => {
       let target = at;
-      // Text moved within the page keeps its bold and italic, as a cut and paste does.
       const runs = source ? doc.extractRuns(draft.blocks, source.start, source.end) : null;
 
       if (source) {
@@ -669,8 +621,6 @@ export function createEditor(root: HTMLElement): Editor {
     });
     root.focus();
   }
-
-  // --- history ------------------------------------------------------------------------------
 
   function restore(state: EditorSnapshot, { direction, meta }: { direction?: HistoryDirection; meta?: HistoryMeta | null } = {}): void {
     const prevBlocks = blocks;
@@ -710,11 +660,6 @@ export function createEditor(root: HTMLElement): Editor {
     if (state.selection) select(state.selection.start, state.selection.end);
   }
 
-  /**
-   * Makes a step to undo out of something that is not a change to the document: the
-   * panel opening an empty row in its list. `meta` says what; whoever it belongs to hears
-   * of it in `history` and says so by setting `claim.taken`.
-   */
   function mark(meta: HistoryMeta): void {
     history.record(snapshot(), { meta: { ...meta, mark: true } });
   }
@@ -742,9 +687,6 @@ export function createEditor(root: HTMLElement): Editor {
   const undo = () => travel('undo');
   const redo = () => travel('redo');
 
-  // --- wiring -------------------------------------------------------------------------------
-
-  /** Moves the edit session (doc/edit-session.ts) and does what it says. */
   function runSession(event: Parameters<typeof transitionEditSession>[1], domEvent: Event | null = null): void {
     const result = transitionEditSession(editSession, event);
     editSession = result.state;
@@ -753,7 +695,6 @@ export function createEditor(root: HTMLElement): Editor {
       if (effect.type === 'cancel') domEvent?.preventDefault();
       else if (effect.type === 'sync') syncFromDom({ before: effect.before, key: effect.key });
       else if (effect.type === 'revert') {
-        // What the input method wrote is not the document's: show the document again.
         const selection = readSelection(root);
         keys = [];
         render(blocks);
@@ -804,7 +745,6 @@ export function createEditor(root: HTMLElement): Editor {
       return history.canRedo;
     },
 
-    /** The document as it is saved. */
     getState: (): DocState => {
       const state: DocState = { html: blocksToHtml(blocks), groups: cloneGroups(groups), overflow };
 
@@ -813,7 +753,6 @@ export function createEditor(root: HTMLElement): Editor {
       return state;
     },
 
-    /** Loads a document, discarding the current one and its history. */
     setState(state: Partial<DocState>, { caret }: { caret?: Pos } = {}): void {
       const tidy = doc.normalizeBlocks(htmlToBlocks(state.html ?? ''), state.groups ?? {});
       blocks = tidy.blocks;
@@ -843,20 +782,12 @@ export function createEditor(root: HTMLElement): Editor {
     undo,
     redo,
     mark,
-    /** Ends the undo step typing was adding to: the next edit is a step of its own. */
     breakUndoGroup: () => history.breakGroup(),
-    /**
-     * Says whether keys write: `fn()` false (Vim normal or visual) refuses text from input
-     * methods and dead keys, which never reach the key layer as keys.
-     */
     setCanType(fn: (() => boolean) | null | undefined): void {
       canType = fn instanceof Function ? fn : () => true;
     },
-    /** The native edit in flight: 'idle', 'native' or 'composing'. */
     editSession: () => editSession.kind,
-    /** Forgets the latest step if `match(meta)` says it is the one meant (see History.dropLast). */
     forget: (match: (meta: HistoryMeta | null) => boolean) => history.dropLast(match),
-    /** Forgets every mark that `match(meta)` picks out (see History.dropAll). */
     unmark: (match: (meta: HistoryMeta) => boolean) => history.dropAll((meta) => Boolean(meta?.mark) && meta !== null && match(meta)),
 
     selection: () => readSelection(root),

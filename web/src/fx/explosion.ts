@@ -8,7 +8,6 @@
 
 import { seededRandom } from '../editor/wobble.ts';
 
-/** A line to blow up, in window pixels; with its `text` (and `font`) the text itself flies apart. */
 export interface BurstLine {
   left: number;
   top: number;
@@ -18,7 +17,6 @@ export interface BurstLine {
   font?: string;
 }
 
-/** The explosions layer over the whole window. */
 export interface Explosions {
   burst(lines: readonly BurstLine[] | null | undefined, options?: { reverse?: boolean }): void;
   active(): number;
@@ -77,7 +75,6 @@ const YELLOW: Color = [255, 228, 135];
 const ORANGE: Color = [255, 150, 50];
 const RUST: Color = [190, 70, 25];
 
-/** Hot things cool: cream, yellow by 120 ms, orange by 280, rust by 700. */
 function heat(t: number): Color {
   if (t < 120) return mix(CREAM, YELLOW, t / 120);
 
@@ -86,14 +83,12 @@ function heat(t: number): Color {
   return mix(ORANGE, RUST, (t - 280) / 420);
 }
 
-/** Where something thrown at speed (vx, vy) px/s is after `s` seconds of drag and gravity. */
 function thrown(x: number, y: number, vx: number, vy: number, s: number, drag: number, gravity: number): [number, number] {
   const reach = drag * (1 - Math.exp(-s / drag));
 
   return [x + vx * reach, y + vy * reach + 0.5 * gravity * s * s];
 }
 
-/** The pixels of a line of text as 2px cells, relative to the line's box. */
 function cellsOfText(text: string, font: string, width: number, height: number): Cell[] {
   const scratch = document.createElement('canvas');
   scratch.width = Math.ceil(width);
@@ -121,7 +116,6 @@ function cellsOfText(text: string, font: string, width: number, height: number):
   return cells;
 }
 
-/** Everything in one burst over `lines` ({ left, top, right, bottom, text?, font? } in window pixels). */
 function build(lines: readonly BurstLine[], font: string): Burst {
   const random = seededRandom(lines.map((l) => `${Math.round(l.left)},${Math.round(l.top)},${Math.round(l.right - l.left)},${l.text ?? ''}`).join('|'));
   const between = (a: number, b: number): number => a + (b - a) * random();
@@ -135,7 +129,6 @@ function build(lines: readonly BurstLine[], font: string): Burst {
     const cy = line.top + height * 0.56;
     const star: [number, number] = [line.left + width * 0.6, cy];
 
-    // The text itself, in pieces. A line without its text gets pieces scattered like text.
     let cells = line.text && width <= 520 ? cellsOfText(line.text, line.font ?? font, width, height) : [];
 
     if (cells.length === 0) {
@@ -163,7 +156,6 @@ function build(lines: readonly BurstLine[], font: string): Burst {
     const count = Math.max(4, Math.min(12, Math.round(width / 16)));
 
     for (let i = 0; i < count; i++) {
-      // Uneven on purpose: fire in lumps, not a tidy row.
       const ball = { x: line.left + ((i + between(0, 1)) / count) * width, y: cy + between(-9, 9), radius: between(13, 33), delay: between(0, 30), drift: between(-5, 5) };
       burst.balls.push(ball);
 
@@ -189,7 +181,6 @@ function build(lines: readonly BurstLine[], font: string): Burst {
     const bits = Math.min(90, Math.round(24 + width / 5));
 
     for (let k = 0; k < bits; k++) {
-      // More of it from the two ends of the word.
       const along = random() < 0.6 ? (random() < 0.5 ? between(0, 0.25) : between(0.75, 1)) : random();
       const x = line.left + along * width;
       const side = x < cx ? -1 : 1;
@@ -213,7 +204,6 @@ function blob(ctx: CanvasRenderingContext2D, x: number, y: number, radius: numbe
   ctx.fill();
 }
 
-/** Draws the burst as it is `t` ms after it went off. */
 function paint(ctx: CanvasRenderingContext2D, burst: Burst, t: number): void {
   if (t < 0 || t >= DURATION) return;
 
@@ -397,18 +387,12 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
   fit();
 
   return {
-    /**
-     * Sets off a burst over `lines`, each { left, top, right, bottom } in window pixels and,
-     * to have the text itself fly apart, its `text` (and `font`, if not the page's).
-     * @param reverse run it backward, from what an explosion leaves to the text in pieces
-     */
     burst(lines: readonly BurstLine[] | null | undefined, { reverse = false }: { reverse?: boolean } = {}) {
       if (!lines?.length) return;
       running.push({ burst: build(lines, font), began: performance.now(), reverse });
       run();
     },
 
-    /** How many bursts are running. */
     active: () => running.length,
 
     /** For scenarios: stops the clock and shows every burst as it is `ms` after it began. */
@@ -417,7 +401,6 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
       draw(performance.now());
     },
 
-    /** Starts the clock again from where seek left it. */
     resume() {
       if (frozen === null) return;
       const now = performance.now();
@@ -427,7 +410,6 @@ export function createExplosions({ canvas, font = '400 20px "IBM Plex Mono", mon
       run();
     },
 
-    /** Stops every burst and wipes the layer. */
     clear() {
       running.length = 0;
       draw(performance.now());

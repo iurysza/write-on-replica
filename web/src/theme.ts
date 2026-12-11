@@ -9,16 +9,12 @@
 import { isJsonArray, isJsonObject, isNumber, isString } from './types/json.ts';
 import type { Incoming, JsonValue } from './types/json.ts';
 
-/** The theme the app comes in, and the one it is in unless another is chosen. Its colors are those of styles/base.css. */
 export const USUAL = 'write-on';
 
-/** The light theme the app is in when a light one is asked for and none has been chosen. */
 export const USUAL_LIGHT = 'write-on-light';
 
-/** A color as three numbers, red, green and blue, 0 to 255 (fractions while mixing). */
 export type RGB = readonly [number, number, number];
 
-/** The colors every theme gives. */
 export const REQUIRED = ['bg', 'text', 'accent', 'sentence-dot', 'paragraph-dot', 'lab'] as const;
 
 export type RequiredColor = (typeof REQUIRED)[number];
@@ -48,12 +44,10 @@ export type DerivedColor = keyof typeof DERIVED;
 
 export type ColorName = RequiredColor | DerivedColor;
 
-/** Every color of a theme, by name. */
 export type ThemeColors = Record<ColorName, RGB>;
 
 export type ThemeKind = 'light' | 'dark';
 
-/** A theme as the app holds it: every color there is as three numbers. */
 export interface Theme {
   id: string;
   name: string;
@@ -71,10 +65,8 @@ export const NAMES: readonly ColorName[] = [...REQUIRED, ...DERIVED_NAMES];
 const NAME_SET: ReadonlySet<string> = new Set(NAMES);
 const isColorName = (key: string): key is ColorName => NAME_SET.has(key);
 
-/** How the lines and washes are thinned, as styles/base.css has them. */
 export const STRENGTH = { selection: 0.28, wordLine: 0.5, sentenceLine: 0.45, hover: 0.1, labWash: 0.22, blockCaret: 0.32, ghost: 0.11, trim: 0.22, row: 0.09 };
 
-/** `#rrggbb` (or `#rgb`) as three numbers, or null. */
 export function rgbOf(hex: Incoming): RGB | null {
   if (!isString(hex)) return null;
   const text = hex.trim().toLowerCase();
@@ -98,7 +90,6 @@ const rgbMap = (rgb: RGB, each: (part: number, index: number) => number): RGB =>
 
 export const hexOf = (rgb: RGB): string => `#${rgb.map((part) => Math.round(Math.min(255, Math.max(0, part))).toString(16).padStart(2, '0')).join('')}`;
 
-/** `under` with `amount` (0 to 1) of `over` on it: what a see-through color comes to. */
 export const mix = (under: RGB, over: RGB, amount: number): RGB => rgbMap(under, (part, index) => part + ((over[index] ?? part) - part) * amount);
 
 /** How light a color is, 0 to 1 (WCAG 2's relative luminance). */
@@ -122,10 +113,6 @@ export function contrast(one: RGB, other: RGB): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/**
- * A theme, from what a file holds: `{ id, name, kind, source, license, colors }` with every
- * color there is as three numbers, or null if the file is not a theme (and `why` is told).
- */
 export function themeFrom(raw: Incoming, id = '', why: (reason: string) => void = () => {}): Theme | null {
   if (!isJsonObject(raw)) return why('it is not a set of names and values'), null;
   const held = new Map<string, JsonValue>(Object.entries(raw));
@@ -157,7 +144,6 @@ export function themeFrom(raw: Incoming, id = '', why: (reason: string) => void 
   if (!bg || !ink || !accent || !lab || !sentenceDot || !paragraphDot) return null;
   const base: Record<RequiredColor, RGB> = { bg, text: ink, accent, 'sentence-dot': sentenceDot, 'paragraph-dot': paragraphDot, lab };
 
-  // A color the file leaves out is the ground with some of a required color mixed in.
   const derive = (key: DerivedColor): RGB => {
     const [from, amount] = DERIVED[key];
 
@@ -177,10 +163,8 @@ export function themeFrom(raw: Incoming, id = '', why: (reason: string) => void 
 
 const list = (rgb: RGB): string => rgb.join(', ');
 
-/** The custom properties of styles/base.css a theme sets, by name. */
 export type ThemeProperties = Record<(typeof PROPERTIES)[number], string>;
 
-/** What the stylesheets are told: the custom properties of styles/base.css, by name. */
 export function propertiesOf(theme: Theme): ThemeProperties {
   const { colors, kind } = theme;
   const dark = kind === 'dark';
@@ -215,7 +199,6 @@ export function propertiesOf(theme: Theme): ThemeProperties {
   };
 }
 
-/** The names `propertiesOf` gives, for taking a theme off again. */
 export const PROPERTIES = [
   '--bg', '--text-rgb', '--accent-rgb', '--panel', '--popover', '--popover-edge', '--dim-icon', '--dim-text', '--edge', '--faint', '--faint-lit',
   '--tip', '--lab-label', '--lab-dash', '--hover-rgb', '--sentence-rgb', '--paragraph-bar', '--paragraph-dot', '--ring', '--lab-rgb',
@@ -306,15 +289,12 @@ export function readings(theme: Theme): Reading[] {
   return table.map(([what, ratio, least]) => ({ what, ratio, least }));
 }
 
-/** The mode Settings names: which of the two chosen themes the app is in. */
 export const MODES = ['light', 'dark', 'system'] as const;
 
 export type ThemeMode = (typeof MODES)[number];
 
 export const modeFrom = (kept: Incoming): ThemeMode => MODES.find((mode) => mode === kept) ?? 'dark';
 
-/** The name of a theme's file, from what was kept: lower-case letters, digits and hyphens. */
 export const idFrom = (kept: Incoming, usual: string): string => (isString(kept) && /^[a-z0-9][a-z0-9-]{0,63}$/.test(kept) ? kept : usual);
 
-/** How strong the translucency is, 0 to 100, from what was kept. */
 export const strengthFrom = (kept: Incoming): number => (isNumber(kept) && Number.isFinite(kept) ? Math.round(Math.min(100, Math.max(0, kept))) : 50);

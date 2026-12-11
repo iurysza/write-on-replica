@@ -14,7 +14,6 @@ export interface LineRect {
   bottom: number;
 }
 
-/** A box `Range.getClientRects()` reports, or anything typed with those coordinates. */
 export type ClientRectBox = Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
 
 export type InlineSelectionKind = 'single' | 'multiline';
@@ -39,12 +38,10 @@ export interface InlinePillLayout {
   boxes: InlinePillBox[];
 }
 
-/** A text node (real DOM `Text` or test stub) with character data. */
 export interface MeasurableTextNode {
   readonly data: string;
 }
 
-/** Range endpoints and intersection check used to clamp text nodes into sub-ranges. */
 export interface TextSelectionRange<TNode extends MeasurableTextNode = Text> {
   readonly startContainer: Node | TNode;
   readonly startOffset: number;
@@ -61,11 +58,6 @@ export interface SelectionPainter {
 
 type SelectionLike = Pick<EditorSelection, 'start' | 'end' | 'collapsed'>;
 
-/**
- * Tells whether `selection` should render as the unified editorial frame (Option A) rather
- * than snug per-line inline pills. True for Vim Visual Line (`V`) and full-paragraph spans
- * (e.g. `Cmd+A` or selecting from offset 0 through the end of a later paragraph).
- */
 export function isBlockwiseSelection(selection: SelectionLike | null | undefined, blocks: readonly Block[] | null | undefined, { linewise = false }: { linewise?: boolean } = {}): boolean {
   if (!selection || !blocks?.length) return false;
 
@@ -84,12 +76,6 @@ export function isBlockwiseSelection(selection: SelectionLike | null | undefined
   return end.offset >= lengthOf(endBlock);
 }
 
-/**
- * Inclusive `{ firstBlock, lastBlock }` indices covered by a blockwise selection.
- * In Visual Line (`V`) mode, trailing blank lines stay inside the frame so the Vim caret
- * never hangs orphaned below it; for non-linewise selections ending at `{ block: k, offset: 0 }`,
- * the trailing unselected block `k` is excluded.
- */
 export function blockwiseSpan(
   selection: Pick<EditorSelection, 'start' | 'end'> | null | undefined,
   blocks: readonly Block[] | null | undefined,
@@ -107,12 +93,6 @@ export function blockwiseSpan(
   return { firstBlock, lastBlock };
 }
 
-/**
- * Walks `textNodes` intersecting `range`, clamps each node to `[startOffset, endOffset]`,
- * measures each clamped text sub-range via `measure`, and filters out zero-area boxes.
- * Measuring text-node sub-ranges prevents WebKit from leaking full-width `<p>` container
- * boxes and blank `<p><br></p>` bars into multi-paragraph selections.
- */
 export function collectTextRangeRects<TNode extends MeasurableTextNode>(
   textNodes: Iterable<TNode>,
   range: TextSelectionRange<NoInfer<TNode>>,
@@ -141,10 +121,6 @@ export function collectTextRangeRects<TNode extends MeasurableTextNode>(
   return collected;
 }
 
-/**
- * Merges raw `Range.getClientRects()` boxes that lie on the same visual line into one clean
- * rectangle per line, removing mid-line inline-span seams and tiny trailing-space nubs.
- */
 export function mergeLineRects(rects: Iterable<ClientRectBox | null | undefined> | null | undefined): LineRect[] {
   const merged: LineRect[] = [];
 
@@ -166,12 +142,6 @@ export function mergeLineRects(rects: Iterable<ClientRectBox | null | undefined>
   return merged;
 }
 
-/**
- * Classifies merged visual line rects as either a single-line snug pill or a multi-line
- * continuous highlight, computing page-relative coordinates and outer corner radii.
- * Consecutive overlapping lines share an exact integer-pixel seam so adjacent wrapped lines
- * read as one continuous wash with zero double-opacity overlap and zero internal slits.
- */
 export function layoutInlinePills(
   lines: readonly LineRect[],
   origin: { left: number; top: number },
@@ -204,8 +174,6 @@ export function layoutInlinePills(
   const padX = 3;
   const radius = 4;
 
-  // Compute integer-pixel horizontal and outer vertical bounds first so flush neighbors can
-  // share an exact integer CSS pixel boundary with zero subpixel anti-aliasing seams.
   const rects = lines.map((line) => {
     const left = Math.round(line.left - origin.left - padX);
     const width = Math.max(8, Math.round(line.right - line.left + padX * 2));
@@ -287,11 +255,6 @@ function textNodesInBlocks(editor: Editor, firstBlock: number, lastBlock: number
   return nodes;
 }
 
-/**
- * Mounts and drives the custom editorial selection overlay inside `layer` (`#underlay`).
- * Keeps persistent frame + rail DOM nodes so Vim keyboard steps (`Vj`, `Vk`, `Vip`) glide
- * smoothly while mouse drags track 1:1 with zero latency.
- */
 export function createSelectionPainter({ layer, editor, page }: { layer: HTMLElement; editor: Editor; page: HTMLElement }): SelectionPainter {
   const frame = document.createElement('div');
   frame.className = 'sel-frame';
@@ -395,8 +358,6 @@ export function createSelectionPainter({ layer, editor, page }: { layer: HTMLEle
       return;
     }
 
-    // Inline / charwise selection: measure clamped text-node sub-ranges only so WebKit
-    // never injects full-width <p> container boxes or blank <p><br></p> bars.
     hideFrame();
     const domSel = document.getSelection();
 

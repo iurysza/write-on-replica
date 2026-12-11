@@ -4,7 +4,6 @@
 // in keys/keymap.ts.
 
 export interface CommandOptions {
-  /** Whether it can be done just now. */
   enabled?: () => boolean;
   /**
    * When it cannot be done, its key is left to whatever else would have it
@@ -13,10 +12,6 @@ export interface CommandOptions {
   yields?: boolean;
 }
 
-/**
- * What a command does when asked. Keys, menus and the palette ask by name alone, so it takes
- * nothing; whatever it returns (a promise, a flag) is not used.
- */
 export type CommandRun = () => void;
 
 interface Command {
@@ -25,7 +20,6 @@ interface Command {
   yields: boolean;
 }
 
-/** The command table every feature registers into. */
 export interface Commands {
   register(name: string, run: CommandRun, options?: CommandOptions): void;
   has(name: string): boolean;
@@ -38,32 +32,24 @@ export interface Commands {
 const table = new Map<string, Command>();
 
 export const commands: Commands = {
-  /**
-   * @param name    e.g. 'alternatives', 'ghost', 'save'; a new one may say where it belongs, 'view.fontLarger'
-   * @param run     does it, with whatever it was asked with
-   */
   register(name: string, run: CommandRun, { enabled = () => true, yields = false }: CommandOptions = {}): void {
     table.set(name, { run, enabled, yields });
   },
 
-  /** Whether anything has registered the command. */
   has(name: string): boolean {
     return table.has(name);
   },
 
-  /** Whether the command exists and can run now. */
   can(name: string): boolean {
     const command = table.get(name);
 
     return Boolean(command?.enabled());
   },
 
-  /** Whether the command, when it cannot run, leaves its key alone. */
   yields(name: string): boolean {
     return Boolean(table.get(name)?.yields);
   },
 
-  /** Whether the command ran. */
   run(name: string): boolean {
     const command = table.get(name);
 
@@ -73,7 +59,6 @@ export const commands: Commands = {
     return true;
   },
 
-  /** Every command there is. */
   names(): string[] {
     return [...table.keys()];
   },

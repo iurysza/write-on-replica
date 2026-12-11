@@ -1,7 +1,3 @@
-// Lines drawn like an editor's pen: nearly straight, a slow wobble, a slight tilt.
-// The shape comes from a seed, so a given underline looks the same every time it is drawn.
-
-/** A repeatable random source in [0, 1) for a string seed. */
 export function seededRandom(seed: string): () => number {
   // FNV-1a to spread the seed, then mulberry32.
   let h = 0x811c9dc5;
@@ -25,16 +21,6 @@ export function seededRandom(seed: string): () => number {
 
 const round = (n: number): number => Math.round(n * 100) / 100;
 
-/**
- * SVG path data for a hand-drawn horizontal line from x0 to x1 around height y.
- * The line never strays more than `amp + tilt / 2` from y.
- * @param amp    wobble amplitude in px
- * @param period wobble wavelength in px (varied a little per line)
- * @param tilt   total rise or fall from end to end, at most, in px
- * @param step   distance between points in px
- * @param vertical draw the line top to bottom instead: x0 and x1 are then heights and y
- *   is the horizontal position
- */
 export interface WobbleOptions {
   x0: number;
   x1: number;

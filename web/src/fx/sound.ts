@@ -1,13 +1,5 @@
-// The app's sounds. There are no audio files: each sound is built from an oscillator and
-// some noise, to recipes fitted to the clips (design spec 6.12).
-//
-//   tick   a triangle wave at 1900 Hz (high) or 1500 Hz (low), about 14 ms long
-//   boom   a sine that drops to somewhere between 83 and 98 Hz, under a burst of noise
-//   thump  noise rising for 140 ms and cut off, then a 98 Hz thud
-
 const RATE = 48000;
 
-/** Builds one sound into `out`, starting at `at` seconds on `audio`'s clock. */
 type Build = (audio: BaseAudioContext, out: AudioNode, at: number) => void;
 
 export type SoundName = 'tick-high' | 'tick-low' | 'boom' | 'thump';
@@ -24,21 +16,16 @@ export interface SoundContext extends Pick<BaseAudioContext, 'state'> {
 }
 
 export interface SoundOptions {
-  /** Whether sounds should play just now (Settings ▸ Play sounds). */
   enabled?: () => boolean;
-  /** Makes the audio context to play into; called once, at the first sound. */
   context?: () => SoundContext;
   restAfterMs?: number;
 }
 
-/** The app's sounds. */
 export interface SoundFX {
   prepare(): void;
-  /** The tick of a change of variant: 'low' on landing back home, otherwise 'high'. */
   tick(tone?: TickTone | string | null): void;
   boom(): void;
   thump(): void;
-  /** One sound as samples at 48 kHz, for measuring. */
   render(name: string): Promise<Float32Array>;
 }
 
@@ -51,7 +38,6 @@ function noise(audio: BaseAudioContext, seconds: number): AudioBufferSourceNode 
   return new AudioBufferSourceNode(audio, { buffer });
 }
 
-/** `source` heard only between `from` and `to` Hz. */
 function band(audio: BaseAudioContext, source: AudioNode, from: number, to: number): AudioNode {
   const above = new BiquadFilterNode(audio, { type: 'highpass', frequency: from, Q: 0.707 });
   const below = new BiquadFilterNode(audio, { type: 'lowpass', frequency: to, Q: 0.707 });
@@ -65,7 +51,7 @@ function tick(hz: number): Build {
     const level = new GainNode(audio, { gain: 0 });
     level.gain.setValueAtTime(0, at);
     level.gain.linearRampToValueAtTime(0.3, at + 0.003);
-    level.gain.exponentialRampToValueAtTime(0.001, at + 0.03); // a time constant of 4.7 ms
+    level.gain.exponentialRampToValueAtTime(0.001, at + 0.03);
     level.gain.linearRampToValueAtTime(0, at + 0.034);
     tone.connect(level).connect(out);
     tone.start(at);
@@ -74,7 +60,7 @@ function tick(hz: number): Build {
 }
 
 const boom: Build = (audio, out, at) => {
-  const rest = 83 + Math.random() * 15; // no two booms alike
+  const rest = 83 + Math.random() * 15;
   const thud = new OscillatorNode(audio, { type: 'sine', frequency: 230 });
   thud.frequency.setValueAtTime(230, at);
   thud.frequency.exponentialRampToValueAtTime(rest, at + 0.01);
@@ -146,7 +132,6 @@ export function createSound({ enabled = () => true, context = () => new AudioCon
     if (!enabled()) return null;
     const live = (audio ??= context());
 
-    // A context made before any click starts out suspended; one being rendered offline cannot be resumed.
     if (live.state === 'suspended') live.resume?.().catch(() => {});
     clearTimeout(resting);
     resting = setTimeout(() => audio?.suspend?.().catch(() => {}), restAfterMs);
@@ -163,12 +148,10 @@ export function createSound({ enabled = () => true, context = () => new AudioCon
 
   return {
     prepare: () => void prepare(),
-    /** The tick of a change of variant: 'low' on landing back home, otherwise 'high'. */
     tick: (tone?: TickTone | string | null) => play(tone === 'low' ? 'tick-low' : 'tick-high'),
     boom: () => play('boom'),
     thump: () => play('thump'),
 
-    /** One sound as samples at 48 kHz, for measuring. */
     async render(name: string): Promise<Float32Array> {
       const sound = isSoundName(name) ? SOUNDS[name] : null;
 

@@ -1,9 +1,5 @@
-// The browser's selection in the document's own terms: a position is { block, offset },
-// where block is the index of a <p> in the editor and offset counts characters of its text.
-
 import type { Pos } from '../types/doc.ts';
 
-/** The browser's selection as ordered positions. */
 export interface EditorSelection {
   start: Pos;
   end: Pos;
@@ -11,7 +7,6 @@ export interface EditorSelection {
   backward: boolean;
 }
 
-/** A point in the DOM: a node and an offset into it. */
 export interface DomPoint {
   node: Node;
   offset: number;
@@ -30,8 +25,6 @@ function blockOf(root: HTMLElement, node: Node): Node | null {
 // leave thousands behind and make every keystroke pay for them.
 let measure: Range | null = null;
 
-// Where each <p> was last found among its siblings. Most questions are about the paragraph
-// just asked about, and looking there first saves counting through a long piece.
 const lastIndex = new WeakMap<Node, number>();
 
 function indexOfBlock(root: HTMLElement, p: Node): number {
@@ -44,7 +37,6 @@ function indexOfBlock(root: HTMLElement, p: Node): number {
   return index;
 }
 
-/** The position of a DOM point, or null if it is outside the editor. */
 export function positionOf(root: HTMLElement, node: Node, offset: number): Pos | null {
   if (node === root) {
     if (root.children.length === 0) return { block: 0, offset: 0 };
@@ -72,7 +64,6 @@ export function positionOf(root: HTMLElement, node: Node, offset: number): Pos |
   return { block: indexOfBlock(root, p), offset: measure.toString().length };
 }
 
-/** The DOM point for a position. At the join of two text nodes it is the end of the first. */
 export function pointFor(root: HTMLElement, pos: Pos): DomPoint {
   const p = root.children[Math.max(0, Math.min(pos.block, root.children.length - 1))];
 
@@ -94,7 +85,6 @@ export function pointFor(root: HTMLElement, pos: Pos): DomPoint {
 
 const before = (a: Pos, b: Pos): boolean => a.block < b.block || (a.block === b.block && a.offset <= b.offset);
 
-/** The selection as ordered positions, or null when it is not in the editor. */
 export function readSelection(root: HTMLElement): EditorSelection | null {
   const selection = document.getSelection();
 
@@ -127,7 +117,6 @@ export function rangeFor(root: HTMLElement, block: number, start: number, end: n
   return range;
 }
 
-/** The position under a point in the page, or null if the point is not over text. */
 export function positionFromPoint(root: HTMLElement, x: number, y: number): Pos | null {
   const range = document.caretRangeFromPoint?.(x, y);
 

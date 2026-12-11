@@ -10,7 +10,6 @@ import type { Block, Run } from '../types/doc.ts';
 
 const keyCache = new WeakMap<Block, string>();
 
-/** A string that is equal for two blocks exactly when they render the same. */
 export function blockKey(block: Block): string {
   // Blocks are never modified once made, so the key can be remembered per object.
   let key = keyCache.get(block);
@@ -53,7 +52,6 @@ export function createBlockElement(block: Block): HTMLParagraphElement {
 const TRANSIENT = ['trim', 'mark'];
 const isTransient = (el: HTMLElement): boolean => TRANSIENT.some((name) => name in el.dataset);
 
-/** Reads a block back from its element, whatever the browser has done inside it. */
 export function readBlock(p: HTMLElement): Block {
   const runs: Run[] = [];
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);

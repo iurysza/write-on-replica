@@ -1,7 +1,3 @@
-// The document a new window opens with. It is written for this project and doubles as a
-// short tour: one group of each scope, an a/an pair, an AI-marked variant, a ghost run
-// and some overflow.
-
 import type { DocState } from './types/doc.ts';
 
 const GHOST_A =
@@ -35,7 +31,6 @@ const OVERFLOW = [
   'An opening that did not make it: every sentence is a choice you made once and can make again.',
 ].join('\n\n');
 
-/** A new document: one empty line. */
 export const blankState = (): DocState => ({ html: '<p><br></p>', groups: {}, overflow: '' });
 
 export function sampleState(): DocState {
