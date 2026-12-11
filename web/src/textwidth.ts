@@ -1,6 +1,9 @@
 // The width of the writing column. The app comes with 780px (web/styles/base.css); a person
 // can narrow or widen it, or let it fill the window inside the gutters.
 
+import { isString } from './types/json.ts';
+import type { Incoming } from './types/json.ts';
+
 export type WidthId = 'narrow' | 'compact' | 'usual' | 'wide' | 'wider' | 'full';
 
 export interface TextWidth {
@@ -25,14 +28,14 @@ export const WIDTHS: readonly TextWidth[] = [
 const BY_ID = new Map<string, TextWidth>(WIDTHS.map((entry) => [entry.id, entry]));
 
 /** A width id the app knows, from what was kept. Anything else is the usual. */
-export function widthFrom(value: unknown): WidthId {
-  if (typeof value !== 'string') return USUAL;
+export function widthFrom(value: Incoming): WidthId {
+  if (!isString(value)) return USUAL;
 
   return BY_ID.get(value)?.id ?? USUAL;
 }
 
 /** The CSS value for `--column`, or null when the stylesheet's usual value should stand. */
-export function cssWidthOf(value: unknown): string | null {
+export function cssWidthOf(value: Incoming): string | null {
   const id = widthFrom(value);
 
   return id === USUAL ? null : (BY_ID.get(id)?.css ?? null);

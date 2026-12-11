@@ -19,12 +19,14 @@
 //
 // In memory a document is a DocState: { html, groups, overflow, reviews? }.
 
-import { isValidGroup, tidyGroup } from './model.ts';
+import { readGroup, tidyGroup } from './model.ts';
 import { clearGroup } from './blocks.ts';
 import { isId } from './ids.ts';
 import { readEmphasis, writeEmphasis, readingOf } from './emphasis.ts';
 import { tidyReviews, remapReviews } from './review.ts';
 import type { Block, DocState, Groups, Marks, ReviewItem, Run, VariantGroup } from '../types/doc.ts';
+import type { Incoming, JsonObject, JsonValue } from '../types/json.ts';
+import { isJsonObject, isString, parseJson } from '../types/json.ts';
 
 /** One part of the file, or one line of it: `kind` is 'text', or 'mark' and 'meta' for the comments. */
 export interface FilePart {
@@ -43,9 +45,55 @@ export interface LineOptions {
 /** The record in a file's last comment, as far as `splitMeta` checks it. The rest is checked where it is used. */
 interface FileMeta {
   html: string;
-  groups?: unknown;
-  reviews?: unknown;
+  groups: Incoming;
+  reviews: Incoming;
 }
+
+/** A file split at its last comment: the text before it, and the record if it could be read. */
+interface MetaSplit {
+  rest: string;
+  meta: FileMeta | null;
+  damaged: boolean;
+}
+
+/** A file's text split at the overflow marker. */
+interface OverflowSplit {
+  body: string;
+  overflow: string | null;
+}
+
+/** The groups that stand after a read, and how many were dropped. */
+interface KeptGroups {
+  kept: Groups;
+  dropped: number;
+}
+
+/** A file read back: the document, and what could not be read of it. */
+export interface ParsedFile {
+  state: DocState;
+  note: string | null;
+}
+
+/** The parts of a document every way of writing it shares. */
+interface FileLayout {
+  blocks: Block[];
+  groups: Groups;
+  reviews: ReviewItem[];
+  body: string;
+  overflow: string;
+  plain: boolean;
+}
+
+/** The record written into a file's last comment. */
+interface MetaRecord {
+  version: number;
+  html: string;
+  groups: Groups;
+  reviews?: ReviewItem[];
+}
+
+/** An element's attributes, by lowercased name. */
+type Attributes = Map<string, string>;
 
 /** An open <span>: the group it marks, and whether it is a ghost span. */
 interface OpenSpan {
@@ -68,7 +116,7 @@ const META_CLOSE = ' -->';
 // A block is { kind: 'p' | 'h' | 'blank', level?, vid?, runs: [{ text, vid?, ghost?, bold?, italic? }] }.
 // Runs are flat; nesting of ghost and group spans is rebuilt when writing.
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES = new Map<string, string>(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }));
 
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole: string, name: string) => {
@@ -78,7 +126,7 @@ function decodeEntities(text: string): string {
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     }
 
-    return ENTITIES[name.toLowerCase()] ?? whole;
+    return ENTITIES.get(name.toLowerCase()) ?? whole;
   });
 }
 
@@ -92,11 +140,11 @@ function escapeText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;');
 }
 
-function attributes(source: string): Record<string, string> {
-  const found: Record<string, string> = {};
+function attributes(source: string): Attributes {
+  const found: Attributes = new Map();
   const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
-  for (let m = re.exec(source); m; m = re.exec(source)) found[m[1].toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? m[4] ?? '');
+  for (let m = re.exec(source); m; m = re.exec(source)) found.set(m[1].toLowerCase(), decodeEntities(m[2] ?? m[3] ?? m[4] ?? ''));
 
   return found;
 }
@@ -164,8 +212,8 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
   let bold = 0; // how many <strong> or <b> are open
   let italic = 0; // and <em> or <i>
 
-  const idOf = (attrs: Record<string, string>): string | undefined => {
-    const value = attrs['data-vid'];
+  const idOf = (attrs: Attributes): string | undefined => {
+    const value = attrs.get('data-vid');
 
     if (!value) return undefined;
 
@@ -217,7 +265,7 @@ export function htmlToBlocks(html: string, unread: { ids: Set<string> } | null =
       if (closing) spans.pop();
       else {
         const attrs = attributes(rawAttrs);
-        spans.push({ vid: idOf(attrs), ghost: 'data-ghost' in attrs });
+        spans.push({ vid: idOf(attrs), ghost: attrs.has('data-ghost') });
         open = true;
       }
     } else if (tag === 'strong' || tag === 'b') {
@@ -308,7 +356,7 @@ const OPENS = /(^|[.!?…]["'”’)\]]*)$/;
 
 /** `text` with its first word given a capital, if it is a word of small letters only. */
 const capitalized = (text: string): string =>
-  text.replace(/^(\s*["'“‘(\[]*)(\p{Ll})(\p{L}*)/u, (all: string, lead: string, first: string, rest: string) => (/\p{Lu}/u.test(rest) ? all : lead + first.toUpperCase() + rest));
+  text.replace(/^(\s*["'“‘([]*)(\p{Ll})(\p{L}*)/u, (all: string, lead: string, first: string, rest: string) => (/\p{Lu}/u.test(rest) ? all : lead + first.toUpperCase() + rest));
 
 /**
  * The block's runs as they read, with ghosted runs taken out when `withoutGhost` is set and
@@ -426,9 +474,9 @@ export function markdownToBlocks(markdown: string): Block[] {
 
 /** Whether two lists of blocks read the same: kinds, text, and bold and italic. */
 function sameReading(a: readonly Block[], b: readonly Block[]): boolean {
-  const shape = (blocks: readonly Block[]): string => blocks.map((block) => `${block.kind}${block.level ?? ''}|${readingOf(block.runs)}`).join('\n');
+  const reading = (blocks: readonly Block[]): string => blocks.map((block) => `${block.kind}${block.level ?? ''}|${readingOf(block.runs)}`).join('\n');
 
-  return shape(a) === shape(b);
+  return reading(a) === reading(b);
 }
 
 function trimBlankEnd(text: string): string {
@@ -476,7 +524,7 @@ function groupsInDocumentOrder(blocks: readonly Block[], groups: Groups): Groups
 function layout(
   state: DocState,
   { includeReviews = true }: { includeReviews?: boolean } = {},
-): { blocks: Block[]; groups: Groups; reviews: ReviewItem[]; body: string; overflow: string; plain: boolean } {
+): FileLayout {
   const all = state.groups ?? {};
   let blocks: Block[] = htmlToBlocks(state.html);
 
@@ -523,7 +571,7 @@ function parts(state: DocState, pretty: boolean): FilePart[] {
   if (plain) return list;
 
   if (!pretty) {
-    const record: { version: number; html: string; groups: Groups; reviews?: ReviewItem[] } = { version: 1, html: blocksToHtml(blocks), groups };
+    const record: MetaRecord = { version: 1, html: blocksToHtml(blocks), groups };
 
     if (reviews.length > 0) record.reviews = reviews;
     const meta = guardComment(JSON.stringify(record));
@@ -574,21 +622,29 @@ export function sourceLines(state: DocState, options: { readable?: boolean } = {
 
 // --- reading ----------------------------------------------------------------------------
 
-/** Whether a parsed record has the shape `splitMeta` asks of it. It comes from the file, so it may be anything. */
-function isFileMeta(value: unknown): value is FileMeta {
-  return value !== null && typeof value === 'object' && 'html' in value && typeof value.html === 'string';
+/** The record `splitMeta` asks for, or null. It comes from the file, so it may be anything. */
+function readFileMeta(value: JsonValue): FileMeta | null {
+  if (!isJsonObject(value) || !('html' in value) || !isString(value.html)) return null;
+
+  return { html: value.html, groups: value.groups, reviews: value.reviews };
+}
+
+/** A JSON array or object, as `Object.hasOwn` and indexing see it. */
+function isContainer(value: Incoming): value is JsonObject | readonly JsonValue[] {
+  return value !== null && value !== undefined && Object(value) === value;
 }
 
 /**
  * The entry `vid` of a file's recorded groups, if they have one of their own. The record comes
- * from the file, so anything may stand there.
+ * from the file, so anything may stand there. Primitives have no own entries a vid can name.
  */
-function recordedGroup(groups: unknown, vid: string): unknown {
-  // Object.hasOwn takes any value but null or undefined; the casts only let TypeScript index it.
-  return groups && Object.hasOwn(groups as object, vid) ? (groups as Record<string, unknown>)[vid] : undefined;
+function recordedGroup(groups: Incoming, vid: string): Incoming {
+  if (!isContainer(groups) || !Object.hasOwn(groups, vid)) return undefined;
+
+  return Array.isArray(groups) ? groups[Number(vid)] : isJsonObject(groups) ? groups[vid] : undefined;
 }
 
-function splitMeta(text: string): { rest: string; meta: FileMeta | null; damaged: boolean } {
+function splitMeta(text: string): MetaSplit {
   // The comment sits on its own line at the end of the file.
   const at = text.lastIndexOf(`\n${META_OPEN}`);
   const start = at >= 0 ? at + 1 : text.startsWith(META_OPEN) ? 0 : -1;
@@ -606,9 +662,9 @@ function splitMeta(text: string): { rest: string; meta: FileMeta | null; damaged
   }
 
   try {
-    const meta: unknown = JSON.parse(text.slice(start + META_OPEN.length, end));
+    const meta = readFileMeta(parseJson(text.slice(start + META_OPEN.length, end)));
 
-    if (!isFileMeta(meta)) throw new Error('shape');
+    if (meta === null) throw new Error('not a record');
 
     return { rest, meta, damaged: false };
   } catch {
@@ -616,7 +672,7 @@ function splitMeta(text: string): { rest: string; meta: FileMeta | null; damaged
   }
 }
 
-function splitOverflow(text: string): { body: string; overflow: string | null } {
+function splitOverflow(text: string): OverflowSplit {
   const lines = text.split('\n');
   const at = lines.lastIndexOf(OVERFLOW_MARK);
 
@@ -626,7 +682,7 @@ function splitOverflow(text: string): { body: string; overflow: string | null } 
 }
 
 /** Removes marks for groups that are missing or malformed; returns the groups that stand. */
-function keepValidGroups(blocks: Block[], groups: unknown): { kept: Groups; dropped: number } {
+function keepValidGroups(blocks: Block[], groups: Incoming): KeptGroups {
   const kept: Groups = {};
   let dropped = 0;
 
@@ -634,9 +690,9 @@ function keepValidGroups(blocks: Block[], groups: unknown): { kept: Groups; drop
     if (!vid) return false;
 
     if (Object.hasOwn(kept, vid)) return true;
-    const group = recordedGroup(groups, vid);
+    const group = readGroup(recordedGroup(groups, vid));
 
-    if (!isValidGroup(group)) {
+    if (group === null) {
       dropped += 1;
 
       return false;
@@ -711,7 +767,7 @@ function reattach(blocks: Block[], vid: string, group: VariantGroup, preferred: 
  * Reads a file. Never throws: anything that cannot be understood is left out and
  * described in `note`, which is null when the file was read whole.
  */
-export function parse(fileText: string): { state: DocState; note: string | null } {
+export function parse(fileText: string): ParsedFile {
   let text = fileText.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const { rest, meta, damaged } = splitMeta(text);
   const { body, overflow } = splitOverflow(rest);
@@ -753,9 +809,9 @@ export function parse(fileText: string): { state: DocState; note: string | null 
       let keptCount = 0;
 
       for (const [vid, index] of position) {
-        const group = recordedGroup(meta.groups, vid);
+        const group = readGroup(recordedGroup(meta.groups, vid));
 
-        if (!isValidGroup(group)) continue;
+        if (group === null) continue;
 
         if (reattach(blocks, vid, tidyGroup(group), index)) {
           groups[vid] = tidyGroup(group);
@@ -802,7 +858,7 @@ export function plainText(state: Pick<DocState, 'html'>, options: LineOptions = 
 const NAME_MOST = 80;
 
 // What Finder, Windows or a shell will not take in a name.
-const UNNAMEABLE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g;
+const UNNAMEABLE = new RegExp(`[\\\\/:*?"<>|${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]+`, 'g');
 
 // At a word where there is one, and never through the middle of a character.
 function clipName(name: string): string {

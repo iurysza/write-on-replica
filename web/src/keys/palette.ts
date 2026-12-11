@@ -4,6 +4,8 @@
 import { GLOBAL } from './keymap.ts';
 import { formatKeyBadge } from './lab.ts';
 import type { CatalogItem, Chord, PaletteExtra, PaletteItem, RankedPaletteItem } from '../types/keys.ts';
+import { isString } from '../types/json.ts';
+import type { Incoming } from '../types/json.ts';
 
 /** A match of a query in a text: its tier (higher is better), its score, and the matched indices. */
 export interface TextMatch {
@@ -37,7 +39,12 @@ type Searchable = Pick<PaletteItem, 'label' | 'command' | 'group' | 'allKeys'>;
 export const EXCLUDED_COMMANDS = new Set(['palette', 'text.tab', 'text.tabBack']);
 
 /** Human-readable labels for contextual Lab walk-through actions when enabled. */
-export const LAB_WALK_LABELS: Record<string, string> = {
+/** Palette labels, by command. */
+export interface CommandPaletteLabels {
+  readonly [command: string]: string;
+}
+
+export const LAB_WALK_LABELS: CommandPaletteLabels = {
   'lab.ghost': 'The Lab: Ghost Cut',
   'lab.revive': 'The Lab: Revive Cut',
   'lab.next': 'The Lab: Next Cut',
@@ -202,7 +209,7 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
 
   if (bestEnd < 0 || bestScore <= NEG / 2) return null;
 
-  const indices: number[] = new Array(m);
+  const indices: number[] = Array.from({ length: m }, () => 0);
   let cur = bestEnd;
 
   for (let i = m - 1; i >= 0; i -= 1) {
@@ -221,8 +228,8 @@ function fuzzySubsequence(raw: string, lower: string, compact: string): TextMatc
  * Matches `query` against `text` with clear tier separation:
  * 4: prefix > 3: word-boundary prefix > 2: contiguous substring > 1: fuzzy subsequence.
  */
-export function matchText(text: unknown, query: string | null | undefined, { allowSubstring = true, allowFuzzy = true }: MatchTextOptions = {}): TextMatch | null {
-  if (typeof text !== 'string' || !text) return null;
+export function matchText(text: Incoming, query: string | null | undefined, { allowSubstring = true, allowFuzzy = true }: MatchTextOptions = {}): TextMatch | null {
+  if (!isString(text) || !text) return null;
   const q = (query ?? '').trim().toLowerCase();
 
   if (!q) return { tier: 0, score: 0, indices: [] };

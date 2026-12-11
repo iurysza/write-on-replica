@@ -22,6 +22,14 @@
 
 import type { EditSessionEffect, EditSessionEvent, EditSessionState } from '../types/machines.ts';
 import { assertNever } from '../types/assert.ts';
+import type { Incoming } from '../types/json.ts';
+import { isString } from '../types/json.ts';
+
+/** What one edit-session event leads to: the next state and the effects to run. */
+export interface EditSessionStep {
+  state: EditSessionState;
+  effects: EditSessionEffect[];
+}
 
 export const initialEditSession = (): EditSessionState => ({ kind: 'idle' });
 
@@ -31,15 +39,15 @@ const IDLE: EditSessionState = { kind: 'idle' };
  * Whether an `inputType` is typing: text from the keyboard, a dead key or an input method.
  * Pastes and drops are commands of their own, and Return and deleting are not text.
  */
-export function insertsText(inputType: unknown): boolean {
-  if (typeof inputType !== 'string' || !inputType.startsWith('insert')) return false;
+export function insertsText(inputType: Incoming): boolean {
+  if (!isString(inputType) || !inputType.startsWith('insert')) return false;
 
   if (inputType === 'insertParagraph' || inputType === 'insertLineBreak') return false;
 
   return !inputType.startsWith('insertFrom') || inputType === 'insertFromComposition';
 }
 
-export function transitionEditSession(state: EditSessionState, event: EditSessionEvent): { state: EditSessionState; effects: EditSessionEffect[] } {
+export function transitionEditSession(state: EditSessionState, event: EditSessionEvent): EditSessionStep {
   switch (event.type) {
     case 'beforeInput':
       if (state.kind === 'composing') return { state, effects: [] };

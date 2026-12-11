@@ -8,6 +8,7 @@
 
 import { USUAL, nameFrom, familyOf, stackOf } from '../font.ts';
 import type { Native } from '../native.ts';
+import type { Incoming } from '../types/json.ts';
 
 /**
  * Whether the page can set text in `family` (as a stylesheet names it). The same words are
@@ -35,7 +36,7 @@ export function resolves(family: string): boolean {
 export interface FontOptions {
   native: Native;
   /** The font as it was left: any value, read as a font name or the usual one. */
-  saved?: unknown;
+  saved?: Incoming;
   /** Called when the text has been set in another font, for what is measured from the text to be measured again. */
   laidOut?: () => void;
 }

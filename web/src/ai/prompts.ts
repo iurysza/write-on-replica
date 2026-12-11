@@ -6,6 +6,7 @@ import { countWords } from '../doc/text.ts';
 import { trimUnits } from '../doc/trim.ts';
 import type { OfferedText } from '../doc/trim.ts';
 import type { Scope } from '../types/doc.ts';
+import type { JsonObject } from '../types/json.ts';
 
 /** One message of a conversation with the model. */
 export interface AIMessage {
@@ -14,7 +15,7 @@ export interface AIMessage {
 }
 
 /** A JSON schema the answer must match, as the shell passes it on. */
-export type JSONSchema = Record<string, unknown>;
+export type JSONSchema = JsonObject;
 
 export interface AIRequest {
   messages: AIMessage[];
@@ -76,7 +77,11 @@ const ALTERNATIVES_SYSTEM =
 const defuse = (text: string): string => text.replace(/\[\[/g, '[ [').replace(/\]\]/g, '] ]');
 
 function alreadyHave(existing: readonly string[]): string {
-  const others = existing.map((v) => v.trim()).filter(Boolean);
+  const others = existing.flatMap((v) => {
+    const trimmed = v.trim();
+
+    return trimmed ? [trimmed] : [];
+  });
 
   return others.length ? `\nThe writer already has these, so do not repeat them:\n${others.map((v) => `- ${v}`).join('\n')}` : '';
 }

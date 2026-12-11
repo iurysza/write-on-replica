@@ -20,10 +20,11 @@ import { countWords } from '../doc/text.ts';
 import { byId, closestTo, within } from './dom.ts';
 import type { Commands } from '../commands.ts';
 import type { Decor } from '../editor/decor.ts';
-import type { Editor } from '../editor/editor.ts';
+import type { Editor, EditorSelection } from '../editor/editor.ts';
 import type { Native } from '../native.ts';
 import type { UI } from '../state.ts';
 import type { CliReviewParams } from '../types/bridge.ts';
+import { isJsonArray, isJsonObject, isNumber, isString as isText, type JsonValue } from '../types/json.ts';
 import type { BlockKind, Pos, ReviewAnchor, ReviewItem, ReviewKind } from '../types/doc.ts';
 
 const SCROLL_EDGE = 124;
@@ -73,6 +74,43 @@ export type ReviewDeleted = { ok: true; id: string; deleted: true };
 
 export type ReviewCleared = { ok: true; removed: number; remaining: number };
 
+/** What `cli.review.open` and `cli.review.close` answer. */
+export interface CliReviewPanel {
+  ok: true;
+  open: boolean;
+}
+
+/** What `cli.review.list` answers. */
+export interface CliReviewList {
+  reviews: ReviewItem[];
+  counts: ReviewCounts;
+  open: boolean;
+  activeId: string | null;
+}
+
+/** The interface flags `cli.doc.read` reports. */
+export interface CliDocFlags {
+  read: boolean;
+  alternates: boolean;
+  panel: boolean;
+  overflow: boolean;
+  review: boolean;
+  lab: boolean;
+  source: boolean;
+  vim: boolean;
+}
+
+/** What `cli.doc.read` answers. */
+export interface CliDocRead {
+  text: string;
+  markdown: string;
+  blocks: DocReadBlock[];
+  selection: EditorSelection | null;
+  ui: CliDocFlags;
+  counts: DocumentStats;
+  reviewCount: number;
+}
+
 export interface RevealOptions {
   reveal?: boolean;
   pulse?: boolean;
@@ -116,7 +154,7 @@ interface LandedCaret {
   caret: Pos | null;
 }
 
-interface DocumentStats {
+export interface DocumentStats {
   words: number;
   chars: number;
 }
@@ -128,7 +166,7 @@ interface PointerPoint {
 }
 
 /** One block as `cli.doc.read` reports it. */
-interface DocReadBlock {
+export interface DocReadBlock {
   index: number;
   kind: BlockKind;
   text: string;
@@ -136,10 +174,12 @@ interface DocReadBlock {
   level?: number;
 }
 
-// CLI params arrive as JSON from WriteOnCLI: these guards are where their fields are decoded.
-const isText = <T,>(value: T): value is T & string => typeof value === 'string';
-const isNumber = <T,>(value: T): value is T & number => typeof value === 'number';
-const isSpec = (value: unknown): value is CliReviewParams => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+// CLI params arrive as JSON from WriteOnCLI: the json.ts guards are where their fields are decoded.
+
+/** A batch item: a JSON object, read through the fields `CliReviewParams` names, or null. */
+const specOf = (value: JsonValue): CliReviewParams | null => (isJsonObject(value) ? value : null);
+
+const missingId = (action: string): ReviewFailure => ({ ok: false, code: 'missing_id', error: `Provide a review ID to ${action}.` });
 
 /** A CLI anchor as `resolveAnchor` takes it: a non-number block or occurrence becomes NaN, which it refuses. */
 function anchorOptionsOf(params: CliReviewParams): ResolveAnchorOptions {
@@ -977,21 +1017,21 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   native.answer('cli.review.comment', (params = {}) => addComment(params, { reveal: true, pulse: true }));
   native.answer('cli.review.suggest', (params = {}) => addSuggestion(params, { reveal: true, pulse: true }));
   native.answer('cli.review.batch', ({ items } = {}) =>
-    addBatch(Array.isArray(items) ? items.map((spec) => (isSpec(spec) ? spec : null)) : null, { reveal: true, pulse: true }),
+    addBatch(isJsonArray(items) ? items.map(specOf) : null, { reveal: true, pulse: true }),
   );
   // A truthy non-string ID cannot match any item; String() keeps its not_found message.
   native.answer('cli.review.focus', ({ id } = {}) => {
-    if (!id) return { ok: false, code: 'missing_id', error: 'Provide a review ID to focus.' };
+    if (!id) return missingId('focus');
 
     return focusItem(String(id), { scroll: true, pulse: true, revealSidebar: true });
   });
   native.answer('cli.review.resolve', ({ id } = {}) => {
-    if (!id) return { ok: false, code: 'missing_id', error: 'Provide a review ID to resolve.' };
+    if (!id) return missingId('resolve');
 
     return resolveItem(String(id));
   });
   native.answer('cli.review.delete', ({ id } = {}) => {
-    if (!id) return { ok: false, code: 'missing_id', error: 'Provide a review ID to delete.' };
+    if (!id) return missingId('delete');
 
     return deleteItem(String(id));
   });

@@ -23,6 +23,8 @@ import type { EditorSelection } from './selection.ts';
 import type { BlockEdit } from '../doc/blocks.ts';
 import type { Block, DocState, Groups, Pos, ReviewAnchor, ReviewItem, ReviewStatus, Run } from '../types/doc.ts';
 import type { EditSessionState } from '../types/machines.ts';
+import type { Incoming, JsonValue } from '../types/json.ts';
+import { isJsonArray, isJsonObject, isString, parseJson } from '../types/json.ts';
 
 export type { EditorSelection } from './selection.ts';
 
@@ -161,29 +163,54 @@ const sameKeys = (a: readonly (string | null)[], b: readonly (string | null)[]):
 // What a copy puts on the clipboard beside the text, for a paste in Write On: the runs.
 const RUNS_TYPE = 'application/x-write-on';
 
+/** One run as a copy from Write On writes it: one line of text, bold or italic only when true. */
+function decodeRun(value: JsonValue): Run | null {
+  if (!isJsonObject(value)) return null;
+  const said = value.text;
+
+  if (!isString(said) || said === '' || /[\r\n]/.test(said)) return null;
+  const run: Run = { text: said };
+
+  for (const [key, mark] of Object.entries(value)) {
+    if (key === 'text') continue;
+
+    if ((key !== 'bold' && key !== 'italic') || mark !== true) return null;
+    run[key] = true;
+  }
+
+  return run;
+}
+
+/** At least one line of runs, or null if any part is not what a copy from Write On writes. */
+function decodeLines(value: Incoming): Run[][] | null {
+  if (!isJsonArray(value) || value.length === 0) return null;
+  const lines: Run[][] = [];
+
+  for (const line of value) {
+    if (!isJsonArray(line)) return null;
+    const runs: Run[] = [];
+
+    for (const item of line) {
+      const run = decodeRun(item);
+
+      if (!run) return null;
+      runs.push(run);
+    }
+
+    lines.push(runs);
+  }
+
+  return lines;
+}
+
 /** The lines of runs in a copy from Write On, or null if they are not what it writes. */
 function readRuns(json: string, text: string): Run[][] | null {
   try {
-    const parsed: unknown = JSON.parse(json);
-    const lines: unknown = parsed !== null && typeof parsed === 'object' && 'lines' in parsed ? parsed.lines : undefined;
-
-    const isRun = (run: unknown): run is Run => {
-      if (run === null || typeof run !== 'object' || !('text' in run)) return false;
-      const { text: said } = run;
-
-      return (
-        typeof said === 'string' &&
-        said !== '' &&
-        !/[\r\n]/.test(said) &&
-        Object.entries(run).every(([key, value]) => key === 'text' || ((key === 'bold' || key === 'italic') && value === true))
-      );
-    };
-
-    const isLine = (line: unknown): line is Run[] => Array.isArray(line) && line.every(isRun);
-    const isLines = (value: unknown): value is Run[][] => Array.isArray(value) && value.length > 0 && value.every(isLine);
+    const parsed = parseJson(json);
+    const lines = decodeLines(isJsonObject(parsed) ? parsed.lines : undefined);
 
     // The text beside them must be the same, or they belong to an older copy.
-    if (isLines(lines) && lines.map((line) => line.map((run) => run.text).join('')).join('\n') === text) return lines;
+    if (lines && lines.map((line) => line.map((run) => run.text).join('')).join('\n') === text) return lines;
   } catch {
     // not ours
   }
@@ -193,7 +220,7 @@ function readRuns(json: string, text: string): Run[][] | null {
 
 /** Whether a value an edit-session effect carries is the snapshot this editor gave it. */
 const isSnapshot = (value: unknown): value is EditorSnapshot =>
-  value !== null && typeof value === 'object' && 'blocks' in value && Array.isArray(value.blocks) && 'groups' in value && 'selection' in value;
+  value instanceof Object && 'blocks' in value && Array.isArray(value.blocks) && 'groups' in value && 'selection' in value;
 
 type ListenerSets = { [K in EditorEventName]: Set<EditorListener<K>> };
 
@@ -693,11 +720,11 @@ export function createEditor(root: HTMLElement): Editor {
           if (item.id !== id) return item;
 
           if (direction === 'undo') {
-            return {
-              ...item,
-              status: prevStatus ?? 'open',
-              ...(prevAnchor ? { anchor: { ...prevAnchor } } : {}),
-            };
+            const undone: ReviewItem = { ...item, status: prevStatus ?? 'open' };
+
+            if (prevAnchor) undone.anchor = { ...prevAnchor };
+
+            return undone;
           }
 
           if (direction === 'redo') {
@@ -856,7 +883,7 @@ export function createEditor(root: HTMLElement): Editor {
      * methods and dead keys, which never reach the key layer as keys.
      */
     setCanType(fn: (() => boolean) | null | undefined): void {
-      canType = typeof fn === 'function' ? fn : () => true;
+      canType = fn instanceof Function ? fn : () => true;
     },
     /** The native edit in flight: 'idle', 'native' or 'composing'. */
     editSession: () => editSession.kind,

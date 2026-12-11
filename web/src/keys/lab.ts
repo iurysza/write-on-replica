@@ -25,7 +25,17 @@ export interface LabMenuKeyOptions {
   canToggleScope?: boolean;
 }
 
-export const LAB_WALK_DEFAULTS: Record<string, string[]> = {
+/** Default keys of the Lab walk-through, by command. */
+export interface LabWalkKeys {
+  readonly [command: string]: string[];
+}
+
+/** Badge symbols, by modifier or key name. */
+interface BadgeSymbols {
+  readonly [name: string]: string;
+}
+
+export const LAB_WALK_DEFAULTS: LabWalkKeys = {
   'lab.ghost': ['g'],
   'lab.revive': ['r'],
   'lab.next': ['n'],
@@ -34,7 +44,7 @@ export const LAB_WALK_DEFAULTS: Record<string, string[]> = {
   'lab.keep': ['k'],
 };
 
-const MOD_SYMBOLS: Record<string, string> = {
+const MOD_SYMBOLS: BadgeSymbols = {
   Ctrl: '⌃',
   Alt: '⌥',
   Shift: '⇧',
@@ -44,7 +54,7 @@ const MOD_SYMBOLS: Record<string, string> = {
 // Standard macOS symbol order: Control, Option, Shift, Command.
 const MOD_ORDER = ['Ctrl', 'Alt', 'Shift', 'Cmd'];
 
-const KEY_SYMBOLS: Record<string, string> = {
+const KEY_SYMBOLS: BadgeSymbols = {
   Return: '↵',
   Escape: 'Esc',
   Tab: '⇥',
@@ -134,12 +144,10 @@ export function formatKeyBadge(keys: string | null | undefined): string {
       const plus = chord === '+' || chord.endsWith('++');
       const parts = (plus ? chord.slice(0, -1).replace(/\+$/, '') : chord).split('+');
       // split always gives at least one part, so pop() has one to give.
-      const key = plus ? '+' : (parts.pop() as string);
+      const key = plus ? '+' : (parts.pop() ?? '');
       const mods = new Set(parts);
 
-      const prefix = MOD_ORDER.filter((mod) => mods.has(mod))
-        .map((mod) => MOD_SYMBOLS[mod])
-        .join('');
+      const prefix = MOD_ORDER.flatMap((mod) => (mods.has(mod) ? [MOD_SYMBOLS[mod]] : [])).join('');
 
       const shown = KEY_SYMBOLS[key] ?? key;
 

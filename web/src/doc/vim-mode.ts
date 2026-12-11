@@ -18,6 +18,7 @@
 import type { Pos } from '../types/doc.ts';
 import type { VimModeState, VimModeEvent, VimModeEffect, VimOperator } from '../types/machines.ts';
 import { assertNever } from '../types/assert.ts';
+import { isString } from '../types/json.ts';
 
 export const MAX_COUNT_DIGITS = 4;
 
@@ -33,7 +34,7 @@ export interface VimModeTransition {
   effects: VimModeEffect[];
 }
 
-const isOperator = (op: unknown): op is VimOperator => OPERATORS.has(op);
+const isOperator = (op: string): op is VimOperator => OPERATORS.has(op);
 
 /** The mode of the key layer (features/shortcuts.js) each kind runs in. */
 export function keysModeOf(kind: VimModeState['kind']): KeysMode {
@@ -49,24 +50,22 @@ export const initialVimMode = (): VimModeState => ({ kind: 'off' });
 const normal = (count = '', pendingOp: VimOperator | null = null, opCount = ''): VimModeState => ({ kind: 'normal', count, pendingOp, opCount });
 const visual = (anchor: Pos, cursor: Pos, linewise: boolean, count = ''): VimModeState => ({ kind: 'visual', linewise: Boolean(linewise), anchor: { ...anchor }, cursor: { ...cursor }, count });
 
-const isPos = (p: unknown): p is Pos => {
-  if (p === null || typeof p !== 'object') return false;
-  const { block, offset } = p as { block?: unknown; offset?: unknown };
+const isPos = (p: Pos): boolean => {
+  // A primitive or null is not a position (Object() boxes them into another value).
+  if (Object(p) !== p) return false;
+  const { block, offset } = p;
 
-  return Number.isInteger(block) && (block as number) >= 0 && Number.isInteger(offset) && (offset as number) >= 0;
+  return Number.isInteger(block) && block >= 0 && Number.isInteger(offset) && offset >= 0;
 };
 
-const isCount = (c: unknown): c is string => c === '' || (typeof c === 'string' && /^[1-9][0-9]*$/.test(c) && c.length <= MAX_COUNT_DIGITS);
+const isCount = (c: string): boolean => c === '' || (isString(c) && /^[1-9][0-9]*$/.test(c) && c.length <= MAX_COUNT_DIGITS);
 
 /** Throws when `state` is not one the machine can be in. */
-export function checkVimModeState(state: unknown): VimModeState {
-  // Untrusted input: read `kind` loosely before anything is known about the value.
-  const loose = state as { kind?: unknown } | null | undefined;
-
-  if (!state || typeof state !== 'object' || !KINDS.has(loose?.kind)) throw new Error(`vim mode: unknown kind ${loose?.kind}`);
+export function checkVimModeState(state: VimModeState | null | undefined): VimModeState {
+  // A state from outside the machine: every field is checked, `kind` first.
+  if (!state || !KINDS.has(state.kind)) throw new Error(`vim mode: unknown kind ${state?.kind}`);
   const keys = Object.keys(state).sort().join(',');
-  // `kind` is known good; the fields it carries are checked one by one below.
-  const s = state as VimModeState;
+  const s = state;
 
   switch (s.kind) {
     case 'off':
@@ -87,7 +86,7 @@ export function checkVimModeState(state: unknown): VimModeState {
     case 'visual':
       if (keys !== 'anchor,count,cursor,kind,linewise') throw new Error(`vim mode: visual carries ${keys}`);
 
-      if (typeof s.linewise !== 'boolean') throw new Error('vim mode: linewise must be a boolean');
+      if (s.linewise !== true && s.linewise !== false) throw new Error('vim mode: linewise must be a boolean');
 
       if (!isPos(s.anchor) || !isPos(s.cursor)) throw new Error('vim mode: bad visual position');
 

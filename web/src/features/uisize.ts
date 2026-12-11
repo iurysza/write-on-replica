@@ -4,11 +4,12 @@
 import { USUAL, uiSizeFrom, cssScaleOf } from '../uisize.ts';
 import type { UISizeId } from '../uisize.ts';
 import type { Native } from '../native.ts';
+import type { Incoming } from '../types/json.ts';
 
 export interface UISizeOptions {
   native: Native;
   /** The UI size as it was left: any value, read as a size or the usual one. */
-  saved?: unknown;
+  saved?: Incoming;
   /** Called when the UI size changes so open views (such as Source) re-measure. */
   laidOut?: () => void;
 }

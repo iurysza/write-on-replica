@@ -28,7 +28,7 @@ export function countChars(text: string): number {
 // Letters, digits and combining marks, with apostrophes and hyphens allowed between them:
 // "don’t", "trade-offs". Matching whole words with a regular expression (rather than
 // walking code units) is what keeps surrogate pairs intact.
-const WORD = /[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu;
+const WORD = /[\p{L}\p{N}\p{M}]+(?:['’-][\p{L}\p{N}\p{M}]+)*/gu;
 
 /**
  * The word touching `offset`. An offset just after a word belongs to that word, and so
@@ -59,7 +59,7 @@ export function wordAt(text: string, offset: number): TextSpan | null {
 // A sentence can end at . ! ? or …, plus any closing quotes or brackets, when what follows
 // is whitespace and then something that can open a sentence.
 const TERMINATOR = /[.!?…]+["'”’)\]]*/gu;
-const OPENER = /^["'“‘(\[]*[\p{Lu}\p{N}]/u;
+const OPENER = /^["'“‘([]*[\p{Lu}\p{N}]/u;
 
 // Words whose period is not the end of a sentence even before a capital.
 const ABBREVIATIONS = new Set([

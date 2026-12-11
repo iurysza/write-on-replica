@@ -5,7 +5,15 @@
 // Every chord has one spelling, which parseChord gives and chordOf reads off a key event,
 // so the two can be compared as text.
 
-const MODIFIERS: Record<string, string> = {
+import { isString } from '../types/json.ts';
+import type { Incoming } from '../types/json.ts';
+
+/** Spellings by what is written or pressed: a modifier, a named key, a shifted character. */
+interface Spellings {
+  readonly [written: string]: string;
+}
+
+const MODIFIERS: Spellings = {
   ctrl: 'Ctrl', control: 'Ctrl', '⌃': 'Ctrl',
   cmd: 'Cmd', command: 'Cmd', meta: 'Cmd', '⌘': 'Cmd',
   alt: 'Alt', option: 'Alt', opt: 'Alt', '⌥': 'Alt',
@@ -15,7 +23,7 @@ const MODIFIERS: Record<string, string> = {
 const ORDER = ['Ctrl', 'Cmd', 'Alt', 'Shift'];
 
 /** Keys with names, by what a person may write (lower case) and by what a key event calls them. */
-const NAMES: Record<string, string> = {
+const NAMES: Spellings = {
   return: 'Return', enter: 'Return', escape: 'Escape', esc: 'Escape', tab: 'Tab', space: 'Space',
   backspace: 'Backspace', delete: 'Delete', del: 'Delete',
   up: 'Up', down: 'Down', left: 'Left', right: 'Right',
@@ -24,16 +32,16 @@ const NAMES: Record<string, string> = {
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, `F${i + 1}`])),
 };
 
-const EVENT_NAMES: Record<string, string> = { ...NAMES, ' ': 'Space' };
+const EVENT_NAMES: Spellings = { ...NAMES, ' ': 'Space' };
 
 /** What Shift makes of a key, on a US keyboard: "Ctrl+?" is Ctrl+Shift+/. */
-const SHIFTED: Record<string, string> = {
+const SHIFTED: Spellings = {
   '!': '1', '@': '2', '#': '3', $: '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
   _: '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '`',
 };
 
 /** The key at a place on the keyboard, for when the event's own character cannot be used. */
-const CODES: Record<string, string> = {
+const CODES: Spellings = {
   Slash: '/', Backslash: '\\', Comma: ',', Period: '.', Semicolon: ';', Quote: "'",
   BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`',
 };
@@ -47,8 +55,8 @@ const heavy = (held: Set<string>): boolean => held.has('Ctrl') || held.has('Cmd'
  * With Ctrl, Cmd or Alt the key is the key itself, and Shift is said: "Ctrl+Shift+R".
  * Without them it is the character typed, and Shift is in the character: "G", "?".
  */
-export function parseChord(text: unknown): string {
-  if (typeof text !== 'string' || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
+export function parseChord(text: Incoming): string {
+  if (!isString(text) || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
   const written = text.trim();
   // The plus key is the one key that is also the sign between keys.
   const plus = written === '+' || written.endsWith('++');
@@ -95,8 +103,8 @@ export function parseChord(text: unknown): string {
 }
 
 /** One chord, or several in a row with spaces between, each in its one spelling. */
-export function parseKeys(text: unknown): string {
-  if (typeof text !== 'string' || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
+export function parseKeys(text: Incoming): string {
+  if (!isString(text) || !text.trim()) throw new Error('a key is text, like "Ctrl+B"');
 
   return text.trim().split(/\s+/).map(parseChord).join(' ');
 }

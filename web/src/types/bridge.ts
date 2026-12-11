@@ -1,6 +1,20 @@
 // Typed Swift shell <-> WKWebView bridge contract.
 // Keep message names in sync with web/src/bridge-contract.ts (enforced by scripts/lint.mjs).
 
+import type {
+  CliDocRead,
+  CliReviewList,
+  CliReviewPanel,
+  ReviewAdded,
+  ReviewBatchResult,
+  ReviewCleared,
+  ReviewDeleted,
+  ReviewFailure,
+  ReviewStatusChange,
+} from '../features/review.ts';
+import type { JsonObject, JsonValue, Incoming } from './json.ts';
+import type { CatalogItem } from './keys.ts';
+
 export interface AppInfo {
   inApp: boolean;
   version: string;
@@ -83,7 +97,7 @@ export interface KeysResolvedParams {
   /** The problems the shell's dialog reports (KeyBindings.swift); `problems` when absent. */
   dialogProblems?: string[];
   template: string;
-  catalog: unknown[];
+  catalog: CatalogItem[];
   invalidJson?: string | null;
 }
 
@@ -99,7 +113,7 @@ export interface AIStartParams {
   messages: AIStartMessage[];
   maxTokens?: number;
   effort?: string;
-  schema?: Record<string, unknown>;
+  schema?: JsonObject;
 }
 
 export interface ScanCaptureParams {
@@ -120,9 +134,10 @@ export interface ScanCaptureReply {
   h: number;
 }
 
+/** What the shell sends with `flush` (DocumentWindowController.swift): JSON, read field by field. */
 export interface FlushParams {
-  closing?: boolean;
-  seal?: boolean;
+  closing?: Incoming;
+  seal?: Incoming;
 }
 
 /** The page's last text, as DocumentWindowController.swift reads it. */
@@ -174,55 +189,84 @@ export interface BridgeShellEvents {
 
 /**
  * What `writeon review comment|suggest` sends (WriteOnCLI/main.swift), and each item of
- * `review batch`. It comes from outside, so every field is unknown until review.ts parses it.
+ * `review batch`. It comes from outside, so every field is raw JSON until review.ts parses it.
  */
 export interface CliReviewParams {
-  kind?: unknown;
-  general?: unknown;
-  block?: unknown;
-  quote?: unknown;
-  occurrence?: unknown;
-  body?: unknown;
-  author?: unknown;
-  replace?: unknown;
+  kind?: Incoming;
+  general?: Incoming;
+  block?: Incoming;
+  quote?: Incoming;
+  occurrence?: Incoming;
+  body?: Incoming;
+  author?: Incoming;
+  replace?: Incoming;
 }
 
+/**
+ * Questions the shell asks (`Bridge.ask`). Their params are JSON from Swift, so every field
+ * is `Incoming` until the answer reads it.
+ */
 export interface BridgeShellRequests {
-  'cli.doc.read': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.batch': { params: { items?: unknown }; reply: Record<string, unknown> };
-  'cli.review.clear': { params: { resolvedOnly?: unknown }; reply: Record<string, unknown> };
-  'cli.review.close': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.comment': { params: CliReviewParams; reply: Record<string, unknown> };
-  'cli.review.delete': { params: { id?: unknown }; reply: Record<string, unknown> };
-  'cli.review.focus': { params: { id?: unknown }; reply: Record<string, unknown> };
-  'cli.review.list': { params: { status?: unknown }; reply: Record<string, unknown> };
-  'cli.review.open': { params: Record<string, unknown>; reply: Record<string, unknown> };
-  'cli.review.resolve': { params: { id?: unknown }; reply: Record<string, unknown> };
-  'cli.review.suggest': { params: CliReviewParams; reply: Record<string, unknown> };
-  'cli.windowInfo': { params: Record<string, unknown>; reply: { words: number; chars: number; reviewCount: number } };
+  'cli.doc.read': { params: JsonObject; reply: CliDocRead };
+  'cli.review.batch': { params: { items?: Incoming }; reply: ReviewBatchResult };
+  'cli.review.clear': { params: { resolvedOnly?: Incoming }; reply: ReviewCleared };
+  'cli.review.close': { params: JsonObject; reply: CliReviewPanel };
+  'cli.review.comment': { params: CliReviewParams; reply: ReviewAdded | ReviewFailure };
+  'cli.review.delete': { params: { id?: Incoming }; reply: ReviewDeleted | ReviewFailure };
+  'cli.review.focus': { params: { id?: Incoming }; reply: ReviewAdded | ReviewFailure };
+  'cli.review.list': { params: { status?: Incoming }; reply: CliReviewList };
+  'cli.review.open': { params: JsonObject; reply: CliReviewPanel };
+  'cli.review.resolve': { params: { id?: Incoming }; reply: ReviewStatusChange | ReviewFailure };
+  'cli.review.suggest': { params: CliReviewParams; reply: ReviewAdded | ReviewFailure };
+  'cli.windowInfo': { params: JsonObject; reply: { words: number; chars: number; reviewCount: number } };
   flush: { params: FlushParams; reply: FlushReply };
-  save: { params: Record<string, unknown>; reply: boolean };
+  save: { params: JsonObject; reply: boolean };
 }
 
 export type PageToShellMethod = keyof BridgePageToShell;
+
 export type ShellEventName = keyof BridgeShellEvents;
+
 export type ShellRequestName = keyof BridgeShellRequests;
 
+/** What any page method may be sent with. */
+export type PageParams = BridgePageToShell[PageToShellMethod]['params'];
+
+/** Any answer the page gives the shell. */
+export type ShellReply = BridgeShellRequests[ShellRequestName]['reply'];
+
+/** What the page sends the shell's message handler (Bridge.swift). */
+export interface BridgeMessage {
+  method: PageToShellMethod;
+  params: PageParams | Record<string, never>;
+}
+
+/** The handler WKWebView exposes for the `writeon` message name. */
+export interface WriteOnMessageHandler {
+  postMessage(body: BridgeMessage): Promise<JsonValue>;
+}
+
+/** What WKWebView puts on `window.webkit`. */
+export interface WebkitBridge {
+  messageHandlers?: { writeon?: WriteOnMessageHandler };
+}
+
+/**
+ * The shell's way into the page (`window.__writeon`). Swift evaluates calls to it, so its
+ * arguments are whatever JSON the shell sends: native.ts decodes them.
+ */
+export interface ShellDoor {
+  emit(event: string, payload: JsonValue): void;
+  answer(question: string, params?: JsonObject): Promise<ShellReply | null>;
+}
+
 declare global {
+  // deno-lint-ignore no-var
+  var webkit: WebkitBridge | undefined;
+  // deno-lint-ignore no-var
+  var __writeon: ShellDoor;
+
   interface Window {
-    webkit?: {
-      messageHandlers?: {
-        writeon?: {
-          postMessage(body: { method: string; params: Record<string, unknown> }): Promise<unknown>;
-        };
-      };
-    };
+    webkit?: WebkitBridge;
   }
-  // deno-lint-ignore no-var
-  var webkit: Window['webkit'];
-  // deno-lint-ignore no-var
-  var __writeon: {
-    emit(event: string, payload: unknown): void;
-    answer(question: string, params?: Record<string, unknown>): Promise<unknown>;
-  };
 }

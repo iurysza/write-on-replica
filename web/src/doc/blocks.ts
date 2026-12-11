@@ -34,7 +34,7 @@ export interface MarkPlan extends Range {
 }
 
 /** What withRuns copies from the block it is like: its kind, heading level and group. */
-type BlockShape = Pick<Block, 'kind' | 'level' | 'vid'>;
+type BlockKind = Pick<Block, 'kind' | 'level' | 'vid'>;
 
 // --- runs ---------------------------------------------------------------------------------
 
@@ -94,7 +94,7 @@ function splitRuns(runs: readonly Run[], offset: number): [Run[], Run[]] {
 /**
  * A block like `like` (its heading level and paragraph group) holding `runs`.
  */
-function withRuns(like: BlockShape, runs: readonly Run[]): Block {
+function withRuns(like: BlockKind, runs: readonly Run[]): Block {
   const merged = mergeRuns(runs);
   let block: Block;
 
@@ -156,7 +156,7 @@ export function atMarkedEdge(block: Block, offset: number): boolean {
 }
 
 function marksOf(piece: Run): Marks {
-  const { text, ...marks } = run('', piece);
+  const { text: _text, ...marks } = run('', piece);
 
   return marks;
 }
@@ -376,8 +376,8 @@ export function markPlan(blocks: Block[], selection: Range | null | undefined, m
 // the start of the line or after a space or an opening bracket or quote, so that "5 * 3 *"
 // and "snake*case*" stay as they are; the words do not start or end with a space.
 const TYPED: ReadonlyArray<{ mark: EmphasisMark; size: number; pattern: RegExp }> = [
-  { mark: 'bold', size: 2, pattern: /(^|[\s(\["'“‘])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/u },
-  { mark: 'italic', size: 1, pattern: /(^|[\s(\["'“‘])\*([^\s*](?:[^*]*[^\s*])?)\*$/u },
+  { mark: 'bold', size: 2, pattern: /(^|[\s(["'“‘])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/u },
+  { mark: 'italic', size: 1, pattern: /(^|[\s(["'“‘])\*([^\s*](?:[^*]*[^\s*])?)\*$/u },
 ];
 
 /**
@@ -547,12 +547,18 @@ const ARTICLE = /(^|[^\p{L}\p{N}'’])(an?|An?|AN) $/u;
  * capital and its ghosting, and one that is part of another group is left alone.
  * `end` is null if the group is not there.
  */
+/** The blocks with a group's text swapped, and where the shown text ends (null if the group is gone). */
+export interface ShownVariant {
+  blocks: Block[];
+  end: Pos | null;
+}
+
 export function showVariant(
   blocks: Block[],
   vid: string,
   text: string,
   { agreeArticle = false }: { agreeArticle?: boolean } = {},
-): { blocks: Block[]; end: Pos | null } {
+): ShownVariant {
   const where = locateGroup(blocks, vid);
 
   if (!where) return { blocks, end: null };
@@ -632,6 +638,12 @@ function sameBlock(a: Block, b: Block): boolean {
   return true;
 }
 
+/** Blocks put in order, and the groups that still have text in them. */
+export interface NormalizedBlocks {
+  blocks: Block[];
+  groups: Groups;
+}
+
 /**
  * Puts the document back in order after any edit:
  *  - a paragraph beginning "# " becomes a heading;
@@ -646,7 +658,7 @@ function sameBlock(a: Block, b: Block): boolean {
  * the edit, and an edit to one paragraph of a long piece costs little more than that
  * paragraph.
  */
-export function normalizeBlocks(blocks: Block[], groups: Groups): { blocks: Block[]; groups: Groups } {
+export function normalizeBlocks(blocks: Block[], groups: Groups): NormalizedBlocks {
   const seen = new Map<string, string>(); // vid -> its text
   const out: Block[] = [];
 

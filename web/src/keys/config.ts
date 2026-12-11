@@ -2,10 +2,12 @@
 // and a comma after the last entry, since it is written by hand.
 
 import type { KeymapEntry } from '../types/keys.ts';
+import { isString, parseJson } from '../types/json.ts';
+import type { Incoming, JsonValue } from '../types/json.ts';
 
 /** The file as read: whatever JSON it holds (keymap.configure checks its shape), and what was wrong with it. */
 export interface ReadConfigResult {
-  config: unknown;
+  config: JsonValue;
   problems: string[];
 }
 
@@ -56,11 +58,11 @@ export function plainJSON(text: string): string {
 }
 
 /** Reads the file's text. A file that is not there, or is empty, says nothing. */
-export function readConfig(text: unknown): ReadConfigResult {
-  if (typeof text !== 'string' || !plainJSON(text).trim()) return { config: {}, problems: [] };
+export function readConfig(text: Incoming): ReadConfigResult {
+  if (!isString(text) || !plainJSON(text).trim()) return { config: {}, problems: [] };
 
   try {
-    const config: unknown = JSON.parse(plainJSON(text));
+    const config = parseJson(plainJSON(text));
 
     return { config, problems: [] };
   } catch (reason) {

@@ -196,6 +196,9 @@ type SavedFocus =
   | { kind: 'editable'; element: HTMLElement; anchorNode: Node | null; anchorOffset: number; focusNode: Node | null; focusOffset: number }
   | { kind: 'editor'; selection: EditorSelection | null };
 
+/** Whether an outcome is a line to show rather than an answer or proposal. */
+const isLine = <T extends object>(value: string | T): value is string => String(value) === value;
+
 const samePos = (a: Pos, b: Pos): boolean => a.block === b.block && a.offset === b.offset;
 
 interface Idea {
@@ -514,7 +517,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       if (element.isConnected && getComputedStyle(element).visibility !== 'hidden') {
         element.focus({ preventScroll: true });
 
-        if (start !== null && end !== null && typeof element.setSelectionRange === 'function') {
+        if (start !== null && end !== null && 'setSelectionRange' in element) {
           element.setSelectionRange(start, end, direction ?? 'none');
         }
 
@@ -1723,7 +1726,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
             outcome = error instanceof Error ? error.message : String(error);
           }
 
-          if (typeof outcome === 'string') {
+          if (isLine(outcome)) {
             // Only "nothing to mark" from a marking pass is an answer to take at once.
             if (!last && (said === null || said.rejected > 0 || kind === 'typos')) once(true);
             else fail(outcome);
@@ -1858,7 +1861,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
     const settled = ask().then(
       (said) => {
-        if (typeof said === 'string' || thin(said)) drop();
+        if (isLine(said) || thin(said)) drop();
         else trimEvent({ type: 'settled', entry, outcome: said });
 
         return said;
@@ -1893,7 +1896,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
    * share is of the words the card counts, and it holds all that the lighter levels take.
    */
   function levelOf(level: TrimLevel, paragraphs: OfferedParagraph[], said: TrimAnswer | string, scopeWords: number | null = null): string | { proposal: Proposal } {
-    if (typeof said === 'string') return said;
+    if (isLine(said)) return said;
     const lighter = TRIM_LEVELS.filter((other) => other.percent < level.percent).map((other) => other.percent);
     const total = scopeWords ?? wordsIn(editor.blocks);
     const items = chooseCuts(paragraphs, said.items, { percent: level.percent, after: lighter, of: total });
@@ -1934,9 +1937,9 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       const outcome = levelOf(level, paragraphs, said, scopeWords);
       // For a thin answer, the card shows how much the AI read. But if the AI reworded each
       // sentence that it gave, the card says that instead.
-      const partial = typeof said !== 'string' && thin(said) && (said.items.length > 0 || !said.rejected) ? thinLine(said) : null;
+      const partial = !isLine(said) && thin(said) && (said.items.length > 0 || !said.rejected) ? thinLine(said) : null;
 
-      if (typeof outcome === 'string') {
+      if (isLine(outcome)) {
         fail(partial ?? outcome);
 
         return;

@@ -35,6 +35,7 @@ import { createExplosions } from './fx/explosion.ts';
 import { byId } from './features/dom.ts';
 import type { InterfaceSettings } from './types/bridge.ts';
 import type { UIPatch } from './state.ts';
+import { isBoolean } from './types/json.ts';
 
 // What the shell keeps between launches. The alternates toggle is not among them: the marks
 // of alternatives are on in every window that opens, and the toggle hides them in that
@@ -50,7 +51,7 @@ function rememberedIn(from: InterfaceSettings | null | undefined): UIPatch {
   for (const name of REMEMBERED) {
     const value = from?.[name];
 
-    if (typeof value === 'boolean') patch[name] = value;
+    if (isBoolean(value)) patch[name] = value;
   }
 
   return patch;
@@ -67,7 +68,7 @@ if (!native.inApp) document.documentElement.spellcheck = false;
 const startupSettings: InterfaceSettings = {};
 
 const stopStartupSettings = native.on('settings.changed', (changed) => {
-  if (changed && typeof changed === 'object') Object.assign(startupSettings, changed);
+  if (Object(changed) === changed) Object.assign(startupSettings, changed);
 });
 
 const [fetchedSaved, own, start] = await Promise.all([

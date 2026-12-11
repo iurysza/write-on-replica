@@ -21,16 +21,23 @@
 // waiting for a microtask to clear it, so a trim asked for in the same task asks afresh.
 
 import type { TrimCacheEffect, TrimCacheEvent, TrimCacheState } from '../types/machines.ts';
+import { isString } from '../types/json.ts';
 
 /** The empty cache; it fits a cache of any entry and outcome. */
 export const EMPTY: TrimCacheState<never, never> = Object.freeze({ kind: 'empty' } as const);
+
+/** One step of the machine: the state it moves to and what the caller must do. */
+interface TrimCacheStep<Entry, Outcome> {
+  state: TrimCacheState<Entry, Outcome>;
+  effects: TrimCacheEffect<Entry>[];
+}
 
 const cancel = <Entry>(entry: Entry): TrimCacheEffect<Entry>[] => [{ type: 'cancel', entry }];
 
 export function transitionTrimCache<Entry, Outcome>(
   state: TrimCacheState<Entry, Outcome>,
   event: TrimCacheEvent<Entry, Outcome>,
-): { state: TrimCacheState<Entry, Outcome>; effects: TrimCacheEffect<Entry>[] } {
+): TrimCacheStep<Entry, Outcome> {
   switch (event.type) {
     case 'start':
       return {
@@ -66,15 +73,17 @@ export function transitionTrimCache<Entry, Outcome>(
 
 /** Throws if `state` is not one the machine can be in. */
 export function checkTrimCache(state: TrimCacheState | null | undefined): void {
+  const kind = state?.kind;
+
   switch (state?.kind) {
     case 'empty':
       return;
     case 'reading':
-      if (typeof state.key !== 'string' || !state.entry) throw new Error('trim cache: reading needs a key and an entry');
+      if (!isString(state.key) || !state.entry) throw new Error('trim cache: reading needs a key and an entry');
 
       return;
     case 'kept':
-      if (typeof state.key !== 'string' || state.outcome === undefined) throw new Error('trim cache: kept needs a key and an outcome');
+      if (!isString(state.key) || state.outcome === undefined) throw new Error('trim cache: kept needs a key and an outcome');
 
       return;
     case undefined:
@@ -82,8 +91,8 @@ export function checkTrimCache(state: TrimCacheState | null | undefined): void {
       throw new Error('trim cache: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.
-      const unknown: never = state;
-      throw new Error(`trim cache: unknown state ${(unknown as { kind?: unknown }).kind}`);
+      const _exhaustive: never = state;
+      throw new Error(`trim cache: unknown state ${kind}`);
     }
   }
 }

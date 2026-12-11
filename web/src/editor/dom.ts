@@ -126,9 +126,9 @@ export function isTidy(p: HTMLElement): boolean {
         // As rendering writes them: <strong> holds text or one <em>, and <em> holds text.
         const inner = [...node.childNodes];
         const only = inner[0];
-        const shaped = node.tagName === 'EM' ? inner.every(isText) : inner.length === 1 && (isText(only) || (only instanceof Element && only.tagName === 'EM' && !only.attributes.length && only.childNodes.length === 1 && isText(only.firstChild)));
+        const asRendered = node.tagName === 'EM' ? inner.every(isText) : inner.length === 1 && (isText(only) || (only instanceof Element && only.tagName === 'EM' && !only.attributes.length && only.childNodes.length === 1 && isText(only.firstChild)));
 
-        if (!shaped || node.attributes.length || node.textContent === '') return false;
+        if (!asRendered || node.attributes.length || node.textContent === '') return false;
         hasText = true;
         continue;
       }

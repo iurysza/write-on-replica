@@ -7,11 +7,12 @@
 import { USUAL, widthFrom, cssWidthOf } from '../textwidth.ts';
 import type { WidthId } from '../textwidth.ts';
 import type { Native } from '../native.ts';
+import type { Incoming } from '../types/json.ts';
 
 export interface TextWidthOptions {
   native: Native;
   /** The width as it was left: any value, read as a width or the usual one. */
-  saved?: unknown;
+  saved?: Incoming;
   /** Called when the column width changes, for marks, caret and source view to measure again at once. */
   laidOut?: () => void;
 }

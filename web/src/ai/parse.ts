@@ -7,6 +7,8 @@ import { countWords } from '../doc/text.ts';
 import type { FoundSentence, OfferedText, SentenceCuts, TrimUnit } from '../doc/trim.ts';
 import type { Scope } from '../types/doc.ts';
 import type { LabKind } from './prompts.ts';
+import { isJsonArray, isJsonObject, isNumber, isString, parseJson } from '../types/json.ts';
+import type { Incoming, JsonObject } from '../types/json.ts';
 
 /** A trim answer, checked: a finding for each sentence the model spoke of. */
 export interface TrimAnswer {
@@ -43,16 +45,17 @@ export interface SuggestionFilterOptions {
   scope: Scope;
 }
 
-/** A JSON object from the model, nothing about its fields yet known. */
-type JSONObject = Record<string, unknown>;
-
 /** What the model said of a sentence, once its number and text are known to be there. */
-interface TrimEntry extends JSONObject {
+interface TrimEntry extends JsonObject {
   s: number;
   text: string;
 }
 
-const isObject = (value: unknown): value is JSONObject => value !== null && typeof value === 'object';
+/**
+ * An array where the model's list should have an object. It has none of the fields the Lab
+ * reads, so it stands in the list as an object with no fields: counted, then rejected.
+ */
+const NO_FIELDS: JsonObject = {};
 
 // --- streamed suggestions ---------------------------------------------------------------
 
@@ -154,14 +157,18 @@ export function suggestionFilter({ existing = [], count, scope }: SuggestionFilt
 export function acceptSuggestions(lines: readonly string[], existing: string[] | undefined, count: number, scope: Scope): string[] {
   const accept = suggestionFilter({ existing, count, scope });
 
-  return lines.map((line) => accept(line)).filter((text): text is string => text !== null);
+  return lines.flatMap((line) => {
+    const text = accept(line);
+
+    return text === null ? [] : [text];
+  });
 }
 
 // --- Lab answers ----------------------------------------------------------------------------
 
 const UNREADABLE = 'The AI did not answer in the expected form.';
 
-function readJSON(raw: string): JSONObject {
+function readJSON(raw: string): JsonObject {
   const text = raw.trim();
   const candidates = [text, text.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '')];
   const open = text.indexOf('{');
@@ -171,9 +178,9 @@ function readJSON(raw: string): JSONObject {
 
   for (const candidate of candidates) {
     try {
-      const value: unknown = JSON.parse(candidate);
+      const value = parseJson(candidate);
 
-      if (isObject(value) && !Array.isArray(value)) return value;
+      if (isJsonObject(value)) return value;
     } catch {
       // try the next way of reading it
     }
@@ -182,12 +189,12 @@ function readJSON(raw: string): JSONObject {
   throw new Error(UNREADABLE);
 }
 
-function list(data: JSONObject, key: string): JSONObject[] {
-  const items: unknown = data[key];
+function list(data: JsonObject, key: string): JsonObject[] {
+  const items = data[key];
 
-  if (!Array.isArray(items)) throw new Error(UNREADABLE);
+  if (!isJsonArray(items)) throw new Error(UNREADABLE);
 
-  return items.filter(isObject);
+  return items.flatMap((item) => (isJsonObject(item) ? [item] : isJsonArray(item) ? [NO_FIELDS] : []));
 }
 
 /**
@@ -335,15 +342,15 @@ const numberedAs = (n: number): RegExp => new RegExp(`^(?:\\[${n}\\]|\\(${n}\\)|
 
 /** A passage without line breaks at its ends: a paragraph has none. */
 function unbroken(text: string): string;
-function unbroken(text: unknown): unknown;
-function unbroken(text: unknown): unknown {
-  return typeof text === 'string' ? text.replace(/^[\r\n]+|[\r\n]+$/g, '') : text;
+function unbroken(text: Incoming): Incoming;
+function unbroken(text: Incoming): Incoming {
+  return isString(text) ? text.replace(/^[\r\n]+|[\r\n]+$/g, '') : text;
 }
 
 interface Placed {
   n: number;
   quote: string;
-  replace: unknown;
+  replace: Incoming;
 }
 
 /**
@@ -352,18 +359,18 @@ interface Placed {
  * in front of the replacement too. Then the Lab takes the number off. Some models give the
  * wrong paragraph number. Then the Lab uses the one paragraph that has the passage.
  */
-function place(byNumber: ReadonlyMap<number, string>, n: unknown, given: string, replacement: unknown): Placed | null {
+function place(byNumber: ReadonlyMap<number, string>, n: Incoming, given: string, replacement: Incoming): Placed | null {
   const quote = unbroken(given);
   const replace = unbroken(replacement);
-  const tries: { quote: string; replace: unknown }[] = [{ quote, replace }];
-  const number = typeof n === 'number' && Number.isInteger(n) ? numberedAs(n) : null;
+  const tries: { quote: string; replace: Incoming }[] = [{ quote, replace }];
+  const number = isNumber(n) && Number.isInteger(n) ? numberedAs(n) : null;
 
-  if (number?.test(quote)) tries.push({ quote: quote.replace(number, ''), replace: typeof replace === 'string' ? replace.replace(number, '') : replace });
+  if (number?.test(quote)) tries.push({ quote: quote.replace(number, ''), replace: isString(replace) ? replace.replace(number, '') : replace });
   const usable = tries.filter((one) => one.quote.trim() !== '');
 
   for (const one of usable) {
     // Paragraph numbers are numbers: anything else finds no paragraph, as `get` would.
-    if (typeof n !== 'number') continue;
+    if (!isNumber(n)) continue;
     const text = byNumber.get(n);
 
     if (text !== undefined && locate(text, one.quote, 0) >= 0) return { n, ...one };
@@ -393,7 +400,7 @@ function isSmallFix(before: string, after: string): boolean {
   const a = wordTokens(before);
   const b = wordTokens(after);
   // The most words that the two have in common, in the same order.
-  let row: number[] = new Array(b.length + 1).fill(0);
+  let row: number[] = Array.from({ length: b.length + 1 }, () => 0);
 
   for (const word of a) {
     const next = [0];
@@ -410,7 +417,7 @@ function isSmallFix(before: string, after: string): boolean {
 }
 
 /** How much the piece needs a sentence: 1 to 5, and 5 where the model does not say. */
-const needOf = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) ? Math.min(5, Math.max(1, value)) : 5);
+const needOf = (value: Incoming): number => (isNumber(value) && Number.isInteger(value) ? Math.min(5, Math.max(1, value)) : 5);
 
 /**
  * Checks a Lab answer against the paragraphs it was asked about.
@@ -439,7 +446,7 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
     const items: FoundSentence[] = [];
     const units = new Map(trimUnits(paragraphs).map((unit) => [unit.s, unit]));
     const entries = list(data, 'sentences');
-    const said = entries.filter((entry): entry is TrimEntry => Number.isInteger(entry.s) && typeof entry.text === 'string');
+    const said = entries.filter((entry): entry is TrimEntry => Number.isInteger(entry.s) && isString(entry.text));
     rejected += entries.length - said.length;
     const slip = slipOf(said.filter((entry) => entry.text.trim() !== ''), units);
     const done = new Set();
@@ -479,7 +486,7 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
 
   for (const entry of list(data, typos ? 'fixes' : 'marks')) {
     const quoted = typos ? entry.find : entry.text;
-    const found = typeof quoted === 'string' ? place(byNumber, entry.n, quoted, entry.replace) : null;
+    const found = isString(quoted) ? place(byNumber, entry.n, quoted, entry.replace) : null;
 
     if (found === null) {
       rejectedBy.unmatched += 1;
@@ -506,7 +513,7 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
     if (typos) {
       const actual = text.slice(start, end);
 
-      if (typeof replace !== 'string' || /[\r\n]/.test(replace) || !isSmallFix(quote, replace)) {
+      if (!isString(replace) || /[\r\n]/.test(replace) || !isSmallFix(quote, replace)) {
         rejectedBy.rewrite += 1;
         continue;
       }
@@ -522,7 +529,7 @@ export function parseLabResponse(kind: LabKind, rawText: string, paragraphs: rea
     if (ranges.some(([s, e]) => start < e && end > s)) continue; // overlaps an earlier one
     ranges.push([start, end]);
     taken.set(n, ranges);
-    const reason = typeof entry.reason === 'string' ? entry.reason.trim() : '';
+    const reason = isString(entry.reason) ? entry.reason.trim() : '';
     items.push(typos && fix !== undefined ? { n, start, end, replace: fix, reason } : { n, start, end, reason });
   }
 

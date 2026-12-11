@@ -245,6 +245,12 @@ export function wordsIn(blocks: readonly Block[]): number {
   return words;
 }
 
+/** Words in the piece now, and once the cuts are made. */
+export interface WordCounts {
+  before: number;
+  after: number;
+}
+
 /**
  * The numbers on the card: words now and words once the cuts are made. Every word that is
  * not ghosted counts, headings included. For a scoped trim, `scopeWords` supplies the
@@ -256,7 +262,7 @@ export function counts(
   proposal: Proposal,
   kept: ReadonlySet<string> = new Set(),
   { scopeWords = null }: { scopeWords?: number | null } = {},
-): { before: number; after: number } {
+): WordCounts {
   const before = scopeWords ?? wordsIn(blocks);
   let after = before;
 
@@ -541,7 +547,7 @@ export function passageForSelection<P extends Passage>(
     const pos = cursor ?? start;
 
     // Unlike the loop below, this path has never skipped a missing entry: one throws here, as before.
-    return (passages.find((passage) => positionInPassage(passage as P, pos)) as P | undefined) ?? null;
+    return passages.find((passage) => positionInPassage(passage!, pos)) ?? null;
   }
 
   const intersecting: P[] = [];

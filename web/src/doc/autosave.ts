@@ -258,8 +258,11 @@ export function transitionAutosave(state: AutosaveState, event: AutosaveEvent): 
       }
 
       const rev = s.revision;
-      // Not writing and not sealed: the controller read a snapshot for this run.
-      const payload = describe(s, event.snapshot as AutosaveSnapshot);
+
+      // Not writing and not sealed: the controller read a snapshot for this run. Without one
+      // there is no text to write; this threw a TypeError before, and still does.
+      if (!event.snapshot) throw new TypeError('autosave: run needs a snapshot when not writing or sealed');
+      const payload = describe(s, event.snapshot);
 
       if (!s.problem && s.savedText !== null && payload.text === s.savedText) {
         s = { ...s, savedRevision: rev };
@@ -370,6 +373,12 @@ function withEffects(state: AutosaveState, effects: AutosaveEffect[], result: Au
 
 type TimerId = ReturnType<typeof setTimeout>;
 
+/** What one controller dispatch answers: the step's result, and when its write settles. */
+export interface AutosaveDispatch {
+  result: AutosaveResult;
+  done: Promise<AutosaveResult>;
+}
+
 export interface AutosaveControllerOptions {
   debounceMs?: number;
   maxWaitMs?: number;
@@ -396,7 +405,7 @@ export function createAutosaveController({
   // Reads the text only when the machine is going to use it.
   const snapshotFor = () => (state.write || state.sealed ? null : readSnapshot());
 
-  function dispatch(event: AutosaveEvent): { result: AutosaveResult; done: Promise<AutosaveResult> } {
+  function dispatch(event: AutosaveEvent): AutosaveDispatch {
     const step = transitionAutosave(state, event);
     state = step.state;
     let written: Promise<AutosaveResult> | null = null;

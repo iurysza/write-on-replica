@@ -14,7 +14,9 @@
 // from its own spot needs its surrounding context, not just any lone match of the quote (B7).
 
 import { newId } from './ids.ts';
-import type { AnchorState, Block, ReviewAnchor, ReviewItem, ReviewKind } from '../types/doc.ts';
+import type { AnchorState, Block, ReviewAnchor, ReviewItem } from '../types/doc.ts';
+import type { Incoming, JsonObject } from '../types/json.ts';
+import { isNumber, isString } from '../types/json.ts';
 
 /** Why `resolveAnchor` could not anchor a review item. */
 export type ResolveAnchorErrorCode =
@@ -73,13 +75,32 @@ interface QuoteHit {
   text: string;
 }
 
-/** A paragraph or inline review item whose anchor is known to be there. */
-type AnchoredReview = ReviewItem & { anchor: ReviewAnchor };
+/** The context either side of a quote, as an anchor stores it. */
+interface QuoteContext {
+  contextBefore: string;
+  contextAfter: string;
+}
 
-// Sets of `unknown` so `isValidReview` can test raw values from disk or IPC.
-const KINDS = new Set<unknown>(['general', 'comment', 'suggestion']);
-const SCOPES = new Set<unknown>(['document', 'paragraph', 'inline']);
-const STATUSES = new Set<unknown>(['open', 'applied', 'resolved']);
+/** How well a hit matches an anchor's context, and how far it is from where the anchor was. */
+interface ContextMatch {
+  contextScore: number;
+  blockDist: number;
+  offsetDist: number;
+}
+
+/** Review items split for display: document-wide ones, and those anchored in the text. */
+export interface ReviewPartition {
+  general: ReviewItem[];
+  anchored: ReviewItem[];
+}
+
+/** A review item, or its anchor, as it may arrive from disk, IPC or a caller: typed or raw JSON. */
+type RawRecord<T> = T | JsonObject;
+
+// Sets of raw values so `isValidReview` can test fields from disk or IPC.
+const KINDS = new Set<Incoming>(['general', 'comment', 'suggestion']);
+const SCOPES = new Set<Incoming>(['document', 'paragraph', 'inline']);
+const STATUSES = new Set<Incoming>(['open', 'applied', 'resolved']);
 const CONTEXT_CHARS = 24;
 
 export const blockTextOf = (block: Block | null | undefined): string => (block?.runs ?? []).map((run) => run.text).join('');
@@ -97,7 +118,7 @@ export function contentHash(text: string | null | undefined): string {
   return h.toString(16).padStart(8, '0');
 }
 
-const isHash = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
+const isHash = (value: Incoming): value is string => isString(value) && /^[0-9a-f]{8}$/.test(value);
 
 /** The hash an anchor was made against: stored, or derived from its quote for older files. */
 export const expectedHashOf = (anchor: { contentHash?: string; quote?: string } | null | undefined): string => {
@@ -116,10 +137,15 @@ export function newReviewId(random: () => number = Math.random): string {
   return `r${newId(random).slice(0, 6)}`;
 }
 
-export const isReviewId = (value: unknown): value is string =>
-  typeof value === 'string' && /^[0-9a-zA-Z_-]{1,32}$/.test(value) && !(value in Object.prototype);
+export const isReviewId = (value: Incoming): value is string =>
+  isString(value) && /^[0-9a-zA-Z_-]{1,32}$/.test(value) && !(value in Object.prototype);
 
-const isInteger = (value: unknown): value is number => Number.isInteger(value);
+const isInteger = (value: Incoming): value is number => Number.isInteger(value);
+
+/** A non-array object: a typed record, or a JSON object read from outside. */
+function isRecord<T extends object>(value: Incoming | T): value is RawRecord<T> {
+  return value !== null && value !== undefined && Object(value) === value && !Array.isArray(value);
+}
 
 function clipSnippet(text: string, max = 48): string {
   const flat = String(text).replace(/\s+/g, ' ').trim();
@@ -127,7 +153,7 @@ function clipSnippet(text: string, max = 48): string {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
-function contextAround(text: string, start: number, end: number): { contextBefore: string; contextAfter: string } {
+function contextAround(text: string, start: number, end: number): QuoteContext {
   const before = text.slice(Math.max(0, start - CONTEXT_CHARS), start);
   const after = text.slice(end, Math.min(text.length, end + CONTEXT_CHARS));
 
@@ -144,10 +170,10 @@ function previewAround(text: string, start: number, end: number): string {
 }
 
 /** Validates a single review item loaded from disk or IPC. */
-export function isValidReview(value: unknown): value is ReviewItem {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  // A non-array object from outside: read its fields as unknown and narrow each one.
-  const item = value as Record<string, unknown>;
+export function isValidReview(value: Incoming | ReviewItem): value is ReviewItem {
+  if (!isRecord(value)) return false;
+  // A non-array object from outside: narrow each field.
+  const item = value;
 
   if (!isReviewId(item.id)) return false;
 
@@ -157,11 +183,11 @@ export function isValidReview(value: unknown): value is ReviewItem {
 
   if (!STATUSES.has(item.status)) return false;
 
-  if (typeof item.body !== 'string') return false;
+  if (!isString(item.body)) return false;
 
-  if (item.author !== undefined && typeof item.author !== 'string') return false;
+  if (item.author !== undefined && !isString(item.author)) return false;
 
-  if (typeof item.createdAt !== 'number' || !Number.isFinite(item.createdAt)) return false;
+  if (!isNumber(item.createdAt) || !Number.isFinite(item.createdAt)) return false;
 
   if (item.kind === 'general') {
     if (item.scope !== 'document') return false;
@@ -175,13 +201,13 @@ export function isValidReview(value: unknown): value is ReviewItem {
 
   if (item.kind === 'comment' && item.body.trim() === '') return false;
 
-  if (item.kind === 'suggestion' && typeof item.suggestion !== 'string') return false;
+  if (item.kind === 'suggestion' && !isString(item.suggestion)) return false;
 
   const rawAnchor = item.anchor;
 
-  if (!rawAnchor || typeof rawAnchor !== 'object' || Array.isArray(rawAnchor)) return false;
+  if (!isRecord(rawAnchor)) return false;
   // Same as above: a non-array object whose fields are narrowed one by one.
-  const a = rawAnchor as Record<string, unknown>;
+  const a = rawAnchor;
 
   if (!isInteger(a.block) || a.block < 0) return false;
 
@@ -189,7 +215,7 @@ export function isValidReview(value: unknown): value is ReviewItem {
 
   if (!isInteger(a.end) || a.end < a.start) return false;
 
-  if (typeof a.quote !== 'string') return false;
+  if (!isString(a.quote)) return false;
 
   return true;
 }
@@ -205,7 +231,7 @@ export function tidyReview(item: ReviewItem): ReviewItem {
     createdAt: Math.trunc(item.createdAt),
   };
 
-  const author = typeof item.author === 'string' ? item.author.trim() : '';
+  const author = isString(item.author) ? item.author.trim() : '';
 
   if (author) clean.author = author;
 
@@ -220,11 +246,11 @@ export function tidyReview(item: ReviewItem): ReviewItem {
       contentHash: expectedHashOf(item.anchor),
     };
 
-    if (typeof item.anchor.contextBefore === 'string' && item.anchor.contextBefore) {
+    if (isString(item.anchor.contextBefore) && item.anchor.contextBefore) {
       anchor.contextBefore = item.anchor.contextBefore;
     }
 
-    if (typeof item.anchor.contextAfter === 'string' && item.anchor.contextAfter) {
+    if (isString(item.anchor.contextAfter) && item.anchor.contextAfter) {
       anchor.contextAfter = item.anchor.contextAfter;
     }
 
@@ -236,7 +262,7 @@ export function tidyReview(item: ReviewItem): ReviewItem {
 }
 
 /** Filters and normalizes a list of reviews, dropping malformed entries and duplicate IDs. */
-export function tidyReviews(list: unknown): ReviewItem[] {
+export function tidyReviews(list: Incoming | readonly ReviewItem[]): ReviewItem[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
   const out: ReviewItem[] = [];
@@ -254,10 +280,13 @@ export function tidyReviews(list: unknown): ReviewItem[] {
 export function cloneReviews(list: ReviewItem[] | null | undefined): ReviewItem[] {
   if (!Array.isArray(list) || list.length === 0) return [];
 
-  return list.map((item) => ({
-    ...item,
-    ...(item.anchor ? { anchor: { ...item.anchor } } : {}),
-  }));
+  return list.map((item) => {
+    const copy: ReviewItem = { ...item };
+
+    if (item.anchor) copy.anchor = { ...item.anchor };
+
+    return copy;
+  });
 }
 
 /**
@@ -269,7 +298,7 @@ export function resolveAnchor(
   { block = null, quote = null, occurrence = null }: ResolveAnchorOptions = {},
 ): ResolveAnchorResult {
   const hasBlock = block !== undefined && block !== null;
-  const hasQuote = typeof quote === 'string' && quote.length > 0;
+  const hasQuote = isString(quote) && quote.length > 0;
   const hasOccurrence = occurrence !== undefined && occurrence !== null;
 
   if (hasBlock && (!Number.isInteger(block) || block < 0 || block >= blocks.length)) {
@@ -427,7 +456,7 @@ function scoreContextMatch(
   hit: QuoteHit,
   anchor: ReviewAnchor,
   targetBlock: number,
-): { contextScore: number; blockDist: number; offsetDist: number } {
+): ContextMatch {
   const before = hit.text.slice(Math.max(0, hit.start - CONTEXT_CHARS), hit.start);
   const after = hit.text.slice(hit.end, Math.min(hit.text.length, hit.end + CONTEXT_CHARS));
   const wantBefore = anchor.contextBefore ?? '';
@@ -612,7 +641,8 @@ function remapSingleInline(
 }
 
 function remapSingleParagraph(
-  review: AnchoredReview,
+  anchor: ReviewAnchor,
+  isSuggestion: boolean,
   prevTexts: string[],
   nextTexts: string[],
   prefix: number,
@@ -620,9 +650,7 @@ function remapSingleParagraph(
   nextMidEnd: number,
   deltaBlocks: number,
 ): ReviewAnchor {
-  const anchor = review.anchor;
   const quote = anchor.quote;
-  const isSuggestion = review.kind === 'suggestion';
   const hash = expectedHashOf(anchor);
   const whole = (block: number): ReviewAnchor => ({ block, start: 0, end: nextTexts[block].length, quote: nextTexts[block], contentHash: hash });
 
@@ -737,8 +765,7 @@ export function remapReviews(
 
     const nextAnchor =
       review.scope === 'paragraph'
-        ? // `review.anchor` was checked just above; TS narrows the field, not the item.
-          remapSingleParagraph(review as AnchoredReview, prevTexts, nextTexts, prefix, prevMidEnd, nextMidEnd, deltaBlocks)
+        ? remapSingleParagraph(review.anchor, review.kind === 'suggestion', prevTexts, nextTexts, prefix, prevMidEnd, nextMidEnd, deltaBlocks)
         : remapSingleInline(review.anchor, prevTexts, nextTexts, prefix, prevMidEnd, nextMidEnd, deltaBlocks);
 
     if (nextAnchor === review.anchor) return review;
@@ -957,7 +984,7 @@ export function wordDiff(before: string | null | undefined, after: string | null
 export function partitionReviews(
   reviews: ReviewItem[] | null | undefined,
   { status = 'all' }: { status?: string } = {},
-): { general: ReviewItem[]; anchored: ReviewItem[] } {
+): ReviewPartition {
   const filtered = (reviews ?? []).filter((item) => (status === 'open' ? item.status === 'open' : true));
 
   const general = filtered

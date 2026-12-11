@@ -5,7 +5,7 @@
 
 export interface CommandOptions {
   /** Whether it can be done just now. */
-  enabled?: () => unknown;
+  enabled?: () => boolean;
   /**
    * When it cannot be done, its key is left to whatever else would have it
    * (a command that holds in one place only: Overflow's Ctrl+Return).
@@ -13,19 +13,25 @@ export interface CommandOptions {
   yields?: boolean;
 }
 
+/**
+ * What a command does when asked. Keys, menus and the palette ask by name alone, so it takes
+ * nothing; whatever it returns (a promise, a flag) is not used.
+ */
+export type CommandRun = () => void;
+
 interface Command {
-  run: (...args: unknown[]) => unknown;
-  enabled: () => unknown;
+  run: CommandRun;
+  enabled: () => boolean;
   yields: boolean;
 }
 
 /** The command table every feature registers into. */
 export interface Commands {
-  register<Args extends unknown[]>(name: string, run: (...args: Args) => unknown, options?: CommandOptions): void;
+  register(name: string, run: CommandRun, options?: CommandOptions): void;
   has(name: string): boolean;
   can(name: string): boolean;
   yields(name: string): boolean;
-  run(name: string, ...args: unknown[]): boolean;
+  run(name: string): boolean;
   names(): string[];
 }
 
@@ -36,10 +42,8 @@ export const commands: Commands = {
    * @param name    e.g. 'alternatives', 'ghost', 'save'; a new one may say where it belongs, 'view.fontLarger'
    * @param run     does it, with whatever it was asked with
    */
-  register<Args extends unknown[]>(name: string, run: (...args: Args) => unknown, { enabled = () => true, yields = false }: CommandOptions = {}): void {
-    // A command is asked with whatever its caller passes (keys pass nothing, the menu bar its
-    // own arguments): the table stores it under the widest signature, as the JS did.
-    table.set(name, { run: run as (...args: unknown[]) => unknown, enabled, yields });
+  register(name: string, run: CommandRun, { enabled = () => true, yields = false }: CommandOptions = {}): void {
+    table.set(name, { run, enabled, yields });
   },
 
   /** Whether anything has registered the command. */
@@ -51,7 +55,7 @@ export const commands: Commands = {
   can(name: string): boolean {
     const command = table.get(name);
 
-    return Boolean(command) && Boolean(command?.enabled());
+    return Boolean(command?.enabled());
   },
 
   /** Whether the command, when it cannot run, leaves its key alone. */
@@ -60,11 +64,11 @@ export const commands: Commands = {
   },
 
   /** Whether the command ran. */
-  run(name: string, ...args: unknown[]): boolean {
+  run(name: string): boolean {
     const command = table.get(name);
 
     if (!command || !commands.can(name)) return false;
-    command.run(...args);
+    command.run();
 
     return true;
   },

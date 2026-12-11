@@ -18,6 +18,12 @@
 
 import type { ActiveOverlay, OverlayEffect, OverlayEvent, OverlayState } from '../types/machines.ts';
 
+/** What one overlay event leads to: the next state and the effects to run. */
+export interface OverlayStep {
+  state: OverlayState;
+  effects: OverlayEffect[];
+}
+
 export const NONE: OverlayState = Object.freeze({ kind: 'none' } as const);
 export const KINDS: readonly ActiveOverlay['kind'][] = Object.freeze(['palette', 'card', 'source', 'labMenu'] as const);
 
@@ -28,7 +34,7 @@ const same = (a: OverlayState, b: ActiveOverlay): boolean =>
 export function transitionOverlay(
   state: OverlayState | null | undefined,
   event: OverlayEvent | null | undefined,
-): { state: OverlayState; effects: OverlayEffect[] } {
+): OverlayStep {
   const current = state ?? NONE;
 
   // A missing or unknown event leaves the overlay as it is (the default branch).

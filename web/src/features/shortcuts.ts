@@ -60,7 +60,7 @@ export interface ShortcutsOptions {
 export interface Keys {
   readonly keymap: Keymap;
   /** Runs a command as a key or the menu bar asks for it. */
-  perform(command: string, ...args: unknown[]): void;
+  perform(command: string): void;
   /** Starts taking keys. */
   listen(): void;
   /** Takes the person's keys (the text of keybindings.json, or null); what could not be used. */
@@ -310,9 +310,9 @@ export function initShortcuts({ editor, ui, commands, native, keymap = createKey
   });
 
   /** Runs a command as its key would. The menu bar comes this way too. */
-  function perform(command: string, ...args: unknown[]): void {
+  function perform(command: string): void {
     // The command first: it may need to know that the tools were off when it was asked for.
-    commands.run(command, ...args);
+    commands.run(command);
 
     if (FEATURES.has(command)) ui.set({ read: false });
   }

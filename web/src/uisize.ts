@@ -1,6 +1,9 @@
 // The size of the app's UI chrome (cards, menus, sidebars, tooltips, word count, Vim badge).
 // Separate from the editor's Text size (web/src/textsize.ts), which scales prose alone.
 
+import { isString } from './types/json.ts';
+import type { Incoming } from './types/json.ts';
+
 export type UISizeId = 'small' | 'usual' | 'large';
 
 export interface UISize {
@@ -20,8 +23,8 @@ export const SIZES: readonly UISize[] = [
 const BY_ID = new Map<string, UISize>(SIZES.map((entry) => [entry.id, entry]));
 
 /** A UI size id the app knows, from what was kept. Anything else is the default. */
-export function uiSizeFrom(value: unknown): UISizeId {
-  if (typeof value !== 'string') return USUAL;
+export function uiSizeFrom(value: Incoming): UISizeId {
+  if (!isString(value)) return USUAL;
 
   if (value === 'default') return USUAL;
 
@@ -29,13 +32,13 @@ export function uiSizeFrom(value: unknown): UISizeId {
 }
 
 /** The root `--ui-scale` factor for `value`, or null when the stylesheet default (1) stands. */
-export function cssScaleOf(value: unknown): string | null {
+export function cssScaleOf(value: Incoming): string | null {
   const id = uiSizeFrom(value);
 
   return id === USUAL ? null : String(scaleOf(id));
 }
 
 /** Numeric scale factor for `value`. */
-export function scaleOf(value: unknown): number {
+export function scaleOf(value: Incoming): number {
   return BY_ID.get(uiSizeFrom(value))?.scale ?? 1;
 }

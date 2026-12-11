@@ -10,12 +10,17 @@ import type {
   InterfaceSettings,
   PageToShellMethod,
   ShellEventName,
+  ShellReply,
   ShellRequestName,
 } from './types/bridge.ts';
+import { isJsonObject, parseJson, type JsonObject, type JsonValue } from './types/json.ts';
 
 type Params<M extends PageToShellMethod> = BridgePageToShell[M]['params'];
 
 type Reply<M extends PageToShellMethod> = BridgePageToShell[M]['reply'];
+
+/** A method's params: optional when it declares them optional. */
+type CallArgs<M extends PageToShellMethod> = undefined extends Params<M> ? [params?: Params<M>] : [params: Params<M>];
 
 type Listener<E extends ShellEventName> = (payload: BridgeShellEvents[E]) => void;
 
@@ -24,24 +29,41 @@ type Answer<Q extends ShellRequestName> = (
 ) => BridgeShellRequests[Q]['reply'] | Promise<BridgeShellRequests[Q]['reply']>;
 
 /** How the browser shim answers one method: what the shell would, from the same params. */
-type ShimAnswer<M extends PageToShellMethod> = (params: NonNullable<Params<M>>) => Reply<M> | Promise<Reply<M>>;
+type ShimAnswer<M extends PageToShellMethod> = (params: Params<M>) => Reply<M> | Promise<Reply<M>>;
 
 type Shim = { [M in PageToShellMethod]?: ShimAnswer<M> };
 
+/** Each event's listeners, under its own name, so each set holds listeners of its own payload. */
+type ListenerTable = { [E in ShellEventName]: Set<Listener<E>> };
+
+/** An answer as the shell's door calls it: with the JSON the shell sent. */
+type DoorAnswer = (params: JsonObject) => ShellReply | Promise<ShellReply>;
+
 const handler = globalThis.webkit?.messageHandlers?.writeon;
 
-// Keyed by name, so one map holds listeners of every event. Each set only ever holds
-// listeners for its own key; `on` and `emit` are where that is kept.
-const listeners = new Map<ShellEventName, Set<(payload: unknown) => void>>();
-const answers = new Map<ShellRequestName, (params: unknown) => unknown>();
+const listeners: ListenerTable = {
+  'ai.delta': new Set(),
+  'ai.done': new Set(),
+  'ai.error': new Set(),
+  'doc.autosaved': new Set(),
+  'draft.opened': new Set(),
+  'file.opened': new Set(),
+  'keys.changed': new Set(),
+  'menu.command': new Set(),
+  'settings.changed': new Set(),
+};
+
+const answers = new Map<string, DoorAnswer>();
 
 const SETTINGS = 'write_on.settings';
 
 const stored = (): InterfaceSettings => {
   try {
     const raw = localStorage.getItem(SETTINGS);
+    const kept = raw ? parseJson(raw) : null;
 
-    return raw ? JSON.parse(raw) : {};
+    // SAFETY: only `settings.set` below writes this key, always with a JSON of InterfaceSettings.
+    return isJsonObject(kept) ? (kept as InterfaceSettings) : {};
   } catch {
     return {};
   }
@@ -95,43 +117,43 @@ export const native = {
   inApp: Boolean(handler),
 
   /** Ask the shell to do something. Rejects with an Error carrying the shell's message. */
-  async call<M extends PageToShellMethod>(method: M, params: Params<M> = {} as NonNullable<Params<M>>): Promise<Reply<M>> {
+  async call<M extends PageToShellMethod>(method: M, ...args: CallArgs<M>): Promise<Reply<M>> {
+    const [params] = args;
+
     if (handler) {
       try {
-        // The shell answers with the reply its handler for `method` declares (bridge.ts).
-        return (await handler.postMessage({ method, params: params as Record<string, unknown> })) as Reply<M>;
+        const reply = await handler.postMessage({ method, params: params ?? {} });
+
+        // SAFETY: the shell answers `method` with the reply its handler declares (bridge.ts,
+        // kept in step with the Swift handlers by scripts/lint.mjs).
+        return reply as Reply<M>;
       } catch (reason) {
         throw reason instanceof Error ? reason : new Error(String(reason));
       }
     }
 
-    const answer = shim[method] as ShimAnswer<M> | undefined;
+    const answer: ShimAnswer<M> | undefined = shim[method];
 
     if (!answer) throw new Error(`unknown bridge method: ${method}`);
 
-    return answer(params as NonNullable<Params<M>>);
+    // SAFETY: a method whose params are optional is answered as if sent `{}`, as the shell is.
+    return answer(params ?? ({} as Params<M>));
   },
 
   /** Listen for an event pushed by the shell. Returns a function that stops listening. */
   on<E extends ShellEventName>(event: E, listener: Listener<E>): () => void {
-    let set = listeners.get(event);
+    const set: Set<Listener<E>> = listeners[event];
 
-    if (!set) listeners.set(event, (set = new Set()));
-    // Stored under its own event's name, so it is only ever handed that event's payload.
-    const stored = listener as (payload: unknown) => void;
-    set.add(stored);
+    set.add(listener);
 
-    return () => listeners.get(event)?.delete(stored);
+    return () => set.delete(listener);
   },
 
   /** Says how to answer a question the shell may ask (`Bridge.ask` there). */
   answer<Q extends ShellRequestName>(question: Q, reply: Answer<Q>): void {
-    answers.set(question, reply as (params: unknown) => unknown);
-  },
-
-  /** Lets the browser shim answer more methods (used by features as they arrive). */
-  provide<M extends PageToShellMethod>(method: M, answer: ShimAnswer<M>): void {
-    (shim as Record<M, ShimAnswer<M>>)[method] = answer;
+    // The shell's params are JSON; each question's params type names the fields it reads,
+    // every one of them `Incoming`, so the JSON object is read through it.
+    answers.set(question, (params) => reply(params));
   },
 };
 
@@ -145,21 +167,36 @@ let settingsGeneration = -Infinity;
 /** The generation of the newest `settings.changed` the page has taken. */
 export const lastSettingsGeneration = (): number => settingsGeneration;
 
-// The shell's way in. Names and payloads come from Swift, so they are taken as unknown here.
+/** Hands an event's payload to its listeners. */
+function deliver<E extends ShellEventName>(event: E, payload: BridgeShellEvents[E]): void {
+  const set: Set<Listener<E>> = listeners[event];
+
+  for (const listener of set) listener(payload);
+}
+
+/** Whether a name the shell sent is one of the page's events. */
+const isEventName = (event: string): event is ShellEventName => Object.hasOwn(listeners, event);
+
+// The shell's way in. Names and payloads come from Swift as JSON.
 globalThis.__writeon = {
-  emit(event: string, payload: unknown) {
-    if (event === 'settings.changed' && payload && typeof payload === 'object') {
-      const { accept, current } = acceptSettingsGeneration(settingsGeneration, (payload as { _generation?: unknown })._generation);
+  emit(event: string, payload: JsonValue) {
+    if (!isEventName(event)) return;
+    let delivered = payload;
+
+    if (event === 'settings.changed' && isJsonObject(payload)) {
+      const { accept, current } = acceptSettingsGeneration(settingsGeneration, payload._generation);
 
       if (!accept) return;
       settingsGeneration = current;
-      payload = withoutGeneration(payload);
+      delivered = withoutGeneration(payload);
     }
 
-    for (const listener of listeners.get(event as ShellEventName) ?? []) listener(payload);
+    // SAFETY: the shell emits each event with the payload bridge.ts declares for it
+    // (BridgeShellEvents, kept in step with the Swift emitters by scripts/lint.mjs).
+    deliver(event, delivered as BridgeShellEvents[typeof event]);
   },
-  async answer(question: string, params?: Record<string, unknown>) {
-    const reply = answers.get(question as ShellRequestName);
+  async answer(question: string, params?: JsonObject) {
+    const reply = answers.get(question);
 
     if (!reply) throw new Error(`the page has no answer for: ${question}`);
 

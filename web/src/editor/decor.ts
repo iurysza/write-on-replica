@@ -123,11 +123,11 @@ const WORD = { line: 3.8, dots: 7.9, lead: 6, trail: 7 };
 const SENTENCE = { line: 9.8, dots: 9.05, gap: 2.2, lead: 18, trail: 2 };
 const PARAGRAPH = { left: 19.1, above: 18.2, below: 3.85, dots: 5.65, dotsDown: 0.6, lead: 7, trail: 7 };
 
-type WordShape = typeof WORD;
+type WordMarkSize = typeof WORD;
 
-type SentenceShape = typeof SENTENCE;
+type SentenceMarkSize = typeof SENTENCE;
 
-type ParagraphShape = typeof PARAGRAPH;
+type ParagraphMarkSize = typeof PARAGRAPH;
 
 // The tint under a hovered group: how far it reaches past the text at each end, above and
 // below the baseline, and the lengths over which its ends fade.
@@ -136,9 +136,15 @@ const TINT = {
   sentence: { before: 0, after: -1, above: 20.55, below: 13, lead: 13, trail: 12 },
 };
 
-type TintShape = typeof TINT.word;
+type TintSize = typeof TINT.word;
 
-type Tint = { word: TintShape; sentence: TintShape };
+/** How many rows the panel lists for group `vid` (null when the panel has let go). */
+interface ListedRows {
+  vid: string | null;
+  rows: number;
+}
+
+type Tint = { word: TintSize; sentence: TintSize };
 
 function el<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, name);
@@ -222,17 +228,17 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   // (features/textsize.js) the distances from the text grow or shrink with it; the dots
   // stay the size they are.
   let scale = 1;
-  let word: WordShape = WORD;
-  let sentence: SentenceShape = SENTENCE;
-  let paragraph: ParagraphShape = PARAGRAPH;
+  let word: WordMarkSize = WORD;
+  let sentence: SentenceMarkSize = SENTENCE;
+  let paragraph: ParagraphMarkSize = PARAGRAPH;
   let tint: Tint = TINT;
 
-  // Every value of a shape is a length: each is multiplied by the scale, and the keys stay.
-  const scaled = <T extends Record<string, number>>(shape: T): T => {
-    const out = { ...shape };
+  // Every value of a size is a length: each is multiplied by the scale, and the keys stay.
+  const scaled = <T extends Record<string, number>>(lengths: T): T => {
+    const out = { ...lengths };
 
-    for (const name in shape) {
-      const value: number = shape[name];
+    for (const name in lengths) {
+      const value: number = lengths[name];
       Object.assign(out, { [name]: value * scale });
     }
 
@@ -295,7 +301,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
   // The group the panel is working on has a dot for every row of the panel's list, which
   // can be longer than the group: the empty row, the row that is asking, suggestions
   // arriving. In the clips the dots under the word keep step with that list.
-  let listed: { vid: string | null; rows: number } = { vid: null, rows: 0 };
+  let listed: ListedRows = { vid: null, rows: 0 };
   const dotsFor = (vid: string, model: VariantGroup): number => (vid === listed.vid ? Math.max(model.variants.length, listed.rows) : model.variants.length);
 
   /** The page has two fonts for text, a heading's and a paragraph's. */
@@ -434,7 +440,7 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
     }
 
     // One piece per line; only the outer ends of the whole run fade.
-    const shape = tint[scope];
+    const reach = tint[scope];
 
     return lines.map((line, index): TintBox => {
       const first = index === 0;
@@ -443,12 +449,12 @@ export function createDecor({ svg, underlay, editor }: { svg: SVGSVGElement; und
 
       return {
         name: scope,
-        left: line.left - (first ? shape.before : 0),
-        right: line.right + (last ? shape.after : 0),
-        top: baseline - shape.above,
-        bottom: baseline + shape.below,
-        lead: first ? shape.lead : 0,
-        trail: last ? shape.trail : 0,
+        left: line.left - (first ? reach.before : 0),
+        right: line.right + (last ? reach.after : 0),
+        top: baseline - reach.above,
+        bottom: baseline + reach.below,
+        lead: first ? reach.lead : 0,
+        trail: last ? reach.trail : 0,
       };
     });
   }

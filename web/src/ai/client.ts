@@ -24,7 +24,7 @@ export interface AINative {
 interface LiveRequest {
   onText: (text: string) => void;
   resolve: () => void;
-  reject: (reason: unknown) => void;
+  reject: (error: Error) => void;
 }
 
 /** A request under way. */
@@ -88,7 +88,7 @@ export function createAIClient(native: AINative): AIClient {
 
     /** Calls off every request under way, as if each had been canceled (a closing window). */
     cancelAll() {
-      for (const id of [...live.keys()]) cancel(id);
+      for (const id of live.keys()) cancel(id);
     },
   };
 }

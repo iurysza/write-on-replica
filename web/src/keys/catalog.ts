@@ -14,7 +14,23 @@ export interface BuildCatalogOptions {
   yields?: (command: string) => boolean;
 }
 
-const GLOBAL_GROUPS: Record<string, string> = {
+/** Settings groups, by command. */
+interface CommandGroups {
+  readonly [command: string]: string;
+}
+
+/** How Settings names a Vim command, and the group it is listed under. */
+interface VimMeta {
+  label: string;
+  group: string;
+}
+
+/** Vim command names and groups, by command. */
+interface VimMetas {
+  readonly [command: string]: VimMeta;
+}
+
+const GLOBAL_GROUPS: CommandGroups = {
   bold: 'Writing',
   italic: 'Writing',
   ghost: 'Writing',
@@ -55,7 +71,7 @@ const GLOBAL_GROUPS: Record<string, string> = {
 
 const GLOBAL_GROUP_ORDER = ['Writing', 'Alternatives', 'Review', 'Overflow & Lab', 'View', 'File', 'Window & App', 'Other'];
 
-const VIM_META: Record<string, { label: string; group: string }> = {
+const VIM_META: VimMetas = {
   'vim.toggle': { label: 'Toggle Vim Mode', group: 'Window & App' },
   'vim.normal': { label: 'Return to normal mode', group: 'Mode' },
   'vim.left': { label: 'Move left', group: 'Motions' },
@@ -145,7 +161,7 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
   for (const command of keymap.defaultCommands(GLOBAL)) {
     if (globalSeen.has(command)) continue;
     globalSeen.add(command);
-    const meta: { label: string; group: string } | undefined = VIM_META[command];
+    const meta: VimMeta | undefined = VIM_META[command];
     globalRaw.push({
       mode: GLOBAL,
       group: inferGlobalGroup({ command, group: meta?.group }),
@@ -178,7 +194,7 @@ export function buildCatalog({ defaults, keymap, yields = () => false }: BuildCa
 
     const perMode = names.map((command): CatalogItem => {
       const def = byCommand.get(command);
-      const meta: { label: string; group: string } | undefined = VIM_META[command];
+      const meta: VimMeta | undefined = VIM_META[command];
       const group = meta?.group || (command.startsWith('alternatives.') ? 'Alternatives' : 'Other');
 
       if (!seenGroups.includes(group)) seenGroups.push(group);

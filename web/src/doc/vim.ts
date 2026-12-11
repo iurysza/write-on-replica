@@ -96,6 +96,35 @@ export interface VimEdit {
   register: VimRegister | null;
 }
 
+/** Where a motion lands, and the column later vertical moves aim for. */
+export interface MotionTarget {
+  pos: Pos;
+  goalCol: number;
+}
+
+/** Where a vertical move through wrapped lines lands, and the x it aims for. */
+export interface VisualMotionTarget {
+  pos: Pos;
+  goalX: number;
+}
+
+/** The two ends of a range, for showing it as a selection. */
+export interface PosSpan {
+  start: Pos;
+  end: Pos;
+}
+
+/** Blocks after an edit that adds lines, and where the caret goes. */
+export interface PlacedBlocks {
+  blocks: Block[];
+  caret: Pos;
+}
+
+/** A paste's blocks and caret, and the variant groups when a linewise paste carried some. */
+export interface PutResult extends PlacedBlocks {
+  groups?: Groups;
+}
+
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
 
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -347,7 +376,7 @@ export function applyMotion(
   motion: VimMotion,
   count: number | null = null,
   goalCol: number | null = null,
-): { pos: Pos; goalCol: number } {
+): MotionTarget {
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count ?? 1);
   const lastBlock = Math.max(0, blocks.length - 1);
@@ -499,7 +528,7 @@ export function applyVisualVerticalMotion(
   count: number | null = null,
   goalX: number | null = null,
   measure: (blockIndex: number) => VisualLine[] = () => [{ items: [] }],
-): { pos: Pos; goalX: number } {
+): VisualMotionTarget {
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count ?? 1);
   const step = motion === 'up' ? -1 : 1;
@@ -779,7 +808,7 @@ export function visualRange(blocks: Block[], anchor: Pos, cursor: Pos, linewise 
 }
 
 /** The `{ start, end }` positions a resolved range spans, for showing it as a selection. */
-export function rangeSpan(blocks: Block[], range: VimRange): { start: Pos; end: Pos } {
+export function rangeSpan(blocks: Block[], range: VimRange): PosSpan {
   if (range.kind === 'line') return { start: { block: range.from, offset: 0 }, end: { block: range.to, offset: lengthOf(blocks[range.to]) } };
 
   return { start: range.start, end: range.end };
@@ -788,12 +817,11 @@ export function rangeSpan(blocks: Block[], range: VimRange): { start: Pos; end: 
 // --- edits & register ----------------------------------------------------------------------
 
 function cloneGroup(group: VariantGroup): VariantGroup {
-  return {
-    scope: group.scope,
-    variants: [...group.variants],
-    active: group.active,
-    ...(group.ai ? { ai: [...group.ai] } : {}),
-  };
+  const copy: VariantGroup = { scope: group.scope, variants: [...group.variants], active: group.active };
+
+  if (group.ai) copy.ai = [...group.ai];
+
+  return copy;
 }
 
 function cloneBlock(block: Block): Block {
@@ -941,7 +969,7 @@ export function putRegister(
   pos: Pos,
   register: VimRegister | null | undefined,
   { before = false, count = 1, groups = null }: { before?: boolean; count?: number; groups?: Groups | null } = {},
-): { blocks: Block[]; caret: Pos; groups?: Groups } | null {
+): PutResult | null {
   if (!register) return null;
   const from = clampNormal(blocks, pos);
   const n = Math.max(1, count);
@@ -964,11 +992,11 @@ export function putRegister(
     const at = before ? from.block : from.block + 1;
     const next = [...blocks.slice(0, at), ...added, ...blocks.slice(at)];
 
-    return {
-      blocks: next,
-      caret: { block: at, offset: firstNonBlank(textOf(next[at])) },
-      ...(nextGroups ? { groups: nextGroups } : {}),
-    };
+    const put: PutResult = { blocks: next, caret: { block: at, offset: firstNonBlank(textOf(next[at])) } };
+
+    if (nextGroups) put.groups = nextGroups;
+
+    return put;
   }
 
   const fromText = textOf(blocks[from.block]);
@@ -989,7 +1017,7 @@ export function putRegister(
 }
 
 /** `o`: opens a new blank line below `pos.block`, leaving `blocks[pos.block]` intact. */
-export function openLineBelow(blocks: Block[], pos: Pos): { blocks: Block[]; caret: Pos } {
+export function openLineBelow(blocks: Block[], pos: Pos): PlacedBlocks {
   const from = clampNormal(blocks, pos);
 
   return {
@@ -999,7 +1027,7 @@ export function openLineBelow(blocks: Block[], pos: Pos): { blocks: Block[]; car
 }
 
 /** `O`: opens a new blank line above `pos.block`, leaving `blocks[pos.block]` intact. */
-export function openLineAbove(blocks: Block[], pos: Pos): { blocks: Block[]; caret: Pos } {
+export function openLineAbove(blocks: Block[], pos: Pos): PlacedBlocks {
   const from = clampNormal(blocks, pos);
 
   return {

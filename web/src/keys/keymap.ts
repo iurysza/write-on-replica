@@ -10,6 +10,8 @@
 
 import { parseKeys } from './chord.ts';
 import type { Chord } from '../types/keys.ts';
+import { isJsonObject } from '../types/json.ts';
+import type { Incoming, JsonValue } from '../types/json.ts';
 
 /** One mode's keys, built from the defaults and the person's own. */
 interface ModeTable {
@@ -30,7 +32,23 @@ export type Bindings = Record<string, Chord | readonly Chord[]>;
 export const GLOBAL = 'global';
 
 /** Standard macOS app/window shortcuts owned by their own command only. */
-export const RESERVED_OWNER: Record<string, { command: string; label: string }> = {
+/** The command a reserved chord belongs to, and its name as the menu shows it. */
+export interface ReservedOwner {
+  command: string;
+  label: string;
+}
+
+/** Reserved owners by chord. */
+export interface ReservedOwners {
+  readonly [chord: string]: ReservedOwner;
+}
+
+/** Menu names by command. */
+export interface CommandLabels {
+  readonly [command: string]: string;
+}
+
+export const RESERVED_OWNER: ReservedOwners = {
   'Cmd+Q': { command: 'quit', label: 'Quit' },
   'Cmd+W': { command: 'close', label: 'Close' },
   'Cmd+,': { command: 'settings', label: 'Settings' },
@@ -38,14 +56,12 @@ export const RESERVED_OWNER: Record<string, { command: string; label: string }> 
 };
 
 /** Core global commands that cannot be left with no key by a hand edit. */
-export const MUST_KEEP_KEY: Record<string, string> = {
+export const MUST_KEEP_KEY: CommandLabels = {
   quit: 'Quit',
   close: 'Close',
   settings: 'Settings',
   minimize: 'Minimize',
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function createKeymap() {
   const defaults = new Map<string, Map<string, Chord[]>>(); // mode -> Map(command -> [keys])
@@ -117,7 +133,7 @@ export function createKeymap() {
      * left out and said in the list that comes back; the rest holds. `config` is the parsed
      * file, so anything; `known` says whether a name is a command, for one that has no default keys.
      */
-    configure(config: unknown, known: (command: string) => boolean = () => false): string[] {
+    configure(config: Incoming, known: (command: string) => boolean = () => false): string[] {
       const problems: string[] = [];
       const guardProblems: string[] = [];
       own = new Map();
@@ -125,8 +141,8 @@ export function createKeymap() {
       rowProblems = new Map();
       const named = (mode: string, command: string): boolean => [...defaults.values()].some((table) => table.has(command)) || known(command) || (defaults.get(mode)?.has(command) ?? false);
 
-      const take = (mode: string, bindings: unknown, where: string): void => {
-        if (!isObject(bindings)) return void problems.push(`${where} has to be a list of commands and their keys, in { }.`);
+      const take = (mode: string, bindings: Incoming, where: string): void => {
+        if (!isJsonObject(bindings)) return void problems.push(`${where} has to be a list of commands and their keys, in { }.`);
         const table = new Map<string, Chord[]>();
         const taken = new Map<Chord, string>();
         const inModeFile = new Set<string>();
@@ -139,7 +155,7 @@ export function createKeymap() {
           }
 
           inModeFile.add(command);
-          const written: unknown[] = value === null ? [] : [value].flat();
+          const written: JsonValue[] = value === null ? [] : [value].flat();
           const parsed: Chord[] = [];
           const syntaxErrors: string[] = [];
 
@@ -202,14 +218,14 @@ export function createKeymap() {
         if (modeRowProblems.size) rowProblems.set(mode, modeRowProblems);
       };
 
-      if (!isObject(config)) problems.push('The file has to be one { } with "keys" in it.');
+      if (!isJsonObject(config)) problems.push('The file has to be one { } with "keys" in it.');
       else {
         for (const name of Object.keys(config)) if (name !== 'keys' && name !== 'modes') problems.push(`"${name}" is not something the file can say: it has "keys" and "modes".`);
 
         if ('keys' in config) take(GLOBAL, config.keys, '"keys"');
 
         if ('modes' in config) {
-          if (!isObject(config.modes)) problems.push('"modes" has to be a list of modes, in { }.');
+          if (!isJsonObject(config.modes)) problems.push('"modes" has to be a list of modes, in { }.');
           else for (const [mode, bindings] of Object.entries(config.modes)) take(mode, bindings, `"modes", "${mode}"`);
         }
       }
@@ -234,8 +250,11 @@ export function createKeymap() {
       prefix = { kind: 'idle' };
 
       for (const keys of tries) {
-        // has() just said so: the table holds a command for these keys.
-        for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return { command: byKeys.get(keys) as string };
+        for (const { byKeys } of places(mode)) {
+          const command = byKeys.get(keys);
+
+          if (command !== undefined) return { command };
+        }
 
         if (places(mode).some(({ starts }) => starts.has(keys))) {
           prefix = { kind: 'prefix', chord: keys, mode };
@@ -259,8 +278,11 @@ export function createKeymap() {
 
     /** The command bound to the exact `keys` sequence in `mode` (or global), or null. */
     commandFor(mode: string, keys: Chord): string | null {
-      // has() just said so: the table holds a command for these keys.
-      for (const { byKeys } of places(mode)) if (byKeys.has(keys)) return byKeys.get(keys) as string;
+      for (const { byKeys } of places(mode)) {
+        const command = byKeys.get(keys);
+
+        if (command !== undefined) return command;
+      }
 
       return null;
     },

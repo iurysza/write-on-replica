@@ -6,6 +6,9 @@
 // its text and marks to be readable. Nothing here touches the page: tests/unit/theme.test.js
 // runs it over every file in web/themes.
 
+import { isJsonArray, isJsonObject, isNumber, isString } from './types/json.ts';
+import type { Incoming, JsonValue } from './types/json.ts';
+
 /** The theme the app comes in, and the one it is in unless another is chosen. Its colors are those of styles/base.css. */
 export const USUAL = 'write-on';
 
@@ -72,8 +75,8 @@ const isColorName = (key: string): key is ColorName => NAME_SET.has(key);
 export const STRENGTH = { selection: 0.28, wordLine: 0.5, sentenceLine: 0.45, hover: 0.1, labWash: 0.22, blockCaret: 0.32, ghost: 0.11, trim: 0.22, row: 0.09 };
 
 /** `#rrggbb` (or `#rgb`) as three numbers, or null. */
-export function rgbOf(hex: unknown): RGB | null {
-  if (typeof hex !== 'string') return null;
+export function rgbOf(hex: Incoming): RGB | null {
+  if (!isString(hex)) return null;
   const text = hex.trim().toLowerCase();
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(text);
 
@@ -123,10 +126,10 @@ export function contrast(one: RGB, other: RGB): number {
  * A theme, from what a file holds: `{ id, name, kind, source, license, colors }` with every
  * color there is as three numbers, or null if the file is not a theme (and `why` is told).
  */
-export function themeFrom(raw: unknown, id = '', why: (reason: string) => void = () => {}): Theme | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return why('it is not a set of names and values'), null;
-  const held = new Map<string, unknown>(Object.entries(raw));
-  const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+export function themeFrom(raw: Incoming, id = '', why: (reason: string) => void = () => {}): Theme | null {
+  if (!isJsonObject(raw)) return why('it is not a set of names and values'), null;
+  const held = new Map<string, JsonValue>(Object.entries(raw));
+  const text = (value: Incoming): string | null => (isString(value) && value.trim() ? value.trim() : null);
   const name = text(held.get('name'));
 
   if (!name) return why('it has no name'), null;
@@ -134,7 +137,7 @@ export function themeFrom(raw: unknown, id = '', why: (reason: string) => void =
 
   if (kind !== 'light' && kind !== 'dark') return why('its kind is neither "light" nor "dark"'), null;
   const rawColors = held.get('colors');
-  const given: Array<[string, unknown]> = rawColors && typeof rawColors === 'object' ? Object.entries(rawColors) : [];
+  const given: Array<[string, JsonValue]> = isJsonObject(rawColors) || isJsonArray(rawColors) ? Object.entries(rawColors) : [];
   const colors: Partial<Record<ColorName, RGB>> = {};
 
   for (const [key, value] of given) {
@@ -308,10 +311,10 @@ export const MODES = ['light', 'dark', 'system'] as const;
 
 export type ThemeMode = (typeof MODES)[number];
 
-export const modeFrom = (kept: unknown): ThemeMode => MODES.find((mode) => mode === kept) ?? 'dark';
+export const modeFrom = (kept: Incoming): ThemeMode => MODES.find((mode) => mode === kept) ?? 'dark';
 
 /** The name of a theme's file, from what was kept: lower-case letters, digits and hyphens. */
-export const idFrom = (kept: unknown, usual: string): string => (typeof kept === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(kept) ? kept : usual);
+export const idFrom = (kept: Incoming, usual: string): string => (isString(kept) && /^[a-z0-9][a-z0-9-]{0,63}$/.test(kept) ? kept : usual);
 
 /** How strong the translucency is, 0 to 100, from what was kept. */
-export const strengthFrom = (kept: unknown): number => (typeof kept === 'number' && Number.isFinite(kept) ? Math.round(Math.min(100, Math.max(0, kept))) : 50);
+export const strengthFrom = (kept: Incoming): number => (isNumber(kept) && Number.isFinite(kept) ? Math.round(Math.min(100, Math.max(0, kept))) : 50);

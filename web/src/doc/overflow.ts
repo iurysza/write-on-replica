@@ -1,7 +1,7 @@
 // Moving text between the page and the overflow (design spec 6.8). The overflow is plain
 // text: its paragraphs are lines, kept apart by blank lines. Nothing here touches the DOM.
 
-import { textOf, lengthOf, deleteRange, insertText, extractText } from './blocks.ts';
+import { lengthOf, deleteRange, insertText, extractText } from './blocks.ts';
 import type { Block, Pos, Range } from '../types/doc.ts';
 
 /** Blocks after an edit, with where the caret lands. */

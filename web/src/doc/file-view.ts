@@ -25,6 +25,12 @@ export function recoveredNote(start: Partial<Extract<DocStartPayload, { kind: 'r
   return start?.unexpected === false ? RECOVERED_KEPT : RECOVERED_UNEXPECTED;
 }
 
+/** What one file-view event leads to: the next state and the effects to run. */
+export interface FileViewStep {
+  state: FileViewState;
+  effects: FileViewEffect[];
+}
+
 export function initialFileView(): FileViewState {
   return { kind: 'loading', dirty: false, settling: false, told: null };
 }
@@ -54,7 +60,7 @@ function tell(s: FileViewState, payload: FileViewPayload, force: boolean, effect
  *   { type: 'ui', payload }                           a view flag changed
  *   { type: 'seal' }                                  the shell asked for the closing flush
  */
-export function transitionFileView(state: FileViewState, event: FileViewEvent): { state: FileViewState; effects: FileViewEffect[] } {
+export function transitionFileView(state: FileViewState, event: FileViewEvent): FileViewStep {
   const effects: FileViewEffect[] = [];
   let s = state;
 

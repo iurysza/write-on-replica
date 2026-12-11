@@ -11,6 +11,7 @@
 //   - tests/ui/features.txt matches tests/ui/*.js with no leftover zz-*.js probes
 //   - Swift safety, FileStore ioQueue diskKnownText discipline, CLI read/review allowlist, trust boundaries, APFS case-insensitivity
 //   - repo hygiene (no stale com.thesimhons.writeon, no hardcoded /Users/ paths, valid doc links)
+//   - TypeScript check (scripts/typecheck.mjs) and anti-slop at zero findings (scripts/anti-slop.mjs)
 
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -530,6 +531,18 @@ function stripCommentsAndStrings(src) {
     const out = [err.stdout, err.stderr].filter(Boolean).join('\n').trim();
     const first = out.split('\n').slice(0, 6).join('\n');
     fail('typecheck', first || err.message);
+  }
+}
+
+// 12. Anti-slop: Oxlint with the vendored plugin over web/src, held to zero findings by the
+// shrink-only baseline in tools/oxlint/baseline.json (scripts/anti-slop.mjs).
+{
+  try {
+    await execFileAsync(process.execPath, [join(ROOT, 'scripts/anti-slop.mjs')]);
+  } catch (err) {
+    const out = [err.stdout, err.stderr].filter(Boolean).join('\n').trim();
+    const first = out.split('\n').slice(0, 12).join('\n');
+    fail('anti-slop', first || err.message);
   }
 }
 

@@ -23,6 +23,7 @@
 import { textOf, locateGroup } from './blocks.ts';
 import type { Block } from '../types/doc.ts';
 import type { AIAltsEffect, AIAltsEvent, AIAltsState } from '../types/machines.ts';
+import { isString } from '../types/json.ts';
 
 type Streaming = Extract<AIAltsState, { kind: 'streaming' }>;
 
@@ -134,12 +135,14 @@ export function transitionAIAlts(state: AIAltsState, event: AIAltsEvent): AIAlts
 
 /** Throws if `state` is not one the machine can be in. */
 export function checkAIAltsState(state: AIAltsState | null | undefined): void {
+  const kind = state?.kind;
+
   switch (state?.kind) {
     case 'idle':
     case 'sealed':
       return;
     case 'streaming':
-      if (typeof state.vid !== 'string' || !Array.isArray(state.waiting) || !Array.isArray(state.shown)) throw new Error('ai alts: streaming needs vid, waiting and shown');
+      if (!isString(state.vid) || !Array.isArray(state.waiting) || !Array.isArray(state.shown)) throw new Error('ai alts: streaming needs vid, waiting and shown');
 
       if (state.ended !== null && state.ended.kind !== 'ok' && state.ended.kind !== 'error') throw new Error('ai alts: bad ended');
 
@@ -149,8 +152,8 @@ export function checkAIAltsState(state: AIAltsState | null | undefined): void {
       throw new Error('ai alts: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.
-      const unknown: never = state;
-      throw new Error(`ai alts: unknown state ${(unknown as { kind?: unknown }).kind}`);
+      const _exhaustive: never = state;
+      throw new Error(`ai alts: unknown state ${kind}`);
     }
   }
 }

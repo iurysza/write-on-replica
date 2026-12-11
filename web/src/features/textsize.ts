@@ -9,13 +9,14 @@ import { USUAL, sizeFrom, larger, smaller, scaleOf, lineOf } from '../textsize.t
 import type { Commands } from '../commands.ts';
 import type { Decor } from '../editor/decor.ts';
 import type { Native } from '../native.ts';
+import type { Incoming } from '../types/json.ts';
 
 export interface TextSizeOptions {
   commands: Commands;
   native: Native;
   decor?: Pick<Decor, 'setScale'> | null;
   /** The size as it was left: any value, read as a size or the usual one. */
-  saved?: unknown;
+  saved?: Incoming;
 }
 
 /** The text size handle. */

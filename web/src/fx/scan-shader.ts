@@ -3,6 +3,8 @@
 // distort the real text with zero compositor-thread drift and <0.3ms/frame GPU cost.
 // Works in both opaque and translucent windows (sampling transparent RGBA glyphs + masking #editor).
 
+import type { Incoming } from '../types/json.ts';
+
 export const SCAN_SPEEDS = ['slow', 'usual', 'fast'] as const;
 
 export type ScanSpeed = (typeof SCAN_SPEEDS)[number];
@@ -14,7 +16,7 @@ export const SCAN_SPEED_CONFIG: Record<ScanSpeed, { pxPerSec: number; minMs: num
 };
 
 /** A scan speed preset the app knows, from a saved value (AppSettings.ScanSpeed agrees). */
-export function scanSpeedFrom(raw: unknown): ScanSpeed {
+export function scanSpeedFrom(raw: Incoming): ScanSpeed {
   return SCAN_SPEEDS.find((speed) => speed === raw) ?? 'usual';
 }
 
@@ -26,7 +28,7 @@ export const SCAN_STRENGTH_SCALE: Record<ScanStrength, number> = { subtle: 0.45,
 const SCAN_STRIP_HALF: Record<ScanStrength, number> = { subtle: 28, usual: 42, vivid: 56 };
 
 /** A scan glow preset the app knows, from a saved value (AppSettings.ScanStrength agrees). */
-export function scanStrengthFrom(raw: unknown): ScanStrength {
+export function scanStrengthFrom(raw: Incoming): ScanStrength {
   return SCAN_STRENGTHS.find((strength) => strength === raw) ?? 'usual';
 }
 
@@ -37,7 +39,7 @@ export type ScanStyle = (typeof SCAN_STYLES)[number];
 const SCAN_STYLE_INDEX: Record<ScanStyle, number> = { beam: 0, liquid: 1, prism: 2 };
 
 /** A scan shader style the app knows, from a saved value (AppSettings.ScanStyle agrees). */
-export function scanStyleFrom(raw: unknown): ScanStyle {
+export function scanStyleFrom(raw: Incoming): ScanStyle {
   if (raw === 'aurora') return 'liquid';
 
   return SCAN_STYLES.find((style) => style === raw) ?? 'beam';
@@ -75,11 +77,11 @@ export interface ScanSnapshot {
 export interface ScanShader {
   start(): void;
   stop(): void;
-  setStrength(level: unknown): void;
-  setStyle(style: unknown): void;
+  setStrength(level: ScanStrength): void;
+  setStyle(style: ScanStyle): void;
   setSnapshot(snapshot: ScanSnapshot | null | undefined, options?: { immediate?: boolean }): void;
   clearSnapshot(): void;
-  setCapturing(on: unknown): void;
+  setCapturing(on: boolean): void;
 }
 
 type RGB = [number, number, number];
@@ -90,11 +92,17 @@ type UniformName =
 
 type Uniforms = Record<UniformName, WebGLUniformLocation | null>;
 
+/** A WebGL scissor band in device pixels, measured from the bottom of the buffer. */
+export interface ScissorBand {
+  y: number;
+  height: number;
+}
+
 /**
  * Computes WebGL bottom-up scissor `{ y, height }` in device pixels for a horizontal band
  * centered at `beamLocalY` (CSS px from canvas top) with half-height `stripHalf` (CSS px).
  */
-export function scissorBand(beamLocalY: number, stripHalf: number, canvasHeightCss: number, dpr = 1): { y: number; height: number } {
+export function scissorBand(beamLocalY: number, stripHalf: number, canvasHeightCss: number, dpr = 1): ScissorBand {
   const bufH = Math.max(1, Math.round(canvasHeightCss * dpr));
   const beamFromBottom = bufH - beamLocalY * dpr;
   const halfDev = Math.ceil(stripHalf * dpr) + 2;
@@ -128,7 +136,7 @@ export function revealDelay(spanTop: number, top: number, bottom: number, durati
  * Small scopes (e.g. a single paragraph) stay calm via `minMs`, while taller scopes maintain
  * a steady vertical speed up to `maxMs`.
  */
-export function sweepPlan(boxes: readonly SweepBox[] | null | undefined, origin = 0, speed: unknown = 'usual'): SweepPlan | null {
+export function sweepPlan(boxes: readonly SweepBox[] | null | undefined, origin = 0, speed: Incoming = 'usual'): SweepPlan | null {
   if (!boxes?.length) return null;
   const { pxPerSec, minMs, maxMs } = SCAN_SPEED_CONFIG[scanSpeedFrom(speed)];
   const heights = boxes.map((box) => Math.max(1, box.bottom - box.top));
@@ -615,8 +623,8 @@ export function createScanShader(
     scan.classList.add('has-snapshot');
   }
 
-  function setCapturing(on: unknown): void {
-    canvas.classList.toggle('is-capturing', Boolean(on));
+  function setCapturing(on: boolean): void {
+    canvas.classList.toggle('is-capturing', on);
   }
 
   function start(): void {
@@ -652,13 +660,13 @@ export function createScanShader(
     }
   }
 
-  function setStrength(level: unknown): void {
+  function setStrength(level: ScanStrength): void {
     strengthLevel = scanStrengthFrom(level);
     strength = SCAN_STRENGTH_SCALE[strengthLevel];
     stripHalf = SCAN_STRIP_HALF[strengthLevel];
   }
 
-  function setStyle(style: unknown): void {
+  function setStyle(style: ScanStyle): void {
     styleIndex = SCAN_STYLE_INDEX[scanStyleFrom(style)];
   }
 

@@ -37,6 +37,16 @@ const flags: UIFlags = {
   vimVisualLines: false,
 };
 
+/** Every flag's name, in the order `flags` lists them. */
+const FLAG_NAMES = ['read', 'alternates', 'panel', 'overflow', 'review', 'lab', 'source', 'palette', 'sound', 'vim', 'vimVisualLines'] as const satisfies readonly UIFlag[];
+
+/** Fails to type-check when a flag is added to UIFlags and not to FLAG_NAMES. */
+export type FlagNamesComplete = [Exclude<UIFlag, (typeof FLAG_NAMES)[number]>] extends [never] ? true : never;
+
+const flagNamesComplete: FlagNamesComplete = true;
+
+void flagNamesComplete;
+
 const listeners = new Set<UIListener>();
 
 // Changes waiting to be told. A listener that sets a flag (review turning Overflow off) does
@@ -56,10 +66,9 @@ function deliver(): void {
   delivering = true;
 
   try {
-    while (queue.length) {
-      const patch = queue.shift() as UIPatch; // the loop runs only while there is one
-
-      for (const listener of [...listeners]) listener({ ...flags }, patch);
+    for (let patch = queue.shift(); patch !== undefined; patch = queue.shift()) {
+      // A snapshot: a listener added or removed while delivering waits for the next patch.
+      for (const listener of Array.from(listeners)) listener({ ...flags }, patch);
     }
   } finally {
     delivering = false;
@@ -73,12 +82,12 @@ export const ui = {
   set(patch: UIPatch): void {
     let changed = false;
 
-    for (const name of Object.keys(patch) as UIFlag[]) {
+    for (const name of FLAG_NAMES) {
       const value = patch[name];
 
-      if (flags[name] === value) continue;
-      // Callers may pass any value; it is stored as given, as it always was.
-      flags[name] = value as boolean;
+      // A flag the patch does not name (or names as undefined) is left as it is.
+      if (value === undefined || flags[name] === value) continue;
+      flags[name] = value;
       changed = true;
     }
 

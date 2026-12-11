@@ -23,6 +23,7 @@
 //   { type: 'failed', reason }      show the asking row shaking with `??` and the reason
 
 import type { PanelEffect, PanelEvent, PanelState } from '../types/machines.ts';
+import { isBoolean, isString } from '../types/json.ts';
 
 type Browsing = Extract<PanelState, { kind: 'browsing' }>;
 
@@ -95,17 +96,19 @@ export function transitionPanel(state: PanelState, event: PanelEvent): PanelStep
 
 /** Throws if `state` is not one the panel can be in. */
 export function checkPanelState(state: PanelState | null | undefined): void {
+  const kind = state?.kind;
+
   switch (state?.kind) {
     case 'closed':
       return;
     case 'browsing':
-      if (typeof state.vid !== 'string') throw new Error('panel: browsing needs a target');
+      if (!isString(state.vid)) throw new Error('panel: browsing needs a target');
 
-      if (typeof state.draft !== 'boolean') throw new Error('panel: browsing needs draft');
+      if (!isBoolean(state.draft)) throw new Error('panel: browsing needs draft');
 
       return;
     case 'asking':
-      if (typeof state.vid !== 'string') throw new Error('panel: asking needs a target');
+      if (!isString(state.vid)) throw new Error('panel: asking needs a target');
 
       if (!Array.isArray(state.arrived)) throw new Error('panel: asking needs arrived');
 
@@ -117,8 +120,8 @@ export function checkPanelState(state: PanelState | null | undefined): void {
       throw new Error('panel: unknown state undefined');
     default: {
       // Exhaustive over the typed states; a value from outside them still throws.
-      const unknown: never = state;
-      throw new Error(`panel: unknown state ${(unknown as { kind?: unknown }).kind}`);
+      const _exhaustive: never = state;
+      throw new Error(`panel: unknown state ${kind}`);
     }
   }
 }

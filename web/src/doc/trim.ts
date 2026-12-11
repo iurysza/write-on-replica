@@ -77,7 +77,7 @@ interface Step {
   cost: number;
 }
 
-const TOKEN = /[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*|\s+|[^\s\p{L}\p{N}\p{M}]/gu;
+const TOKEN = /[\p{L}\p{N}\p{M}]+(?:['’-][\p{L}\p{N}\p{M}]+)*|\s+|[^\s\p{L}\p{N}\p{M}]/gu;
 
 /** Words (with inner apostrophes and hyphens), runs of whitespace, and single marks. */
 export function tokenize(text: string): string[] {
@@ -133,7 +133,7 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
 
   // Match the answer's tokens against the original's, left to right. If the answer is a
   // subsequence of the original at all, this finds it.
-  const deleted: boolean[] = new Array(source.length).fill(false);
+  const deleted: boolean[] = Array.from({ length: source.length }, () => false);
   const recased = new Map<number, string>(); // token index -> text in the answer
   let j = 0;
   let cutJustBefore = false; // was the nearest earlier non-space token deleted?
@@ -178,7 +178,7 @@ export function alignDeletion(original: string, trimmed: string): Deletion | nul
   }
 
   const runs: DeletedRun[] = [];
-  const runOfToken: number[] = new Array(source.length).fill(-1);
+  const runOfToken: number[] = Array.from({ length: source.length }, () => -1);
 
   for (let i = 0; i < source.length; i++) {
     if (!deleted[i]) continue;
@@ -256,8 +256,14 @@ function join(left: string, right: string, acrossCut: boolean): string {
   return left + right;
 }
 
+/** Words in a text before and after its cuts. */
+export interface WordStats {
+  before: number;
+  after: number;
+}
+
 /** Word counts before and after the given cuts. */
-export function wordStats(text: string, runs: readonly DeletedRun[], caseFixes: readonly CaseFix[] = []): { before: number; after: number } {
+export function wordStats(text: string, runs: readonly DeletedRun[], caseFixes: readonly CaseFix[] = []): WordStats {
   return { before: countWords(text), after: countWords(applyCuts(text, runs, caseFixes)) };
 }
 
@@ -470,5 +476,9 @@ export function chooseCuts(
     for (const fix of item.caseFixes) made.caseFixes.push({ ...fix, run: first + fix.run });
   }
 
-  return paragraphs.map((paragraph) => byParagraph.get(paragraph.n)).filter((made): made is ParagraphCuts => Boolean(made));
+  return paragraphs.flatMap((paragraph) => {
+    const made = byParagraph.get(paragraph.n);
+
+    return made ? [made] : [];
+  });
 }

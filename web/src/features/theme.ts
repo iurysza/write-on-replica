@@ -12,6 +12,7 @@ import { USUAL, PROPERTIES, idFrom, themeFrom, propertiesOf } from '../theme.ts'
 import type { Theme, ThemeKind, ThemeProperties } from '../theme.ts';
 import type { Native } from '../native.ts';
 import type { InterfaceSettings } from '../types/bridge.ts';
+import type { JsonValue } from '../types/json.ts';
 
 /** Reads the file of the theme called `id`: a theme (theme.ts), or null if there is none to be had. */
 export async function readTheme(id: string): Promise<Theme | null> {
@@ -19,7 +20,7 @@ export async function readTheme(id: string): Promise<Theme | null> {
     const answer = await fetch(`themes/${id}.json`, { cache: 'no-store' });
 
     if (!answer.ok) return null;
-    const raw: unknown = await answer.json();
+    const raw: JsonValue = await answer.json();
 
     return themeFrom(raw, id);
   } catch {

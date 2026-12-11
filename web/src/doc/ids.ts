@@ -1,3 +1,5 @@
+import type { Incoming } from '../types/json.ts';
+
 // Group ids: seven base-36 characters, as in the files the original writes ("h00a0dg").
 
 /**
@@ -6,7 +8,7 @@
  * lower-case letters and digits, and never a name that every object already has, which a
  * lookup like `groups[id]` would find without there being such a group.
  */
-export const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-z]{1,16}$/.test(value) && !(value in Object.prototype);
+export const isId = (value: Incoming): value is string => String(value) === value && /^[0-9a-z]{1,16}$/.test(value) && !(value in Object.prototype);
 
 export function newId(random: () => number = Math.random): string {
   let id = '';
