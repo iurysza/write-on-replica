@@ -1,8 +1,3 @@
-// The marks of alternatives made by keys alone, from the state a person has on a first
-// launch: nothing prepared, no setting given, the app in read mode with the welcome piece.
-// The text is typed, a version is added with Ctrl+Shift+A, and the underline and dots are on
-// the page: in the page's own tree, and in the pixels of the window. Then the same with Vim
-// mode turned on, as Settings does it.
 const { editor, ui, keys, alternatives } = window.writeOn;
 await document.fonts.ready;
 await t.settle();
