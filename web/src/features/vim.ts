@@ -367,6 +367,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     editor.select(pos);
     revealCaret(pos);
     paintCaret();
+    lab?.syncVisual();
   }
 
   // --- mode transitions ---------------------------------------------------------------------
@@ -394,6 +395,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     apply({ type: 'enterNormal' });
     paintIndicator();
     paintCaret();
+    lab?.syncVisual();
   }
 
   function enterInsert(at: Pos | null = null): void {
@@ -404,6 +406,7 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     apply({ type: 'enterInsert' });
     paintIndicator();
     paintCaret();
+    lab?.syncVisual();
   }
 
   // --- visual mode --------------------------------------------------------------------------
@@ -489,11 +492,31 @@ export function initVim({ editor, ui, keys, commands, cards, alternatives, lab }
     },
   });
 
+  const labCursor = (): Pos | null => {
+    const visual = selectedCursor();
+
+    if (visual) return visual;
+
+    return normalReady() ? currentPos() : null;
+  };
+
+  const labRange = (): { start: Pos; end: Pos } | null => {
+    const visual = selectedRange();
+
+    if (visual) return visual;
+
+    if (!normalReady()) return null;
+
+    const pos = currentPos();
+
+    return { start: pos, end: pos };
+  };
+
   // The Lab ends visual mode through Vim (its scan restarting), never by setting the key
   // layer's mode itself: that left the selection live behind a NORMAL indicator (C1).
   lab?.selecting({
-    cursor: selectedCursor,
-    range: selectedRange,
+    cursor: labCursor,
+    range: labRange,
     exitVisual: ({ collapse = false }: { collapse?: boolean } = {}) => {
       if (visualState()) exitVisual({ collapse });
     },
