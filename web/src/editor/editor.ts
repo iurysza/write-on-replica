@@ -1,16 +1,3 @@
-// The editing surface.
-//
-// The document lives here as blocks and groups (see doc/format.ts and doc/model.ts); the
-// DOM under `root` is a rendering of it. Two kinds of edit keep them together:
-//
-//  - Typing and deleting inside one paragraph is left to the browser, then read back.
-//  - Everything that changes structure or must respect marks (Return, joining lines,
-//    deleting across lines, pasting, typing at the edge of a group or ghost run, and all
-//    commands) is done on the blocks and rendered.
-//
-// Every change, of either kind, goes through one history and ends by normalizing the
-// document, so groups never end up duplicated, orphaned or out of step with their text.
-
 import { htmlToBlocks, blocksToHtml } from '../doc/format.ts';
 import { cloneGroups } from '../doc/model.ts';
 import { tidyReviews, cloneReviews, remapReviews } from '../doc/review.ts';

@@ -78,6 +78,7 @@ Read the guides in `docs/` for full user instructions, architecture and contribu
 
 - [User guide](docs/using.md): auto-save, Lab keyboard flow, themes and how to add one, shortcut customization, fonts, text size, AI providers and **Settings**, the Markdown file format, Vim mode, design decisions and differences from the original clips
 - [Commands, keys and modes](docs/keybindings.md): the **Settings > Shortcuts** editor, `keybindings.json`, reserved keys, command names, modal keymaps, Lab keys and Vim bindings
+- [Module overviews](docs/module-overviews.md): what each major module does and how it fits the rest of the app
 - [Agent guide](AGENTS.md): repository invariants, build/test commands and review traps for coding agents
 - [Changelog](CHANGELOG.md): release history and unreleased fork changes
 

@@ -1,14 +1,3 @@
-// The Lab (design spec 6.10). A popover over the LAB button offers a few passes the model
-// can make over the piece: four trims, five kinds of mark, and a hunt for typos.
-//
-// The model never gets to rewrite. For a trim it is asked, of each sentence, what it could
-// lose and how much the piece needs it; what the level calls for is then counted out here
-// and faded where it stands. For a mark it points and says why; for typos it points and
-// offers the correction. Whatever it sends back is only accepted where it is the writer's
-// own text, cut or quoted (ai/parse.js, doc/trim.js), and nothing changes until the writer
-// says so. Only the trims and the popover are in the author's clips; the rest is this
-// replica's reading of what the popover promises (spec section 9, items 2 to 5).
-
 import { TRIM_LEVELS, labRequest } from '../ai/prompts.ts';
 import { parseLabResponse, arrivedSoFar, mergeTrimAnswers } from '../ai/parse.ts';
 import { EMPTY as TRIM_EMPTY, transitionTrimCache } from '../doc/trim-cache.ts';

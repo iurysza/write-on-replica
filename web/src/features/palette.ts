@@ -1,8 +1,3 @@
-// The Cmd+P Command Palette: a fast, keyboard-first launcher for triggering any command.
-// Pulls commands dynamically from the live keymap catalog, snapshots command availability
-// and focus/selection before moving focus to the search field, and restores focus/selection
-// before executing so editor, Overflow and Vim visual commands act on the exact state.
-
 import { buildCatalog } from '../keys/catalog.ts';
 import { chordOf, hasModifier } from '../keys/chord.ts';
 import { DEFAULTS } from '../keys/defaults.ts';

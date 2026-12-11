@@ -1,7 +1,3 @@
-// Reading what the model sends back. Nothing here trusts the answer: suggestions are
-// cleaned and de-duplicated, and Lab results are checked against the text they claim to
-// be about before the app will act on them.
-
 import { trimUnits, sentenceCuts } from '../doc/trim.ts';
 import { countWords } from '../doc/text.ts';
 import type { FoundSentence, OfferedText, SentenceCuts, TrimUnit } from '../doc/trim.ts';

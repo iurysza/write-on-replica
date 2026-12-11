@@ -1,6 +1,3 @@
-// Builds and runs the pure Swift machine tests (tests/swift/*.swift) against the app's own
-// Foundation-only sources. The binary is cached under .build/swift-tests/
-// by the SHA-256 of its inputs, so a repeat run only executes it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -1,9 +1,3 @@
-# A release is published when its tag is pushed (scripts/release.sh pushes it), and can be
-# published again by hand, from the Actions tab, for a tag whose release went wrong. The app
-# is built from the tagged commit on GitHub's own Mac and tested; then it is packaged as
-# scripts/package.sh packages it, run once more as it is in the zip, and published with what
-# CHANGELOG.md says of that version. When the repository's secrets hold the project's signing
-# identity, the app is signed with it, as on the Mac that made it; otherwise ad hoc.
 name: Release
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0}, run by hand', inputs.tag) || format('Release {0}', github.ref_name) }}
 

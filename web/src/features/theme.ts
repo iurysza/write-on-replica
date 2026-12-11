@@ -1,13 +1,3 @@
-// The colors of the app: the theme chosen in Settings, and whether the window lets what is
-// behind it show through. Which theme the window is in is the shell's to say (it knows the
-// two that are chosen, and whether the system is in its light or its dark look); the page is
-// told its name, reads its file from web/themes and sets its colors on <html>, over those
-// of styles/base.css. In the theme the app comes in nothing is set at all: base.css has
-// those colors already.
-//
-// A translucent window has no ground of the page's: the shell paints the theme's ground
-// behind the page, as thin as the strength in Settings says.
-
 import { USUAL, PROPERTIES, idFrom, themeFrom, propertiesOf } from '../theme.ts';
 import type { Theme, ThemeKind, ThemeProperties } from '../theme.ts';
 import type { Native } from '../native.ts';

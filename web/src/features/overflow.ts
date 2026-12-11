@@ -1,8 +1,3 @@
-// Overflow (design spec 6.8): a panel down the right of the window for writing that is
-// wanted nearby but not in the piece. Its text belongs to the document: it is saved in the
-// same file and shares the page's one history. What moves between the two, and how the
-// gaps close behind it, is worked out in doc/overflow.ts.
-
 import { stash, takeFromOverflow, placeInPage } from '../doc/overflow.ts';
 import { byId, within } from './dom.ts';
 import type { Commands } from '../commands.ts';

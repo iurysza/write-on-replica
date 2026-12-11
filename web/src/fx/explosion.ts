@@ -1,11 +1,3 @@
-// Explosions (design spec 6.12), drawn on a canvas over the whole window.
-//
-// A burst is built once, from a seed, as a list of things with fixed numbers: pieces of
-// the text, balls of fire, sparks, debris, embers, smoke. Where each of them is at any
-// moment follows from those numbers and the time alone. So a burst looks the same every
-// time, can be drawn at any moment for a scenario to look at, and can be run backward,
-// which is how undo puts a blown-up alternative back.
-
 import { seededRandom } from '../editor/wobble.ts';
 
 export interface BurstLine {

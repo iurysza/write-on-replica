@@ -1,10 +1,5 @@
 // launch: --ai real --ai-idle 1.2
 // gateway: tests/ui/support/fake-gateway.mjs
-// The shell's AI client speaking Anthropic's way (design spec 7.1): the Messages API, where
-// ai-gateway.js covers OpenAI's chat completions and all that the two share (which key, which
-// address, what a scripted run may reach). The stand-in answers in whichever way it is asked,
-// and as Anthropic's own service does it refuses a request with no version header, no
-// max_tokens or a system message among the messages. No request leaves this Mac.
 const { ai } = window.writeOn;
 await document.fonts.ready;
 

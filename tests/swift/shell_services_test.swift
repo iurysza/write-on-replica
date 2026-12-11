@@ -1,11 +1,6 @@
 import Foundation
 import Darwin
 
-// Tests for shell services: UpdateMachine (M28), RequestDeduplicator and the control
-// server's socket lock (M29/M30), Credentials with its login-shell cache (M14), the settings
-// generation (M31), the keybindings cache (M32) and the Shortcuts banner (M33). Built
-// with the sources tests/unit/swift-machines.test.js lists for it.
-
 var failures: [String] = []
 var checks = 0
 

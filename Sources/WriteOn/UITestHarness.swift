@@ -46,11 +46,6 @@ struct UITestOptions {
     }
 }
 
-/// Runs one scenario from `tests/ui` inside the real web view and exits with its result.
-///
-/// The scenario is JavaScript evaluated in the page. Through the bridge it can take
-/// snapshots and ask for native mouse and key events, which travel the same path as
-/// events from a person: AppKit, WebKit's event handling, then the DOM.
 final class UITestHarness {
     private let options: UITestOptions
     private let controller: DocumentWindowController

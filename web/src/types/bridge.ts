@@ -1,6 +1,3 @@
-// Typed Swift shell <-> WKWebView bridge contract.
-// Keep message names in sync with web/src/bridge-contract.ts (enforced by scripts/lint.mjs).
-
 import type {
   CliDocRead,
   CliReviewList,

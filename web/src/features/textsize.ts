@@ -1,10 +1,3 @@
-// The size of the text of the piece: larger, smaller, and back to the usual. The size is
-// kept with the other settings, so it holds from one launch to the next, and every open
-// window follows when it is changed in one of them or in Settings.
-//
-// The stylesheets take the size from two properties on <html>: --size and --line (the
-// distance between lines). The marks are drawn to the same scale (editor/decor.ts).
-
 import { USUAL, sizeFrom, larger, smaller, scaleOf, lineOf } from '../textsize.ts';
 import type { Commands } from '../commands.ts';
 import type { Decor } from '../editor/decor.ts';

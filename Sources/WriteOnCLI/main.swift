@@ -1,10 +1,6 @@
 import Foundation
 import Darwin
 
-// writeon — read-and-review-only local CLI for Write On.
-// Talks to Write On's local Unix-domain socket (newline-delimited JSON-RPC).
-// Zero external dependencies. Never performs direct text edits or formatting.
-
 enum CLIError: Error {
     case usage(String)
     case connection(String)

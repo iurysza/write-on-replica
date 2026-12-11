@@ -1,11 +1,3 @@
-// The alternatives panel (design spec 6.5): the variants of one group as a list of rows,
-// each of them editable. The row that is showing in the page is the active one; arrow
-// keys and clicks move it, typing in an empty row writes a new alternative.
-//
-// The group being worked on is the target. A word with no alternatives becomes a group of
-// one while it is the target, so that it is marked in the page and has a row to sit in;
-// alternatives.adopt and release look after that.
-
 import { ToneSession } from '../doc/tone.ts';
 import { isAI } from '../doc/model.ts';
 import { locateGroup } from '../doc/blocks.ts';

@@ -1,10 +1,3 @@
-// Checking a trim, and counting it out. The AI is asked to return each sentence with words
-// removed; nothing it sends is trusted. `alignDeletion` accepts a shortened text only if it
-// can be reached from the original by deleting tokens, and reports exactly which stretches
-// were deleted. A text that was reworded in any way is refused. What a level of trim then
-// takes, of what the sentences could lose and of the sentences themselves, is chosen at the
-// foot of this file; those stretches are what the Lab fades.
-
 import { countWords, sentences } from './text.ts';
 import type { TextSpan } from './text.ts';
 

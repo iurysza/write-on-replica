@@ -1,10 +1,3 @@
-// Basic Vim mode built on the keymap layer (docs/keybindings.md).
-//
-// Off by default (`ui.get('vim')`). When enabled, defines the `normal` mode on `keys` and
-// registers every motion, insert entry and operator as a named command before `keys.load`
-// so `keybindings.json` can rebind any of them. All edits go through `editor.change` and
-// `doc/blocks.ts`, so alternatives, ghosting, undo and autosave stay intact.
-
 import { lengthOf, textOf } from '../doc/blocks.ts';
 import {
   clampNormal,

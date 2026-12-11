@@ -1,14 +1,3 @@
-// The page's side of an AI request. The shell does the asking (it holds the key); the page
-// starts a request over the bridge and receives the answer as events, a piece at a time:
-//
-//   page  -> shell   ai.start  { id, messages, maxTokens, effort, schema? }
-//   shell -> page    ai.delta  { id, text }      as the answer streams
-//                    ai.done   { id }
-//                    ai.error  { id, message, cutShort }   one line a person can read;
-//                              cutShort if the answer ran out of room after it began
-//   page  -> shell   ai.cancel { id }
-//   page  -> shell   ai.model  {} -> { model }   the name of the model in force
-
 import type { AIRequest } from './prompts.ts';
 import type { AIStartParams, BridgePageToShell, BridgeShellEvents, PageToShellMethod, ShellEventName } from '../types/bridge.ts';
 

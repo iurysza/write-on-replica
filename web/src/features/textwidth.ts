@@ -1,9 +1,3 @@
-// The width of the writing column, chosen in Settings. It is kept with the other settings,
-// so it holds from one launch to the next, and every open window follows when it is changed.
-//
-// The stylesheets take the width from one property on <html>: --column. Narrower windows
-// still clamp the page inside the gutters (web/styles/editor.css).
-
 import { USUAL, widthFrom, cssWidthOf } from '../textwidth.ts';
 import type { WidthId } from '../textwidth.ts';
 import type { Native } from '../native.ts';

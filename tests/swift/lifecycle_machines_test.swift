@@ -1,8 +1,5 @@
 import Foundation
 
-// Transition tests for the pure lifecycle machines: DocumentLifecycle.swift (M3) and
-// AppLifecycle.swift (M4, M5). Built and run by tests/unit/swift-machines.test.js.
-
 var failures: [String] = []
 var checks = 0
 

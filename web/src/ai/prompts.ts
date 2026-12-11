@@ -1,7 +1,3 @@
-// What the app asks the model. Pure functions: they take text and return the messages,
-// limits and (for the Lab) the JSON shape the answer must have. Nothing here talks to the
-// network; the shell does that with the key the page never sees.
-
 import { countWords } from '../doc/text.ts';
 import { trimUnits } from '../doc/trim.ts';
 import type { OfferedText } from '../doc/trim.ts';

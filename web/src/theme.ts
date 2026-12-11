@@ -1,11 +1,3 @@
-// A theme: the colors of the app, as one small file of named colors in web/themes. This
-// module is the whole of what is known about them that is not a color: which names a file
-// must give and which it may, how the ones it leaves out are worked out from the ones it
-// gives, how the page is told (the custom properties of styles/base.css), how far a
-// translucent window may let what is behind it through, and what is asked of a theme for
-// its text and marks to be readable. Nothing here touches the page: tests/unit/theme.test.js
-// runs it over every file in web/themes.
-
 import { isJsonArray, isJsonObject, isNumber, isString } from './types/json.ts';
 import type { Incoming, JsonValue } from './types/json.ts';
 

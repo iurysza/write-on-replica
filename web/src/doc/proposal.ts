@@ -1,11 +1,3 @@
-// What a pass of the Lab proposes (design spec 6.10), held beside the document and never
-// part of it until the writer says so: the passages a trim would cut, the passages a
-// marking pass points at, the fixes the typo pass would make.
-//
-// The model is offered the paragraphs without their ghosted text, which the writer has
-// already set aside. What comes back has been checked by ai/parse.js and speaks of that
-// offered text; this module ties it back to the blocks.
-
 import { countWords } from './text.ts';
 import { rewriteBlock, setGhost } from './blocks.ts';
 import { applyCuts } from './trim.ts';

@@ -1,10 +1,5 @@
 import Foundation
 
-/// What the app remembers between launches.
-///
-/// The page keeps its interface choices here (read mode, sound, Vim mode) as one
-/// small dictionary. A scripted run gets a store of its own that lives in memory, so tests
-/// neither see nor disturb what the person using the app has chosen.
 final class AppSettings {
     static let standard = AppSettings(defaults: .standard)
 

@@ -1,9 +1,3 @@
-// Review sidebar, in-text highlight interaction, in-place suggestion application,
-// and read/review-only CLI bridge handlers.
-//
-// Suggestions are completely separate from Alternatives (data-vid / groups): applying a
-// suggestion edits the document directly as one normal undoable step in History.
-
 import {
   newReviewId,
   resolveAnchor,

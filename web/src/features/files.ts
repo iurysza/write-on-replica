@@ -1,7 +1,3 @@
-// Files (design spec 6.11). The shell does the reading and writing; the page knows what the
-// document is, so it says what to write, debounces auto-saves so typing stays fast, and
-// hands over its latest text whenever the shell flushes (on close, quit, focus loss or sleep).
-
 import { serialize, parse, suggestedName } from '../doc/format.ts';
 import { createAutosaveController } from '../doc/autosave.ts';
 import { initialFileView, transitionFileView, docStatePayload, recoveredNote } from '../doc/file-view.ts';

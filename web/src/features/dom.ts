@@ -1,6 +1,3 @@
-// Typed lookups of the page's fixed elements (web/index.html). A missing element is a broken
-// page, so these throw at once rather than leave a null to fail later in a listener.
-
 type ElementType<T extends Element> = abstract new (...args: never[]) => T;
 
 export function byId<T extends Element>(id: string, type: ElementType<T>): T {

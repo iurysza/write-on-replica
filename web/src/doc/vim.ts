@@ -1,11 +1,3 @@
-// Pure Vim motions and edits over Write On's block document model.
-//
-// Each block is one logical line (see doc/blocks.js); a position is { block, offset } in
-// UTF-16 code units, always stepped and clamped on grapheme cluster boundaries so emoji,
-// ZWJ sequences, flags and combining marks are never split. Nothing here touches the DOM or
-// editor state: every edit returns new blocks, a caret position and (when it removes or
-// yanks text) the register entry to keep.
-
 import {
   textOf,
   lengthOf,

@@ -1,13 +1,3 @@
-// Which keys ask for which command. There is a table of keys for each mode, and one,
-// `global`, that holds in every mode. A key is looked up in the table of the mode the
-// keyboard is in, then in `global`.
-//
-// The keys come from two places: the defaults, which the app and its features give, and
-// the person's own (keybindings.json), which for each command they name replace the
-// default keys of that command. A key of the person's is taken from any default that had it.
-//
-// Nothing here knows of the page: see features/shortcuts.js for that.
-
 import { parseKeys } from './chord.ts';
 import type { Chord } from '../types/keys.ts';
 import { isJsonObject } from '../types/json.ts';

@@ -1,7 +1,3 @@
-// Ghost text (design spec 6.7): dim a passage where it stands, so the piece can be read
-// without it, and bring it back later. What the command acts on is worked out in
-// doc/ghost.ts; the dimming itself is a rule in styles/editor.css.
-
 import { ghostPlan, applyGhost } from '../doc/ghost.ts';
 import type { Commands } from '../commands.ts';
 import type { Editor } from '../editor/editor.ts';

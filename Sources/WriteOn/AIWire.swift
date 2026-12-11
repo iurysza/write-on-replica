@@ -1,9 +1,5 @@
 import Foundation
 
-/// A way of speaking to an AI service (design spec 7.1): where its requests go, how one is
-/// worded, how the key travels with it, and how the answer is read. The page knows none of
-/// this. It asks in terms of its own (`ai.start`), and the shell words the request for
-/// whichever kind of service it is.
 enum AIWire: String, CaseIterable {
     case openAI = "openai"
     case anthropic

@@ -1,8 +1,3 @@
-// Custom editorial selection layer painted inside #underlay so multi-paragraph and
-// Vim Visual Line selections render as a unified padded frame with a left margin rail
-// (Option A), while partial/inline selections render as snug merged rounded pills.
-// Native DOM selection remains active underneath for copy, paste, drag, and commands.
-
 import { lengthOf } from '../doc/blocks.ts';
 import type { Block } from '../types/doc.ts';
 import type { Editor, EditorSelection } from './editor.ts';

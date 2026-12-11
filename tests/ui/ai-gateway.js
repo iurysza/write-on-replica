@@ -1,9 +1,5 @@
 // launch: --ai real --ai-idle 1.2
 // gateway: tests/ui/support/fake-gateway.mjs
-// The shell's AI client and its settings (design spec 7, 7.1 and 8; plan: Review Focus 5),
-// against a stand-in for the gateway that answers as each request asks: well, badly, slowly
-// or not at all. No request leaves this Mac, and no real key is used: the run is given the
-// stand-in's address and a key the stand-in knows, and the client refuses any other address.
 const { ai, ui } = window.writeOn;
 await document.fonts.ready;
 

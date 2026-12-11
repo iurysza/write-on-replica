@@ -1,16 +1,5 @@
 import Foundation
 
-// M3: one document window's lifecycle, as a pure value-type machine. The controller holds a
-// `DocumentState`, feeds it `DocumentEvent`s and carries out the `DocumentEffect`s it gets
-// back. Nothing here touches AppKit, WebKit or the disk, so every transition is unit-tested
-// (tests/swift/lifecycle_machines_test.swift).
-//
-// The three parts of the state are the single source of truth:
-// - `identity`: what the document is (untitled, recovered, a file). A file problem can only
-//   exist for a file, so "no file, but conflicted" cannot be written down.
-// - `persistence`: how far the disk has caught up with the page.
-// - `lifecycle`: open, closing, closed with writes still queued, closed.
-
 enum DocumentIdentity: Equatable {
     case untitled(hasDraft: Bool)
     case recovered(formerURL: URL?, unexpected: Bool)

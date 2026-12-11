@@ -1,8 +1,3 @@
-// Named commands: what a key, a menu item or the menu bar asks the page to do.
-// Features register what they can do. Asking for a command that nothing has registered,
-// or that says it cannot run just now, does nothing. Which keys ask for which command is
-// in keys/keymap.ts.
-
 export interface CommandOptions {
   enabled?: () => boolean;
   /**

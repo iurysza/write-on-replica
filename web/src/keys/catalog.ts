@@ -1,9 +1,3 @@
-// Builds the live command catalog for Settings ▸ Shortcuts from defaults.js and the active
-// keymap so Swift never keeps a hardcoded copy of commands.
-//
-// Editing keybindings.json, checking reserved keys, and resolving conflicts all live in
-// Sources/WriteOn/KeyBindingsEditor.swift (the sole writer of keybindings.json).
-
 import { GLOBAL } from './keymap.ts';
 import type { Keymap } from './keymap.ts';
 import type { CatalogItem, KeymapEntry } from '../types/keys.ts';

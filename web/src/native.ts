@@ -1,7 +1,3 @@
-// The page's only door to the shell. Inside the app every call goes over the bridge;
-// in an ordinary browser a small shim answers instead, so the page can be developed
-// without the app.
-
 import { acceptSettingsGeneration, withoutGeneration } from './doc/settings-generation.ts';
 import type {
   BridgePageToShell,

@@ -1,4 +1,3 @@
-// The README's pictures, taken by scripts/screenshots.sh the way a scenario is run.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;

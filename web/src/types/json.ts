@@ -1,8 +1,3 @@
-// What crosses a boundary into the page: JSON from a file, localStorage, the model, or a
-// message the Swift shell sends. Every such value is a `JsonValue` until a decoder below,
-// or a parser built from them, turns it into a domain type. These guards are the one place
-// the page asks a raw value what it is; the rest of the code branches on domain values.
-
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
 
 export interface JsonObject {

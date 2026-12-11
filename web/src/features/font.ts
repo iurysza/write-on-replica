@@ -1,11 +1,3 @@
-// The font of the text of the piece, chosen in Settings. It is kept with the other
-// settings, so it holds from one launch to the next, and every open window follows when it
-// is changed. A font that is not on this Mac (it was removed, or the settings came from
-// another Mac) leaves the text in the usual font.
-//
-// The stylesheets take the font from one property on <html>: --write. The editor, the
-// versions in the alternatives panel, Overflow and the source view are set in it.
-
 import { USUAL, nameFrom, familyOf, stackOf } from '../font.ts';
 import type { Native } from '../native.ts';
 import type { Incoming } from '../types/json.ts';
