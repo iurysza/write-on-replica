@@ -54,26 +54,22 @@ export interface LabOptions {
   savedScanStyle?: string;
 }
 
-/** What Vim tells the Lab of its visual selection (features/vim.ts). */
 export interface LabVisualSelection {
   cursor?: () => Pos | null;
   range?: () => Range | null;
   exitVisual?: (options?: { collapse?: boolean }) => void;
 }
 
-/** The document with a trim's cuts ghosted, for the Markdown tab and Post to X. */
 export interface LabTrimmed {
   html: string;
   groups: Groups;
   overflow: string;
 }
 
-/** The Lab handle. */
 export interface Lab {
   open(): void;
   close(options?: CloseMenuOptions): void;
   dismiss(): void;
-  /** The mode of the pass that is out, or null. */
   pass(): PassMode | null;
   scope(): Range | null;
   /** Forgets what the model has said about trimming this piece: the next trim asks afresh. */
@@ -82,7 +78,6 @@ export interface Lab {
   read(): boolean;
   trimmed(): LabTrimmed | null;
   selecting(mode: LabVisualSelection | null): void;
-  /** Syncs the visual-mode focus; whether the focused passage changed. */
   syncVisual(options?: { force?: boolean }): boolean;
 }
 
@@ -114,7 +109,6 @@ interface Pass {
   proposal?: Proposal;
   /** The passages revived. */
   kept: Set<string>;
-  /** The passages a walk chose to ghost. */
   ghosted: Set<string>;
   marks: Mark[];
   blocks?: Block[];
@@ -129,29 +123,23 @@ interface Pass {
   model?: string | null;
 }
 
-/** What a pass has to say when it is made; the rest starts empty. */
 type PassStart = Omit<Pass, 'kept' | 'ghosted' | 'marks' | 'step' | 'order' | 'heardAt'> & Partial<Pick<Pass, 'kept' | 'ghosted' | 'marks'>>;
 
 const newPass = (start: PassStart): Pass => ({ kept: new Set(), ghosted: new Set(), marks: [], step: 0, order: [], heardAt: 0, ...start });
 
-/** The Lab's own record of a trim request, kept in the trim cache (doc/trim-cache.ts). */
 interface TrimEntry {
   request: AIRequestHandle | null;
   settled: Promise<TrimAnswer | string> | null;
-  /** What has come so far. */
   answer: string;
-  /** Told each time more of the answer comes. */
   heard: (() => void) | null;
   stopped: boolean;
 }
 
-/** A trim request under way: the cache's entry for it, and the answer it settles to. */
 interface TrimReading {
   entry: TrimEntry;
   settled: Promise<TrimAnswer | string>;
 }
 
-/** Why an AI request failed: a line to show, and whether it was called off or ran out of room. */
 interface AIFailure {
   message: string;
   canceled: boolean;
@@ -169,7 +157,6 @@ function failureOf(reason: Error | string): AIFailure {
   };
 }
 
-/** A snapshot of the page asked of the shell, and the view it was asked in. */
 interface PendingCapture {
   seq: number;
   scrollTop: number;
@@ -179,10 +166,8 @@ interface PendingCapture {
   promise: Promise<ScanSnapshot | null>;
 }
 
-/** A button on the card: its label, what it does, and the key that does the same. */
 type CardButton = [label: string, run: () => void, key: string];
 
-/** The scope bar of the open menu: the selection it was opened on, and which scope is chosen. */
 interface MenuScope {
   range: Range;
   words: number;
@@ -190,7 +175,6 @@ interface MenuScope {
   selected: 'selection' | 'document';
 }
 
-/** Whichever field had the keyboard when the menu opened, and its caret or selection. */
 type SavedFocus =
   | { kind: 'input'; element: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null; direction: 'forward' | 'backward' | 'none' | null }
   | { kind: 'editable'; element: HTMLElement; anchorNode: Node | null; anchorOffset: number; focusNode: Node | null; focusOffset: number }
@@ -223,13 +207,11 @@ const IDEAS: Idea[] = [
 const TRIMS_ABOUT = 'Fades passages to cut roughly 10%, 20%, 30%, or 50%. Click faded text to revive, or Ghost all to apply.';
 const GUIDE_NOTE = 'Never rewrites your prose. Marks and trims only; typo fixes ask first.';
 
-// The line under a card's title, by kind of pass.
 const HINTS: Record<Family, string> = {
   trim: 'Faded words will be ghosted. Click a passage to revive it.',
   typos: 'Hover a mark to see the fix. Click to keep the original.',
   marks: 'Hover a mark to see why. Click to dismiss.',
 };
-// What a card says when a pass comes back with nothing.
 
 const NOTHING = {
   trim: 'Nothing to cut.',
@@ -249,10 +231,8 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 // of eleven letters and 7px more for one of twelve. What sets that width is not in the clip.
 
 const cardWidth = (name: string): number => 601.5 + 7 * (name.length - 11);
-/** 'trim', 'typos' or 'marks': the three ways a pass behaves. */
 
 const family = (kind: LabKind): Family => (kind === 'trim' || kind === 'typos' ? kind : 'marks');
-/** What a card says when every item in a pass answer was rejected. */
 
 function rejectedOutcome(kind: LabKind, { rejectedBy }: { rejectedBy?: RejectedBy }): string {
   if (!rejectedBy) return NOTHING.unmatched;
@@ -263,14 +243,11 @@ function rejectedOutcome(kind: LabKind, { rejectedBy }: { rejectedBy?: RejectedB
 
   return NOTHING[family(kind)];
 }
-/** Tells if a trim answer speaks of fewer than half of the sentences in the request. */
 
 const thin = (said: TrimAnswer): boolean => said.items.length * 2 < said.sentences;
-/** The line that the card shows for a thin answer. */
 
 const thinLine = ({ items, sentences }: TrimAnswer): string => `The AI read ${items.length ? `only ${items.length} of the ${sentences}` : 'none of the'} sentences. Choose a level to ask again.`;
 
-/** What the Lab reads of a block: its kind, its words, and which words are ghosted. */
 function wordsOf(block: Block): string {
   let key: string = block.kind;
   let ghost: boolean | null = null;
@@ -286,7 +263,6 @@ function wordsOf(block: Block): string {
 
   return key;
 }
-/** Tells if two versions of the document have the same words in the same places. */
 
 const sameWords = (a: readonly Block[], b: readonly Block[]): boolean => a === b || (a.length === b.length && a.every((block, i) => block === b[i] || wordsOf(block) === wordsOf(b[i])));
 
@@ -341,14 +317,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       if (pass?.mode === 'reading' && sweep) startSweep();
     }
   });
-  // The pass that is out, if one is (see Pass).
   let pass: Pass | null = null;
   let visualSelection: LabVisualSelection | null = null;
   let visualFocusId: string | null = null;
   let tipSource: 'hover' | 'visual' | null = null;
   let fixingId: string | null = null;
-
-  // --- the popover ----------------------------------------------------------------------------
 
   const scopeBar = el('div', 'scope');
   scopeBar.setAttribute('role', 'group');
@@ -471,14 +444,12 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     levelButtons.forEach((level, index) => level.classList.toggle('is-current', menuState.zone === 'level' && index === menuState.index));
   };
 
-  /** Outlines the level a trim is out for, or Original when none is. */
   const markPending = () => {
     const id = pass?.kind === 'trim' && pass.mode !== 'failed' ? (pass.level?.id ?? 'original') : 'original';
 
     for (const level of levelButtons) level.classList.toggle('is-pending', level.dataset.level === id);
   };
 
-  /** Remembers whichever field has the keyboard, and its exact caret or selection. */
   const captureFocus = (): SavedFocus => {
     const active = document.activeElement;
 
@@ -509,7 +480,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return { kind: 'editor', selection: editor.selection() };
   };
 
-  /** Puts focus and caret/selection back in the field that had them before the menu opened. */
   const restoreCaret = () => {
     if (savedFocus?.kind === 'input') {
       const { element, start, end, direction } = savedFocus;
@@ -551,7 +521,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   function openMenu() {
     if (ui.get('lab')) return;
-    // The palette, a card or the source view closes first (C2).
     overlays?.opening({ kind: 'labMenu' });
 
     if (!overlays && cards.showing()) cards.close();
@@ -656,7 +625,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
     if (row instanceof HTMLDivElement) {
       menuState = hoverLabRow(menuState, rows.indexOf(row));
-      paintMenu(); // and it stays lit when the pointer moves on to the levels
+      paintMenu();
     }
 
     const hovered = closestTo(event.target, '.level');
@@ -822,8 +791,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     dismiss();
   });
 
-  // --- the card -------------------------------------------------------------------------------
-
   const name = within(card, '.name', HTMLElement);
   const scopeWrap = within(card, '.scope-wrap', HTMLElement);
   const scopeBadge = within(card, '.scope', HTMLElement);
@@ -831,10 +798,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   const hint = within(card, '.hint', HTMLElement);
   const actions = within(card, '.actions', HTMLElement);
 
-  /** What the typo pass would do with a mark, as a line: Teh → The · Misspelled. */
   const fixLine = (found: Mark) => `${textUnder(found.id)} → ${found.replace}${found.reason ? ` · ${found.reason}` : ''}`;
 
-  /** Shows the card for the pass as it stands, or puts it away. */
   function report() {
     card.classList.toggle('is-open', Boolean(pass));
     markPending();
@@ -871,9 +836,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
       if (note) hint.textContent = note;
 
-      // "Walk through" joins the others with the first cuts, as in the clip; none of them
-      // does anything until the whole answer is in. A trim card says "Ghost all" and "Cancel"
-      // where the clip says "Make the cuts" and "Done" (the owner's choice, spec section 9).
       if (sort === 'trim') buttons = pass.arriving ? [['Ghost all', makeCuts, applyBadge], ['Walk through', walk, walkBadge], ['Cancel', dismiss, escBadge]] : [['Ghost all', makeCuts, applyBadge], ['Cancel', dismiss, escBadge]];
     } else if (mode === 'failed') {
       hint.textContent = pass.reason ?? '';
@@ -944,13 +906,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     );
   }
 
-  // --- a slow answer ---------------------------------------------------------------------------
-
-  // A model can be slow to say anything: LunaRoute's took a minute now and then. While it says
-  // nothing for five seconds, the card says what it waits for, and for how long.
   let ticker: ReturnType<typeof setInterval> | 0 = 0;
 
-  /** Starts timing the pass that is reading, and asks the shell which model it waits for. */
   function timeReading() {
     const mine = pass;
 
@@ -974,7 +931,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     }, 1000);
   }
 
-  /** What the card says while the model has said nothing for a while, or null. */
   function waitingNote() {
     if (pass?.mode !== 'reading' || pass.began === undefined) return null;
     const now = performance.now();
@@ -993,8 +949,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   card.addEventListener('mouseleave', () => {
     for (const made of actions.children) made.classList.remove('is-hovered');
   });
-
-  // --- the line that reads --------------------------------------------------------------------
 
   let sweep: Animation | null = null;
   let revealAnim: Animation | null = null;
@@ -1060,7 +1014,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (clearNative && native?.inApp) native.call('scan.clear').catch(() => {});
   }
 
-  /** Pre-captures the clean editor column before `#labmenu` paints so Lab scans start with 0ms GPU shader delay. */
   function precaptureForMenu() {
     clearPrecapture();
 
@@ -1095,7 +1048,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     };
   }
 
-  /** Vertical bounds to sweep continuously over: first to last block (including empty paragraphs), or the scoped passage. */
   function sweepBoxes(): SweepBox[] {
     if (!pass?.scope) {
       const nonEmpty = editor.blocks.flatMap((block, index) => {
@@ -1134,14 +1086,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return [{ top: Math.min(...rects.map((rect) => rect.top)), bottom: Math.max(...rects.map((rect) => rect.bottom)) }];
   }
 
-  /** Sends the line continuously down the text, top to bottom, and round again. */
   function startSweep() {
     const savedCapture = precaptured;
     precaptured = null;
     const wasScanning = scan.classList.contains('is-on');
     stopSweep({ keepCaptureSeq: Boolean(savedCapture) });
-    // Clear any active text selection so the highlight doesn't fight the scan beam.
-    // Vim's visual mode ends through Vim, which drops its selection with the mode (C1).
     const hadVisual = keys.mode === 'visual';
 
     if (hadVisual) visualSelection?.exitVisual?.({ collapse: false });
@@ -1256,10 +1205,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     }
   }
 
-  /**
-   * Sends a single brisk top-to-bottom reveal beam across the swept text, revealing each
-   * mark's underline (plus a brief wash) or fading each trim cut right as the beam crosses it.
-   */
   function startReveal(kind: LabKind, items: readonly Passage[]) {
     stopSweep();
 
@@ -1328,13 +1273,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     scan.classList.remove('is-on', 'is-capturing');
   }
 
-  // --- what a pass puts in the text -----------------------------------------------------------
-
   // Faded passages are spans with data-trim, marks are spans with data-mark. Neither is
   // part of the document: the editor reads straight through them (editor/dom.js). Putting
   // them in or taking them out moves the text the caret is in, so the caret is put back.
 
-  /** Does `fn` to the page and puts the selection back where it was in the text. */
   function keepingSelection(fn: () => void) {
     const was = editor.selection();
     fn();
@@ -1349,7 +1291,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     else editor.select(was.start, was.end);
   }
 
-  /** Wraps a stretch of a paragraph's text in spans carrying `attr` = `id`. */
   function wrap(paragraph: HTMLElement, start: number, end: number, attr: 'trim' | 'mark', id: string) {
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
@@ -1375,7 +1316,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     }
   }
 
-  /** Puts the given passages (cuts or marks) into the text. */
   function show(passages: readonly Passage[], attr: 'trim' | 'mark') {
     keepingSelection(() => {
       for (const passage of passages) {
@@ -1388,7 +1328,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     });
   }
 
-  /** Takes the Lab's spans out again, all of them or those of one passage. */
   function unwrap(id: string | null = null) {
     const spans = [...editor.root.querySelectorAll<HTMLElement>('[data-trim], [data-mark]')].filter((span) => id === null || span.dataset.mark === id);
 
@@ -1407,7 +1346,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
   const spansOf = (id: string) => [...editor.root.querySelectorAll<HTMLElement>(`[data-trim="${id}"], [data-mark="${id}"]`)];
   const textUnder = (id: string) => spansOf(id).map((span) => span.textContent).join('');
-  /** The passages a walk goes through: a trim's cuts, or the marks. */
   const passages = (): LabPassage[] => pass?.proposal?.cuts ?? pass?.marks ?? [];
 
   function paint() {
@@ -1424,7 +1362,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     });
   }
 
-  /** Drops one mark: the passage stays as it is and is no longer pointed at. */
   function drop(found: Passage | undefined) {
     if (!pass || !found) return;
 
@@ -1442,8 +1379,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const pointed = closestTo(event.target, '[data-mark]');
 
     if (faded?.dataset.trim) {
-      // A click revives a passage a trim would ghost, chosen in a walk or not; another lets it
-      // go again.
       const id = faded.dataset.trim;
 
       if (pass.kept.has(id)) {
@@ -1460,8 +1395,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     report();
   });
 
-  // --- why a passage is marked ----------------------------------------------------------------
-
   function positionTip(span: HTMLElement) {
     const at = span.getClientRects()[0] ?? span.getBoundingClientRect();
 
@@ -1469,7 +1402,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const width = tip.offsetWidth;
     const height = tip.offsetHeight;
     const left = at.left + at.width / 2 - width / 2;
-    // Just above the words, or below them where there is no room above.
     const above = at.top - 4 - height >= 8;
     const top = above ? at.top - 4 - height : at.bottom + 4;
     tip.dataset.side = above ? 'top' : 'bottom';
@@ -1522,7 +1454,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     showTip(first, 'visual');
   }
 
-  /** The active Vim normal cursor or visual selection in the editor, or null. */
   function activeVisual() {
     if (!visualSelection || ui.get('read') || ui.get('panel') || hasModal() || document.activeElement !== editor.root) return null;
     const span = visualSelection.range?.() ?? null;
@@ -1533,7 +1464,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return { span, cursor };
   }
 
-  /** The active Lab passage focused by Vim visual mode in proposal mode, or null. */
   function visualPassage() {
     if (pass?.mode !== 'proposal') return null;
     const active = activeVisual();
@@ -1543,7 +1473,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return passageForSelection(passages(), active.span, active.cursor);
   }
 
-  /** Runs the contextual Lab action for the Vim visual-focused passage. */
   function actOnVisual(kind: 'primary' | 'secondary') {
     const focused = visualPassage();
 
@@ -1601,10 +1530,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return false;
   }
 
-  /**
-   * Syncs the Lab's visual-mode focus highlight, tooltip, and card actions with Vim visual mode.
-   * @returns {boolean} whether the focused passage changed (and the card was repainted)
-   */
   function syncVisual({ force = false }: { force?: boolean } = {}): boolean {
     const focused = visualPassage();
     const nextId = focused?.id ?? null;
@@ -1647,9 +1572,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     else hideTip();
   });
 
-  // --- the passes -----------------------------------------------------------------------------
-
-  /** Puts away whatever the Lab has out: the card, the line, a request, what is in the text. */
   function putAway() {
     if (!pass) return;
     pass.request?.cancel();
@@ -1687,7 +1609,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   function ask(kind: Idea['kind'], name: string, scope: Range | null, found: (paragraphs: OfferedParagraph[], said: MarksAnswer) => string | { marks: Mark[] }) {
     dismiss();
 
-    const { blocks } = editor; // what the answer will be about
+    const { blocks } = editor;
     const paragraphs = offered(blocks, { headings: kind === 'typos', range: scope });
     pass = newPass({ kind, name, mode: 'reading', scope, paragraphs });
     const mine = pass;
@@ -1703,7 +1625,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     startSweep();
     const offer = paragraphs.map(({ n, text }) => ({ n, text }));
 
-    /** Asks the model. `last` is true for the second request. */
     const once = (last: boolean) => {
       // Putting the pass away calls the request off, so an answer that arrives is always wanted.
       let answer = '';
@@ -1744,7 +1665,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
 
           if (error.canceled) return;
 
-          if (error.cutShort && !last) once(true); // ran out of room: asked once more
+          if (error.cutShort && !last) once(true);
           else fail(error.message);
         },
       );
@@ -1753,15 +1674,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     once(false);
   }
 
-  // --- trims ------------------------------------------------------------------------------------
-
-  // What the model has said about trimming the piece as it stands: of each sentence, what it
-  // could lose and how much the piece needs it. It is asked once, whichever level is chosen
-  // first, and every level is counted out from the one answer. So in the clip "Tighten
-  // more", chosen some seconds after "Slight trim" was read, is there at once. The answer is
-  // kept until the piece changes.
-  // An explicit machine (doc/trim-cache.js): empty, reading (entry: { request, settled,
-  // answer, heard, stopped }) or kept (outcome).
   let trims: TrimCacheState<TrimEntry, TrimAnswer> = TRIM_EMPTY;
 
   function trimEvent(event: TrimCacheEvent<TrimEntry, TrimAnswer>) {
@@ -1785,15 +1697,11 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   const textOf = (paragraphs: readonly OfferedParagraph[], scope: Range | null = null) =>
     `${scopeKey(scope)}\u0002${paragraphs.map(({ n, block, map, text }) => `${n}\u0000${block}\u0000${map[0] ?? ''}:${map[map.length - 1] ?? ''}\u0000${text}`).join('\u0001')}`;
 
-  /** Forgets the answer kept, and calls it off if it is still on its way. */
   function forgetTrims() {
     trimEvent({ type: 'forget' });
   }
 
-  /** Calls off an answer still on its way. One that has come is kept. */
   function stopReading() {
-    // At once, not when the cancelled request settles: a trim asked for in the same task
-    // asks afresh instead of waiting on the answer just called off (B9).
     trimEvent({ type: 'stop' });
   }
 
@@ -1813,12 +1721,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   function readTrims(paragraphs: OfferedParagraph[], key: string): TrimReading {
     if (trims.kind === 'reading' && trims.entry.settled) return { entry: trims.entry, settled: trims.entry.settled };
 
-    // `answer` is what has come so far; `heard` is told each time more of it comes.
     const entry: TrimEntry = { request: null, settled: null, answer: '', heard: null, stopped: false };
     const offer = paragraphs.map(({ n, text }) => ({ n, text }));
     const drop = () => trimEvent({ type: 'dropped', entry });
 
-    /** Asks the model. `first` is the thin answer to the first request, if this is the second request. */
     const ask = (first: TrimAnswer | null = null): Promise<TrimAnswer | string> => {
       if (entry.stopped) return Promise.reject(Object.assign(new Error('canceled'), { canceled: true }));
 
@@ -1846,8 +1752,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
           return thin(said) ? ask(said) : said;
         },
         (reason) => {
-          // An answer that ran out of room is an answer as far as it went: the sentences that
-          // came whole. It is used as a thin answer is.
           const error = failureOf(reason);
           const said = error.cutShort ? soFar(entry.answer, paragraphs) : null;
 
@@ -1878,7 +1782,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return { entry, settled };
   }
 
-  /** The trim answer in the sentences of `answer` that came whole, or null if none did. */
   function soFar(answer: string, paragraphs: readonly OfferedParagraph[]): TrimAnswer | null {
     const whole = arrivedSoFar(answer);
 
@@ -1891,10 +1794,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     }
   }
 
-  /**
-   * What a level comes to, from what the model said: a proposal, or a line to show. Its
-   * share is of the words the card counts, and it holds all that the lighter levels take.
-   */
   function levelOf(level: TrimLevel, paragraphs: OfferedParagraph[], said: TrimAnswer | string, scopeWords: number | null = null): string | { proposal: Proposal } {
     if (isLine(said)) return said;
     const lighter = TRIM_LEVELS.filter((other) => other.percent < level.percent).map((other) => other.percent);
@@ -1906,15 +1805,14 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return { proposal: makeProposal(paragraphs, items) };
   }
 
-  /** A trim: what could go, to the amount the level asks, is faded where it stands. */
   function trim(level: TrimLevel | undefined, scope: Range | null = null) {
     if (!level) {
-      dismiss(); // Original: nothing proposed
+      dismiss();
 
       return;
     }
 
-    putAway(); // one level gives way to another, and an answer on its way is still wanted
+    putAway();
     const stats = scope ? scopeStats(editor.blocks, scope) : null;
     const activeScope = stats?.range ?? null;
     const paragraphs = stats && activeScope ? stats.paragraphs : offered(editor.blocks);
@@ -1933,10 +1831,8 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     const mine = pass;
 
     const settle = (said: TrimAnswer | string, { instant = false } = {}) => {
-      if (pass !== mine) return; // put away, or another level chosen, meanwhile
+      if (pass !== mine) return;
       const outcome = levelOf(level, paragraphs, said, scopeWords);
-      // For a thin answer, the card shows how much the AI read. But if the AI reworded each
-      // sentence that it gave, the card says that instead.
       const partial = !isLine(said) && thin(said) && (said.items.length > 0 || !said.rejected) ? thinLine(said) : null;
 
       if (isLine(outcome)) {
@@ -1948,7 +1844,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       // `kept`: the passages revived. `ghosted`: those a walk chose to ghost. The others are
       // still undecided.
       pass = newPass({ kind: 'trim', name: level.label, mode: 'proposal', level, scope: activeScope, scopeWords, paragraphs, proposal: outcome.proposal, partial });
-      unwrap(); // what was faded as the answer came gives way to what the level comes to
+      unwrap();
       show(passages(), 'trim');
 
       if (instant) stopSweep();
@@ -1957,7 +1853,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     };
 
     if (trims.kind === 'kept') {
-      settle(trims.outcome, { instant: true }); // read already: it is there at once
+      settle(trims.outcome, { instant: true });
 
       return;
     }
@@ -1979,7 +1875,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       mine.heardAt = performance.now();
       const whole = arrivedSoFar(entry.answer);
 
-      if (whole.length === arrived) return; // (fewer than before: the answer is being asked for again)
+      if (whole.length === arrived) return;
       arrived = whole.length;
       let items: ReturnType<typeof chooseCuts>;
 
@@ -2014,7 +1910,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     };
 
     entry.heard = hear;
-    hear(); // an answer asked for under another level may have some of itself here already
+    hear();
     reading.then(settle, (reason) => {
       const error = failureOf(reason);
 
@@ -2022,7 +1918,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     });
   }
 
-  /** A marking pass, or the typo pass: what the model points at is underlined. */
   function mark(idea: Idea | undefined, scope: Range | null = null) {
     if (!idea) return;
 
@@ -2030,7 +1925,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     ask(kind, label, scope, (paragraphs, { items }) => (items.length === 0 ? NOTHING[family(kind)] : { marks: makeMarks(paragraphs, items) }));
   }
 
-  /** Changes the document as the pass proposes, in one step, and puts the pass away. */
   function carryOut(label: string, change: (blocks: Block[]) => Block[]) {
     pass = null;
     stopSweep();
@@ -2042,7 +1936,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     });
   }
 
-  /** Ghosts every passage not revived, as one step to undo. Nothing is deleted. */
   function makeCuts() {
     if (pass?.kind !== 'trim' || (pass.mode !== 'proposal' && pass.mode !== 'walking') || !pass.proposal) return;
 
@@ -2086,9 +1979,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     return changed;
   }
 
-  // --- walking through --------------------------------------------------------------------------
-
-  /** Brings the passage being asked about into view, above the card and clear of the top edge. */
   function reveal(passage: Passage | undefined) {
     if (!passage) return;
 
@@ -2121,14 +2011,10 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     visualFocusId = null;
     hideTip();
     pass.mode = 'walking';
-    pass.order = passages().map((passage) => passage.id); // what the walk counts through
+    pass.order = passages().map((passage) => passage.id);
     step(0);
   }
 
-  /**
-   * Where a walk through the typos goes on once marks have gone: to the first one left at or
-   * after `id` in the walk's order, or, with none left there, back to the summary.
-   */
   function resume(id: string) {
     if (!pass) return;
 
@@ -2139,10 +2025,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     else pass.step = left.indexOf(next);
   }
 
-  /**
-   * Answers a walk through the typos about the fix it is on, and goes on to the next. Fix makes
-   * the fix there and then, and Keep leaves the words as they are; either way the mark goes.
-   */
   function decide(keep: boolean) {
     if (pass?.mode !== 'walking') return;
 
@@ -2153,7 +2035,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (keep || !fix(passage)) {
       drop(passage);
 
-      if (!pass) return; // that was the last of them
+      if (!pass) return;
       resume(passage.id);
     } else if (pass && pass.marks.some((other) => other.id === passage.id)) {
       drop(passage);
@@ -2162,20 +2044,13 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       resume(passage.id);
     }
 
-    if (!pass) return; // the fix was the last of them
+    if (!pass) return;
     paint();
     report();
 
     if (pass.mode === 'walking') reveal(passages()[pass.step]);
   }
 
-  /**
-   * Answers a walk through a trim about the passage it is on, and goes on to the next. Ghost
-   * and Revive choose; Next leaves the passage undecided. A choice shows at once, and nothing
-   * in the text changes: Cancel puts the whole set away. At the end, a walk with every passage
-   * chosen ghosts what it chose, as one step to undo. A walk that left one undecided goes back
-   * to the summary.
-   */
   function choose(choice: 'ghost' | 'revive' | 'next') {
     if (pass?.mode !== 'walking' || pass.kind !== 'trim') return;
 
@@ -2210,8 +2085,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     syncVisual({ force: true });
   }
 
-  // --- what makes a pass stale ------------------------------------------------------------------
-
   // A pass is about the text as it was when it was asked for. Marks are about words, and
   // stay through an edit, undo and redo included: those on words it changed go, and the rest
   // move with their words. Anything else the Lab has out, a trim or a request still on its
@@ -2222,7 +2095,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   // out. For example, the alternatives panel makes a group of one from the word that it looks
   // at, and removes the group when it closes. Another alternative shown in the text changes
   // the words, so that is an edit.
-  let words = editor.blocks; // the document after the last change
+  let words = editor.blocks;
   editor.on('change', ({ label }) => {
     const same = label !== 'load' && sameWords(words, editor.blocks);
     words = editor.blocks;
@@ -2258,7 +2131,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     else paint();
   }
 
-  /** Brings the marks up to date with an edit. */
   function follow() {
     if (!pass) return;
 
@@ -2274,13 +2146,12 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
       return;
     }
 
-    if (current !== null) resume(current); // the walk stays on its passage, or goes on from it if it went
+    if (current !== null) resume(current);
     unwrap();
     show(pass.marks, 'mark');
     syncVisual({ force: true });
   }
 
-  // Read mode is just the text; opening the source view puts the menu away too.
   ui.on((flags, patch) => {
     if (patch.read === true) {
       closeMenu();
@@ -2295,7 +2166,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
   editor.root.addEventListener('focus', () => syncVisual());
   editor.root.addEventListener('blur', () => syncVisual());
   window.addEventListener('resize', () => {
-    if (pass?.mode === 'reading' && sweep) startSweep(); // the blocks have moved
+    if (pass?.mode === 'reading' && sweep) startSweep();
 
     if (tipSource === 'visual') refreshVisualTip();
   });
@@ -2340,10 +2211,6 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     if (!syncVisual()) report();
   });
 
-  /**
-   * The document with the cuts of the trim that is out, except the cuts that the writer
-   * keeps. Null when no trim is out. The Markdown tab and Post to X use it.
-   */
   function trimmed(): LabTrimmed | null {
     if (pass?.kind !== 'trim' || (pass.mode !== 'proposal' && pass.mode !== 'walking') || !pass.proposal) return null;
 
@@ -2358,9 +2225,7 @@ export function createLab({ editor, ui, ai, commands, cards, source, keys, nativ
     dismiss,
     pass: () => pass?.mode ?? null,
     scope: () => (pass?.scope ? { start: { ...pass.scope.start }, end: { ...pass.scope.end } } : null),
-    /** Forgets what the model has said about trimming this piece: the next trim asks afresh. */
     forget: forgetTrims,
-    /** Whether what the model said about trimming this piece is kept. */
     read: () => trims.kind === 'kept',
     trimmed,
     selecting(mode) {

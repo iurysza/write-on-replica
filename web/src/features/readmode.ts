@@ -1,9 +1,3 @@
-// Read mode, the word count and the alternates toggle (design spec 6.1).
-//
-// The app opens as a bare editor: text and a word count. Clicking the count, or
-// Ctrl+Shift+R, turns the rest of the interface on and off. The alternates toggle hides
-// only the marks under and beside the text.
-
 import { countWords } from '../doc/text.ts';
 import { lengthOf, textOf, extractText } from '../doc/blocks.ts';
 import { byId } from './dom.ts';
@@ -25,7 +19,6 @@ export function initReadMode({ editor, ui, commands }: { editor: Editor; ui: UI;
   // new block; the rest of a long piece is not counted again.
   const counted = new WeakMap<Block, Count>();
 
-  // Words are whitespace-separated; characters include spaces but not line breaks.
   function countDocument(): void {
     let words = 0;
     let chars = 0;
@@ -45,7 +38,6 @@ export function initReadMode({ editor, ui, commands }: { editor: Editor; ui: UI;
     whole = { words, chars };
   }
 
-  // "1 word 1 char selected", as the clips have it; "0 words".
   const some = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 
   function show(): void {

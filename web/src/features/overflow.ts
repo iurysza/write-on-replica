@@ -12,7 +12,6 @@ import type { Pos } from '../types/doc.ts';
 
 const EDGE = 110; // how far inside the window a line must be to be clear of the fading edges
 
-/** The Overflow handle. */
 export interface Overflow {
   open(): void;
   close(): void;
@@ -24,12 +23,9 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
   const field = within(panel, 'textarea', HTMLTextAreaElement);
   const toggle = byId('toggle-overflow', HTMLElement);
   const scroller = byId('scroll', HTMLElement);
-  let caret: Pos | null = null; // where the page's caret last was
-  let dragged: { start: number; end: number } | null = null; // the stretch of the text that is being dragged out of the panel
+  let caret: Pos | null = null;
+  let dragged: { start: number; end: number } | null = null;
 
-  // --- the text -------------------------------------------------------------------------------
-
-  /** Shows the document's overflow text, with the caret by whatever changed. */
   function show(): void {
     const old = field.value;
     const next = editor.overflow;
@@ -52,8 +48,6 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
       { coalesceKey: 'overflow' },
     );
   });
-  // Undo in here is the document's, as everywhere. The keys are taken in features/shortcuts.js;
-  // this is for the other ways of asking.
   field.addEventListener('beforeinput', (event) => {
     if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
     event.preventDefault();
@@ -68,25 +62,19 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
     if (selection) caret = selection.end;
   });
 
-  // --- the panel ------------------------------------------------------------------------------
-
   const inSight = (): boolean => ui.get('overflow') && !ui.get('read');
 
   ui.on(() => {
     toggle.setAttribute('aria-pressed', String(ui.get('overflow')));
 
-    // A field that is out of sight must not keep the keyboard.
     if (!inSight() && document.activeElement === field) editor.focus();
   });
 
   commands.register('overflow', () => {
-    // Open but put away for read mode: asking for it brings it back.
     if (ui.get('overflow') && ui.get('read')) ui.set({ read: false });
     else ui.set({ overflow: !ui.get('overflow'), read: false });
   });
   toggle.addEventListener('click', () => commands.run('overflow'));
-
-  // --- into it ----------------------------------------------------------------------------------
 
   commands.register(
     'stash',
@@ -95,21 +83,17 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
       editor.change('stash', (draft) => {
         const made = stash(draft.blocks, draft.overflow, selection);
 
-        // Only enabled while there is something to stash.
         if (!made) return;
         draft.blocks = made.blocks;
         draft.overflow = made.overflow;
         draft.selection = { start: made.caret };
       });
       ui.set({ overflow: true, read: false });
-      field.scrollTop = field.scrollHeight; // what was stashed last is at the end
+      field.scrollTop = field.scrollHeight;
     },
     { enabled: () => Boolean(stash(editor.blocks, editor.overflow, editor.selection())) },
   );
 
-  // --- out of it --------------------------------------------------------------------------------
-
-  /** Brings a line of the page into view, clear of the fading edges. */
   function reveal(index: number): void {
     const box = editor.blockElement(index)?.getBoundingClientRect();
 
@@ -124,12 +108,10 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
     at: Pos | null;
   }
 
-  /** Moves part of the overflow text into the page, at `at`. */
   function use(start: number, end: number, at: Pos | null): void {
     const taken = takeFromOverflow(editor.overflow, start, end);
 
     if (!taken) return;
-    // Set inside the change, which always runs its function.
     const landed: Landing = { at: null };
     editor.change('use', (draft) => {
       const placed = placeInPage(draft.blocks, at, taken.text);
@@ -139,13 +121,11 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
     });
 
     if (!landed.at) return;
-    // The caret goes with the words, so writing carries on from them.
     editor.focus();
     editor.select(landed.at);
     reveal(landed.at.block);
   }
 
-  // Ctrl+Return, while the keyboard is in here. Anywhere else the key is not this command's.
   commands.register('use', () => use(field.selectionStart, field.selectionEnd, caret), {
     enabled: () => document.activeElement === field,
     yields: true,
@@ -157,8 +137,6 @@ export function createOverflow({ editor, ui, commands }: { editor: Editor; ui: U
   field.addEventListener('dragend', () => {
     dragged = null;
   });
-  // Ahead of the page's own handling of a drop: text dragged out of here is moved, not
-  // copied, and in one step.
   document.addEventListener(
     'drop',
     (event) => {

@@ -14,7 +14,6 @@ import type { Native } from '../native.ts';
 import type { InterfaceSettings } from '../types/bridge.ts';
 import type { JsonValue } from '../types/json.ts';
 
-/** Reads the file of the theme called `id`: a theme (theme.ts), or null if there is none to be had. */
 export async function readTheme(id: string): Promise<Theme | null> {
   try {
     const answer = await fetch(`themes/${id}.json`, { cache: 'no-store' });
@@ -30,32 +29,24 @@ export async function readTheme(id: string): Promise<Theme | null> {
 
 export interface ThemeOptions {
   native: Native;
-  /** What the shell says the window is in. */
   saved?: Pick<InterfaceSettings, 'theme' | 'translucent'> | null;
-  /** How a theme's file is read. */
   read?: (id: string) => Promise<Theme | null>;
 }
 
-/** The theme handle. */
 export interface ThemeHandle {
-  /** Done when the theme the window opened in has been put on. */
   readonly ready: Promise<void>;
-  /** The theme the shell names. */
   readonly chosen: string;
-  /** The theme the page is in. */
   readonly shown: string;
-  /** Whether that is a light one or a dark one. */
   readonly kind: ThemeKind;
   readonly translucent: boolean;
-  /** Calls `listener(id)` when the page is in another theme. Returns a function that stops it. */
   on(listener: (id: string) => void): () => boolean;
 }
 
 export function initTheme({ native, saved = {}, read = readTheme }: ThemeOptions): ThemeHandle {
   const root = document.documentElement;
   const listeners = new Set<(id: string) => void>();
-  let chosen = USUAL; // what the shell says
-  let shown = USUAL; // what the page is in: the same, unless that theme's file cannot be read
+  let chosen = USUAL;
+  let shown = USUAL;
   let kind: ThemeKind = 'dark';
   let asked = 0;
   let booted = false;
@@ -73,7 +64,6 @@ export function initTheme({ native, saved = {}, read = readTheme }: ThemeOptions
     const mine = asked;
     const theme = chosen === USUAL ? null : await read(chosen);
 
-    // Another theme was asked for while this one was being read.
     if (mine !== asked) return;
     const properties: Partial<ThemeProperties> = theme ? propertiesOf(theme) : {};
     const nextShown = theme ? chosen : USUAL;
@@ -91,7 +81,6 @@ export function initTheme({ native, saved = {}, read = readTheme }: ThemeOptions
       else root.style.removeProperty(name);
     }
 
-    // The browser's own parts (a scroll bar, the spelling panel's marks) follow.
     root.style.colorScheme = theme ? theme.kind : '';
     const before = shown;
     shown = nextShown;

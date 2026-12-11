@@ -1,7 +1,3 @@
-// Alternatives in the page (design spec 6.3 and 6.4): what a command would act on, showing
-// another variant of a group, and cycling through the variants of the group under the
-// pointer with the arrow keys, or of the group the caret is on with Ctrl+N and Ctrl+P.
-
 import { ToneSession } from '../doc/tone.ts';
 import { newId } from '../doc/ids.ts';
 import { makeGroup, addVariant, setActive, setVariantText, removeVariant } from '../doc/model.ts';
@@ -19,16 +15,10 @@ import type { UI } from '../state.ts';
 import type { Pos, Range, Scope, VariantGroup } from '../types/doc.ts';
 import type { Keys } from './shortcuts.ts';
 
-/** A Web Animations keyframe list and its timing. */
 type Motion = readonly [Keyframe[], KeyframeAnimationOptions];
 
-/** The tone session a change of variant ticks through. */
 type Session = ToneSession<string>;
 
-/**
- * A selection a mode keeps in the text (Vim's visual mode): its moving end, its range, and
- * how to select a group once another of its variants shows.
- */
 export interface ModeSelection {
   cursor?: () => Pos | null;
   range?: () => Range | null;
@@ -45,7 +35,6 @@ export interface AlternativesOptions {
   commands: Commands;
 }
 
-/** The alternatives handle `createAlternatives` returns. */
 export interface Alternatives {
   target(scope?: Scope | null): Target | null;
   targetAt(position: Pos, scope?: Scope | null): Target | null;
@@ -64,17 +53,14 @@ export interface Alternatives {
   armed(): boolean;
   careted(): string | null;
   rest(where: GroupPlace): void;
-  /** Something was written in the text by a command, not by the browser. */
   typed(): void;
   selecting(mode: ModeSelection | null): void;
 }
 
-const HOVER_IDLE_MS = 1750; // a pause this long ends a run of arrow presses
+const HOVER_IDLE_MS = 1750;
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const reducedMotion = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// New text arrives soft and dim. The softness clears in the first third of the time (WebKit
-// keeps a visible blur for any radius above zero), the dimness over all of it.
 const SWAP_IN: Motion = [
   [{ opacity: 0.45, filter: 'blur(1.5px)' }, { filter: 'blur(0)', offset: 0.6 }, { opacity: 1, filter: 'blur(0)' }],
   { duration: 130, easing: EASE_OUT },
@@ -82,7 +68,6 @@ const SWAP_IN: Motion = [
 
 const SWAP_IN_REDUCED: Motion = [[{ opacity: 0.55 }, { opacity: 1 }], { duration: 120, easing: 'ease' }];
 
-// After a blast the next variant comes up more slowly, under the fire.
 const RISE_IN: Motion = [
   [{ opacity: 0 }, { opacity: 0, filter: 'blur(1.5px)', offset: 0.2 }, { opacity: 0.6, filter: 'blur(0)', offset: 0.6 }, { opacity: 1, filter: 'blur(0)' }],
   { duration: 420, easing: EASE_OUT },
@@ -106,8 +91,8 @@ const STEP = new Map<string, number>([
 
 export function createAlternatives({ editor, ui, decor, sound, explosions, keys, commands }: AlternativesOptions): Alternatives {
   const hoverSession: Session = new ToneSession<string>({ idleMs: HOVER_IDLE_MS });
-  let hovered: string | null = null; // id of the group under the pointer
-  let pointer: { x: number; y: number } | null = null; // where the pointer last was in the window, or null when it has left
+  let hovered: string | null = null;
+  let pointer: { x: number; y: number } | null = null;
   // The arrows are the hovered group's while the pointer is what the writer last used: it
   // has moved or pressed since the last character was typed. The group is tinted for as long.
   let live = false;
@@ -153,8 +138,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     const caret = focus ? editor.selection() : null;
     const was = locateGroup(editor.blocks, vid);
     const length = was ? lengthOf(editor.blocks[was.block]) : 0;
-    // The one case in which showing another variant loses something: words of this one are
-    // ghosted, and a variant is only its words. Then it is a step, so that undo has them back.
     const loses = was !== null && editor.blocks[was.block].runs.some((piece) => piece.ghost && (was.whole || piece.vid === vid));
 
     if (focus) editor.focus();
@@ -184,7 +167,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return true;
   }
 
-  /** Shows the next (1) or previous (-1) variant, wrapping. @returns the index now showing, or -1 */
   function cycle(vid: string, direction: number, options?: { session?: Session; focus?: boolean }): number {
     const group = editor.groups[vid];
 
@@ -196,12 +178,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return index;
   }
 
-  /**
-   * Adds a variant to group `vid` and, unless `show` is false, shows it.
-   * @param session if given, the change of what shows ticks through it
-   * @param ai      the variant came from the AI
-   * @returns the new variant's index, or -1 if the text is empty or already a variant
-   */
   function add(vid: string, text: string, { session = null, ai = false, show = true }: { session?: Session | null; ai?: boolean; show?: boolean } = {}): number {
     const group = editor.groups[vid];
 
@@ -222,7 +198,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
         setActive(grown, index);
         draft.blocks = showVariant(draft.blocks, vid, grown.variants[index], { agreeArticle: agrees(grown) }).blocks;
       },
-      // A variant typed letter by letter is one step with the edits that follow (see edit).
       { coalesceKey: `edit:${vid}:${group.variants.length}`, meta },
     );
 
@@ -235,10 +210,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return index;
   }
 
-  /**
-   * Adds several variants in one step, none of them shown: a batch from the AI.
-   * @returns how many were added (empty ones and repeats are not)
-   */
   function addMany(vid: string, texts: readonly string[], { ai = false }: { ai?: boolean } = {}): number {
     if (!editor.groups[vid]) return 0;
     let added = 0;
@@ -251,7 +222,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return added;
   }
 
-  /** Changes the text of variant `index`; if it is showing, the page changes with it. */
   function edit(vid: string, index: number, text: string, { session = null }: { session?: Session | null } = {}): boolean {
     const group = editor.groups[vid];
 
@@ -316,10 +286,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return removed;
   }
 
-  /**
-   * A group left with a single variant goes back to being plain text. This is tidying,
-   * not an edit: undoing whatever left the group alone brings the group back whole.
-   */
   function dissolveIfSingle(vid: string): boolean {
     const group = editor.groups[vid];
 
@@ -374,7 +340,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return vid;
   }
 
-  /** Lets go of the group adopt() took. If nothing was added to it, it is plain text again. */
   function release(): void {
     const vid = held;
     held = null;
@@ -382,7 +347,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     if (vid) dissolveIfSingle(vid);
   }
 
-  // Undo, redo or opening a file can bring back a group of one that nothing is looking at.
   function sweep(): void {
     for (const [vid, group] of Object.entries(editor.groups)) {
       if (group.variants.length === 1 && vid !== held) dissolveIfSingle(vid);
@@ -394,24 +358,14 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     if (label === 'load') sweep();
   });
 
-  /**
-   * What an alternatives command would act on now: the selection, or the word at the
-   * caret, or the group already there. See doc/target.js.
-   * @param scope ask for the 'word', 'sentence' or 'paragraph' around the same spot
-   */
   function target(scope: Scope | null = null): Target | null {
     return resolveTarget(editor.blocks, editor.groups, editor.selection(), scope);
   }
 
-  /** The target at a position in the text rather than at the selection. */
   function targetAt(position: Pos, scope: Scope | null = null): Target | null {
     return resolveTarget(editor.blocks, editor.groups, { start: position, end: position, collapsed: true }, scope);
   }
 
-  /**
-   * What the pointer is resting on in the text: the group there, or the word. Null when it
-   * is off the text, or beside a line and on no word. For when there is no caret to go by.
-   */
   function pointed(): Target | null {
     const at = pointer;
 
@@ -429,10 +383,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return boxes.some(on) ? found : null;
   }
 
-  /**
-   * Blows up the variant of group `vid` that is showing: it is removed with a burst and a
-   * boom, and the next one shows. One of a pair leaves plain text. The last cannot go.
-   */
   function blowUp(vid: string): boolean {
     const group = editor.groups[vid];
 
@@ -468,23 +418,19 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     doomed = null;
   });
 
-  // --- under the pointer -----------------------------------------------------------------------
-
-  /** The pointer is on group `vid`, or on none: it has moved there, or pressed there. */
   function point(vid: string | null): void {
     if (vid !== hovered) {
       hovered = vid;
       hoverSession.end();
       browsing = vid !== null;
 
-      if (vid) sound.prepare(); // an arrow, and its tick, may be next
+      if (vid) sound.prepare();
     }
 
     live = vid !== null;
     decor.setHover(live ? hovered : null);
   }
 
-  /** The keyboard is at work in the text: the keys are the text's until the pointer moves. */
   function yieldKeys(): void {
     live = false;
     browsing = false;
@@ -511,7 +457,7 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     point(groupAt(event));
 
     if (led) {
-      led = false; // the pointer is at work now (see `led`, below)
+      led = false;
       follow();
     }
   });
@@ -575,21 +521,16 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
       if ((!direction && !destroys) || !hovered || ui.get('read')) return;
 
       if (direction ? !live : !browsing) return;
-      // While something else has the focus (a panel row, a dialog) the keys are its own.
       const focus = document.activeElement;
 
       if (focus && focus !== document.body && focus !== editor.root) return;
 
-      // With a modifier held the key is the text's: it extends the selection, moves by a
-      // word, deletes one. That is the keyboard at work in the text, as typing is.
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
         yieldKeys();
 
         return;
       }
 
-      // With text selected the key is the text's too, this once: it closes the selection
-      // up, or deletes what is selected.
       const selection = editor.selection();
 
       if (selection && !selection.collapsed) {
@@ -609,8 +550,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     true,
   );
 
-  // --- at the caret ----------------------------------------------------------------------------
-
   // The group the caret is on is tinted as the one under the pointer is, and two commands
   // show its other variants: `alternatives.next` (Ctrl+N) and `alternatives.previous`
   // (Ctrl+P). They act on the group the caret is on, however it came there.
@@ -623,12 +562,8 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
   // pointer does looks as it always has.
   let led = false;
   const onCharacter = () => !keys.typing;
-  // A mode can keep a selection of its own, with a range and a cursor at one end of it
-  // (Vim's visual mode). It says here what that selection covers, and is told where a group
-  // is once another of its variants shows. See `selecting`, below.
   let selection: ModeSelection | null = null;
 
-  /** The active selection a mode keeps in the text (`{ span, cursor }`), or null: none, or read mode. */
   function activeSelection(): { span: Range | null; cursor: Pos | null } | null {
     if (!selection || ui.get('read') || document.activeElement !== editor.root) return null;
     const at = selection.cursor?.() ?? null;
@@ -639,7 +574,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return { span, cursor: at };
   }
 
-  /** The id of the group the caret is on, or null: no caret in the text, text selected, read mode. */
   function careted(): string | null {
     if (ui.get('read') || document.activeElement !== editor.root) return null;
     const selection = editor.selection();
@@ -649,7 +583,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return groupAtCaret(editor.blocks, editor.groups, selection.start, { onCharacter: onCharacter() });
   }
 
-  /** The group the keys act on: the group of a mode's visual selection, or the one the caret is on. */
   function stepped(): string | null {
     const active = activeSelection();
 
@@ -662,7 +595,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     return careted();
   }
 
-  /** The group to tint for the caret: the one the keys act on, unless the caret is in a word being typed. */
   function marked(): string | null {
     if (activeSelection()) return stepped();
     const vid = careted();
@@ -674,30 +606,21 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     decor.setCaret(marked());
   }
 
-  /**
-   * Puts the caret on a group (`where` from locateGroup): on its first character, or as a
-   * line at its end. The tint follows at once, not when the browser reports the selection.
-   */
   function rest(where: GroupPlace): void {
-    led = true; // only a key brings the caret here: Esc in the panel, Ctrl+N, the end of an AI batch
+    led = true;
     editor.select({ block: where.block, offset: onCharacter() ? where.start : where.end });
     follow();
   }
 
-  /** Ctrl+N or Ctrl+P: the next or previous variant of the group the keys act on. */
   function step(direction: number): void {
     const selected = Boolean(activeSelection());
     const vid = stepped();
 
     if (!vid || cycle(vid, direction) < 0) return;
-    // The keyboard is at work: a group the pointer rests on gives up its tint and the
-    // arrows, as it does when a character is typed. One group is tinted, not two.
     yieldKeys();
     led = true;
     const where = locateGroup(editor.blocks, vid);
 
-    // A mode's selection becomes the group as it now reads: the key again shows the next,
-    // and what the mode does with a selection is done to what shows.
     if (selected && where && selection) selection.select(where);
     // The swap leaves the caret at the end of the new text. A block there would stand on
     // the character after the group, and the next press would find no group under it.
@@ -705,9 +628,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     follow();
   }
 
-  // Nothing open over the page, and a group with something else to show under the caret.
-  // Anywhere else the key is left to whatever had it: the text (where Ctrl+N and Ctrl+P go
-  // down and up a line), a row of the panel, Overflow.
   const canStep = () => {
     if (ui.get('source') || ui.get('lab') || document.body.classList.contains('is-card')) return false;
     const vid = stepped();
@@ -721,9 +641,6 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
   editor.root.addEventListener(
     'keydown',
     (event) => {
-      // A modifier going down is not yet a key: Shift on the way to a capital is typing.
-      // Nor is a key something else has had already: an arrow that turned the group under
-      // the pointer did not move the caret.
       if (event.isComposing || event.defaultPrevented) return;
 
       if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) led = true;
@@ -759,27 +676,15 @@ export function createAlternatives({ editor, ui, decor, sound, explosions, keys,
     remove,
     blowUp,
     dissolveIfSingle,
-    /** The id of the group under the pointer, or null. */
     hovered: () => hovered,
-    /** Whether the arrow keys act on the hovered group just now. */
     armed: () => live && hovered !== null,
-    /** The id of the group the caret is on, or null. */
     careted,
     rest,
-    /** Something was written in the text by a command, not by the browser: as typing, it ends the caret's tint and the pointer's arrows. */
     typed() {
       led = false;
       yieldKeys();
       follow();
     },
-    /**
-     * A mode that keeps a selection of its own in the text says so here (Vim's visual mode).
-     * `range()` gives the active selection `{ start, end }` and `cursor()` gives its moving
-     * end, or null while there is none: the unambiguous group intersecting the selection (or
-     * exact match on overlap) is tinted and cycled by `alternatives.next` and `.previous`.
-     * `select(where)` is called once another variant of it shows, with its place (from
-     * locateGroup), for the mode to make its selection of.
-     */
     selecting(mode: ModeSelection | null) {
       selection = mode;
       follow();

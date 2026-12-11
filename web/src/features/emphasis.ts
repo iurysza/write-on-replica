@@ -17,7 +17,6 @@ export function initEmphasis({ editor, commands }: { editor: Editor; commands: C
         const selection = editor.selection();
         const plan = markPlan(editor.blocks, selection, mark);
 
-        // Only enabled while there is a plan, and so a selection.
         if (!selection || !plan) return;
         editor.change(mark, (draft) => {
           draft.blocks = setMark(draft.blocks, plan.start, plan.end, mark, plan.on);

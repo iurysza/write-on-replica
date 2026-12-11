@@ -3,7 +3,6 @@
 
 type ElementType<T extends Element> = abstract new (...args: never[]) => T;
 
-/** The element with `id`, which must be a `type`. */
 export function byId<T extends Element>(id: string, type: ElementType<T>): T {
   const found = document.getElementById(id);
 
@@ -12,7 +11,6 @@ export function byId<T extends Element>(id: string, type: ElementType<T>): T {
   return found;
 }
 
-/** The first element under `root` that matches `selector`, which must be a `type`. */
 export function within<T extends Element>(root: ParentNode, selector: string, type: ElementType<T>): T {
   const found = root.querySelector(selector);
 
@@ -21,7 +19,6 @@ export function within<T extends Element>(root: ParentNode, selector: string, ty
   return found;
 }
 
-/** The nearest element at or above an event's target that matches `selector`, or null. */
 export function closestTo(target: EventTarget | null, selector: string): HTMLElement | null {
   if (!(target instanceof Element)) return null;
   const found = target.closest(selector);

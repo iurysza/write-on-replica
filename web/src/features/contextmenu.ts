@@ -1,7 +1,3 @@
-// The context menu (design spec 6.9): four commands for the selection, or for the word
-// under the pointer when nothing is selected. It replaces the system's menu except in
-// read mode.
-
 import { ghostPlan } from '../doc/ghost.ts';
 import { byId, closestTo } from './dom.ts';
 import type { Commands } from '../commands.ts';
@@ -11,9 +7,8 @@ import type { UI } from '../state.ts';
 import type { Pos, Range } from '../types/doc.ts';
 import type { Alternatives, Keys } from '../types/features.ts';
 
-const MARGIN = 8; // how near the edge of the window the menu may come
+const MARGIN = 8;
 
-/** `pressed` is the selection as it was when the right button went down, or null. */
 type MenuState = { kind: 'closed'; pressed: EditorSelection | null } | { kind: 'open' };
 
 interface MenuItem {
@@ -32,7 +27,6 @@ export interface ContextMenuOptions {
   overlays?: Pick<Overlays, 'registerMenu'> | null;
 }
 
-/** The context menu handle. */
 export interface ContextMenu {
   close(): void;
   isOpen(): boolean;
@@ -50,7 +44,6 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
     (range.start.block < at.block || (range.start.block === at.block && range.start.offset <= at.offset)) &&
     (at.block < range.end.block || (at.block === range.end.block && at.offset <= range.end.offset));
 
-  /** The four items for the selection as it stands. */
   function items(): MenuItem[] {
     const selection = editor.selection();
     const ranged = Boolean(selection) && !selection?.collapsed;
@@ -90,7 +83,6 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
         return row;
       }),
     );
-    // Its corner at the pointer; on the other side of it where the window ends.
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
     const flipX = x + width > innerWidth - MARGIN;
@@ -102,7 +94,6 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
     menu.style.top = `${Math.max(MARGIN, Math.min(top, innerHeight - MARGIN - height))}px`;
     menu.classList.add('is-open');
     state = { kind: 'open' };
-    // The first item is lit as the menu opens, before the pointer is on any.
     light(rows().find(live) ?? null);
   }
 
@@ -112,18 +103,14 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
     menu.classList.remove('is-open');
   }
 
-  // Any modal overlay opening puts the menu away first.
   overlays?.registerMenu(close);
 
   function choose(row: HTMLElement | null | undefined): void {
     if (!row || !live(row)) return;
     close();
     ui.set({ read: false });
-    // Every row is made with its command (show).
     commands.run(row.dataset.command ?? '');
   }
-
-  // --- opening --------------------------------------------------------------------------------
 
   editor.root.addEventListener(
     'mousedown',
@@ -133,7 +120,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
     true,
   );
   editor.root.addEventListener('contextmenu', (event) => {
-    if (ui.get('read')) return; // just the text: the system's own menu
+    if (ui.get('read')) return;
     event.preventDefault();
     // A press inside the selection is about the selection; anywhere else, about the word there.
     // (WebKit selects the word under a right-click by itself; that is not the writer's selection.)
@@ -147,10 +134,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
     show(event.clientX, event.clientY);
   });
 
-  // --- while open -----------------------------------------------------------------------------
-
   menu.addEventListener('mousedown', (event) => event.preventDefault()); // the selection stays in the text
-  // The item last pointed at stays lit, also when the pointer leaves the menu.
   menu.addEventListener('mouseover', (event) => {
     const row = closestTo(event.target, '.item');
 
@@ -186,7 +170,7 @@ export function createContextMenu({ editor, ui, alternatives, commands, keys, ov
       } else if (event.key === 'Enter') {
         choose(all[at]);
       } else {
-        close(); // any other key is for the text
+        close();
 
         return;
       }

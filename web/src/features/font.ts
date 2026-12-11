@@ -35,27 +35,21 @@ export function resolves(family: string): boolean {
 
 export interface FontOptions {
   native: Native;
-  /** The font as it was left: any value, read as a font name or the usual one. */
   saved?: Incoming;
-  /** Called when the text has been set in another font, for what is measured from the text to be measured again. */
   laidOut?: () => void;
 }
 
-/** The font handle. */
 export interface FontHandle {
-  /** The font Settings names. */
   readonly chosen: string;
-  /** The font the text is set in. */
   readonly shown: string;
-  /** Calls `listener(name)` when the text is set in another font. Returns a function that stops it. */
   on(listener: (name: string) => void): () => boolean;
 }
 
 export function initFont({ native, saved = undefined, laidOut = () => {} }: FontOptions): FontHandle {
   const root = document.documentElement;
   const listeners = new Set<(name: string) => void>();
-  let chosen = USUAL; // what Settings says
-  let shown = USUAL; // what the text is set in: the same, unless that font is not here
+  let chosen = USUAL;
+  let shown = USUAL;
 
   function show(next: string): void {
     chosen = nameFrom(next);
@@ -72,7 +66,6 @@ export function initFont({ native, saved = undefined, laidOut = () => {} }: Font
     for (const listener of listeners) listener(shown);
   }
 
-  // Chosen in Settings.
   native.on('settings.changed', ({ font }) => {
     if (font !== undefined) show(font);
   });

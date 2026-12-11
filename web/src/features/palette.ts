@@ -34,7 +34,6 @@ type SavedFocus =
   | { kind: 'editable'; element: HTMLElement; anchorNode: Node | null; anchorOffset: number; focusNode: Node | null; focusOffset: number }
   | { kind: 'editor'; selection: EditorSelection | null };
 
-/** One row as `items()` reports it, for UI scenarios. */
 export interface PaletteRow {
   command: string;
   label: string;
@@ -53,13 +52,11 @@ export interface PaletteOptions {
   overlays: Overlays;
 }
 
-/** The palette handle. */
 export interface Palette {
   open(): void;
   close(options?: { restore?: boolean }): void;
   toggle(): void;
   isOpen(): boolean;
-  /** The rows showing, best match first. */
   items(): PaletteRow[];
 }
 
@@ -105,8 +102,6 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
   let lastPointer: { x: number; y: number } | null = null;
 
   const isOpen = (): boolean => Boolean(ui.get('palette'));
-
-  // --- focus & selection capture/restore -----------------------------------------------------
 
   function captureFocus(): SavedFocus {
     const active = document.activeElement;
@@ -179,8 +174,6 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
     if (selection.backward) editor.select(selection.end, selection.start);
     else editor.select(selection.start, selection.end);
   }
-
-  // --- snapshot & rendering ------------------------------------------------------------------
 
   function snapshotItems(): PaletteItem[] {
     const catalog = buildCatalog({ defaults: DEFAULTS, keymap: keys.keymap, yields: commands.yields });
@@ -294,11 +287,8 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
     setActive(enabledIndices[nextPos], { scroll: true });
   }
 
-  // --- lifecycle -----------------------------------------------------------------------------
-
   function open(): void {
     if (isOpen()) return;
-    // Cards, the context menu, the Lab's menu and the source view close first.
     overlays.opening({ kind: 'palette' });
 
     // Snapshot focus, selection, and command availability BEFORE moving focus or setting ui.palette.
@@ -320,12 +310,9 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
     overlays.closed('palette');
 
     if (restore) restoreFocus(target);
-    // Put away for another overlay: the keyboard leaves the hidden search field (C2).
     else if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) document.activeElement.blur();
   }
 
-  // Another overlay opening (a card, the source view, the Lab's menu, from the menu bar)
-  // closes the palette without handing the keyboard back to the text behind it (C2).
   overlays.register('palette', () => close({ restore: false }));
 
   function toggle(): void {
@@ -346,8 +333,6 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
     if (activeIndex < 0 || activeIndex >= filtered.length) return;
     execute(filtered[activeIndex]);
   }
-
-  // --- events --------------------------------------------------------------------------------
 
   const stop = (event: Event): void => {
     event.preventDefault();
@@ -456,7 +441,6 @@ export function createPalette({ editor, ui, commands, keys, native, overlays }: 
     true,
   );
 
-  // Refresh live shortcut badges if keybindings.json reloads while the palette is open.
   keys.on(() => {
     if (!isOpen()) return;
     allItems = allItems.map((item) => {

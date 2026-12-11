@@ -11,18 +11,13 @@ import type { Incoming } from '../types/json.ts';
 
 export interface TextWidthOptions {
   native: Native;
-  /** The width as it was left: any value, read as a width or the usual one. */
   saved?: Incoming;
-  /** Called when the column width changes, for marks, caret and source view to measure again at once. */
   laidOut?: () => void;
 }
 
-/** The text width handle. */
 export interface TextWidthHandle {
   readonly width: WidthId;
-  /** Shows the width and keeps it. */
   set(next: WidthId): void;
-  /** Calls `listener(width)` when the width changes. Returns a function that stops it. */
   on(listener: (width: WidthId) => void): () => boolean;
 }
 
@@ -46,7 +41,6 @@ export function initTextWidth({ native, saved = undefined, laidOut = () => {} }:
     for (const listener of listeners) listener(width);
   }
 
-  /** Shows the width and keeps it. The shell tells the other windows and Settings. */
   function set(next: WidthId): void {
     const wanted = widthFrom(next);
 
@@ -55,7 +49,6 @@ export function initTextWidth({ native, saved = undefined, laidOut = () => {} }:
     native.call('settings.set', { textWidth: wanted }).catch(() => {});
   }
 
-  // Changed in another window, or in Settings.
   native.on('settings.changed', ({ textWidth }) => {
     if (textWidth !== undefined) show(widthFrom(textWidth));
   });

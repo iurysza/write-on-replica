@@ -30,42 +30,30 @@ export interface PanelOptions {
   decor: Pick<Decor, 'setRows'>;
 }
 
-/** What the AI feature does to the panel's list (features/ai-alternatives.ts). */
 export interface PanelAI {
   /** `ask(vid)` is called when a row asks for suggestions, `cancel()` when that is called off. */
   on(ask: (vid: string) => void, cancel: () => void): void;
-  /** Makes the empty row ask, as if `??` had been typed in it. */
   begin(): boolean;
-  /** A suggestion has come. */
   arrive(text: string): void;
-  /** The answer is complete: `commit` puts the batch in the document. */
   finish(commit: () => void): void;
-  /** It did not work: nothing changes, the row shakes, and the reason shows. */
   fail(reason: string): void;
-  /** Calls the asking off from outside (its context changed). */
   cancel(): boolean;
 }
 
-/** What the AI feature asked to be told: a row asks for suggestions, or that is called off. */
 interface AIHooks {
   ask: ((vid: string) => void) | null;
   cancel: (() => void) | null;
 }
 
-/** The panel handle. */
 export interface Panel {
-  /** Opens the panel on the selection, the word at the caret or the group there; false if there is nothing there. */
   open(): boolean;
   close(): void;
   isOpen(): boolean;
-  /** The id of the group the panel is working on, or null. */
   target(): string | null;
-  /** The panel's machine as it stands (doc/panel-state.ts), for tests. */
   state(): PanelState;
   ai: PanelAI;
 }
 
-/** The scope a tab names, or null for none. */
 const scopeOf = (name: string | undefined): Scope | null => SCOPES.find((scope) => scope === name) ?? null;
 
 const ROBOT =
@@ -77,21 +65,12 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
   const tabs = [...root.querySelectorAll<HTMLElement>('.tab')];
   const focusStyle = document.createElement('style');
   document.head.append(focusStyle);
-  // The panel's own run of ticks: home is the variant showing when it took the target.
   const session = new ToneSession<string>({ idleMs: Infinity });
 
-  // Where the panel is (doc/panel-state.ts): closed, browsing a target, or asking the AI
-  // about it. The target, the group held for it, the spot the tabs retarget around, the
-  // empty row and what showed before all live in it.
   let state: PanelState = CLOSED;
   let own = false; // the change to the document now under way is the panel's own
-  // An empty row is a step to undo, as it is in the original: undo takes the row away and
-  // nothing else. These tell the empty row's own step from any other being undone.
   const isRowStep = (meta: HistoryMeta | null, of: string | null = targetVid()): boolean => meta !== null && Boolean(meta.mark) && meta.label === 'row' && meta.vid === of;
   let rowStep = false; // the step now being undone or redone is an empty row's
-  // The AI's part of the list (see features/ai-alternatives.ts): the empty row asking with
-  // its `??`, and suggestions that have arrived but are not variants until the batch is in.
-  // Both are the `asking` state's.
   let hooks: AIHooks = { ask: null, cancel: null };
   const hint = within(root, '.hint', HTMLElement);
   const hintText = hint.textContent ?? '';
@@ -101,7 +80,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     return state.kind === 'closed' ? null : state.vid;
   }
 
-  /** Moves the panel's machine and calls the AI off when it says so. */
   function dispatch(event: PanelEvent): PanelEffect[] {
     const result = transitionPanel(state, event);
 
@@ -113,7 +91,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
         case 'cancelAI':
           hooks.cancel?.();
           break;
-        // The caller acts on these from the effects it is handed back (beginAsk, ai.finish, ai.fail).
         case 'ask':
         case 'commit':
         case 'failed':
@@ -138,7 +115,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
   const lastRow = (): HTMLElement | undefined => rows().at(-1);
   const clean = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ');
 
-  /** Runs changes to the document that are the panel's own, so it does not react to them. */
   function quietly<T>(fn: () => T): T {
     const nested = own;
     own = true;
@@ -150,7 +126,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     }
   }
 
-  /** Runs one of the panel's own changes to the document, then brings the rows in line. */
   function act<T>(fn: () => T): T {
     try {
       return quietly(fn);
@@ -168,8 +143,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     selection.collapseToEnd();
   }
 
-  // --- rows -----------------------------------------------------------------------------------
-
   function makeRow(): HTMLLIElement {
     const row = document.createElement('li');
     row.className = 'row';
@@ -178,10 +151,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     return row;
   }
 
-  /**
-   * Makes the rows show the target group: one per variant, then the empty row if there is
-   * one. A row being typed in keeps what is in it unless `afresh` is set.
-   */
   function sync(afresh = false): void {
     const model = group();
 
@@ -191,7 +160,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     const arrived = state.kind === 'asking' ? state.arrived : [];
     const count = model.variants.length;
     const wanted = count + arrived.length + (hasDraftRow(state) ? 1 : 0);
-    decor.setRows(vid, wanted); // the word in the page has a dot for each row
+    decor.setRows(vid, wanted);
 
     while (list.children.length < wanted) list.append(makeRow());
 
@@ -218,17 +187,16 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
       text.contentEditable = asks || suggestion ? 'false' : 'plaintext-only';
 
       if (asks) {
-        // Two marks, each its own element so that each can dance to its own beat.
         if (text.querySelectorAll('.q').length !== 2) text.innerHTML = '<span class="q">?</span><span class="q">?</span>';
 
         return;
       }
 
-      if (text.firstElementChild) text.replaceChildren(text.textContent ?? ''); // marks that have stopped dancing are plain text again
+      if (text.firstElementChild) text.replaceChildren(text.textContent ?? '');
       // A row being typed in keeps its own text: it may end in a space the variant does not
       // have, and the empty row may hold text that is not (or not yet) a variant.
       const wantedText = variant ? model.variants[index] : suggestion ? arrived[index - count] : '';
-      const typing = document.activeElement === text && !suggestion; // a suggestion's row is not typed in
+      const typing = document.activeElement === text && !suggestion;
       const stale = typing && !afresh ? variant && clean(text.textContent ?? '').trim() !== wantedText : text.textContent !== wantedText && !(row.classList.contains('shake') && !afresh);
 
       if (stale) {
@@ -238,7 +206,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
       }
     });
 
-    // While it asks, the asking row holds the focus, wherever in the list it has moved to.
     if (asking && list.contains(document.activeElement)) {
       const lastOne = lastRow();
       const last = lastOne ? textOf(lastOne) : null;
@@ -266,12 +233,10 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (reason) reasonTimer = setTimeout(() => showHint(), 4000);
   }
 
-  /** Stops whatever the AI was doing for this target. */
   function callOff(): void {
     dispatch({ type: 'cancel' });
   }
 
-  /** The row has become `??`: it asks the AI instead of being an alternative. */
   function beginAsk(row: HTMLElement | null): void {
     const model = group();
 
@@ -279,7 +244,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     const { vid } = state;
     const index = row ? indexOf(row) : -1;
 
-    if (index >= 0 && model.variants.length === 1) return; // the only variant is not a request
+    if (index >= 0 && model.variants.length === 1) return;
     const { before } = state;
     let effects: PanelEffect[] = [];
     act(() => {
@@ -314,7 +279,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (row) caretToEnd(textOf(row));
   }
 
-  /** Shows variant `index`, remembering what was showing so that it can come back. */
   function show(index: number): void {
     const model = group();
 
@@ -326,7 +290,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     });
   }
 
-  /** The text of a row changed under the writer's hands. */
   function typed(row: HTMLElement): void {
     const model = group();
 
@@ -343,7 +306,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     }
 
     if (index < 0) {
-      // The empty row: its first character makes a variant, and shows it.
       if (!text) return;
       const showing = model.variants[model.active];
       act(() => {
@@ -355,9 +317,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     } else if (text && !model.variants.some((other, at) => at !== index && other === text)) {
       act(() => alternatives.edit(vid, index, text, { session }));
     } else if (model.variants.length > 1) {
-      // Emptied, or typed into the same words as another row: the variant goes and the row
-      // waits at the end as the empty one. What shows is the row it now repeats, or else
-      // what showed before.
       const kept = textOf(row).textContent;
       act(() => {
         alternatives.remove(vid, index, { session, show: text || before });
@@ -372,13 +331,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     }
   }
 
-  // --- targets --------------------------------------------------------------------------------
-
-  /**
-   * Lets go of the target. One that nothing was added to is plain text again. The steps its
-   * empty rows made go with the list they were rows of: looking at a word leaves nothing
-   * to undo.
-   */
   function letGo(id: string | null = state.kind === 'closed' ? null : state.heldId): void {
     dispatch({ type: 'letGo' });
 
@@ -386,22 +338,20 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     quietly(() => alternatives.release());
   }
 
-  /** Takes `target` as the group to work on and puts the caret in its list. */
   function take(target: Target, spot?: Pos): void {
     callOff();
     letGo();
     const vid = quietly(() => alternatives.adopt(target));
     const model = editor.groups[vid];
     session.begin(model.variants[model.active]);
-    const draft = model.variants.length === 1; // a new target waits for its first alternative
+    const draft = model.variants.length === 1;
     dispatch({ type: 'take', vid, heldId: vid, spot, draft });
 
     if (draft) editor.mark({ label: 'row', vid });
-    const moved = list.children.length > 0; // the panel was showing another target
+    const moved = list.children.length > 0;
     list.replaceChildren();
     sync();
 
-    // The rows of the next target come up out of the dark, as in the clip.
     if (moved) {
       for (const anim of list.getAnimations()) anim.cancel();
       list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
@@ -410,16 +360,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     focusRow(draft ? model.variants.length : model.active);
   }
 
-  /**
-   * Opens the panel on the selection, the word at the caret or the group there; if it is
-   * already open, moves it there.
-   * @returns false if there is nothing there to work on
-   */
   function open(): boolean {
-    // The caret or the selection says what is meant. When the caret is on no word (the
-    // blank first line of a window just opened), or the text has no caret (the keyboard is
-    // somewhere else), the pointer does: the group or word under it. A selection that
-    // cannot be used is still what was meant, and nothing is done.
     const selection = editor.selection();
     const target = alternatives.target() ?? (selection && !selection.collapsed ? null : alternatives.pointed());
 
@@ -433,7 +374,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
   function close(): void {
     if (state.kind === 'closed') return;
     const { vid, heldId } = state;
-    dispatch({ type: 'close' }); // calls the AI off if it was asking
+    dispatch({ type: 'close' });
     showHint();
     const where = locateGroup(editor.blocks, vid);
     session.end();
@@ -447,13 +388,11 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (where) alternatives.rest(where);
   }
 
-  /** The Word, Sentence and Paragraph tabs: the same spot, read at another scope. */
   function rescope(scope: Scope | null): void {
     const model = group();
     const spot = state.kind === 'closed' ? null : state.spot;
 
     if (!model || !spot || !scope || model.scope === scope) return;
-    // A target nothing was added to gives way; a real group stays the answer inside itself.
     letGo();
     const target = alternatives.targetAt(spot, scope) ?? alternatives.targetAt(spot);
 
@@ -482,8 +421,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     }
   }
 
-  // --- the writer's hands ---------------------------------------------------------------------
-
   root.addEventListener('keydown', (event) => {
     if (state.kind === 'closed' || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
 
@@ -504,7 +441,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (row) typed(row);
   });
   list.addEventListener('mousedown', (event) => {
-    // A press beside the text (on the marker, or past the end of the line) lands in the row.
     const row = closestTo(event.target, '.row');
 
     if (!row || closestTo(event.target, '.text')) return;
@@ -560,7 +496,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     tab.addEventListener('click', () => rescope(scopeOf(tab.dataset.scope)));
   }
 
-  // Clicking a word in the page, or selecting some of it, moves the panel there.
   editor.root.addEventListener('mouseup', () => {
     if (state.kind === 'closed') return;
     const target = alternatives.target();
@@ -569,10 +504,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     take(target, { block: target.block, offset: target.start });
   });
 
-  // Undo and redo of the empty row's own step: the row goes, or comes back, and nothing else.
-  // Any undo or redo while asking takes the asking row's footing away: the AI is called off
-  // before the rows are brought in line, so that a late answer or failure finds nothing to
-  // write on (B1).
   editor.on('history', ({ direction, meta, claim }) => {
     rowStep = state.kind !== 'closed' && isRowStep(meta);
 
@@ -587,7 +518,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     if (rowStep) dispatch({ type: 'draft', draft: direction === 'redo' });
   });
 
-  // The document changed some other way: undo, an edit in the page, cycling under the pointer.
   editor.on('change', ({ label }) => {
     if (state.kind === 'closed' || own) return;
     const model = group();
@@ -598,8 +528,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
       return;
     }
 
-    // Undo that leaves the target with nothing but itself (a batch of suggestions taken
-    // back) leaves it as it was when it was taken: waiting, with an empty row.
     const traveled = label === 'undo' || label === 'redo';
 
     if (traveled && !rowStep && model.variants.length === 1) dispatch({ type: 'draft', draft: true });
@@ -611,7 +539,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     rowStep = false;
   });
 
-  // Read mode is just the text: going into it puts the panel away.
   ui.on((_flags, patch) => {
     if (patch.read === true) close();
   });
@@ -630,31 +557,24 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
     open,
     close,
     isOpen: () => state.kind !== 'closed',
-    /** The id of the group the panel is working on, or null. */
     target: targetVid,
-    /** The panel's machine as it stands (doc/panel-state.ts), for tests. */
     state: () => state,
 
-    /** What the AI feature does to the list. */
     ai: {
-      /** `ask(vid)` is called when a row asks for suggestions, `cancel()` when that is called off. */
       on(ask: (vid: string) => void, cancel: () => void) {
         hooks = { ask, cancel };
       },
-      /** Makes the empty row ask, as if `??` had been typed in it. */
       begin() {
         if (state.kind !== 'browsing') return false;
         beginAsk(null);
 
         return true;
       },
-      /** A suggestion has come. It shows as a row, though it is not a variant until the batch is in. */
       arrive(text: string) {
         if (state.kind !== 'asking') return;
         dispatch({ type: 'arrive', text });
         sync();
       },
-      /** The answer is complete: `commit` puts the batch in the document, the asking row goes, and the caret returns to the active row. */
       finish(commit: () => void) {
         if (state.kind !== 'asking') return;
         dispatch({ type: 'finish' });
@@ -662,10 +582,7 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
         sync(true);
         focusRow(group()?.active ?? 0);
       },
-      /** It did not work: nothing changes, the row shakes, and the reason shows for a few seconds. */
       fail(reason: string) {
-        // Only an asking row fails: once the panel has left asking (an undo, a cancel), a
-        // late failure has nothing to write `??` on (B1).
         if (state.kind !== 'asking') return;
         dispatch({ type: 'fail', reason });
         sync();
@@ -677,7 +594,6 @@ export function createPanel({ editor, ui, alternatives, commands, decor }: Panel
         caretToEnd(textOf(row));
         showHint(reason, true);
       },
-      /** Calls the asking off from outside (its context changed): the row waits empty again. */
       cancel() {
         if (state.kind !== 'asking') return false;
         const focused = list.contains(document.activeElement);

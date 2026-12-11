@@ -16,9 +16,6 @@ import type { DocStartPayload } from '../types/bridge.ts';
 import type { AutosaveProblem, FileViewEvent, FileViewPayload, FileViewState } from '../types/machines.ts';
 import type { Tooltips } from './tooltips.ts';
 
-// After the last change, before working out whether there is anything pending to save and
-// letting the Save icon say so. In the clips the icon follows the document, both ways,
-// 0.42 s after each change.
 const SETTLE_MS = 420;
 
 const heldNote = (name: string): string =>
@@ -30,16 +27,10 @@ export interface FilesOptions {
   commands: Commands;
   native: Native;
   tooltips: Tooltips;
-  /**
-   * Called once, when the shell takes the last text of a closing window, before that text
-   * is read: whatever could still change the document (AI answers on their way) must stop there.
-   */
   onSeal?: () => void;
 }
 
-/** The files handle. */
 export interface Files {
-  /** Shows what the shell handed over (see `doc.start`). */
   show(start: DocStartPayload): void;
 }
 
@@ -47,23 +38,20 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
   const saveButton = byId('save', HTMLElement);
   const openButton = byId('open', HTMLElement);
   const scroller = byId('scroll', HTMLElement);
-  let view: FileViewState = initialFileView(); // see doc/file-view.ts
+  let view: FileViewState = initialFileView();
   let settling: ReturnType<typeof setTimeout> | undefined;
 
   const asIs = (): string => serialize(editor.getState());
 
-  /** What `doc.state` says now: name, menu flags and the revision it is true of. */
   const payload = (): FileViewPayload =>
     docStatePayload({
       dirty: view.dirty,
       revision: autosave.revision,
       name: suggestedName(editor.blocks),
-      // For the menu bar: its ticks, and whether Undo and Redo have anything to do.
       flags: { read: ui.get('read'), alternates: ui.get('alternates'), overflow: ui.get('overflow'), review: ui.get('review') },
       can: { undo: editor.canUndo, redo: editor.canRedo },
     });
 
-  /** Runs the view machine and its effects. The Save icon lights while edits are pending. */
   function step(event: FileViewEvent): void {
     const next = transitionFileView(view, event);
 
@@ -92,14 +80,12 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
       }
     }
 
-    // The icon follows the document after it settles, not on each keystroke (see SETTLE_MS).
     if (event.type !== 'change' && event.type !== 'ui') saveButton.classList.toggle('is-on', view.dirty);
   }
 
   const autosave = createAutosaveController({
     readSnapshot: () => ({ text: asIs(), name: suggestedName(editor.blocks) }),
     persist: (data) => native.call('doc.autosave', data),
-    // If a newer keystroke arrived mid-write, re-assert dirty=true to the shell.
     onState: ({ dirty, status, note }) => {
       step({ type: 'autosaved', dirty, force: status === 'saved' && dirty, payload: payload() });
 
@@ -107,8 +93,6 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
     },
   });
 
-  // Whether the document still differs from what is persisted: undoing a change back to
-  // what was saved leaves nothing pending to save.
   function settle(): void {
     step({ type: 'settled', dirty: autosave.isDirtyText(asIs()), payload: payload() });
   }
@@ -120,16 +104,14 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
   });
   ui.on(() => step({ type: 'ui', payload: payload() }));
 
-  /** Shows what the shell handed over: `{ kind, text?, name?, unexpected? }` (see `doc.start`). */
   function show(start: DocStartPayload): void {
     const from = 'text' in start ? parse(start.text) : null;
 
     step({ type: 'load' });
 
-    if (view.kind !== 'loading') return; // a closing window takes no new document
+    if (view.kind !== 'loading') return;
     editor.setState(from?.state ?? (start.kind === 'welcome' ? sampleState() : blankState()));
     scroller.scrollTop = 0;
-    // The keyboard is in the text from the start: a window just opened can be typed in.
     editor.focus();
     editor.select({ block: 0, offset: 0 });
     const initialDirty = start.kind === 'recovered' || start.kind === 'held';
@@ -163,7 +145,6 @@ export function createFiles({ editor, ui, commands, native, tooltips, onSeal = (
   openButton.addEventListener('click', () => commands.run('open'));
 
   native.answer('save', () => save());
-  // A closing window's flush seals the page first: AI stops, then the last text is read.
   native.answer('flush', (params) => {
     const seal = params?.seal === true;
 

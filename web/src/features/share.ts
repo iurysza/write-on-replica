@@ -1,6 +1,3 @@
-// Sharing (design spec 6.11). Post to X hands the piece to X's compose window. The LinkedIn
-// button is there to be chased: it cannot be pressed.
-
 import { plainText } from '../doc/format.ts';
 import { isNear, fleeTo } from '../fx/flee.ts';
 import { byId } from './dom.ts';
@@ -33,16 +30,11 @@ export interface SharingOptions {
   tooltips: Tooltips;
   sound: Pick<SoundFX, 'boom'>;
   explosions: Pick<Explosions, 'burst'>;
-  /** The document with the cuts of the trim that is out, or null when no trim is out. */
   trimmed?: () => DocState | null;
 }
 
 export function initSharing({ editor, ui, commands, native, tooltips, sound, explosions, trimmed = () => null }: SharingOptions): void {
-  // --- Post to X ----------------------------------------------------------------------------
-
   const x = byId('post-x', HTMLElement);
-  // The piece as it reads: no heading mark, nothing ghosted, nothing from the overflow. While
-  // a trim is out, the piece does not have the trim's cuts either.
   const piece = (): string => plainText(trimmed() ?? editor.getState(), { withoutGhost: true, headingMarker: false });
 
   async function post(): Promise<void> {
@@ -75,11 +67,9 @@ export function initSharing({ editor, ui, commands, native, tooltips, sound, exp
   );
   x.addEventListener('click', () => commands.run('post'));
 
-  // --- the LinkedIn button ------------------------------------------------------------------
-
   const button = byId('linkedin', HTMLElement);
   let escapes = 0;
-  let hop: Animation | null = null; // the jump it is making, or made last
+  let hop: Animation | null = null;
 
   function flee(from: Point, pointer: Point): void {
     const to = fleeTo(from, pointer, { left: MARGIN, top: MARGIN, right: innerWidth - MARGIN, bottom: innerHeight - MARGIN });
@@ -88,19 +78,17 @@ export function initSharing({ editor, ui, commands, native, tooltips, sound, exp
     button.style.setProperty('--up', `${innerHeight - to.y}px`);
 
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    // It is already where it is going: this draws it getting there from where it was.
     hop = button.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: 'translate(0px, 0px)' }], HOP);
   }
 
   function blowUp(at: DOMRect): void {
-    button.hidden = true; // until the next launch
+    button.hidden = true;
     explosions.burst([{ left: at.left, top: at.top, right: at.right, bottom: at.bottom }]);
     sound.boom();
   }
 
   document.addEventListener('mousemove', (event) => {
     if (button.hidden || ui.get('read')) return;
-    // As it is drawn, so one caught in the air is off again from where it is.
     const at = button.getBoundingClientRect();
     const middle = { x: at.left + at.width / 2, y: at.top + at.height / 2 };
     const pointer = { x: event.clientX, y: event.clientY };

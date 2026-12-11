@@ -13,11 +13,9 @@ export function initGhost({ editor, commands }: { editor: Editor; commands: Comm
       const selection = editor.selection();
       const plan = ghostPlan(editor.blocks, selection);
 
-      // Only enabled while there is a plan, and so a selection.
       if (!selection || !plan) return;
       editor.change(plan.revive ? 'revive' : 'ghost', (draft) => {
         draft.blocks = applyGhost(draft.blocks, plan);
-        // The selection stays as it was. Over ghosted words it shows as dim as they are.
         draft.selection = { start: selection.start, end: selection.end };
       });
     },

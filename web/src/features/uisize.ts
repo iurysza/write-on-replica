@@ -8,18 +8,13 @@ import type { Incoming } from '../types/json.ts';
 
 export interface UISizeOptions {
   native: Native;
-  /** The UI size as it was left: any value, read as a size or the usual one. */
   saved?: Incoming;
-  /** Called when the UI size changes so open views (such as Source) re-measure. */
   laidOut?: () => void;
 }
 
-/** The UI size handle. */
 export interface UISizeHandle {
   readonly size: UISizeId;
-  /** Shows the UI size and persists it. */
   set(next: UISizeId): void;
-  /** Calls `listener(size)` when the UI size changes. Returns a function that stops it. */
   on(listener: (size: UISizeId) => void): () => boolean;
 }
 
@@ -43,7 +38,6 @@ export function initUISize({ native, saved = undefined, laidOut = () => {} }: UI
     for (const listener of listeners) listener(size);
   }
 
-  /** Shows the UI size and persists it; the shell notifies other windows and Settings. */
   function set(next: UISizeId): void {
     const wanted = uiSizeFrom(next);
 

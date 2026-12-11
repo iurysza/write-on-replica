@@ -1,12 +1,3 @@
-// AI alternatives (design spec 6.6). A row of `??` in the panel asks the model for other
-// ways to say the target, in the context of its paragraph. The marks dance while it
-// thinks, for at least 750 ms; the suggestions then arrive one after another and go into
-// the document together, as one step to undo. If it fails, nothing changes.
-//
-// When all the suggestions asked for are in, the app stops listening: some models go on
-// writing until they run out of room. An answer that breaks off still gives the lines that
-// came whole.
-
 import { textOf, locateGroup } from '../doc/blocks.ts';
 import { IDLE, transitionAIAlts, checkAIAltsState, contextFor } from '../doc/ai-alts-state.ts';
 import { alternativesRequest } from '../ai/prompts.ts';
@@ -29,12 +20,10 @@ export interface AIAlternativesOptions {
 
 export interface AIAlternatives {
   stop(): void;
-  /** A closing window: no more suggestions arrive and nothing is added to the document. */
   seal(): void;
   state(): AIAltsState;
 }
 
-/** The live request's own handles: its stream and the timer that shows the next suggestion. */
 interface LiveAsk {
   id: number;
   stream: AIRequestHandle | null;
@@ -44,10 +33,9 @@ interface LiveAsk {
 
 
 const MIN_DANCE_MS = 750;
-const BETWEEN_MS = 140; // from one suggestion's arrival to the next
+const BETWEEN_MS = 140;
 
 export function initAIAlternatives({ editor, panel, alternatives, ai, commands }: AIAlternativesOptions): AIAlternatives {
-  // Where the asking is (doc/ai-alts-state.ts): idle, streaming one request, or sealed.
   let state: AIAltsState = IDLE;
   let live: LiveAsk | null = null;
   let serial = 0;
@@ -66,8 +54,6 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
         if (live) {
           live.stream?.cancel();
 
-          // Still streaming this request: all that was asked for is in, and what came is
-          // still shown one at a time. Otherwise the request is over.
           if (state.kind !== 'streaming' || state.id !== live.id) {
             clearTimeout(live.timer);
             live = null;
@@ -112,7 +98,6 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
 
     if (!group || !where) return;
     const request = alternativesRequest({ scope: group.scope, paragraph: textOf(editor.blocks[where.block]), start: where.start, end: where.end, existing: group.variants });
-    // Nothing the model sends is taken as given: lines are cleaned, repeats and extras dropped.
     const accept = suggestionFilter({ existing: group.variants, count: request.count, scope: group.scope });
     const lines = new LineStream();
     const id = ++serial;
@@ -172,15 +157,11 @@ export function initAIAlternatives({ editor, panel, alternatives, ai, commands }
 
   panel.ai.on(ask, stop);
 
-  // While it streams, an edit around the target (or one that takes it away) makes what is
-  // coming stale: it is called off and nothing is added (B4). Cycling the target, or the
-  // panel's own changes to what it shows, leave its context as it was.
   editor.on('change', () => {
     if (state.kind !== 'streaming') return;
     dispatch({ type: 'edited', context: contextFor(editor.blocks, state.vid) });
   });
 
-  // A closing window: no more suggestions arrive and nothing is added to the document.
   function seal(): void {
     dispatch({ type: 'seal' });
   }

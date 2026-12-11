@@ -30,7 +30,6 @@ import type { BlockKind, Pos, ReviewAnchor, ReviewItem, ReviewKind } from '../ty
 const SCROLL_EDGE = 124;
 const KINDS: readonly ReviewKind[] = ['general', 'comment', 'suggestion'];
 
-/** Which review items the sidebar lists. */
 export type ReviewFilter = 'open' | 'all';
 
 export interface ReviewOptions {
@@ -74,13 +73,11 @@ export type ReviewDeleted = { ok: true; id: string; deleted: true };
 
 export type ReviewCleared = { ok: true; removed: number; remaining: number };
 
-/** What `cli.review.open` and `cli.review.close` answer. */
 export interface CliReviewPanel {
   ok: true;
   open: boolean;
 }
 
-/** What `cli.review.list` answers. */
 export interface CliReviewList {
   reviews: ReviewItem[];
   counts: ReviewCounts;
@@ -88,7 +85,6 @@ export interface CliReviewList {
   activeId: string | null;
 }
 
-/** The interface flags `cli.doc.read` reports. */
 export interface CliDocFlags {
   read: boolean;
   alternates: boolean;
@@ -100,7 +96,6 @@ export interface CliDocFlags {
   vim: boolean;
 }
 
-/** What `cli.doc.read` answers. */
 export interface CliDocRead {
   text: string;
   markdown: string;
@@ -122,7 +117,6 @@ export interface FocusOptions {
   revealSidebar?: boolean;
 }
 
-/** The review sidebar handle (window.writeOn.review). */
 export interface Review {
   open(): void;
   close(): void;
@@ -142,14 +136,12 @@ export interface Review {
   previous(): boolean;
 }
 
-/** The visible items in sidebar order: general first, then anchored, and both together. */
 interface OrderedReviews {
   general: ReviewItem[];
   anchored: ReviewItem[];
   flat: ReviewItem[];
 }
 
-/** Where applying a suggestion left the caret. */
 interface LandedCaret {
   caret: Pos | null;
 }
@@ -159,13 +151,11 @@ export interface DocumentStats {
   chars: number;
 }
 
-/** Where the primary button went down over the editor. */
 interface PointerPoint {
   x: number;
   y: number;
 }
 
-/** One block as `cli.doc.read` reports it. */
 export interface DocReadBlock {
   index: number;
   kind: BlockKind;
@@ -174,9 +164,6 @@ export interface DocReadBlock {
   level?: number;
 }
 
-// CLI params arrive as JSON from WriteOnCLI: the json.ts guards are where their fields are decoded.
-
-/** A batch item: a JSON object, read through the fields `CliReviewParams` names, or null. */
 const specOf = (value: JsonValue): CliReviewParams | null => (isJsonObject(value) ? value : null);
 
 const missingId = (action: string): ReviewFailure => ({ ok: false, code: 'missing_id', error: `Provide a review ID to ${action}.` });
@@ -224,8 +211,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   let hoveredId: string | null = null;
   let filter: ReviewFilter = 'open';
   const arrivedIds = new Set<string>();
-
-  // --- helpers --------------------------------------------------------------------------------
 
   function allReviews(): ReviewItem[] {
     return editor.reviews ?? [];
@@ -297,8 +282,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     scroller.scrollTo({ top: desiredTop, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
-  // --- rendering ------------------------------------------------------------------------------
-
   function buildDiffElement(before: string, after: string): HTMLDivElement {
     const pre = document.createElement('div');
     pre.className = 'review-diff';
@@ -342,7 +325,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     li.dataset.scope = item.scope;
     li.dataset.status = item.status;
 
-    // Meta row (location/quote + author + kind badge)
     const meta = document.createElement('div');
     meta.className = 'review-meta';
 
@@ -482,12 +464,9 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     generalList.replaceChildren(...general.map((item) => buildCard(item, paraMap)));
     anchoredList.replaceChildren(...anchored.map((item) => buildCard(item, paraMap)));
 
-    // Arrival animation plays once per newly added item.
     if (arrivedIds.size > 0) arrivedIds.clear();
     syncDecor();
   }
-
-  // --- operations -----------------------------------------------------------------------------
 
   function open(): void {
     ui.set({ review: true, read: false });
@@ -632,7 +611,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     return { ok: true, review: item };
   }
 
-  /** `items` is the CLI's array, each entry already decoded: null marks one that is not an object. */
   function addBatch(items: readonly (CliReviewParams | null)[] | null, { reveal = true, pulse = true }: RevealOptions = {}): ReviewBatchResult {
     if (!items || items.length === 0) {
       return { ok: false, code: 'empty_batch', error: 'Batch expects a non-empty JSON array of review items.' };
@@ -689,12 +667,9 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     const item = allReviews().find((entry) => entry.id === id);
 
     if (!item) return notFound(id);
-    // One guard for every scope: the text under the anchor must still be exactly what the
-    // suggestion was made against, or it is refused rather than overwriting an edit (B2, B7).
     const guard = canApplySuggestion(item, editor.blocks);
 
     if (!guard.ok) return guard;
-    // The guard's block is the anchor's block: it passed, so the item is anchored there.
     const { block: blockIndex, start: startOffset, end: endOffset } = guard;
 
     const prevAnchor = item.anchor ? { ...item.anchor } : null;
@@ -793,8 +768,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     return Boolean(item && item.status === 'open');
   }
 
-  // --- sidebar DOM events ---------------------------------------------------------------------
-
   for (const btn of filterButtons) {
     btn.addEventListener('click', () => {
       const next = btn.dataset.filter === 'all' ? 'all' : 'open';
@@ -821,7 +794,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     if (!card) return;
     const id = card.dataset.id;
 
-    // Every card is built with its data-id (buildCard).
     if (id === undefined) return;
 
     if (actionBtn) {
@@ -852,8 +824,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
       syncDecor();
     }
   });
-
-  // --- in-text highlight click-to-sync (non-blocking) ----------------------------------------
 
   decor.onReviewInteract({
     onClick: (id) => {
@@ -905,11 +875,8 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
 
     if (!hits.length) return;
 
-    // Focus the corresponding card without blocking normal cursor placement.
     focusItem(hits[0].id, { scroll: false, pulse: false, revealSidebar: ui.get('review') });
   });
-
-  // --- mutual exclusion & state listeners -----------------------------------------------------
 
   ui.on((flags, patch) => {
     if (patch.review === true && flags.overflow) ui.set({ overflow: false });
@@ -927,8 +894,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
 
     render();
   });
-
-  // --- commands -------------------------------------------------------------------------------
 
   commands.register('review', () => {
     if (ui.get('review') && ui.get('read')) ui.set({ read: false });
@@ -948,8 +913,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   commands.register('review.resolve', () => resolveItem(activeId), {
     enabled: canResolveActive,
   });
-
-  // --- read & review-only CLI bridge handlers -------------------------------------------------
 
   function documentStats(): DocumentStats {
     let words = 0;

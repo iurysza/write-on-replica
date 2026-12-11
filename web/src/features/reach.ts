@@ -1,7 +1,3 @@
-// A press on the bare page, beside the text or below it, is meant for the text. The caret
-// goes to the nearer end of the line the press is level with; from below the piece, to its
-// end; from above it, to its start.
-
 import { lengthOf } from '../doc/blocks.ts';
 import { byId } from './dom.ts';
 import type { Editor } from '../editor/editor.ts';
@@ -12,7 +8,6 @@ export function initReach({ editor }: { editor: Editor }): void {
   const page = byId('page', HTMLElement);
 
   scroller.addEventListener('mousedown', (event) => {
-    // Only the page itself: a control, a panel or the text has the press for its own.
     if (event.button !== 0 || (event.target !== scroller && event.target !== page)) return;
     const column = editor.root.getBoundingClientRect();
     let at: Pos | null;
@@ -28,7 +23,7 @@ export function initReach({ editor }: { editor: Editor }): void {
     }
 
     if (!at) return;
-    event.preventDefault(); // the keyboard stays in the text, or goes to it
+    event.preventDefault();
     editor.focus();
     editor.select(at);
   });

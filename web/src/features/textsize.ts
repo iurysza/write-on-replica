@@ -15,16 +15,12 @@ export interface TextSizeOptions {
   commands: Commands;
   native: Native;
   decor?: Pick<Decor, 'setScale'> | null;
-  /** The size as it was left: any value, read as a size or the usual one. */
   saved?: Incoming;
 }
 
-/** The text size handle. */
 export interface TextSize {
   readonly size: number;
-  /** Shows the size and keeps it. */
   set(next: number): void;
-  /** Calls `listener(size)` when the size changes. Returns a function that stops it. */
   on(listener: (size: number) => void): () => boolean;
 }
 
@@ -48,7 +44,6 @@ export function initTextSize({ commands, native, decor, saved = undefined }: Tex
     for (const listener of listeners) listener(size);
   }
 
-  /** Shows the size and keeps it. The shell tells the other windows and Settings. */
   function set(next: number): void {
     const wanted = sizeFrom(next);
 
@@ -60,7 +55,6 @@ export function initTextSize({ commands, native, decor, saved = undefined }: Tex
   commands.register('view.fontLarger', () => set(larger(size)), { enabled: () => larger(size) !== size });
   commands.register('view.fontSmaller', () => set(smaller(size)), { enabled: () => smaller(size) !== size });
   commands.register('view.fontReset', () => set(USUAL), { enabled: () => size !== USUAL });
-  // Changed in another window, or in Settings.
   native.on('settings.changed', ({ textSize }) => {
     if (textSize !== undefined) show(textSize);
   });

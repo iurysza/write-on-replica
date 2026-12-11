@@ -1,5 +1,3 @@
-// Modal cards over the page: Keyboard Shortcuts and The Lab guide.
-
 import { createOverlays } from '../doc/overlays.ts';
 import { byId } from './dom.ts';
 import type { Overlays } from '../doc/overlays.ts';
@@ -7,13 +5,11 @@ import type { Editor } from '../editor/editor.ts';
 import type { UI } from '../state.ts';
 import type { Keys } from '../types/features.ts';
 
-/** What a card's maker is handed: a way to close it and to make its header. */
 export interface CardHelpers {
   close(): void;
   header(titleText: string): HTMLElement;
 }
 
-/** Makes the contents of a card. */
 export type CardMaker = (helpers: CardHelpers) => Node[];
 
 export interface CardsOptions {
@@ -23,15 +19,11 @@ export interface CardsOptions {
   overlays?: Overlays;
 }
 
-/** The cards handle. */
 export interface Cards {
-  /** Adds a kind of card: `make(helpers)` returns its contents. */
   define(name: string, make: CardMaker): void;
   open(name: string): void;
   close(): void;
-  /** Opens the card, or closes it if it is the one showing. */
   toggle(name: string): void;
-  /** The name of the card showing, or null. */
   showing(): string | null;
 }
 
@@ -84,10 +76,6 @@ export function createCards({ editor, keys, ui = null, overlays = createOverlays
   const scrim = byId('scrim', HTMLElement);
   let showing: string | null = null;
 
-  /**
-   * Puts the card away. The text gets the keyboard back only when nothing else is still
-   * over it: never the editor behind the source view or the palette (C3).
-   */
   function close({ focus = true }: { focus?: boolean } = {}): void {
     if (!showing) return;
     showing = null;
@@ -97,7 +85,6 @@ export function createCards({ editor, keys, ui = null, overlays = createOverlays
     if (focus && !ui?.get('source') && !ui?.get('palette')) editor.focus();
   }
 
-  // Another overlay opening over a card puts the card away without taking the keyboard.
   overlays.register('card', () => close({ focus: false }));
 
   const helpers: CardHelpers = {
@@ -108,11 +95,9 @@ export function createCards({ editor, keys, ui = null, overlays = createOverlays
   const makers = new Map<string, CardMaker>([['shortcuts', () => shortcutsCard(keys, helpers)]]);
 
   function open(name: string): void {
-    // Whatever else is over the page (the palette, the source view, the Lab's menu) goes first (C2, C3).
     overlays.opening({ kind: 'card', name });
     const make = makers.get(name);
 
-    // A card nobody defined is a slip in the caller: it throws, as it always did.
     if (!make) throw new Error(`no card called ${name}`);
     card.replaceChildren(...make(helpers));
     card.dataset.card = name;
