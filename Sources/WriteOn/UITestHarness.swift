@@ -449,6 +449,32 @@ final class UITestHarness {
                     return reply(.failure(Bridge.Failure("test.settings only exposes global shortcuts in Settings (not \(scopeName))")))
                 }
             }
+            if let query = params["keysSearch"] as? String {
+                _ = panel.ensureWindow()
+                keysEditor.setSearchText(query)
+            }
+            if params["keysFocusSearch"] as? Bool == true {
+                _ = panel.ensureWindow()
+                _ = keysEditor.focusSearchField()
+            }
+            if params["keysToggleByKey"] as? Bool == true {
+                _ = panel.ensureWindow()
+                send(keysEditor.byKeyButton)
+            }
+            if let armed = params["keysByKey"] as? Bool {
+                _ = panel.ensureWindow()
+                if keysEditor.isCapturingKey != armed {
+                    send(keysEditor.byKeyButton)
+                }
+            }
+            if params["keysClearChord"] as? Bool == true {
+                _ = panel.ensureWindow()
+                keysEditor.clearChordFilterClicked(nil)
+            }
+            if params["keysResignKey"] as? Bool == true {
+                let win = panel.ensureWindow()
+                win.resignKey()
+            }
             if let cmd = params["keysFocus"] as? String {
                 let win = panel.ensureWindow()
                 guard let row = keysEditor.row(for: cmd) else {
@@ -468,7 +494,7 @@ final class UITestHarness {
                 let win = panel.ensureWindow()
                 do {
                     let (down, _) = try self.buildKeyEvents(press, windowNumber: win.windowNumber)
-                    if win.activeRecorder != nil {
+                    if win.isCapturingKey {
                         if down.modifierFlags.contains(.command) {
                             _ = win.performKeyEquivalent(with: down)
                         } else {
@@ -558,6 +584,7 @@ final class UITestHarness {
                         "canClear": row.clearButton.isEnabled,
                         "canReset": row.resetButton.isEnabled,
                         "canFocus": row.recorder.canBecomeKeyView,
+                        "visible": !row.view.isHidden,
                     ]
                 }
                 reply(.success([
@@ -598,6 +625,14 @@ final class UITestHarness {
                     "keyReachable": panel.keyReachable(),
                     "keysScope": keysEditor.scope,
                     "keysHasModeTabs": false,
+                    "keysSearch": keysEditor.searchQuery,
+                    "keysSearchFocused": keysEditor.isSearchFieldFocused,
+                    "keysByKey": keysEditor.isCapturingKey,
+                    "keysFilterChord": keysEditor.capturedChord ?? NSNull(),
+                    "keysFilterChordDisplay": keysEditor.capturedChordDisplay,
+                    "keysVisibleRows": keysEditor.visibleRows.map(\.entry.command),
+                    "keysVisibleGroups": keysEditor.visibleGroupTitles,
+                    "keysEmptyMessage": keysEditor.visibleEmptyMessage,
                     "keysRecording": keysEditor.recordingCommand ?? NSNull(),
                     "keysNotice": keysEditor.noticeMessage,
                     "keysHasConflict": keysEditor.pendingConflict != nil,

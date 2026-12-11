@@ -1,18 +1,35 @@
 import AppKit
 
 /// The Settings window itself: routes every keyDown and key equivalent to the active
-/// shortcut recorder while one is listening, so recording Cmd+W, Cmd+Q, Cmd+C, Tab or
-/// Escape never closes the window, fires a menu item, or moves focus away.
+/// shortcut recorder or By Key lookup capture while listening, so pressing Cmd+W, Cmd+Q,
+/// Cmd+C, Tab or Escape never closes the window, fires a menu item, or moves focus away.
 final class SettingsWindow: NSWindow {
     weak var activeRecorder: KeyRecorderControl?
-    /// Handles Escape when not recording (for example, cancelling an inline conflict banner).
+    /// Captures all keyDown / key equivalents while "By Key" shortcut lookup is armed.
+    var keyCaptureHandler: ((NSEvent) -> Void)?
+    /// Handles Cmd+F when neither recording nor capturing By Key (focuses Shortcuts search).
+    var onFind: (() -> Bool)?
+    /// Handles Escape when not recording (disarm By Key, clear filter, cancel conflict, or close).
     var onEscape: (() -> Bool)?
+    /// Called when the window resigns key (cancels recording and disarms By Key).
+    var onResignKey: (() -> Void)?
+
+    var isCapturingKey: Bool {
+        activeRecorder != nil || keyCaptureHandler != nil
+    }
 
     private func isPlainEscape(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let heavy = !flags.isDisjoint(with: [.control, .command, .option])
         return !heavy && (event.keyCode == 53 || event.characters == "\u{1b}")
+    }
+
+    private func isFindShortcut(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else { return false }
+        let flags = event.modifierFlags.intersection([.control, .command, .option, .shift])
+        guard flags == .command else { return false }
+        return event.keyCode == 3 || event.charactersIgnoringModifiers?.lowercased() == "f"
     }
 
     private var isComposingText: Bool {
@@ -24,7 +41,11 @@ final class SettingsWindow: NSWindow {
             recorder.handleRecordedKey(event)
             return
         }
-        if activeRecorder == nil, !isComposingText, isPlainEscape(event), onEscape?() == true {
+        if let capture = keyCaptureHandler, event.type == .keyDown {
+            capture(event)
+            return
+        }
+        if !isCapturingKey, !isComposingText, isPlainEscape(event), onEscape?() == true {
             return
         }
         super.sendEvent(event)
@@ -35,7 +56,14 @@ final class SettingsWindow: NSWindow {
             recorder.handleRecordedKey(event)
             return true
         }
-        if activeRecorder == nil, !isComposingText, isPlainEscape(event), onEscape?() == true {
+        if let capture = keyCaptureHandler, event.type == .keyDown {
+            capture(event)
+            return true
+        }
+        if !isCapturingKey, isFindShortcut(event), onFind?() == true {
+            return true
+        }
+        if !isCapturingKey, !isComposingText, isPlainEscape(event), onEscape?() == true {
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -44,6 +72,7 @@ final class SettingsWindow: NSWindow {
     override func resignKey() {
         super.resignKey()
         activeRecorder?.cancelRecording()
+        onResignKey?()
     }
 }
 
@@ -261,11 +290,12 @@ final class KeyRecorderControl: NSView {
 
 // MARK: - ShortcutsEditorView
 
-/// The Global app shortcuts editor inside Settings ▸ Shortcuts: Reset All button, inline
-/// conflict/refusal banner, and grouped Global command rows built dynamically from the
-/// runtime catalog (defaults.js + keymap). Vim motions are fixed ("Vim is Vim") and not
-/// edited here; existing keybindings.json mode overrides remain backwards-compatible.
-final class ShortcutsEditorView: NSView {
+/// The Global app shortcuts editor inside Settings ▸ Shortcuts: Reset All button, live
+/// search and By Key lookup filter bar, inline conflict/refusal banner, and grouped Global
+/// command rows built dynamically from the runtime catalog (defaults.js + keymap). Vim
+/// motions are fixed ("Vim is Vim") and not edited here; existing keybindings.json mode
+/// overrides remain backwards-compatible.
+final class ShortcutsEditorView: NSView, NSSearchFieldDelegate {
     final class CommandRow {
         var entry: KeyBindingEntry
         let view: NSView
@@ -284,6 +314,20 @@ final class ShortcutsEditorView: NSView {
         }
     }
 
+    private final class GroupSection {
+        let name: String
+        let leadingDivider: NSView?
+        let header: NSView
+        var items: [(row: CommandRow, leadingHairline: NSView?)]
+
+        init(name: String, leadingDivider: NSView?, header: NSView, items: [(row: CommandRow, leadingHairline: NSView?)]) {
+            self.name = name
+            self.leadingDivider = leadingDivider
+            self.header = header
+            self.items = items
+        }
+    }
+
     var onSyncFromDisk: (() -> Void)?
     var onApplySet: ((_ mode: String, _ command: String, _ keys: [String], _ conflicts: [KeyBindingConflict]) -> String?)?
     var onApplyClear: ((_ mode: String, _ command: String) -> String?)?
@@ -294,9 +338,12 @@ final class ShortcutsEditorView: NSView {
     let scope: String = KeyBindingsRules.globalMode
     private(set) var catalog: [KeyBindingEntry] = []
     private(set) var rows: [CommandRow] = []
+    private var groupSections: [GroupSection] = []
     /// What the editor is in the middle of: the one source of truth for the recorder, the
     /// conflict, the notice and a broken file (M33, Finding 23 / B10).
     private(set) var bannerState: ShortcutsBannerState = .idle
+    /// Search / By Key lookup filter state (M34).
+    private(set) var filterState: ShortcutsFilterState = .none
     /// Non-nil while keybindings.json is not JSON: nothing is written then.
     var invalidJson: String? { bannerState.invalidJSON }
     /// The key that waits for Replace or Cancel.
@@ -309,19 +356,46 @@ final class ShortcutsEditorView: NSView {
         case .notice(let message), .invalidJSON(let message): return message
         }
     }
+    var searchQuery: String { filterState.textQuery }
+    var isCapturingKey: Bool { filterState.isCapturingKey }
+    var capturedChord: String? { filterState.capturedChord }
+    var capturedChordDisplay: String {
+        capturedChord.map(KeyBindingsRules.display) ?? ""
+    }
+    var visibleRows: [CommandRow] {
+        rows.filter { !$0.view.isHidden }
+    }
+    var visibleGroupTitles: [String] {
+        groupSections.filter { !$0.header.isHidden }.map(\.name)
+    }
+    var visibleEmptyMessage: String {
+        emptyWrap.isHidden ? "" : emptyLabel.stringValue
+    }
+    var isSearchFieldFocused: Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if responder === searchField { return true }
+        if let editor = searchField.currentEditor(), responder === editor { return true }
+        return false
+    }
 
+    let searchField: NSSearchField = ShortcutsSearchField()
+    let byKeyButton: NSButton = ShortcutsByKeyButton()
     let resetAllButton = NSButton(title: "Reset All", target: nil, action: nil)
     let conflictCancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     let conflictReplaceButton = NSButton(title: "Replace", target: nil, action: nil)
     let dismissNoticeButton = NSButton(title: "Dismiss", target: nil, action: nil)
     let noticeLabel = NSTextField(wrappingLabelWithString: "")
 
+    private let keyFilterBadge = ShortcutsKeyBadgeView()
     private let banner = ShortcutsBannerView()
     private let bannerButtons = NSStackView()
     private let cardGround = ShortcutsCardGround()
     private let listStack = NSStackView()
+    private let emptyWrap = NSView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "Loading commands…")
+    private var listWidthConstraints: [ObjectIdentifier: NSLayoutConstraint] = [:]
     private var renderedSignature: [String] = []
+    private weak var boundWindow: SettingsWindow?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -329,6 +403,15 @@ final class ShortcutsEditorView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let prev = boundWindow, prev !== window {
+            prev.keyCaptureHandler = nil
+        }
+        boundWindow = window as? SettingsWindow
+        syncWindowCapture()
+    }
 
     private func build() {
         let title = NSTextField(labelWithString: "App Shortcuts")
@@ -357,6 +440,39 @@ final class ShortcutsEditorView: NSView {
             resetAllButton.topAnchor.constraint(greaterThanOrEqualTo: header.topAnchor),
             resetAllButton.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
         ])
+
+        // Filter bar directly under App Shortcuts / Reset All: native NSSearchField + key badge + By Key toggle.
+        searchField.placeholderString = "Search shortcuts"
+        searchField.sendsSearchStringImmediately = true
+        searchField.target = self
+        searchField.action = #selector(searchChanged(_:))
+        searchField.delegate = self
+        searchField.setAccessibilityLabel("Search shortcuts")
+        searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        if let customSearch = searchField as? ShortcutsSearchField {
+            customSearch.onWillFocus = { [weak self] in self?.disarmByKey() }
+        }
+
+        keyFilterBadge.isHidden = true
+        keyFilterBadge.setContentHuggingPriority(.required, for: .horizontal)
+        keyFilterBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
+        keyFilterBadge.onClear = { [weak self] in self?.clearChordFilterClicked(nil) }
+
+        byKeyButton.toolTip = "Filter by pressing a shortcut"
+        byKeyButton.setAccessibilityLabel("By Key")
+        byKeyButton.setAccessibilityHelp("Filter by pressing a shortcut")
+        byKeyButton.target = self
+        byKeyButton.action = #selector(byKeyClicked(_:))
+        byKeyButton.setContentHuggingPriority(.required, for: .horizontal)
+        byKeyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let filterBar = NSStackView(views: [searchField, keyFilterBadge, byKeyButton])
+        filterBar.orientation = .horizontal
+        filterBar.alignment = .centerY
+        filterBar.spacing = 6
+        filterBar.detachesHiddenViews = true
+        filterBar.translatesAutoresizingMaskIntoConstraints = false
 
         // Inline conflict / refusal / invalid-JSON banner (hidden when idle).
         noticeLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -402,6 +518,7 @@ final class ShortcutsEditorView: NSView {
         listStack.orientation = .vertical
         listStack.alignment = .leading
         listStack.spacing = 0
+        listStack.detachesHiddenViews = true
         listStack.translatesAutoresizingMaskIntoConstraints = false
         cardGround.addSubview(listStack)
         NSLayoutConstraint.activate([
@@ -413,9 +530,20 @@ final class ShortcutsEditorView: NSView {
 
         emptyLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.alignment = .left
         emptyLabel.isSelectable = false
+        emptyLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        emptyLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        emptyWrap.addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            emptyLabel.leadingAnchor.constraint(equalTo: emptyWrap.leadingAnchor, constant: 14),
+            emptyLabel.trailingAnchor.constraint(equalTo: emptyWrap.trailingAnchor, constant: -14),
+            emptyLabel.topAnchor.constraint(equalTo: emptyWrap.topAnchor, constant: 12),
+            emptyLabel.bottomAnchor.constraint(equalTo: emptyWrap.bottomAnchor, constant: -12),
+        ])
 
-        let whole = NSStackView(views: [header, banner, cardGround])
+        let whole = NSStackView(views: [header, filterBar, banner, cardGround])
         whole.orientation = .vertical
         whole.alignment = .leading
         whole.spacing = 8
@@ -427,6 +555,7 @@ final class ShortcutsEditorView: NSView {
             whole.leadingAnchor.constraint(equalTo: leadingAnchor),
             whole.trailingAnchor.constraint(equalTo: trailingAnchor),
             header.widthAnchor.constraint(equalTo: whole.widthAnchor),
+            filterBar.widthAnchor.constraint(equalTo: whole.widthAnchor),
             banner.widthAnchor.constraint(equalTo: whole.widthAnchor),
             cardGround.widthAnchor.constraint(equalTo: whole.widthAnchor),
         ])
@@ -459,7 +588,8 @@ final class ShortcutsEditorView: NSView {
                     layoutDirty = true
                 }
             }
-            if layoutDirty {
+            let filterChanged = applyFilterVisibility()
+            if layoutDirty || filterChanged {
                 onLayoutChanged?()
                 window?.contentView?.layoutSubtreeIfNeeded()
             }
@@ -480,16 +610,59 @@ final class ShortcutsEditorView: NSView {
         send(.stopRecording)
     }
 
+    func disarmByKey() {
+        sendFilter(.disarmByKey)
+    }
+
+    func setSearchText(_ text: String) {
+        searchField.stringValue = text
+        sendFilter(.setText(text))
+    }
+
+    @discardableResult
+    func focusSearchField() -> Bool {
+        guard let window else { return false }
+        disarmByKey()
+        searchField.scrollToVisible(searchField.bounds.insetBy(dx: 0, dy: -12))
+        let ok = window.makeFirstResponder(searchField)
+        if let editor = searchField.currentEditor() {
+            editor.selectAll(nil)
+        }
+        return ok
+    }
+
     var recordingCommand: String? {
         guard let recording = bannerState.recordingCommand,
               row(for: recording.command, in: recording.mode)?.recorder.isRecording == true else { return nil }
         return recording.command
     }
 
-    /// Escape in Settings: taken only to end a recording or a conflict that is shown. Any
-    /// other time, Settings closes (B10).
+    /// Escape in Settings ▸ Shortcuts:
+    /// (1) cancel active row recording -> (2) disarm By Key -> (3) clear active search/key filter ->
+    /// (4) cancel conflict banner -> (5) return false so Settings closes.
     func handleEscape() -> Bool {
-        !send(.escapePressed).isEmpty
+        let bannerBefore = bannerState
+        let filterBefore = filterState
+        let outcome = ShortcutsEscape.handle(banner: &bannerState, filter: &filterState)
+        switch outcome {
+        case .cancelledRecording(let mode, let command):
+            row(for: command, in: mode)?.recorder.stopRecording()
+        case .disarmedByKey:
+            break
+        case .clearedFilter(let clearSearchField):
+            if clearSearchField {
+                searchField.stringValue = ""
+            }
+        case .cancelledConflict(let mode, let command):
+            if let row = row(for: command, in: mode), !row.view.isHidden {
+                window?.makeFirstResponder(row.recorder)
+            }
+        case .passThrough:
+            return false
+        }
+        if bannerState != bannerBefore { render() }
+        if filterState != filterBefore { renderFilter() }
+        return true
     }
 
     /// Moves the banner machine on, carries out what it asks for and shows the result.
@@ -502,14 +675,134 @@ final class ShortcutsEditorView: NSView {
             case .stopRecorder(let mode, let command):
                 row(for: command, in: mode)?.recorder.stopRecording()
             case .focusCommand(let mode, let command):
-                if let recorder = row(for: command, in: mode)?.recorder { window?.makeFirstResponder(recorder) }
+                if let row = row(for: command, in: mode), !row.view.isHidden {
+                    window?.makeFirstResponder(row.recorder)
+                }
             }
         }
         if bannerState != before { render() }
         return effects
     }
 
+    /// Moves the filter/By-Key machine on, carries out its effects and refreshes row visibility.
+    @discardableResult
+    private func sendFilter(_ event: ShortcutsFilterEvent) -> [ShortcutsFilterEffect] {
+        let before = filterState
+        let effects = filterState.apply(event)
+        for effect in effects {
+            switch effect {
+            case .stopRowRecording:
+                stopRecording()
+            case .clearSearchField:
+                if !searchField.stringValue.isEmpty {
+                    searchField.stringValue = ""
+                }
+            }
+        }
+        if filterState != before {
+            if filterState.isCapturingKey, isSearchFieldFocused {
+                if window?.makeFirstResponder(byKeyButton) != true {
+                    window?.makeFirstResponder(nil)
+                }
+            }
+            renderFilter()
+        } else {
+            syncWindowCapture()
+        }
+        return effects
+    }
+
+    private func syncWindowCapture() {
+        let settingsWindow = (window as? SettingsWindow) ?? boundWindow
+        guard let settingsWindow else { return }
+        if filterState.isCapturingKey {
+            settingsWindow.keyCaptureHandler = { [weak self] event in
+                self?.handleKeyLookupEvent(event)
+            }
+        } else {
+            settingsWindow.keyCaptureHandler = nil
+        }
+    }
+
+    private func renderFilter() {
+        syncWindowCapture()
+        let armed = filterState.isCapturingKey
+        byKeyButton.state = armed ? .on : .off
+        byKeyButton.needsDisplay = true
+
+        if let chord = capturedChord {
+            keyFilterBadge.chordDisplay = KeyBindingsRules.display(chord)
+            keyFilterBadge.isArmed = armed
+            keyFilterBadge.isHidden = false
+            searchField.placeholderString = armed ? "Press another shortcut…" : "Search shortcuts"
+        } else {
+            keyFilterBadge.chordDisplay = ""
+            keyFilterBadge.isArmed = false
+            keyFilterBadge.isHidden = true
+            searchField.placeholderString = armed ? "Press a shortcut…" : "Search shortcuts"
+        }
+
+        _ = applyFilterVisibility()
+        onLayoutChanged?()
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
     // MARK: Actions
+
+    @objc func searchChanged(_ sender: Any?) {
+        applySearchFieldText()
+    }
+
+    @objc func byKeyClicked(_ sender: Any?) {
+        sendFilter(.toggleByKey)
+    }
+
+    @objc func clearChordFilterClicked(_ sender: Any?) {
+        sendFilter(.clearFilter)
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard (notification.object as? NSSearchField) === searchField else { return }
+        applySearchFieldText()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === searchField else { return false }
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)):
+            if let first = visibleRows.first {
+                window?.makeFirstResponder(first.recorder)
+            }
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func applySearchFieldText() {
+        let text = searchField.stringValue
+        if text.isEmpty {
+            if case .text = filterState {
+                sendFilter(.setText(""))
+            }
+        } else {
+            sendFilter(.setText(text))
+        }
+    }
+
+    func handleKeyLookupEvent(_ event: NSEvent) {
+        guard event.type == .keyDown, filterState.isCapturingKey else { return }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let heavy = !flags.isDisjoint(with: [.control, .command, .option])
+        if !heavy && (event.keyCode == 53 || event.characters == "\u{1b}") {
+            _ = handleEscape()
+            return
+        }
+        guard let chord = KeyBindingsRules.chord(from: event) else { return }
+        sendFilter(.capturedChord(chord))
+    }
 
     @objc func resetAllClicked(_ sender: Any?) {
         stopRecording()
@@ -524,8 +817,8 @@ final class ShortcutsEditorView: NSView {
     @objc func cancelConflict(_ sender: Any?) {
         guard let pending = pendingConflict else { return }
         send(.dismissBanner)
-        if let recorder = row(for: pending.command, in: pending.mode)?.recorder {
-            window?.makeFirstResponder(recorder)
+        if let row = row(for: pending.command, in: pending.mode), !row.view.isHidden {
+            window?.makeFirstResponder(row.recorder)
         }
     }
 
@@ -549,8 +842,8 @@ final class ShortcutsEditorView: NSView {
         if let error = onApplySet?(pending.mode, pending.command, [pending.chord], freshConflicts) {
             send(.showNotice(error))
         }
-        if let recorder = row(for: cmd)?.recorder {
-            window?.makeFirstResponder(recorder)
+        if let row = row(for: cmd), !row.view.isHidden {
+            window?.makeFirstResponder(row.recorder)
         }
     }
 
@@ -571,6 +864,8 @@ final class ShortcutsEditorView: NSView {
     // MARK: Recording & Validation
 
     private func handleStartRecording(_ recorder: KeyRecorderControl) {
+        // Starting a row recording disarms By Key lookup automatically.
+        disarmByKey()
         // A broken file takes no keys: look at it again first, and if it is still broken the
         // recorder stops at once and the banner says why.
         if invalidJson != nil { onSyncFromDisk?() }
@@ -676,10 +971,11 @@ final class ShortcutsEditorView: NSView {
     }
 
     private func moveFocus(from recorder: KeyRecorderControl, delta: Int) {
-        guard let idx = rows.firstIndex(where: { $0.recorder === recorder }) else { return }
-        let next = max(0, min(rows.count - 1, idx + delta))
+        let visible = visibleRows
+        guard let idx = visible.firstIndex(where: { $0.recorder === recorder }) else { return }
+        let next = max(0, min(visible.count - 1, idx + delta))
         if next != idx {
-            window?.makeFirstResponder(rows[next].recorder)
+            window?.makeFirstResponder(visible[next].recorder)
         }
     }
 
@@ -715,7 +1011,7 @@ final class ShortcutsEditorView: NSView {
         banner.scrollToVisible(banner.bounds.insetBy(dx: 0, dy: -12))
     }
 
-    // MARK: Row construction
+    // MARK: Row construction & filtering
 
     private func rebuildRows() {
         stopRecording()
@@ -724,57 +1020,112 @@ final class ShortcutsEditorView: NSView {
             view.removeFromSuperview()
         }
         rows = []
+        groupSections = []
+        listWidthConstraints.removeAll()
 
         let scoped = catalog.filter { $0.mode == scope }
         renderedSignature = scoped.map { "\($0.mode)|\($0.group)|\($0.command)|\($0.label)" }
 
-        if scoped.isEmpty {
-            let wrap = NSView()
-            emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-            wrap.addSubview(emptyLabel)
-            NSLayoutConstraint.activate([
-                emptyLabel.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 14),
-                emptyLabel.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -14),
-                emptyLabel.topAnchor.constraint(equalTo: wrap.topAnchor, constant: 12),
-                emptyLabel.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -12),
-            ])
-            listStack.addArrangedSubview(wrap)
-            wrap.leadingAnchor.constraint(equalTo: listStack.leadingAnchor).isActive = true
-            wrap.trailingAnchor.constraint(equalTo: listStack.trailingAnchor).isActive = true
-            onLayoutChanged?()
-            return
-        }
+        listStack.addArrangedSubview(emptyWrap)
 
-        var currentGroup: String?
+        var currentSection: GroupSection?
         var firstGroup = true
         for entry in scoped {
-            if entry.group != currentGroup {
+            if entry.group != currentSection?.name {
+                var divider: NSView?
                 if !firstGroup {
-                    let divider = ShortcutsHairline()
-                    listStack.addArrangedSubview(divider)
-                    divider.leadingAnchor.constraint(equalTo: listStack.leadingAnchor).isActive = true
-                    divider.trailingAnchor.constraint(equalTo: listStack.trailingAnchor).isActive = true
+                    let sep = ShortcutsHairline(inset: 0)
+                    listStack.addArrangedSubview(sep)
+                    divider = sep
                 }
                 firstGroup = false
-                currentGroup = entry.group
                 let groupHeader = makeGroupHeader(entry.group)
                 listStack.addArrangedSubview(groupHeader)
-                groupHeader.leadingAnchor.constraint(equalTo: listStack.leadingAnchor).isActive = true
-                groupHeader.trailingAnchor.constraint(equalTo: listStack.trailingAnchor).isActive = true
-            } else {
-                let hairline = ShortcutsHairline()
-                listStack.addArrangedSubview(hairline)
-                hairline.leadingAnchor.constraint(equalTo: listStack.leadingAnchor, constant: 14).isActive = true
-                hairline.trailingAnchor.constraint(equalTo: listStack.trailingAnchor).isActive = true
+                let section = GroupSection(name: entry.group, leadingDivider: divider, header: groupHeader, items: [])
+                groupSections.append(section)
+                currentSection = section
+            }
+
+            var hairline: NSView?
+            if let section = currentSection, !section.items.isEmpty {
+                let sep = ShortcutsHairline(inset: 14)
+                listStack.addArrangedSubview(sep)
+                hairline = sep
             }
 
             let row = makeCommandRow(entry)
             rows.append(row)
+            currentSection?.items.append((row: row, leadingHairline: hairline))
             listStack.addArrangedSubview(row.view)
-            row.view.leadingAnchor.constraint(equalTo: listStack.leadingAnchor).isActive = true
-            row.view.trailingAnchor.constraint(equalTo: listStack.trailingAnchor).isActive = true
         }
+        _ = applyFilterVisibility()
         onLayoutChanged?()
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    @discardableResult
+    private func applyFilterVisibility() -> Bool {
+        let scoped = catalog.filter { $0.mode == scope }
+        let matching = Set(KeyBindingsRules.filterEntries(scoped, with: filterState).map(\.command))
+        var changed = false
+        var seenVisibleGroup = false
+
+        for section in groupSections {
+            var seenVisibleRow = false
+            for item in section.items {
+                let showRow = matching.contains(item.row.entry.command)
+                if item.row.view.isHidden != !showRow {
+                    item.row.view.isHidden = !showRow
+                    changed = true
+                }
+                let showHairline = showRow && seenVisibleRow
+                if let hairline = item.leadingHairline, hairline.isHidden != !showHairline {
+                    hairline.isHidden = !showHairline
+                    changed = true
+                }
+                if showRow { seenVisibleRow = true }
+            }
+            if section.header.isHidden != !seenVisibleRow {
+                section.header.isHidden = !seenVisibleRow
+                changed = true
+            }
+            let showDivider = seenVisibleRow && seenVisibleGroup
+            if let divider = section.leadingDivider, divider.isHidden != !showDivider {
+                divider.isHidden = !showDivider
+                changed = true
+            }
+            if seenVisibleRow { seenVisibleGroup = true }
+        }
+
+        let nextEmptyMessage = KeyBindingsRules.emptyMessage(catalogEmpty: scoped.isEmpty, filter: filterState)
+        if emptyLabel.stringValue != nextEmptyMessage {
+            emptyLabel.stringValue = nextEmptyMessage
+            changed = true
+        }
+        let hideEmpty = seenVisibleGroup
+        if emptyWrap.isHidden != hideEmpty {
+            emptyWrap.isHidden = hideEmpty
+            changed = true
+        }
+
+        // Re-pin width of every attached visible subview (NSStackView detaches hidden views).
+        for subview in listStack.subviews where !subview.isHidden {
+            let id = ObjectIdentifier(subview)
+            if let existing = listWidthConstraints[id], existing.isActive { continue }
+            let width = subview.widthAnchor.constraint(equalTo: listStack.widthAnchor)
+            width.isActive = true
+            listWidthConstraints[id] = width
+        }
+
+        if let recording = bannerState.recordingCommand,
+           let recRow = row(for: recording.command, in: recording.mode),
+           recRow.view.isHidden {
+            stopRecording()
+        }
+        if let focused = window?.firstResponder as? KeyRecorderControl, focused.isHiddenOrHasHiddenAncestor {
+            window?.makeFirstResponder(nil)
+        }
+        return changed
     }
 
     private func makeGroupHeader(_ title: String) -> NSView {
@@ -908,6 +1259,176 @@ final class ShortcutsEditorView: NSView {
 
 // MARK: - Supporting surface views
 
+private final class ShortcutsSearchField: NSSearchField {
+    var onWillFocus: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        onWillFocus?()
+        super.mouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        onWillFocus?()
+        return super.becomeFirstResponder()
+    }
+}
+
+private final class ShortcutsByKeyButton: NSButton {
+    private static let height: CGFloat = 22
+    private static let labelText = "By Key"
+    private static let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    private static let iconGap: CGFloat = 5
+    private static let horizontalPadding: CGFloat = 9
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setButtonType(.pushOnPushOff)
+        isBordered = false
+        title = Self.labelText
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    private static func symbolImage(color: NSColor) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .medium)
+            .applying(.init(paletteColors: [color]))
+        return NSImage(systemSymbolName: "keyboard", accessibilityDescription: "By Key")?
+            .withSymbolConfiguration(config)
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let iconW = Self.symbolImage(color: .labelColor)?.size.width ?? 14
+        let textW = (Self.labelText as NSString).size(withAttributes: [.font: Self.font]).width
+        return NSSize(
+            width: ceil(Self.horizontalPadding * 2 + iconW + Self.iconGap + textW),
+            height: Self.height
+        )
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let isOn = state == .on
+        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 6, yRadius: 6)
+
+        if isOn {
+            NSColor.controlAccentColor.setFill()
+            pill.fill()
+        } else {
+            (isHighlighted ? SettingsLook.edge : SettingsLook.chosen).setFill()
+            pill.fill()
+            SettingsLook.pillEdge.setStroke()
+            pill.lineWidth = 1
+            pill.stroke()
+        }
+
+        if window?.firstResponder === self, window?.isKeyWindow == true {
+            NSColor.keyboardFocusIndicatorColor.setStroke()
+            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+
+        let fg: NSColor = isOn ? .white : .labelColor
+        let attr = NSAttributedString(string: Self.labelText, attributes: [.font: Self.font, .foregroundColor: fg])
+        let textSize = attr.size()
+        let icon = Self.symbolImage(color: fg)
+        let iconSize = icon?.size ?? .zero
+        let totalW = iconSize.width + (icon != nil ? Self.iconGap : 0) + textSize.width
+        var x = round((bounds.width - totalW) / 2)
+
+        if let icon {
+            let iconY = round((bounds.height - iconSize.height) / 2)
+            icon.draw(in: NSRect(x: x, y: iconY, width: iconSize.width, height: iconSize.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: isFlipped, hints: nil)
+            x += iconSize.width + Self.iconGap
+        }
+        let textY = round((bounds.height - textSize.height) / 2)
+        attr.draw(at: NSPoint(x: x, y: textY))
+    }
+}
+
+private final class ShortcutsKeyBadgeView: NSView {
+    var onClear: (() -> Void)?
+
+    var chordDisplay: String = "" {
+        didSet {
+            if chordDisplay != oldValue {
+                label.stringValue = chordDisplay
+                invalidateIntrinsicContentSize()
+                needsDisplay = true
+            }
+        }
+    }
+
+    var isArmed: Bool = false {
+        didSet {
+            if isArmed != oldValue { needsDisplay = true }
+        }
+    }
+
+    private let label = NSTextField(labelWithString: "")
+    private let clearButton = NSButton()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = .labelColor
+        label.isSelectable = false
+        label.usesSingleLineMode = true
+        label.lineBreakMode = .byClipping
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        clearButton.isBordered = false
+        clearButton.title = ""
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+        clearButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear key filter")?.withSymbolConfiguration(config)
+        clearButton.imagePosition = .imageOnly
+        clearButton.contentTintColor = .secondaryLabelColor
+        clearButton.toolTip = "Clear key filter"
+        clearButton.setAccessibilityLabel("Clear key filter")
+        clearButton.target = self
+        clearButton.action = #selector(clearClicked(_:))
+        clearButton.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(label)
+        addSubview(clearButton)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 22),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            clearButton.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 4),
+            clearButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
+            clearButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            clearButton.widthAnchor.constraint(equalToConstant: 16),
+            clearButton.heightAnchor.constraint(equalToConstant: 16),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    @objc private func clearClicked(_ sender: Any?) {
+        onClear?()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 6, yRadius: 6)
+        if isArmed {
+            NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.22 : 0.12).setFill()
+            pill.fill()
+            NSColor.controlAccentColor.setStroke()
+            pill.lineWidth = 1.25
+            pill.stroke()
+        } else {
+            SettingsLook.chosen.setFill()
+            pill.fill()
+            SettingsLook.pillEdge.setStroke()
+            pill.lineWidth = 1
+            pill.stroke()
+        }
+    }
+}
+
 private final class ShortcutsCardGround: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
@@ -927,11 +1448,20 @@ private final class ShortcutsGroupHeaderView: NSView {
 }
 
 private final class ShortcutsHairline: NSView {
+    private let leadingInset: CGFloat
+
+    init(inset: CGFloat = 0) {
+        self.leadingInset = inset
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 1) }
 
     override func draw(_ dirtyRect: NSRect) {
         SettingsLook.edge.setFill()
-        bounds.fill(using: .sourceOver)
+        NSRect(x: leadingInset, y: 0, width: max(0, bounds.width - leadingInset), height: bounds.height).fill(using: .sourceOver)
     }
 }
 

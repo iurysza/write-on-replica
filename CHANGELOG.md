@@ -6,6 +6,10 @@ release that brings it.
 
 ## Unreleased
 
+- Added live search and **By Key** shortcut lookup to **Settings ▸ Shortcuts**:
+  - A native `NSSearchField` (`Cmd+F` on the Shortcuts tab) filters commands live by label, group name, command ID, and bound shortcuts in canonical (`Cmd+B`, `Ctrl+/`, `Shift+Tab`) or macOS symbol (`⌘B`, `⌃/`, `⇧⇥`) form, hiding empty groups and showing `"No matching shortcuts."` when none match.
+  - A **By Key** toggle captures any key chord (including `Cmd+W`, `Cmd+Q`, `Cmd+K`, `Ctrl+/`, `Tab`, and `Shift+Tab` without closing Settings, firing menus, or moving focus) to list every command bound to that chord, displays the pressed shortcut badge, shows `"No command bound to <key>."` when unbound, and stays armed for repeat lookups until Escape, toggling off, focusing search, starting row recording, switching tabs, or resigning key.
+  - Modeled filter/capture state and the 5-step Escape priority ladder (cancel row recording, disarm By Key, clear active filter, cancel conflict banner, close Settings) as pure Swift state-machine transitions (`ShortcutsFilterState` / `ShortcutsEscape`) with full Swift unit and UI test coverage.
 - Fixed multi-line and multi-paragraph characterwise selection rendering in `#underlay`: selection
   highlights now measure clamped `Text` node sub-ranges instead of raw cross-block
   `Range.getClientRects()` boxes so WebKit no longer leaks full-width `<p>` containers, double-tinted

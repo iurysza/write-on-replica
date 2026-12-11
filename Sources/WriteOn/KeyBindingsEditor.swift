@@ -397,6 +397,60 @@ enum KeyBindingsRules {
         guard !keys.isEmpty else { return "None" }
         return keys.map(display).joined(separator: "  ")
     }
+
+    /// Case-insensitive text search across label, group, command ID, and bound shortcuts in
+    /// either canonical (`Cmd+B`, `Ctrl+/`, `Shift+Tab`) or macOS symbol (`⌘B`, `⌃/`, `⇧⇥`) form.
+    static func matchesSearch(_ entry: KeyBindingEntry, query: String) -> Bool {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if entry.label.range(of: trimmed, options: options) != nil { return true }
+        if entry.group.range(of: trimmed, options: options) != nil { return true }
+        if entry.command.range(of: trimmed, options: options) != nil { return true }
+        for key in entry.keys {
+            if key.range(of: trimmed, options: options) != nil { return true }
+            if display(key).range(of: trimmed, options: options) != nil { return true }
+        }
+        if let parsed = parseKeys(trimmed), entry.keys.contains(parsed) {
+            return true
+        }
+        return false
+    }
+
+    /// Exact chord match for By Key lookup (matches any binding on a multi-binding row).
+    static func matchesChord(_ entry: KeyBindingEntry, chord: String) -> Bool {
+        guard !chord.isEmpty else { return true }
+        return entry.keys.contains(chord)
+    }
+
+    /// Filters catalog entries according to the active `ShortcutsFilterState`.
+    static func filterEntries(_ entries: [KeyBindingEntry], with filter: ShortcutsFilterState) -> [KeyBindingEntry] {
+        switch filter {
+        case .none:
+            return entries
+        case .text(let query):
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return entries }
+            return entries.filter { matchesSearch($0, query: trimmed) }
+        case .byKey(let chord, _):
+            guard let chord, !chord.isEmpty else { return entries }
+            return entries.filter { matchesChord($0, chord: chord) }
+        }
+    }
+
+    /// Empty-state copy for Settings ▸ Shortcuts when no rows are shown.
+    static func emptyMessage(catalogEmpty: Bool, filter: ShortcutsFilterState) -> String {
+        if catalogEmpty { return "Loading commands…" }
+        switch filter {
+        case .none, .text:
+            return "No matching shortcuts."
+        case .byKey(let chord, _):
+            if let chord, !chord.isEmpty {
+                return "No command bound to \(display(chord))."
+            }
+            return "No matching shortcuts."
+        }
+    }
 }
 
 // MARK: - Surgical JSONC editor

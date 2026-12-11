@@ -255,6 +255,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
 
     func windowWillClose(_ notification: Notification) {
         shortcutsEditor.stopRecording()
+        shortcutsEditor.disarmByKey()
     }
 
     /// The window's contents as a picture, without the window being shown: how a scripted
@@ -802,7 +803,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
     /// Shows the settings of `section`.
     func show(section next: Section) {
         let changed = section != next
-        if section == .shortcuts && next != .shortcuts { shortcutsEditor.stopRecording() }
+        if section == .shortcuts && next != .shortcuts {
+            shortcutsEditor.stopRecording()
+            shortcutsEditor.disarmByKey()
+        }
         section = next
         sidebar.selected = next
         heading.stringValue = next.title
@@ -1071,12 +1075,19 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate, NSComboBoxD
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.delegate = self
+        window.onFind = { [weak self, weak window] in
+            guard let self, let window, self.section == .shortcuts, window.attachedSheet == nil else { return false }
+            return self.shortcutsEditor.focusSearchField()
+        }
         window.onEscape = { [weak self, weak window] in
             guard let self, let window else { return false }
-            if self.shortcutsEditor.handleEscape() { return true }
             if window.attachedSheet != nil { return false }
+            if self.section == .shortcuts, self.shortcutsEditor.handleEscape() { return true }
             self.closeFromEscape()
             return true
+        }
+        window.onResignKey = { [weak self] in
+            self?.shortcutsEditor.disarmByKey()
         }
         window.contentView = content
         window.contentMinSize = NSSize(width: 680, height: 400)

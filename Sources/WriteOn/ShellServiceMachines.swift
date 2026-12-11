@@ -2,8 +2,9 @@ import Foundation
 
 // Shell services: the pure machines behind Check for Updates (M28), the control server's
 // request deduplication (M29/M30), the login-shell cache (M14), the settings fan-out
-// generation (M31), the keybindings cache (M32) and the Shortcuts banner (M33). Foundation only, so they
-// are unit-tested without AppKit (tests/swift/shell_services_test.swift).
+// generation (M31), the keybindings cache (M32), the Shortcuts banner (M33), and the
+// Shortcuts search/key-lookup filter (M34). Foundation only, so they are unit-tested
+// without AppKit (tests/swift/shell_services_test.swift).
 
 // MARK: - M28 Check for Updates
 
@@ -426,4 +427,135 @@ enum ShortcutsBannerEvent: Equatable {
 enum ShortcutsBannerEffect: Equatable {
     case stopRecorder(mode: String, command: String)
     case focusCommand(mode: String, command: String)
+}
+
+// MARK: - M34 shortcuts search & By Key lookup
+
+/// Filter and key-capture state for Settings ▸ Shortcuts.
+///
+/// Invariant: `.byKey(chord: nil, armed: false)` is never produced (normalized to `.none`),
+/// and text search and By Key capture are mutually exclusive by construction.
+enum ShortcutsFilterState: Equatable {
+    /// No filter active; By Key capture is off.
+    case none
+    /// Filtering by typed search query (raw string preserved for the search field).
+    case text(String)
+    /// Filtering by a captured canonical chord (e.g. "Cmd+B") and/or armed waiting for a keypress.
+    case byKey(chord: String?, armed: Bool)
+
+    var isCapturingKey: Bool {
+        if case .byKey(_, let armed) = self { return armed }
+        return false
+    }
+
+    var textQuery: String {
+        if case .text(let query) = self { return query }
+        return ""
+    }
+
+    var capturedChord: String? {
+        if case .byKey(let chord, _) = self { return chord }
+        return nil
+    }
+
+    var hasActiveFilter: Bool {
+        switch self {
+        case .none:
+            return false
+        case .text(let query):
+            return !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .byKey(let chord, _):
+            return chord != nil
+        }
+    }
+
+    /// Moves to the next filter state and returns side effects for the view.
+    mutating func apply(_ event: ShortcutsFilterEvent) -> [ShortcutsFilterEffect] {
+        switch (self, event) {
+        case (_, .setText(let raw)):
+            self = raw.isEmpty ? .none : .text(raw)
+            return []
+        case (.none, .toggleByKey):
+            self = .byKey(chord: nil, armed: true)
+            return [.stopRowRecording]
+        case (.text, .toggleByKey):
+            self = .byKey(chord: nil, armed: true)
+            return [.stopRowRecording, .clearSearchField]
+        case (.byKey(let chord, armed: true), .toggleByKey):
+            self = chord != nil ? .byKey(chord: chord, armed: false) : .none
+            return []
+        case (.byKey(let chord, armed: false), .toggleByKey):
+            self = .byKey(chord: chord, armed: true)
+            return [.stopRowRecording]
+        case (.byKey(_, armed: true), .capturedChord(let chord)):
+            guard !chord.isEmpty else { return [] }
+            self = .byKey(chord: chord, armed: true)
+            return []
+        case (_, .capturedChord):
+            return []
+        case (.byKey(let chord, armed: true), .disarmByKey):
+            self = chord != nil ? .byKey(chord: chord, armed: false) : .none
+            return []
+        case (_, .disarmByKey):
+            return []
+        case (.none, .clearFilter):
+            return []
+        case (.text, .clearFilter):
+            self = .none
+            return [.clearSearchField]
+        case (.byKey, .clearFilter):
+            self = .none
+            return []
+        }
+    }
+}
+
+enum ShortcutsFilterEvent: Equatable {
+    case setText(String)
+    case toggleByKey
+    case capturedChord(String)
+    case disarmByKey
+    case clearFilter
+}
+
+enum ShortcutsFilterEffect: Equatable {
+    case stopRowRecording
+    case clearSearchField
+}
+
+/// Ordered Escape priority in Settings ▸ Shortcuts:
+/// (1) cancel active row recording -> (2) disarm By Key capture -> (3) clear active search/key filter ->
+/// (4) cancel conflict banner -> (5) pass through so Settings window closes.
+enum ShortcutsEscapeOutcome: Equatable {
+    case cancelledRecording(mode: String, command: String)
+    case disarmedByKey
+    case clearedFilter(clearSearchField: Bool)
+    case cancelledConflict(mode: String, command: String)
+    case passThrough
+}
+
+enum ShortcutsEscape {
+    static func handle(banner: inout ShortcutsBannerState, filter: inout ShortcutsFilterState) -> ShortcutsEscapeOutcome {
+        if case .recording = banner {
+            let effects = banner.apply(.escapePressed)
+            if case .stopRecorder(let mode, let command)? = effects.first {
+                return .cancelledRecording(mode: mode, command: command)
+            }
+        }
+        if filter.isCapturingKey {
+            _ = filter.apply(.disarmByKey)
+            return .disarmedByKey
+        }
+        if filter.hasActiveFilter {
+            let effects = filter.apply(.clearFilter)
+            return .clearedFilter(clearSearchField: effects.contains(.clearSearchField))
+        }
+        if case .conflict = banner {
+            let effects = banner.apply(.escapePressed)
+            if case .focusCommand(let mode, let command)? = effects.first {
+                return .cancelledConflict(mode: mode, command: command)
+            }
+        }
+        return .passThrough
+    }
 }

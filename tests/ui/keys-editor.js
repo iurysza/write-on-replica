@@ -379,6 +379,203 @@ await t.call('test.secondWindow', { action: 'close' });
   t.equal(after.closeRequests, before + 2, 'Escape on General closes Settings');
 }
 
+// --- 10c. Search bar, By Key lookup, filtered navigation, Escape ladder, and screenshots -----------
+
+{
+  await settings({ section: 'shortcuts', keysResetAll: true });
+
+  // Cmd+F focuses the search field on Shortcuts tab (and not on General).
+  await settings({ section: 'general' });
+  let st = await settings({ keysPress: { key: 'f', meta: true } });
+  t.equal(st.keysSearchFocused, false, 'Cmd+F on General does not focus Shortcuts search');
+
+  await settings({ section: 'shortcuts', keysFocus: 'bold' });
+  st = await settings({ keysPress: { key: 'f', meta: true } });
+  t.equal(st.keysSearchFocused, true, 'Cmd+F on Shortcuts focuses the search field');
+
+  // Text search: by label, group name, command ID, canonical key, and macOS symbol key.
+  st = await settings({ keysSearch: 'bold' });
+  t.equal(st.keysSearch, 'bold', 'search query stored');
+  t.assert(st.keysVisibleRows.includes('bold') && !st.keysVisibleRows.includes('quit'), `label search filters rows (${st.keysVisibleRows.join(', ')})`);
+  t.equal(st.keysVisibleGroups.length, 1, `empty groups hidden (${st.keysVisibleGroups.join(', ')})`);
+  t.equal(st.keysEmptyMessage, '', 'no empty state while matches exist');
+
+  const formatGroup = rowOf(st, 'bold')?.group;
+  st = await settings({ keysSearch: formatGroup.toLowerCase(), dark: false, picture: 'keys-editor-search-light' });
+  t.assert(st.keysVisibleRows.includes('bold') && st.keysVisibleRows.includes('italic'), 'group search matches all commands in group');
+  t.equal(st.keysVisibleGroups, [formatGroup], 'only matching group header stays visible');
+  t.equal(st.clipped, [], 'no clipped text in light search view');
+
+  st = await settings({ dark: true, picture: 'keys-editor-search-dark' });
+  t.equal(st.clipped, [], 'no clipped text in dark search view');
+
+  // Filtered Up/Down arrow navigation and keyReachable only visit visible rows.
+  t.assert(
+    st.keyReachable.includes('Bold') && st.keyReachable.includes('Italic') && !st.keyReachable.includes('Close Window'),
+    `keyReachable excludes hidden rows (${st.keyReachable.join(', ')})`,
+  );
+  st = await settings({ keysFocus: 'bold' });
+  t.equal(st.keysFocused, 'bold', 'focused first visible row in filtered group');
+  st = await settings({ keysPress: { key: 'ArrowDown' } });
+  t.equal(st.keysFocused, 'italic', 'ArrowDown moves to next visible row');
+  const lastVisible = st.keysVisibleRows[st.keysVisibleRows.length - 1];
+  for (let i = 0; i < st.keysVisibleRows.length + 2; i += 1) {
+    st = await settings({ keysPress: { key: 'ArrowDown' } });
+  }
+  t.equal(st.keysFocused, lastVisible, 'ArrowDown stops at last visible filtered row (never hidden rows)');
+
+  // Command ID search.
+  st = await settings({ keysSearch: 'lab.walk' });
+  t.equal(st.keysVisibleRows, ['lab.walk'], 'command ID search matches lab.walk');
+
+  // Canonical shortcut search (case-insensitive) and macOS symbol search.
+  st = await settings({ keysSearch: 'cmd+b' });
+  t.assert(st.keysVisibleRows.includes('bold') && !st.keysVisibleRows.includes('italic'), 'canonical Cmd+B matches bold');
+  st = await settings({ keysSearch: '⌘b' });
+  t.assert(st.keysVisibleRows.includes('bold') && !st.keysVisibleRows.includes('italic'), 'symbol ⌘B matches bold');
+  st = await settings({ keysSearch: 'ctrl+/' });
+  t.equal(st.keysVisibleRows, ['ghost'], 'canonical Ctrl+/ matches ghost');
+  st = await settings({ keysSearch: '⌃/' });
+  t.equal(st.keysVisibleRows, ['ghost'], 'symbol ⌃/ matches ghost');
+  st = await settings({ keysSearch: 'shift+tab' });
+  t.equal(st.keysVisibleRows, ['text.tabBack'], 'canonical Shift+Tab matches text.tabBack');
+  st = await settings({ keysSearch: '⇧⇥' });
+  t.equal(st.keysVisibleRows, ['text.tabBack'], 'symbol ⇧⇥ matches text.tabBack');
+
+  // Zero matches empty state.
+  st = await settings({ keysSearch: 'zzznomatch' });
+  t.equal(st.keysVisibleRows, [], 'zero visible rows for unmatched search');
+  t.equal(st.keysVisibleGroups, [], 'all group headers hidden when zero matches');
+  t.equal(st.keysEmptyMessage, 'No matching shortcuts.', 'concise empty state shown');
+  t.equal(st.clipped, [], 'no clipping on search empty state');
+
+  // By Key lookup: arming clears text search and captures menu/window/focus chords safely.
+  const closeBeforeByKey = st.closeRequests;
+  st = await settings({ keysToggleByKey: true });
+  t.equal(st.keysByKey, true, 'By Key armed');
+  t.equal(st.keysSearch, '', 'arming By Key clears text search');
+  t.equal(st.keysFilterChord, null, 'no chord captured yet');
+  t.assert(st.keysVisibleRows.length >= DEFAULTS.length, 'all rows shown until first chord pressed');
+
+  // Multi-binding lookup: both Cmd+B and Ctrl+B match Bold, staying armed for repeat lookups.
+  st = await settings({ keysPress: { key: 'b', meta: true }, dark: false, picture: 'keys-editor-by-key-light' });
+  t.equal(st.keysByKey, true, 'By Key stays armed after Cmd+B');
+  t.equal(st.keysFilterChord, 'Cmd+B', 'captured Cmd+B');
+  t.equal(st.keysFilterChordDisplay, '⌘B', 'displays ⌘B badge');
+  t.equal(st.keysVisibleRows, ['bold'], 'Cmd+B matches Bold');
+  t.equal(st.clipped, [], 'no clipping in light By Key view');
+
+  st = await settings({ dark: true, picture: 'keys-editor-by-key-dark' });
+  t.equal(st.clipped, [], 'no clipping in dark By Key view');
+  st = await settings({ dark: false, size: [680, 400], picture: 'keys-editor-by-key-smallest' });
+  t.equal(st.clipped, [], 'no clipping in smallest By Key view (680x400)');
+
+  st = await settings({ keysPress: { key: 'b', ctrl: true } });
+  t.equal(st.keysByKey, true, 'By Key stays armed after Ctrl+B');
+  t.equal(st.keysFilterChord, 'Ctrl+B', 'captured Ctrl+B');
+  t.equal(st.keysVisibleRows, ['bold'], 'Ctrl+B also matches multi-binding Bold');
+
+  // Window/menu/navigation shortcuts captured without closing Settings, quitting, or moving focus.
+  st = await settings({ keysPress: { key: 'w', meta: true } });
+  t.equal(st.keysFilterChord, 'Cmd+W', 'captured Cmd+W');
+  t.equal(st.keysVisibleRows, ['close'], 'Cmd+W matches Close Window');
+  t.equal(st.closeRequests, closeBeforeByKey, 'Cmd+W in By Key never closes Settings');
+
+  st = await settings({ keysPress: { key: 'q', meta: true } });
+  t.equal(st.keysFilterChord, 'Cmd+Q', 'captured Cmd+Q');
+  t.equal(st.keysVisibleRows, ['quit'], 'Cmd+Q matches Quit');
+
+  st = await settings({ keysPress: { key: 'k', meta: true } });
+  t.equal(st.keysFilterChord, 'Cmd+K', 'captured Cmd+K');
+  t.equal(st.keysVisibleRows, ['lab'], 'Cmd+K matches The Lab');
+
+  st = await settings({ keysPress: { key: '/', ctrl: true } });
+  t.equal(st.keysFilterChord, 'Ctrl+/', 'captured Ctrl+/');
+  t.equal(st.keysVisibleRows, ['ghost'], 'Ctrl+/ matches Ghost or Revive');
+
+  st = await settings({ keysPress: { key: 'Tab' } });
+  t.equal(st.keysFilterChord, 'Tab', 'captured Tab without moving focus');
+  t.equal(st.keysVisibleRows, ['text.tab'], 'Tab matches Insert Tab');
+
+  st = await settings({ keysPress: { key: 'Tab', shift: true } });
+  t.equal(st.keysFilterChord, 'Shift+Tab', 'captured Shift+Tab without moving focus');
+  t.equal(st.keysVisibleRows, ['text.tabBack'], 'Shift+Tab matches Keep Focus on Shift+Tab');
+
+  // Unbound key shows 'No command bound to <displayKey>.'
+  st = await settings({ keysPress: { key: '9', meta: true, shift: true }, dark: false, picture: 'keys-editor-by-key-empty-light' });
+  t.equal(st.keysByKey, true, 'stays armed after unbound lookup');
+  t.equal(st.keysFilterChord, 'Cmd+Shift+9', 'captured unbound Cmd+Shift+9');
+  t.equal(st.keysVisibleRows, [], 'zero rows for unbound key');
+  t.equal(st.keysEmptyMessage, 'No command bound to ⇧⌘9.', 'unbound empty state names display key');
+  t.equal(st.clipped, [], 'no clipping on unbound By Key empty state (light)');
+
+  st = await settings({ dark: true, picture: 'keys-editor-by-key-empty-dark' });
+  t.equal(st.clipped, [], 'no clipping on unbound By Key empty state (dark)');
+
+  // Starting row recording while By Key is armed disarms By Key and keeps the row editable while filtered.
+  st = await settings({ keysPress: { key: 'b', meta: true } });
+  t.equal(st.keysByKey, true, 'armed on Cmd+B');
+  st = await settings({ keysStartRecord: 'bold' });
+  t.equal(st.keysByKey, false, 'starting row recording automatically disarms By Key');
+  t.equal(st.keysRecording, 'bold', 'bold row is recording');
+  t.equal(st.keysFilterChord, 'Cmd+B', 'chord filter stays active while recording the matched row');
+
+  // Full 5-step Escape priority ladder:
+  // (1) cancel recording -> (2) disarm By Key -> (3) clear filter -> (4) cancel conflict -> (5) close Settings.
+  const escBase = st.closeRequests;
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(st.keysRecording, null, 'Escape (1) cancels active row recording');
+  t.equal(st.keysFilterChord, 'Cmd+B', 'filter kept after cancelling recording');
+  t.equal(st.closeRequests, escBase, 'Settings stays open after Escape (1)');
+
+  // Create a conflict while filtered, then re-arm By Key to exercise (2) -> (3) -> (4) -> (5).
+  await settings({ keysClearChord: true });
+  st = await settings({ keysByKey: true });
+  st = await settings({ keysPress: { key: 'k', meta: true } });
+  await settings({ keysStartRecord: 'lab' });
+  st = await settings({ keysPress: { key: 'r', ctrl: true, shift: true } });
+  t.equal(st.keysHasConflict, true, 'conflict banner appears while filtered by Cmd+K');
+  st = await settings({ keysByKey: true });
+  t.equal([st.keysByKey, st.keysFilterChord, st.keysHasConflict], [true, 'Cmd+K', true], 'By Key armed with chord and conflict banner up');
+
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal([st.keysByKey, st.keysFilterChord, st.keysHasConflict], [false, 'Cmd+K', true], 'Escape (2) disarms By Key first');
+  t.equal(st.closeRequests, escBase, 'Settings stays open after Escape (2)');
+
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal([st.keysByKey, st.keysFilterChord, st.keysHasConflict], [false, null, true], 'Escape (3) clears active key filter');
+  t.equal(st.closeRequests, escBase, 'Settings stays open after Escape (3)');
+
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal([st.keysByKey, st.keysFilterChord, st.keysHasConflict], [false, null, false], 'Escape (4) cancels conflict banner');
+  t.equal(st.closeRequests, escBase, 'Settings stays open after Escape (4)');
+
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(st.closeRequests, escBase + 1, 'Escape (5) closes Settings when idle');
+
+  // Escape also clears text search before closing Settings.
+  await settings({ section: 'shortcuts', keysSearch: 'read' });
+  st = await settings({ keysPress: { key: 'Escape' } });
+  t.equal(st.keysSearch, '', 'Escape clears active text search');
+  t.equal(st.closeRequests, escBase + 1, 'clearing text search does not close Settings');
+
+  // Disarm triggers: clicking/focusing search, switching away from Shortcuts tab, and resigning key.
+  st = await settings({ keysByKey: true });
+  t.equal(st.keysByKey, true, 'By Key armed before focusSearch');
+  st = await settings({ keysFocusSearch: true });
+  t.equal(st.keysByKey, false, 'focusing search field disarms By Key');
+
+  st = await settings({ keysByKey: true });
+  st = await settings({ section: 'general' });
+  t.equal(st.keysByKey, false, 'switching away from Shortcuts disarms By Key');
+
+  await settings({ section: 'shortcuts' });
+  st = await settings({ keysByKey: true });
+  t.equal(st.keysByKey, true, 'By Key armed before resignKey');
+  st = await settings({ keysResignKey: true });
+  t.equal(st.keysByKey, false, 'resigning key disarms By Key');
+}
+
 // --- 11. Leave persisted state for keys-editor-relaunch.js -----------------------------------------
 
 await writeDisk(`// Persisted across relaunch\n{\n  "keys": {\n    "future.keep": ["F9"]\n  },\n  "modes": {\n    "normal": {\n      "vim.left": ["q"]\n    }\n  }\n}\n`);
