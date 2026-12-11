@@ -1,11 +1,8 @@
-// The synthesized sounds, rendered offline and measured (design spec 6.12).
-// Each is also written to the output folder as a WAV, for the analysis tools used on the clips.
 const { sound } = window.writeOn;
 const { createSound } = await import('./dist/modules/fx/sound.js');
 const RATE = 48000;
 const ms = (n) => Math.round((n / 1000) * RATE);
 
-/** The strongest frequency between lo and hi (Hz) in x, by a Goertzel scan. */
 function strongest(x, lo, hi, step = 1) {
   let best = { f: 0, power: -1 };
   for (let f = lo; f <= hi; f += step) {
@@ -25,7 +22,6 @@ function strongest(x, lo, hi, step = 1) {
 }
 const peak = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 const rms = (x) => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / Math.max(1, x.length));
-/** Milliseconds from the first to the last sample louder than `fraction` of the peak. */
 function loudFor(x, fraction) {
   const level = peak(x) * fraction;
   let first = -1;
@@ -74,8 +70,6 @@ async function save(name, x) {
   await t.writeFile(`${name}.wav`, btoa(binary));
 }
 
-// --- the two ticks ---------------------------------------------------------------------------
-
 for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
   const x = await sound.render(name);
   await save(name, x);
@@ -85,7 +79,6 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
   t.assert(audible >= 11 && audible <= 17, `${name} is audible for about 14 ms (${audible.toFixed(1)})`);
   t.assert(Math.abs(x[0]) < 0.01, `${name} starts from silence, without a click`);
   t.assert(peak(x.subarray(ms(40))) < 0.001, `${name} is over within 40 ms`);
-  // A triangle wave: odd harmonics only, the third about a ninth of the fundamental.
   const body = x.subarray(0, ms(20));
   const power = (f) => {
     let re = 0;
@@ -101,8 +94,6 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
   t.assert(power(hz * 2) / power(hz) < 0.03, `${name} has no second harmonic`);
 }
 
-// --- the boom ---------------------------------------------------------------------------------
-
 {
   const seen = new Set();
   for (let i = 0; i < 6; i++) {
@@ -112,7 +103,6 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
     seen.add(f);
     t.assert(f >= 82 && f <= 99, `the boom's thump is between 83 and 98 Hz (${f})`);
     t.assert(peak(x) > 0.7 && peak(x) <= 1, `it is loud but does not clip (${peak(x).toFixed(2)})`);
-    // It starts high and drops: the first cycle is much shorter than those that follow.
     let crossing = -1;
     for (let j = 1; j < ms(12); j++) {
       if (x[j - 1] < 0 !== x[j] < 0 && j > 8) {
@@ -121,7 +111,6 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
       }
     }
     t.assert(crossing > 0 && crossing < ms(4.5), `it begins well above its resting pitch (first half-cycle ${((crossing / RATE) * 1000).toFixed(1)} ms)`);
-    // The burst of noise swells to about 35 ms and is gone by 300.
     const h = hiss(x);
     const early = rms(h.subarray(ms(0), ms(10)));
     const swell = rms(h.subarray(ms(25), ms(50)));
@@ -134,8 +123,6 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
   t.assert(seen.size > 1, 'no two booms are quite alike');
 }
 
-// --- the thump of an undo ---------------------------------------------------------------------
-
 {
   const x = await sound.render('thump');
   await save('thump', x);
@@ -147,11 +134,8 @@ for (const [name, hz] of [['tick-high', 1900], ['tick-low', 1500]]) {
   t.assert(peak(x.subarray(ms(550))) < 0.002, 'all over within 550 ms');
 }
 
-// --- the switch -------------------------------------------------------------------------------
-
 t.assert(await sound.render('nonsense').then(() => false, () => true), 'an unknown sound is refused');
 {
-  // A sound object playing into a recording instead of the speakers.
   let on = true;
   const tape = new OfflineAudioContext(1, ms(100), RATE);
   const recorded = createSound({ enabled: () => on, context: () => tape });

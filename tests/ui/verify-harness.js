@@ -1,6 +1,3 @@
-// The harness itself, as scripts/verify.sh relies on it: a shortcut written out as a chord
-// reaches the page and the menu bar, the menu bar's state can be read, Settings can be
-// driven, and the run keeps its files to a home folder of its own.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -12,14 +9,10 @@ const load = (h) => {
   editor.focus();
 };
 
-// --- a home of its own ------------------------------------------------------------------------------
-
 const outside = await t.call('test.environment');
 t.assert(/\/results\/ui\/verify-harness\/home$/.test(outside.home), `the run's home folder is its own: ${outside.home}`);
 t.assert(outside.support.startsWith(outside.home + '/'), 'and Application Support is in it, not yours');
 t.equal((await t.call('test.shell')).drafts, [], 'it starts with no drafts, whatever yours are');
-
-// --- chords -----------------------------------------------------------------------------------------
 
 load('<p>One plain word here.</p>');
 editor.select({ block: 0, offset: 6 });
@@ -38,8 +31,6 @@ await t.chord('Ctrl+Shift+D');
 t.equal(ui.get('overflow'), true, 'Ctrl+Shift+D opens Overflow');
 await t.snap('overflow-open');
 
-// --- the menu bar's state ---------------------------------------------------------------------------
-
 await t.until(async () => (await t.item('View', 'Overflow')).on, 1500, 'View ▸ Overflow to be ticked');
 t.equal((await t.item('View', 'Overflow')).key, '⌃⇧D', 'the item shows its shortcut');
 t.equal(await t.pick('View', 'Overflow'), true, 'and can be chosen');
@@ -47,8 +38,6 @@ await t.until(() => !ui.get('overflow'), 1500, 'the choice to close Overflow');
 await t.until(async () => !(await t.item('View', 'Overflow')).on, 1500, 'the tick to go');
 t.equal(await t.item('View', 'No Such Item'), null, 'an item that is not there is null');
 t.assert((await t.menu('File')).some((item) => item.title === 'Save…' && item.enabled), 'a whole menu can be read');
-
-// --- keys beyond the letters ------------------------------------------------------------------------
 
 {
   const seen = [];
@@ -59,8 +48,6 @@ t.assert((await t.menu('File')).some((item) => item.title === 'Save…' && item.
   removeEventListener('keydown', note, true);
   t.equal(seen, ['F5 false false', 'PageDown true false'], 'function keys and Page Down reach the page, with what is held');
 }
-
-// --- typing is over when the page has had every key ------------------------------------------------
 
 // The app answers for a key before the page has it. Here the page is slow with each one, as
 // it is where a key does a lot (the alternatives panel): the text must still be whole as
@@ -81,8 +68,6 @@ t.assert((await t.menu('File')).some((item) => item.title === 'Save…' && item.
   removeEventListener('keydown', slow, true);
   t.equal([typed, keyed], ['<p>every key lands</p>', '<p>every key lands!</p>'], 'what was typed is in the page when typing comes back');
 }
-
-// --- Settings ---------------------------------------------------------------------------------------
 
 {
   const before = await t.call('test.settings');

@@ -1,7 +1,3 @@
-// Vim mode's block caret where a paragraph wraps. The first letter of a line that the
-// paragraph wrapped to has two boxes: one of no width at the end of the line above, and its
-// own. The caret is the letter's own box: one character wide and one line high, at the start
-// of the line. It was the box around both, as wide as the whole line and two lines high.
 const { editor, ui, keys, textSize } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -19,7 +15,6 @@ const text = editor.blocks[0].runs.map((r) => r.text).join('');
 const caretEl = document.getElementById('vim-caret');
 const boxes = (offset) => [...editor.rangeFor(0, offset, offset + 1).getClientRects()];
 const letter = (offset) => boxes(offset).findLast((box) => box.width > 0);
-/** The caret as it is drawn with the cursor at `offset`. */
 const caretAt = async (offset) => {
   editor.select({ block: 0, offset });
   document.dispatchEvent(new Event('selectionchange'));
@@ -27,9 +22,8 @@ const caretAt = async (offset) => {
   return caretEl.getBoundingClientRect();
 };
 
-const one = letter(0); // a character of the text, on the first line
+const one = letter(0);
 const lineLeft = one.left;
-// The first letter of each line the paragraph wrapped to.
 const starts = [];
 for (let offset = 1; offset < text.length; offset++) {
   if (text[offset] !== ' ' && letter(offset).top > letter(offset - 1).top + 5) starts.push(offset);
@@ -46,7 +40,6 @@ for (const [n, first] of starts.entries()) {
   t.near(on.left, lineLeft, 0.5, 'at the start of the line');
   t.near(on.top, own.top, 0.5, 'on the line the letter is on');
 
-  // The end of the line before: its last letter, and the space the line wrapped at.
   const last = await caretAt(first - 2);
   t.near(last.width, one.width, 0.5, `line ${n + 1}: on its last letter the caret is one character wide`);
   t.near(last.top, own.top - (own.top - letter(first - 2).top), 0.5, 'on that line');
@@ -58,7 +51,6 @@ for (const [n, first] of starts.entries()) {
   t.near(second.left - on.left, one.width, 0.5, `line ${n + 2}: the next letter is one character on`);
 }
 
-// Moved there with the keys, as a person gets there.
 await caretAt(starts[0] - 2);
 await t.key('w');
 t.equal(editor.selection().start.offset, starts[0], 'w from the last word of a line goes to the first of the next');
@@ -70,7 +62,6 @@ t.equal(editor.selection().start.offset, starts[0], 'w from the last word of a l
 await t.hover(700, 700);
 await t.snap('first-letter-of-wrapped-line');
 
-// A larger text, where the lines break elsewhere.
 const usual = textSize.size;
 textSize.set(26);
 await t.settle();
@@ -85,7 +76,6 @@ t.equal(parseFloat(getComputedStyle(editor.root).fontSize), 26, 'the text is 26 
   t.near(on.width, big.width, 0.5, 'at 26 px too: one character wide on the first letter of a wrapped line');
   t.near(on.height, big.height, 0.5, 'and one line high');
 }
-// The size is kept between launches: put it back.
 textSize.set(usual);
 await t.settle();
 t.equal(parseFloat(getComputedStyle(editor.root).fontSize), usual, 'and back to the usual size');

@@ -1,4 +1,3 @@
-// How alternatives are drawn (design spec 6.2): word, sentence and paragraph marks.
 const { editor, ui } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -7,7 +6,6 @@ await t.settle();
 const decor = document.getElementById('decor');
 const mark = (vid) => decor.querySelector(`g[data-vid="${vid}"]`);
 
-// Baseline of the first line box of an element, in page coordinates.
 function baselineOf(el) {
   const probe = document.createElement('span');
   probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
@@ -24,7 +22,6 @@ function lastBaselineOf(el) {
   probe.remove();
   return y;
 }
-// Decorations, in window coordinates. Lines are measured along their center.
 const origin = () => decor.getBoundingClientRect();
 const lineBox = (path) => {
   const b = path.getBBox();
@@ -45,7 +42,6 @@ const SNAP = 0.5 / dpr;
 
 t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups).length, 'one mark per group');
 
-// --- a word ---------------------------------------------------------------------------------
 {
   const el = editor.elementFor('wb3nch1');
   const g = mark('wb3nch1');
@@ -62,7 +58,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   t.equal(dots.length, 3, 'one dot per variant');
   t.equal([...g.querySelectorAll('circle.dot')].map((d) => d.classList.contains('active')), [true, false, false], 'the showing variant is the filled dot');
   t.near(dots[0].y, base + 7.9, 0.2 + SNAP, 'word dots sit 7.9px under the baseline');
-  // Each dot is a 3px disc in a 5px cell; the cells are centered under the word.
   t.near(dots[0].x, rect.left + rect.width / 2 - 7.5 + 1.5, 0.2 + SNAP, 'word dots are centered under the word');
   t.near(dots[1].x - dots[0].x, 5, 0.01, 'dot pitch');
   t.near(dots[2].x - dots[1].x, 5, 0.01, 'dot pitch');
@@ -70,7 +65,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   t.near(dots[1].r * 2, 3, 0.1, 'ring diameter');
 }
 
-// --- a sentence (the heading) ---------------------------------------------------------------
 {
   const el = editor.elementFor('t1tle01');
   const g = mark('t1tle01');
@@ -90,7 +84,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   t.near(dots[0].y, base + 9.05, 0.2 + SNAP, 'sentence dots ride just above the line');
 }
 
-// --- a paragraph ----------------------------------------------------------------------------
 {
   const el = editor.elementFor('gh0stpa');
   const g = mark('gh0stpa');
@@ -113,10 +106,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   t.assert(g.querySelector('circle.dot').classList.contains('active'), 'top dot is the first variant');
 }
 
-// --- dots on the display's own pixels -----------------------------------------------------------
-// A dot is three pixels across on an ordinary display. Drawn between pixels it is smeared
-// into its neighbors and all but disappears, so each one is seated on whole pixels: its
-// edges on pixel edges, and a ring's line at least one pixel thick.
 {
   const onGrid = (value) => Math.abs(value * dpr - Math.round(value * dpr)) < 0.02;
   const ring = [108, 104, 121]; // --ring
@@ -130,7 +119,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
       if (circle.classList.contains('active')) continue;
       t.assert(parseFloat(getComputedStyle(circle).strokeWidth) * dpr >= 0.99, `${vid} ring ${index} is drawn with a line at least a pixel thick`);
     }
-    // What is painted: a ring shows its own color, at full strength, on at least four pixels.
     const hollow = circles.find((circle) => !circle.classList.contains('active'));
     const dot = dotAt(hollow);
     const box = hollow.getBoundingClientRect();
@@ -140,7 +128,6 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   }
 }
 
-// A keystroke that moves no mark leaves every mark as it is: nothing in the layer is drawn again.
 {
   const drawn = Object.keys(editor.groups).map(mark);
   const last = editor.blocks.length - 1;
@@ -152,19 +139,16 @@ t.equal(decor.querySelectorAll('g[data-vid]').length, Object.keys(editor.groups)
   await t.key('z', { meta: true });
   await t.settle();
   t.assert(Object.keys(editor.groups).map(mark).every((node, i) => node === drawn[i]), 'nor does taking it back');
-  // The page followed the caret down; put it back for what comes next.
   editor.select({ block: 0, offset: 0 });
   document.getElementById('scroll').scrollTop = 0;
   await t.settle();
 }
 
-// The same line is drawn the same way every time.
 const before = mark('wb3nch1').querySelector('path.line').getAttribute('d');
 window.dispatchEvent(new Event('resize'));
 await t.settle();
 t.equal(mark('wb3nch1').querySelector('path.line').getAttribute('d'), before, 'a mark keeps its shape when redrawn');
 
-// Marks follow the text.
 const y0 = lineBox(mark('n3v3rrw').querySelector('path.line')).midY;
 editor.select({ block: 0, offset: 0 });
 await t.key('Enter');
@@ -174,7 +158,6 @@ await t.key('z', { meta: true });
 await t.settle();
 t.near(lineBox(mark('n3v3rrw').querySelector('path.line')).midY, y0, 0.5, 'and back again on undo');
 
-// Showing another variant moves the filled dot.
 editor.change('test', (draft) => {
   draft.groups.wb3nch1.active = 2;
 });
@@ -182,7 +165,6 @@ await t.settle();
 t.equal([...mark('wb3nch1').querySelectorAll('circle.dot')].map((d) => d.classList.contains('active')), [false, false, true], 'the filled dot follows the showing variant');
 await t.key('z', { meta: true });
 
-// A group that is gone loses its mark.
 editor.select({ block: 3, offset: 0 }, { block: 3, offset: 80 });
 await t.key('Backspace');
 await t.settle();
@@ -191,7 +173,6 @@ await t.key('z', { meta: true });
 await t.settle();
 t.assert(mark('k33ps01') !== null, 'and gets it back on undo');
 
-// A sentence that runs over two lines is underlined on both, with its dots at the very end.
 {
   const text = 'One sentence that is long enough to run over the end of the line and on to a second one.';
   editor.change('test', (draft) => {
@@ -218,7 +199,6 @@ t.assert(mark('k33ps01') !== null, 'and gets it back on undo');
   await t.settle();
 }
 
-// Read mode and the alternates toggle hide the marks without forgetting them.
 const visible = () => getComputedStyle(decor).visibility !== 'hidden' && Number(getComputedStyle(decor).opacity) > 0.99;
 t.assert(visible(), 'marks show with the tools on');
 ui.set({ alternates: false });

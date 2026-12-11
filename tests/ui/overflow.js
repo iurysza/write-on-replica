@@ -1,4 +1,3 @@
-// Overflow (design spec 6.8): a side panel for writing kept nearby but not in the piece.
 const { editor, ui, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -36,8 +35,6 @@ load();
 await t.settle();
 const before = html();
 
-// --- the panel --------------------------------------------------------------------------------
-
 t.equal(ui.get('overflow'), false, 'Overflow starts closed');
 t.equal(getComputedStyle(el).visibility, 'hidden', 'and out of sight');
 t.equal(toggle.getAttribute('aria-pressed'), 'false', 'its button is not pressed');
@@ -47,7 +44,6 @@ const ink = getComputedStyle(editor.blockElement(2)).color;
 
 await t.click(...t.center(toggle));
 t.assert(ui.get('overflow'), 'the XYZ button opens it');
-// It slides in over 220ms on the drawer curve (--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)).
 {
   const slide = el.getAnimations({ subtree: false })[0];
   if (t.assert(slide, 'it slides in')) {
@@ -85,8 +81,6 @@ await settled();
   t.near(title.getBoundingClientRect().left + parseFloat(getComputedStyle(title).paddingLeft), 1291, 0.01, 'starting 22px inside the hairline');
 
   const style = getComputedStyle(field);
-  // The clip sets its lines 23 and 22px apart by turns. This engine sets every line of a
-  // field the same whole number of pixels apart, so it is the 22 the other panel's rows use.
   t.equal([style.fontSize, style.lineHeight, style.color, style.backgroundColor], ['15px', '22px', 'rgb(245, 209, 192)', 'rgba(0, 0, 0, 0)'], 'the text is 15px on 22px lines, in the text color');
   const box = field.getBoundingClientRect();
   const pad = (side) => parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`]);
@@ -102,15 +96,12 @@ await settled();
   const hb = hint.getBoundingClientRect();
   t.near(hb.left, 1291, 0.01, 'under the text');
   t.near(hb.bottom, innerHeight - 70.5, 0.01, 'at the foot of the panel');
-  // The return arrow is drawn, since the text face has none; the character is still there to be read.
   t.near(hint.querySelector('.return').getBoundingClientRect().width, 6.5, 0.01, 'the arrow takes one character’s room');
   const arrow = await t.pixels(hb.left + 32, hb.top, 8, 12);
   t.assert(arrow.ink[0] - arrow.ground[0] > 60, `and is drawn there: ${arrow.ink.map(Math.round)} on ${arrow.ground}`);
   t.assert(box.bottom <= hb.top, 'the text stops above it');
   await t.snap('overflow');
 }
-
-// --- writing in it ------------------------------------------------------------------------------
 
 field.focus();
 field.setSelectionRange(ALL.length, ALL.length);
@@ -129,8 +120,6 @@ await t.key('z', { meta: true, shift: true });
 t.assert(kept().startsWith(`${ALL} More`), 'Shift+Cmd+Z redoes');
 await undoAll();
 
-// --- Ctrl+Shift+D, and read mode ----------------------------------------------------------------
-
 await t.key('d', { ctrl: true, shift: true });
 t.equal(ui.get('overflow'), false, 'Ctrl+Shift+D closes it');
 t.equal(document.activeElement, editor.root, 'and the caret goes back to the page');
@@ -141,7 +130,6 @@ ui.set({ read: true });
 await t.key('d', { ctrl: true, shift: true });
 t.equal([ui.get('overflow'), ui.get('read')], [true, false], 'and opens it, turning the tools on');
 await settled();
-// Read mode is just the text: the panel steps out of sight, and is there again afterward.
 ui.set({ read: true });
 await settled();
 t.equal(getComputedStyle(el).visibility, 'hidden', 'in read mode the panel is out of sight');
@@ -149,7 +137,6 @@ t.assert(ui.get('overflow'), 'though it has not been closed');
 ui.set({ read: false });
 await settled();
 t.equal([getComputedStyle(el).visibility, el.getBoundingClientRect().left], ['visible', innerWidth - 280], 'and it is back when the tools are');
-// Asked for while it is put away, it comes back; it is not closed.
 ui.set({ read: true });
 await settled();
 await t.key('d', { ctrl: true, shift: true });
@@ -159,8 +146,6 @@ t.equal(getComputedStyle(el).visibility, 'visible', 'into sight');
 await t.click(...t.center(toggle));
 await settled();
 t.equal(ui.get('overflow'), false, 'the button closes it too');
-
-// --- stashing -----------------------------------------------------------------------------------
 
 {
   const DOUBT = ' It has a sentence that may not belong here at all.';
@@ -189,7 +174,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   await undoAll();
 }
 
-// With nothing selected, the paragraph at the caret.
 {
   ui.set({ overflow: false, read: true });
   editor.select({ block: 4, offset: 5 });
@@ -202,7 +186,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.same(html(), before, 'undo brings the paragraph back');
 }
 
-// What was stashed last is in view, however much is there already.
 {
   const lots = Array.from({ length: 60 }, (_, i) => `Spare line ${i + 1}.`).join('\n\n');
   editor.setState({ html: DOC, groups: {}, overflow: lots });
@@ -217,7 +200,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   await t.settle();
 }
 
-// Nothing to stash.
 {
   editor.select({ block: 3, offset: 0 });
   t.equal(commands.can('stash'), false, 'a blank line has nothing to stash');
@@ -226,8 +208,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.equal(item('Stash this in Overflow')?.getAttribute('aria-disabled'), 'true', 'and the menu item is dimmed there');
   await t.key('Escape');
 }
-
-// --- using what is there: Ctrl+Return ---------------------------------------------------------------
 
 {
   editor.select({ block: 2, offset: P[0].length });
@@ -246,7 +226,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.equal(kept(), ALL, 'and puts it back in Overflow');
 }
 
-// A selection is used as selected.
 {
   editor.select({ block: 6, offset: 0 });
   await t.settle();
@@ -259,7 +238,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   await undoAll();
 }
 
-// On a blank line there is nothing to use.
 {
   field.focus();
   const gap = field.value.indexOf('\n\n') + 1;
@@ -269,7 +247,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.equal(field.value, ALL, 'and adds no line');
 }
 
-// Where the page has not had a caret yet, the text is added at its end.
 {
   getSelection().removeAllRanges();
   load();
@@ -282,7 +259,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   await undoAll();
 }
 
-// The page scrolls to show where the text went.
 {
   const many = Array.from({ length: 40 }, (_, i) => `<p>Paragraph ${i + 1} of a long page.</p><p><br></p>`).join('');
   editor.setState({ html: `${many}<p>The last one.</p>`, groups: {}, overflow: 'A spare line.' });
@@ -301,8 +277,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   load();
   await t.settle();
 }
-
-// --- dragging into the page ------------------------------------------------------------------------
 
 {
   const drag = (type, target, data, x = 0, y = 0) =>
@@ -326,7 +300,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.same(html(), before, 'in one step: undo takes it out of the page');
   t.equal(kept(), ALL, 'and puts it back');
 
-  // A drag that is given up moves nothing, and what is dropped later is not taken for it.
   field.focus();
   field.setSelectionRange(a, a + SPARE[2].length);
   drag('dragstart', field, new DataTransfer());
@@ -339,8 +312,6 @@ t.equal(ui.get('overflow'), false, 'the button closes it too');
   t.equal(kept(), ALL, 'and Overflow keeps what it had');
   await undoAll();
 }
-
-// --- an empty overflow ------------------------------------------------------------------------------
 
 editor.setState({ html: DOC, groups: {}, overflow: '' });
 await t.settle();

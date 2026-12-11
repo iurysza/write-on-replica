@@ -1,7 +1,4 @@
 // launch: --size 720x480
-// The text at its smallest and its largest in the narrowest window (design spec 4.4): the
-// marks of a sentence and of a paragraph keep their places, and the gutter still holds a
-// paragraph's bar and dots.
 const { editor, ui, textSize, decor, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -74,8 +71,6 @@ const marksAt = async (size) => {
   t.assert(boxes.length >= 9 && left >= 4 && right <= innerWidth - 4, `no mark is cut off by the window's edge, ${at}: they run from ${left.toFixed(1)} to ${right.toFixed(1)}`);
 };
 
-// The card that lists the shortcuts, at a size: it is no larger for larger text, stays inside
-// the window, and what the window is too low to show of it can be scrolled to.
 const cardAt = async (size) => {
   const at = `at ${size}px in a window ${innerWidth}px wide`;
   const card = document.getElementById('card');

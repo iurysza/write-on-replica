@@ -22,7 +22,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sse = (object) => `data: ${JSON.stringify(object)}\n\n`;
 const event = (name, data = {}) => `event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`;
 
-// The same things, said each way.
 const VOICES = {
   openai: {
     begin: () => '',
@@ -32,9 +31,7 @@ const VOICES = {
     tooLong: () => sse({ choices: [{ delta: {}, finish_reason: 'length' }] }) + 'data: [DONE]\n\n',
     failed: (message) => sse({ error: { message, code: 529 } }),
     half: () => 'data: {"choices":[{"delta":{"con',
-    // All its room spent on thinking: cut off before it has said a word.
     thoughtOut: () => sse({ choices: [{ delta: { reasoning_content: 'So much to consider.' } }] }) + sse({ choices: [{ delta: {}, finish_reason: 'length' }] }) + 'data: [DONE]\n\n',
-    // The model thinks first; only what it says is the answer.
     thinking: () =>
       sse({ choices: [{ delta: { reasoning_content: 'Let me think.' } }] }) +
       sse({ choices: [{ delta: { content: '', reasoning_content: ' Still thinking.' } }] }) +
@@ -43,7 +40,6 @@ const VOICES = {
       'data: [DONE]\n\n',
     whole: (content, cut = false) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: cut ? 'length' : 'stop' }] }),
     refusal: (message) => ({ error: { message, type: 'error' } }),
-    // An error on a line of the stream that does not say what kind of line it is.
     bare: (message) => sse({ error: { message } }),
   },
   anthropic: {
@@ -90,7 +86,6 @@ const VOICES = {
     }),
     refusal: (message) => ({ type: 'error', error: { type: 'invalid_request_error', message } }),
     bare: (message) => `data: ${JSON.stringify({ error: { message } })}\n\n`,
-    // The model would not answer, or the piece and its answer were more than it can hold.
     stopped: (why) => VOICES.anthropic.begin() + VOICES.anthropic.text('I would rather not') + event('content_block_stop', { index: 0 }) + VOICES.anthropic.closing(why),
   },
 };
@@ -113,7 +108,7 @@ const LISTED = [
   { id: 'anthropic-only', capabilities: { anthropic_messages: true, json_schema: true } },
   { id: 'Zeta-1', capabilities: { openai_chat: true, anthropic_messages: true, json_schema: true } },
   { id: 'says-nothing', capabilities: {} },
-  { id: 'no-word-of-it' }, // LunaRoute lists some models with no capabilities at all
+  { id: 'no-word-of-it' },
 ];
 const PLAIN = [{ id: 'beta' }, { id: 'Alpha' }];
 const models = (request, response, pathname) => {
@@ -131,7 +126,6 @@ const models = (request, response, pathname) => {
 };
 
 const CASES = {
-  // An answer in pieces, the pieces arriving split in awkward places.
   async stream(response, body, request, say) {
     const whole = say.begin() + ['first idea\n', 'second ', 'idea\n', 'third idea\n'].map(say.text).join('') + say.end();
     for (let at = 0; at < whole.length; at += 23) {
@@ -140,7 +134,6 @@ const CASES = {
     }
     response.end();
   },
-  // What the request looked like, as the answer.
   async echo(response, body, request, say) {
     const anthropic = say === VOICES.anthropic;
     const bearer = request.headers.authorization;
@@ -150,10 +143,9 @@ const CASES = {
     const said = {
       style: anthropic ? 'anthropic' : 'openai',
       key,
-      // A key sent the other way's way as well: there should be none.
       otherKey: (anthropic ? bearer : own) !== undefined,
       version: request.headers['anthropic-version'] ?? null,
-      host: request.headers.host, // where the app thinks it is asking
+      host: request.headers.host,
       port: request.socket.localPort,
       second: second.address().port,
       path: request.url,
@@ -178,8 +170,6 @@ const CASES = {
   async thinking(response, body, request, say) {
     response.end(say.thinking());
   },
-  // Characters some programs put between lines (U+2028, U+2029, U+0085), sent as JSON may
-  // send them: raw, inside a string. They are part of the text, not the end of a line of the stream.
   async separators(response, body, request, say) {
     response.write(say.begin() + say.text('one two three\u0085four\n'));
     response.end(say.end());
@@ -187,12 +177,10 @@ const CASES = {
   async empty(response, body, request, say) {
     response.end(say.nothing());
   },
-  // A service that takes no notice of "stream" and answers all at once.
   async whole(response, body, request, say) {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(say.whole('all at once')));
   },
-  // One piece every 150 ms, for long enough to be called off.
   async slow(response, body, request, say) {
     response.write(say.begin());
     for (let n = 1; n <= 20 && !response.destroyed; n++) {
@@ -201,65 +189,52 @@ const CASES = {
     }
     if (!response.destroyed) response.end(say.end());
   },
-  // A piece, and then silence.
   async stall(response, body, request, say) {
     response.write(say.begin() + say.text('a start\n'));
     await sleep(60000);
     response.end();
   },
-  // A piece and a half, and then the line goes dead.
   async cut(response, body, request, say) {
     response.write(say.begin() + say.text('a start\n'));
     response.write(say.half());
     await sleep(50);
     response.destroy();
   },
-  // An error that arrives inside the stream, as both services may send theirs.
   async midway(response, body, request, say) {
     response.write(say.begin() + say.text('a start\n'));
     response.end(say.failed('upstream model overloaded'));
   },
-  // The model was given too little room, and stopped part-way through what it was saying.
   async length(response, body, request, say) {
     response.write(say.begin() + say.text('{"sentences": [{"s": 1, "te'));
     response.end(say.tooLong());
   },
-  // The same, from a service that answers all at once: cut off with nothing said.
   async wholeCut(response, body, request, say) {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(say.whole('', true)));
   },
-  // An answer that is no answer: the status says all is well and the body says otherwise.
   async wholeError(response, body, request, say) {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(say.refusal('the upstream model is not available')));
   },
-  // An error part-way through, on a line that does not say it is one.
   async bare(response, body, request, say) {
     response.write(say.begin() + say.text('a start\n'));
     response.end(say.bare('upstream model overloaded'));
   },
-  // Anthropic's way a model may stop for reasons that are not an ending.
   async declined(response, body, request, say) {
     response.end(say.stopped('refusal'));
   },
   async overfull(response, body, request, say) {
     response.end(say.stopped('model_context_window_exceeded'));
   },
-  // A refusal whose words only happen to hold the names of things the app sends.
   wordy: (response, body, request, say) => refuse(response, 400, 'This model is not available on a best-effort basis. For more information on formatting requests, see the documentation.', say),
-  // A model that thought until its room ran out, and so said nothing.
   async thoughtOut(response, body, request, say) {
     response.end(say.thoughtOut());
   },
-  // "It has moved": the answer is at the stand-in's other address. A request sent on there
-  // would carry the person's words, and their key, somewhere they did not name.
   moved(response, body, request) {
     const { pathname } = new URL(request.url, 'http://stand-in');
     response.writeHead(307, { Location: `http://127.0.0.1:${second.address().port}${pathname}?after=moved` });
     response.end();
   },
-  // A refusal that quotes the key back.
   quoted: (response, body, request, say) => refuse(response, 400, `No route for key ${KEYS.environment} on this plan.`, say),
   401: (response, body, request, say) => refuse(response, 401, `Incorrect API key provided: ${KEYS.environment}`, say),
   403: (response, body, request, say) => refuse(response, 403, 'This key may not use that model.', say),
@@ -294,7 +269,6 @@ function particular(response, body, say) {
       (model.startsWith('noconfig') && 'output_config' in body && 'output_config: Extra inputs are not permitted') ||
       (model.startsWith('picky') && 'reasoning_effort' in body && 'reasoning_effort: Extra inputs are not permitted');
     if (why) refuse(response, 400, why, say);
-    // The same refusal as "noconfig" gives, in the shape a service that checks requests against a schema gives it in.
     if (!why && model.startsWith('nofields') && 'output_config' in body) {
       response.writeHead(422, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ detail: [{ type: 'extra_forbidden', loc: ['body', 'output_config'], msg: 'Extra inputs are not permitted' }] }));
@@ -375,7 +349,6 @@ const answer = async (request, response) => {
     if (room > 100) return refuse(response, 400, `max_tokens: ${room} > 100, which is the maximum allowed number of output tokens for this model`, say);
     name = 'thoughtOut';
   }
-  // What comes after a redirect that was followed: an ordinary answer, and a note that it happened.
   if (searchParams.get('after') === 'moved') {
     followed.count += 1;
     name = 'stream';

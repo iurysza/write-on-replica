@@ -1,5 +1,3 @@
-// A theme, the mode and the translucent background are the app's: every open window goes
-// over at once, and a window opened afterward opens in them.
 const settings = (params = {}) => t.call('test.settings', params);
 const other = async (js) => (await t.call('test.window', { index: 1, action: 'eval', js })).value;
 const look = 'const { theme } = window.writeOn; return [theme.shown, theme.kind, theme.translucent, getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()];';
@@ -23,7 +21,6 @@ await settings({ themeMode: 'light', translucent: true });
 await t.until(async () => (await other(look))[1] === 'light' && (await other(look))[2], 3000, 'the second window light and translucent');
 t.equal([theme.kind, theme.translucent], ['light', true], 'and the first');
 
-// One opened now.
 await t.call('test.pick', { path: ['File', 'New'] });
 await t.until(async () => {
   const shell = await t.call('test.shell', {});

@@ -35,7 +35,6 @@ async function paintedOf(vid) {
   const bottom = Math.max(...circles.map((box) => box.bottom)) + 1;
   const under = [line.left + line.width / 2, line.top - 1.5, line.width / 2, line.height + 3];
   const dots = (await t.pixels(left, top, right - left, bottom - top, { near: ACCENT, within: 60 })).matching;
-  // The same pixels without the marks: what is behind the line (the ground, or the tint).
   decor.style.visibility = 'hidden';
   await t.settle();
   const behind = (await t.pixels(...under)).ground;
@@ -46,7 +45,6 @@ async function paintedOf(vid) {
   return { line: bare - drawn, dots };
 }
 
-/** What is drawn for a group, and what of it is painted. */
 async function marksOf(vid) {
   const mark = decor.querySelector(`g.mark[data-vid="${vid}"]`);
   return {
@@ -59,18 +57,13 @@ async function marksOf(vid) {
 }
 const inPixels = (marks) => marks.painted.line >= 8 && marks.painted.dots >= 3;
 
-// --- as the app opens ---------------------------------------------------------------------------
-
 t.equal([ui.get('read'), ui.get('alternates'), ui.get('vim'), keys.mode], [true, true, false, 'insert'], 'a first launch: read mode, the marks not switched off, Vim mode off');
 t.equal(getComputedStyle(decor).visibility, 'hidden', 'read mode shows no marks, as it is meant to');
 
-// The writer's own text in place of the welcome piece, by keys.
 await t.key('a', { meta: true });
 await t.type('Hi there this is a test');
 await t.until(() => text(0) === 'Hi there this is a test', 2000, 'the line to be typed');
 t.equal(ui.get('read'), true, 'typing leaves the app in read mode');
-
-// --- Vim mode off -------------------------------------------------------------------------------
 
 await t.key('a', { ctrl: true, shift: true });
 t.assert(ui.get('panel') && document.activeElement.closest('#panel'), 'Ctrl+Shift+A opens the panel on the word just typed');
@@ -95,8 +88,6 @@ t.equal([showing(vid), text(0)], ['test', 'Hi there this is a test'], 'Ctrl+N sh
   t.equal([marks.shown, marks.lines, marks.dots, marks.filled], [true, 1, 2, 1], 'and the marks are under it still');
   t.assert(inPixels(marks), `painted (${JSON.stringify(marks.painted)})`);
 }
-
-// --- Vim mode on, as Settings turns it on -------------------------------------------------------
 
 ui.set({ vim: true });
 await t.settle();

@@ -1,7 +1,3 @@
-// Ctrl+N and Ctrl+P on the group the caret is on, with Vim mode off: the caret is a line in
-// the text. The group is tinted once a key has moved the caret there. Tab is no key for
-// versions here: it does what it always did, and takes the keyboard to the next control.
-// Off a group, Ctrl+N and Ctrl+P are the text's: down a line and up one.
 const { editor, ui, keys, panel, alternatives, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -29,8 +25,6 @@ t.equal([keys.mode, ui.get('vim')], ['insert', false], 'Vim mode is off');
 t.equal([keys.keymap.keysFor('alternatives.next'), keys.keymap.keysFor('alternatives.previous')], [['Ctrl+N'], ['Ctrl+P']], 'Ctrl+N and Ctrl+P are the keys of two commands');
 t.equal([keys.keymap.keysFor('alternatives.next', 'insert'), keys.keymap.keysFor('alternatives.next', 'normal'), keys.keymap.keysFor('alternatives.next', 'visual')], [['Ctrl+N'], ['Tab', 'Ctrl+N'], ['Tab', 'Ctrl+N']], 'Ctrl+N in every mode, and Vim normal and visual modes add Tab');
 
-// --- away from any group: as before -------------------------------------------------------------
-
 await fresh(4);
 await t.key('Tab');
 t.equal([inText(), text(0), commands.can('alternatives.next')], [true, 'Most\t of the tension in a draft is in one word.', false], 'in plain text Tab writes a tab, and the keyboard stays in the text');
@@ -39,8 +33,6 @@ await t.key('n', { ctrl: true });
 t.equal([editor.selection().start.block, text(0), showing('w1')], [1, plain, 'tension'], 'in plain text Ctrl+N goes down a line, as in any Mac text field');
 await t.key('p', { ctrl: true });
 t.equal([editor.selection().start.block, inText()], [0, true], 'and Ctrl+P up one');
-
-// --- the caret walked onto a group --------------------------------------------------------------
 
 await fresh(AT - 2);
 t.equal(tints(), 0, 'nothing is tinted with the caret in plain text');
@@ -75,8 +67,6 @@ t.equal([alternatives.careted(), tints()], [null, 0], 'the caret walked off it: 
 await t.key('n', { ctrl: true });
 t.equal([showing('w1'), editor.selection().start.block], ['tension', 1], 'and Ctrl+N is the text’s again: down a line');
 
-// --- typing in a group is typing ----------------------------------------------------------------
-
 await fresh(AT + 3);
 await t.type('x');
 t.equal([editor.groups.w1.variants[0], tints()], ['tenxsion', 0], 'a letter typed into the word does not tint it');
@@ -86,8 +76,6 @@ await fresh(AT + 3);
 await t.type('x');
 await t.key('n', { ctrl: true });
 t.equal([showing('w1'), tints(), inText()], ['pressure', 1, true], 'Ctrl+N after a letter still shows the next version: the key is asked for, and the group is tinted from then');
-
-// --- the pointer keeps what it had --------------------------------------------------------------
 
 await fresh(AT + 3);
 {
@@ -107,8 +95,6 @@ await fresh(AT + 3);
   t.equal(tints(), 0, 'the pointer gone, nothing is tinted');
 }
 
-// --- where Tab is someone else's ----------------------------------------------------------------
-
 await fresh(AT - 1);
 await t.key('ArrowRight');
 await t.key('ArrowRight');
@@ -119,7 +105,6 @@ t.equal(commands.can('alternatives.next'), false, 'in the panel the keys are the
 await t.key('Tab');
 t.assert(document.activeElement.closest('#panel'), 'Tab goes from row to row, and the keyboard stays in the panel');
 {
-  // A row of the panel is a text field: Ctrl+N and Ctrl+P are its own, as in any Mac field.
   const row = document.querySelector('#panel .row .text');
   row.focus();
   await t.settle();
@@ -149,7 +134,6 @@ t.equal(commands.can('alternatives.next'), false, 'nor behind a card');
 }
 await t.key('Escape');
 
-// Overflow is a field of its own too.
 {
   await fresh(AT - 1);
   ui.set({ overflow: true });
@@ -167,8 +151,6 @@ await t.key('Escape');
   await t.settle();
 }
 
-// --- read mode ----------------------------------------------------------------------------------
-
 await fresh(AT - 1);
 await t.key('ArrowRight');
 await t.key('ArrowRight');
@@ -176,8 +158,6 @@ ui.set({ read: true });
 await t.settle();
 t.equal([tints(), commands.can('alternatives.next')], [0, false], 'read mode: no tint, no cycling');
 ui.set({ read: false });
-
-// --- the keys are the person's to change --------------------------------------------------------
 
 {
   let heard = false;
@@ -193,7 +173,6 @@ ui.set({ read: false });
   await t.key('n', { ctrl: true });
   t.equal([showing('w1'), editor.selection().start.block], ['pressure', 1], 'and Ctrl+N, taken from it, is the text’s: down a line');
 
-  // Tab can be given back to the commands, here in the mode the keyboard is in with Vim off.
   heard = false;
   const again = keys.on(() => (heard = true));
   await t.call('test.keys', { text: '{ "modes": { "insert": { "alternatives.next": ["Tab"], "alternatives.previous": ["Shift+Tab"] } } }' });
@@ -209,8 +188,6 @@ ui.set({ read: false });
   await t.key('n', { ctrl: true });
   t.equal(showing('w1'), 'pressure', 'while Ctrl+N keeps working beside it');
 }
-
-// --- typed, then the panel by its key: the caret comes back on the group -------------------------
 
 await t.call('test.keys', { text: null });
 await t.until(() => keys.keymap.keysFor('alternatives.next').includes('Ctrl+N') && !keys.keymap.keysFor('alternatives.next', 'insert').includes('Tab'), 2000, 'the keys to be the defaults again');
@@ -238,8 +215,6 @@ await t.until(() => keys.keymap.keysFor('alternatives.next').includes('Ctrl+N') 
   t.equal(showing(vid), 'term', 'Ctrl+P back');
 }
 
-// --- an arrow that turns the group under the pointer does not tint the one under the caret -------
-
 {
   editor.setState({
     html: '<p>One <span data-vid="a1">first</span> and <span data-vid="b1">second</span> here.</p><p>Plain.</p>',
@@ -251,7 +226,7 @@ await t.until(() => keys.keymap.keysFor('alternatives.next').includes('Ctrl+N') 
   });
   await t.settle();
   const rb = editor.elementFor('b1').getClientRects()[0];
-  await t.click(rb.left + 14, rb.top + rb.height / 2); // the caret in b1, put there by the pointer
+  await t.click(rb.left + 14, rb.top + rb.height / 2);
   const ra = editor.elementFor('a1').getClientRects()[0];
   await t.hover(ra.left + 10, ra.top + ra.height / 2);
   t.equal([alternatives.hovered(), alternatives.careted(), tints()], ['a1', 'b1', 1], 'the pointer on one group, the caret in another: only the pointer’s is tinted');

@@ -1,7 +1,3 @@
-// Command Palette (Cmd+P): trigger & toggle from Read/Normal/Insert/Visual/Overflow/cards,
-// live search & match highlighting, keyboard navigation (Arrows, Ctrl+N/P, Ctrl+J/K),
-// Escape focus/selection/Visual preservation, command execution with selection & Read-mode
-// handling, Overflow `use`, custom keybinding overrides, and dark/light visual snapshots.
 const { editor, ui, keys, cards, palette, vim, theme } = window.writeOn;
 await document.fonts.ready;
 
@@ -26,15 +22,11 @@ const resetDoc = async () => {
   await t.settle();
 };
 
-// --- Menu bar integration ----------------------------------------------------------------------
-
 {
   const viewMenu = (await t.call('test.menu', { path: ['View'] })).items;
   const item = viewMenu.find((entry) => entry.title === 'Command Palette');
   t.equal(item?.key, '⌘P', 'View ▸ Command Palette shows ⌘P');
 }
-
-// --- Open & toggle in Read mode, snap open & filtered states -----------------------------------
 
 await resetDoc();
 ui.set({ read: true });
@@ -50,7 +42,6 @@ t.assert(rows().length >= 20, `palette lists global commands (${rows().length})`
 t.assert(!rows().some((r) => ['palette', 'text.tab', 'text.tabBack', 'vim.left'].includes(r.dataset.command)), 'excludes internal and Vim motion commands');
 t.assert(rows().some((r) => r.dataset.command === 'vim.toggle'), 'keeps vim.toggle');
 t.assert(!rows().some((r) => r.dataset.command.startsWith('lab.')), 'hides contextual lab.* pass actions when no pass is active');
-// Disabled items appear dimmed at the bottom.
 {
   const all = rows();
   const firstDisabled = all.findIndex((r) => r.getAttribute('aria-disabled') === 'true');
@@ -59,7 +50,6 @@ t.assert(!rows().some((r) => r.dataset.command.startsWith('lab.')), 'hides conte
 }
 await t.snap('palette-open');
 
-// Typing filters commands, highlights matched characters, and supports empty state.
 await t.type('alt');
 await t.settle();
 t.equal(activeCmd(), 'alternatives', 'typing "alt" ranks Alternatives first');
@@ -73,16 +63,12 @@ await t.type('zzzznotacommand');
 await t.settle();
 t.equal(list.querySelector('.empty')?.textContent, 'No matching commands', 'non-matching query shows quiet empty state');
 
-// Cmd+P toggles palette closed even while search input has focus, restoring focus & caret.
 await t.chord('Cmd+P');
 await waitClosed();
 t.equal([document.activeElement === editor.root, editor.selection()?.start, ui.get('read')], [true, { block: 2, offset: 6 }, true], 'Cmd+P toggles closed and restores editor focus and caret');
 
-// --- Keyboard navigation (ArrowDown/Up, Ctrl+N/P, Ctrl+J/K) & Escape restoration ---------------
-
 ui.set({ read: false });
 await resetDoc();
-// Backward range selection must survive Escape untouched.
 editor.select({ block: 2, offset: 18 }, { block: 2, offset: 4 });
 await t.settle();
 const backwardBefore = editor.selection();
@@ -115,8 +101,6 @@ await waitClosed();
 t.equal([document.activeElement === editor.root, editor.selection()], [true, backwardBefore], 'Escape closes without running anything and restores exact backward selection');
 t.same(html(), DOC, 'document unchanged after Escape');
 
-// --- Closing open overlays cleanly before opening palette --------------------------------------
-
 cards.open('shortcuts');
 t.equal(cards.showing(), 'shortcuts', 'shortcuts card is open');
 await t.chord('Cmd+P');
@@ -125,7 +109,6 @@ t.equal([cards.showing(), ui.get('palette')], [null, true], 'Cmd+P closes an ope
 await t.key('Escape');
 await waitClosed();
 
-// Over Lab menu: Cmd+P closes Lab menu cleanly and opens palette.
 await t.chord('Cmd+K');
 await t.until(() => ui.get('lab'), 1500, 'Lab menu to open');
 await t.chord('Cmd+P');
@@ -133,8 +116,6 @@ await waitOpen();
 t.equal([ui.get('lab'), ui.get('palette')], [false, true], 'Cmd+P closes Lab menu and opens palette');
 await t.key('Escape');
 await waitClosed();
-
-// --- Executing commands restores selection & leaves Read mode for feature commands -------------
 
 await resetDoc();
 ui.set({ read: true });
@@ -153,7 +134,6 @@ await waitClosed();
 t.assert(html().includes('<strong>plain</strong>'), 'running Bold from palette bolds the restored selection');
 t.equal(ui.get('read'), false, 'running a feature command from palette leaves Read mode');
 
-// Running `read` toggles Read mode back on and moves `read` to the top of MRU recency.
 await t.chord('Cmd+P');
 await waitOpen();
 t.equal(rows()[0].dataset.command, 'bold', 'most recently used command ("bold") moves to top on empty query');
@@ -165,8 +145,6 @@ t.equal(ui.get('read'), true, 'running Read mode toggles Read mode on');
 ui.set({ read: false });
 await t.settle();
 
-// --- Overflow focus & `use` command preservation -----------------------------------------------
-
 await resetDoc();
 ui.set({ overflow: true });
 await t.settle();
@@ -177,17 +155,14 @@ await t.settle();
 
 await t.chord('Cmd+P');
 await waitOpen();
-// Snapshot saw focus in Overflow, so `use` is enabled!
 await t.type('use');
 await t.settle();
 t.equal(activeCmd(), 'use', '`use` is enabled when opened from Overflow');
 t.equal(activeRow().getAttribute('aria-disabled'), null, '`use` is not disabled');
-// First test Escape restores Overflow focus + selection.
 await t.key('Escape');
 await waitClosed();
 t.equal([document.activeElement === overflowField, overflowField.selectionStart, overflowField.selectionEnd], [true, 0, 7], 'Escape restores Overflow focus and selection');
 
-// Now actually run `use` via palette!
 await t.chord('Cmd+P');
 await waitOpen();
 await t.type('use');
@@ -198,8 +173,6 @@ t.assert(editor.blocks[2].runs.map((r) => r.text).join('').includes('Stashed'), 
 ui.set({ overflow: false });
 await t.settle();
 
-// --- Vim Normal & Visual mode preservation -----------------------------------------------------
-
 await resetDoc();
 ui.set({ vim: true });
 await t.settle();
@@ -208,7 +181,6 @@ editor.select({ block: 2, offset: 4 }); // 'p' in "plain"
 await t.settle();
 t.equal([vim.enabled(), vim.mode()], [true, 'normal'], 'Vim starts in normal mode');
 
-// Normal mode: palette hides Vim block caret, typing does not trigger Vim commands, Escape restores normal mode.
 await t.chord('Cmd+P');
 await waitOpen();
 t.equal($('#vim-caret').classList.contains('is-showing'), false, 'Vim block caret hides while palette is open');
@@ -220,9 +192,8 @@ t.same(html(), DOC, 'typing "dd" in palette did not delete a line in Vim normal 
 t.equal([vim.mode(), document.activeElement === editor.root], ['normal', true], 'Escape returns to Vim normal mode');
 t.equal($('#vim-caret').classList.contains('is-showing'), true, 'Vim block caret returns after Escape');
 
-// Visual mode: Escape preserves visual selection & mode untouched!
 await t.type('v');
-await t.type('e'); // selects "plain"
+await t.type('e');
 await t.settle();
 t.equal(vim.mode(), 'visual', 'entered Vim visual mode');
 const visualBefore = vim.visual();
@@ -236,7 +207,6 @@ await waitClosed();
 t.equal(vim.mode(), 'visual', 'Escape from palette keeps Vim visual mode alive');
 t.equal(vim.visual(), visualBefore, 'visual selection anchor & cursor survive Escape untouched');
 
-// Visual mode: executing Ghost from palette ghosts the exact visual selection!
 await t.chord('Cmd+P');
 await waitOpen();
 await t.type('ghost');
@@ -248,8 +218,6 @@ t.assert(html().includes('<span data-ghost>plain</span>'), 'executing Ghost from
 
 ui.set({ vim: false });
 await t.settle();
-
-// --- Custom keybinding override reflects live in the palette -----------------------------------
 
 const writeKeys = async (text) => {
   let heard = false;
@@ -270,8 +238,6 @@ t.equal(activeRow().querySelector('.keys')?.textContent, 'Cmd+Shift+B', 'palette
 await t.key('Escape');
 await waitClosed();
 await writeKeys(null);
-
-// --- Light theme snapshot for visual contrast inspection ---------------------------------------
 
 await t.call('test.settings', { section: 'appearance', themeMode: 'light' });
 await t.until(() => theme.shown === 'write-on-light', 3000, 'light theme to apply');

@@ -1,7 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// AI alternatives by keys alone, Vim mode on, against the scripted provider: a visual
-// selection, Ctrl+Shift+G, and the caret back on the new group in normal mode with Ctrl+N to
-// go through what came.
 const { editor, keys, ui, panel, alternatives } = window.writeOn;
 await document.fonts.ready;
 
@@ -17,8 +14,6 @@ await t.settle();
 editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
-
-// --- a visual selection -------------------------------------------------------------------------
 
 await answer(lines('fast red', 'nimble', 'swift tawny', 'speedy', 'brisk'));
 await t.key('w');
@@ -55,8 +50,6 @@ await t.snap('after-ai');
 await t.key('u');
 t.equal(editor.groups[vid], undefined, 'u takes the whole batch away, and the word is plain again');
 
-// --- the word under the caret, no selection -----------------------------------------------------
-
 await answer(lines('hound', 'mutt', 'pup', 'cur', 'pooch'));
 await t.key('$');
 await t.key('b');
@@ -72,8 +65,6 @@ await t.until(() => !ui.get('panel'), 1500, 'Esc closes the panel back to normal
   await t.key('n', { ctrl: true });
   t.equal(text(0), 'The quick brown fox jumps over the lazy hound.', 'Ctrl+N goes through them');
 }
-
-// --- when it fails, the panel stays to say why --------------------------------------------------
 
 await answer({ error: 'The gateway is not answering (503).', firstMs: 40 });
 await t.key('j');

@@ -1,5 +1,3 @@
-// The themes: chosen in Settings ▸ Appearance, one for the light look and one for the dark,
-// and the window, the page and Settings all go over at once.
 const settings = (params = {}) => t.call('test.settings', params);
 const { theme } = window.writeOn;
 const root = getComputedStyle(document.documentElement);
@@ -9,7 +7,6 @@ const settled = async (id) => {
   await t.call('test.presented', {});
 };
 
-// Nothing chosen: the app is as it always was.
 await theme.ready;
 t.equal([theme.chosen, theme.shown, theme.kind, theme.translucent], ['write-on', 'write-on', 'dark', false], 'it opens in its own dark theme');
 t.equal(document.documentElement.getAttribute('style') ?? '', '', 'with no color set over those of the stylesheet');
@@ -23,7 +20,6 @@ t.assert(shown.themes.length >= 3 && shown.themes[0] === 'write-on', 'the app’
 t.assert(shown.keyReachable.includes('Colors') && shown.keyReachable.includes('Theme'), `Tab reaches the theme controls (${shown.keyReachable.join(', ')})`);
 await t.snap('theme-usual');
 
-// A dark theme, by a click.
 const nord = await settings({ theme: 'nord', picture: 'settings-theme-nord' });
 t.equal(nord.theme, 'nord', 'a click chooses a theme');
 await settled('nord');
@@ -32,7 +28,6 @@ t.equal((await t.call('test.look', {})).ground, '#2e3440', 'and so is the window
 t.equal((await t.call('settings.get', {})).themeDark, 'nord', 'it is kept');
 await t.snap('theme-nord');
 
-// The arrows, the grid having the keyboard.
 const byKey = await settings({ themeKey: 'home' });
 t.equal(byKey.theme, 'write-on', 'Home goes to the first');
 const next = await settings({ themeKey: 'right' });
@@ -40,14 +35,12 @@ t.equal(next.theme, next.themes[1], 'and the right arrow to the next');
 await settings({ theme: 'nord' });
 await settled('nord');
 
-// The light list: choosing there changes nothing on screen, the app being in its dark look.
 const light = await settings({ themeList: 'light' });
 t.equal([light.themeList, light.theme], ['light', 'write-on-light'], 'the light themes are listed apart, the app’s own chosen');
 t.assert(light.themes.length >= 3, 'three of them at least');
 await settings({ theme: 'solarized-light' });
 t.equal(theme.chosen, 'nord', 'the page stays in the dark theme');
 
-// Light.
 const inLight = await settings({ themeMode: 'light', picture: 'settings-theme-light' });
 t.equal([inLight.themeMode, inLight.themeList, inLight.theme], ['light', 'light', 'solarized-light'], 'in the light look the light theme is the one');
 await settled('solarized-light');
@@ -55,7 +48,6 @@ const lit = await t.call('test.look', {});
 t.equal([theme.kind, lit.dark, lit.ground], ['light', false, ground()], 'the window and its buttons are light');
 await t.snap('theme-solarized-light');
 
-// Match system.
 await settings({ systemDark: true, themeMode: 'system' });
 await settled('nord');
 await settings({ systemDark: false });
@@ -64,7 +56,6 @@ const matched = await settings({ picture: 'settings-theme-system' });
 t.assert(/Light: Solarized Light · Dark: Nord\. Light is on screen now\./.test(matched.themeNote), `Settings says which is which (${matched.themeNote})`);
 t.equal(matched.clipped, [], 'no word of it is cut short');
 
-// Every theme, for the eye: the page with a mark, a selection and ghosted text in it.
 for (const list of ['dark', 'light']) {
   await settings({ themeMode: list });
   const { themes } = await settings({ themeList: list });

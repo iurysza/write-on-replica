@@ -1,5 +1,3 @@
-// The alternatives panel (design spec 6.5), following the clip: target a word, add an
-// alternative, walk the list, retarget, close.
 const { editor, ui, alternatives, panel, sound } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -28,7 +26,6 @@ const rows = () => [...el.querySelectorAll('.row')];
 const rowTexts = () => rows().map((r) => r.querySelector('.text').textContent);
 const activeRow = () => rows().findIndex((r) => r.classList.contains('active'));
 const focusedRow = () => rows().findIndex((r) => r.contains(document.activeElement));
-/** How many characters of the focused row lie before the caret. */
 const caretAt = () => {
   const selection = getSelection();
   const range = document.createRange();
@@ -46,14 +43,11 @@ const settled = () => t.until(() => el.getAnimations({ subtree: false }).length 
 const P1 = 3; // the paragraph with "tension"
 const P2 = 5;
 
-// --- opening on an existing group -------------------------------------------------------------
-
 t.equal(getComputedStyle(el).visibility, 'hidden', 'the panel starts closed');
 const undoBefore = editor.canUndo;
 editor.select({ block: P1, offset: 14 });
 t.equal(panel.open(), true, 'the panel opens on the word at the caret');
 t.assert(ui.get('panel'), 'the interface knows the panel is open');
-// It slides in over 220ms on the drawer curve (--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)).
 {
   const slide = el.getAnimations({ subtree: false })[0];
   if (t.assert(slide, 'it slides in')) {
@@ -115,7 +109,6 @@ t.equal(heard(), '', 'opening is silent');
   t.near(innerHeight - hint.bottom, 73, 4, 'the hint sits near the bottom');
 }
 
-// The page: the target at full strength, the rest of its paragraph back a step, everything else further.
 {
   const target = editor.elementFor('tens10n');
   t.equal(alpha(target), 1, 'the target is at full strength');
@@ -125,8 +118,6 @@ t.equal(heard(), '', 'opening is silent');
   t.assert(document.querySelector('#decor g[data-vid="title01"]') !== null, 'marks elsewhere stay');
   await t.until(() => Number(getComputedStyle($('#decor')).opacity) > 0.99, 1000, 'the marks to be at full strength');
 }
-
-// --- adding an alternative ----------------------------------------------------------------------
 
 await t.key('Enter');
 t.equal(rowTexts(), [...WORDS, ''], 'Return adds an empty row');
@@ -149,8 +140,6 @@ t.equal(heard(), '', 'without more ticks');
 t.equal(rowTexts(), [...WORDS, 'challenge'], 'eight rows now');
 t.assert(!rows()[7].classList.contains('ai'), 'a typed variant is the writer’s own');
 
-// --- walking the list ---------------------------------------------------------------------------
-
 await t.key('ArrowUp');
 t.equal([activeRow(), showing('tens10n'), focusedRow()], [6, 'tough stuff', 6], 'Up moves to the row above and shows it');
 t.equal(caretAt(), 'tough stuff'.length, 'caret at the end of the row');
@@ -172,7 +161,6 @@ await t.key('ArrowDown');
 t.equal(activeRow(), 7, 'Down at the bottom stays there');
 t.equal(heard(), 'high high high high high high high', 'the home variant is still the one the panel opened with');
 
-// Clicking a row shows it.
 {
   const r = rows()[2].querySelector('.text').getBoundingClientRect();
   await t.click(r.left + 30, r.top + r.height / 2);
@@ -184,9 +172,6 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
   t.equal(heard(), 'low', 'back to the first: low');
 }
 
-// --- editing and emptying rows ------------------------------------------------------------------
-
-// Typing in a row edits that variant, and the page with it.
 {
   const r = rows()[7].querySelector('.text').getBoundingClientRect();
   await t.click(r.right - 2, r.top + r.height / 2);
@@ -197,10 +182,9 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
   await t.key('Backspace');
   t.equal(editor.groups.tens10n.variants[7], 'challenge', 'and back');
 }
-// Emptying a row removes the variant; what was showing before it returns.
 {
-  await t.key('ArrowUp'); // tough stuff
-  await t.key('ArrowDown'); // challenge again, so "tough stuff" was showing before it
+  await t.key('ArrowUp');
+  await t.key('ArrowDown');
   heard();
   for (let i = 0; i < 'challenge'.length; i++) await t.key('Backspace');
   t.equal(editor.groups.tens10n.variants, WORDS, 'emptying a row removes its variant');
@@ -213,7 +197,6 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
   t.equal(editor.groups.tens10n.variants[7], 'snag', 'typing there again makes a new variant');
   t.equal(heard(), 'high', 'and ticks');
 }
-// Text that would be a duplicate does not become a second variant.
 {
   await t.key('Enter');
   await t.type('snag');
@@ -221,7 +204,6 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
   for (let i = 0; i < 4; i++) await t.key('Backspace');
   t.equal(editor.groups.tens10n.variants.length, 8, 'and removing its text removes nothing');
 }
-// Undo works from inside the panel and the rows follow.
 {
   const before = [...editor.groups.tens10n.variants];
   await t.key('z', { meta: true });
@@ -230,7 +212,6 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
   await t.key('z', { meta: true, shift: true });
   t.equal(editor.groups.tens10n.variants, before, 'redo brings it back');
 }
-// A pasted line goes in as plain text on one line.
 {
   await t.key('Enter');
   const data = new DataTransfer();
@@ -245,9 +226,6 @@ t.equal(heard(), 'high high high high high high high', 'the home variant is stil
 }
 heard();
 
-// --- retargeting from the page ------------------------------------------------------------------
-
-// Clicking a word with no alternatives targets it: one row and an empty one, and an underline in the page.
 await t.click(...t.pointOfText('second'));
 {
   const vid = panel.target();
@@ -255,11 +233,9 @@ await t.click(...t.pointOfText('second'));
   t.equal(heard(), '', 'silently');
   t.equal(rowTexts(), ['second', ''], 'its text and an empty row');
   {
-    // In the clip the rows of a new target come up from dark over about 0.13 s.
     const fading = el.querySelector('.rows').getAnimations();
     t.equal(fading.length, 1, 'the list of the new target fades in');
     t.near(fading[0]?.effect.getComputedTiming().duration ?? 0, 130, 1, 'over 130ms');
-    // The pointer is a text cursor over a row's words and an arrow beside them.
     const row = rows()[0];
     t.equal([getComputedStyle(row).cursor, getComputedStyle(row.querySelector('.text')).cursor, getComputedStyle(row.querySelector('.marker')).cursor], ['default', 'text', 'default'], 'the pointer is an I-beam over a row’s text only');
   }
@@ -268,8 +244,6 @@ await t.click(...t.pointOfText('second'));
   await t.settle();
   t.assert(document.querySelector(`#decor g[data-vid="${vid}"] path.line`) !== null, 'and is underlined like one');
   {
-    // In the clips the word in the page has a dot for every row of the panel's list, the
-    // empty row among them: two under a new target, a third when Return opens another row.
     const dots = () => [...document.querySelectorAll(`#decor g[data-vid="${vid}"] circle.dot`)].map((dot) => dot.classList.contains('active'));
     t.equal(dots(), [true, false], 'a dot for the word and one for the empty row');
     await t.type('next');
@@ -287,13 +261,11 @@ await t.click(...t.pointOfText('second'));
   t.near(alpha(editor.blockElement(P1)), 0.36, 0.01, 'the one before steps back');
   t.assert(editor.groups.tens10n.variants.length >= 8, 'the group left behind keeps its alternatives');
 
-  // Moving on without adding anything leaves no trace.
   await t.click(...t.pointOfText('caret'));
   t.equal(editor.groups[vid], undefined, 'a target left with only its original text is plain text again');
   t.equal(editor.elementFor(vid), null, 'with no mark');
   t.equal(rowTexts(), ['caret', ''], 'and the panel has moved on');
 
-  // A click inside the current target, or on no word at all, changes nothing.
   const now = panel.target();
   await t.click(...t.pointOfText('caret'));
   t.equal(panel.target(), now, 'clicking the target itself keeps it');
@@ -301,8 +273,6 @@ await t.click(...t.pointOfText('second'));
   await t.click(blank.left + 300, blank.top + 18);
   t.equal(panel.target(), now, 'so does clicking a blank line');
 }
-
-// --- tabs ---------------------------------------------------------------------------------------
 
 {
   const tab = (name) => [...el.querySelectorAll('.tab')].find((b) => b.textContent === name);
@@ -334,18 +304,12 @@ await t.click(...t.pointOfText('second'));
   t.equal([editor.groups[panel.target()].scope, document.activeElement.closest('#panel') !== null], ['sentence', true], 'Shift+Tab cycles backwards to Sentence');
   await t.key('Tab', { shift: true });
   t.equal(editor.groups[panel.target()].scope, 'word', 'Shift+Tab cycles back to Word');
-  // A long row wraps inside the panel instead of running out of it.
   await press('Paragraph');
   const long = rows()[0].getBoundingClientRect();
   t.assert(long.right <= 280 && long.height > 60, `a long variant wraps (${Math.round(long.height)}px tall)`);
   t.near(rows()[1].getBoundingClientRect().top, long.bottom, 0.5, 'and the next row starts below it');
 }
 
-// --- undo, as in the clip -------------------------------------------------------------------------
-// He asks for suggestions for a word, tries three of them, and undoes. One undo takes the
-// whole batch away and leaves the word and the empty row, with the caret in it. A second
-// takes the empty row and nothing else: the word stays underlined, the panel stays on it, and
-// what was typed in the page before is untouched.
 {
   await t.key('Escape');
   await t.until(() => !ui.get('panel'), 1500, 'the panel to close');
@@ -378,7 +342,6 @@ await t.click(...t.pointOfText('second'));
   await t.until(() => editor.groups[vid]?.variants.length === 6, 5000, 'five suggestions to arrive');
   await t.settle();
   t.equal(rowTexts(), ['caret', 'cursor', 'pointer', 'mark', 'point', 'bar'], 'the batch is in');
-  // Trying them: three rows, one after another.
   for (const index of [2, 4, 3]) {
     await t.click(...t.center(rows()[index].querySelector('.text')));
     await t.wait(120);
@@ -402,7 +365,6 @@ await t.click(...t.pointOfText('second'));
   await t.key('z', { meta: true });
   await t.settle();
 
-  // Leaving a word nothing was added to leaves nothing to undo for it.
   await t.key('Escape');
   await t.until(() => !ui.get('panel'), 1500, 'the panel to close');
   t.equal(editor.groups[vid], undefined, 'the word is plain text again');
@@ -411,7 +373,6 @@ await t.click(...t.pointOfText('second'));
   t.assert(!docText(P2).startsWith('Well. '), 'the next undo is of the typing');
   heard();
 
-  // Back on a group, for what follows.
   editor.select({ block: P2, offset: docText(P2).indexOf('second') + 2 });
   await t.settle();
   await t.key('a', { ctrl: true, shift: true });
@@ -423,8 +384,6 @@ await t.click(...t.pointOfText('second'));
   await t.key('a', { ctrl: true, shift: true });
   await t.until(() => ui.get('panel'), 1500, 'Ctrl+Shift+A toggles the panel open again');
 }
-
-// --- closing ------------------------------------------------------------------------------------
 
 {
   const vid = panel.target();
@@ -438,7 +397,6 @@ await t.click(...t.pointOfText('second'));
   t.equal(document.activeElement, editor.root, 'and has the focus');
 }
 
-// Looking at a word and leaving is not something to undo.
 {
   const steps = () => {
     let n = 0;
@@ -457,7 +415,6 @@ await t.click(...t.pointOfText('second'));
   t.equal(Object.keys(editor.groups).sort(), ['tens10n', 'title01'], 'and leaves the groups as they were');
 }
 
-// A group whose only alternative is undone away, while the panel is closed, is plain text again.
 {
   editor.select({ block: P2, offset: 3 });
   panel.open();
@@ -471,7 +428,6 @@ await t.click(...t.pointOfText('second'));
   t.assert(docText(P2).startsWith('A second paragraph'), 'and the original text');
 }
 
-// Read mode is just the text: going into it closes the panel.
 editor.select({ block: P1, offset: 14 });
 panel.open();
 await settled();
@@ -483,7 +439,6 @@ t.equal(alpha(editor.blockElement(P2)), 1, 'with the page back at full strength'
 ui.set({ read: false });
 t.equal(ui.get('panel'), false, 'it stays closed when the tools come back');
 
-// Where there is nothing to target, nothing opens. Opening leaves read mode.
 editor.select({ block: 4, offset: 0 });
 t.equal(panel.open(), false, 'no word, no panel');
 t.assert(!ui.get('panel'), 'it stays closed');

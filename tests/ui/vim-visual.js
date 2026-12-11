@@ -1,6 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Vim's visual mode: v by character and V by line, the motions that extend it, Esc out of
-// it, d c y on it, and that it is a mode of the keymap whose keys the person can change.
 const { editor, keys, ui, vim } = window.writeOn;
 await document.fonts.ready;
 
@@ -8,7 +6,6 @@ const text = (block) => editor.blocks[block].runs.map((r) => r.text).join('');
 const lines = () => editor.blocks.map((_, i) => text(i));
 const pos = () => editor.selection().start;
 const indicator = () => document.getElementById('vim-mode').textContent;
-/** The text the page shows as selected. */
 const selected = () => {
   const { start, end } = editor.selection();
   if (start.block === end.block) return text(start.block).slice(start.offset, end.offset);
@@ -25,8 +22,6 @@ const fresh = async (block = 0, offset = 0) => {
   editor.select({ block, offset });
   await t.settle();
 };
-
-// --- v: by character ----------------------------------------------------------------------------
 
 await fresh(0, 4);
 t.equal(lines(), ORIGINAL, 'the page as the scenario wants it');
@@ -69,8 +64,6 @@ await t.key('e');
 await t.key('v');
 t.equal([keys.mode, editor.selection().collapsed, pos()], ['normal', true, { block: 0, offset: 6 }], 'v again leaves it too');
 
-// --- V: by line ---------------------------------------------------------------------------------
-
 await fresh(1, 7);
 await t.key('V');
 t.equal([keys.mode, indicator(), selected()], ['visual', 'VISUAL LINE', 'second line here'], 'V selects the whole line');
@@ -86,8 +79,6 @@ await t.key('V');
 t.equal(indicator(), 'VISUAL LINE', 'and V back');
 await t.key('Escape');
 t.equal([keys.mode, lines()], ['normal', ORIGINAL], 'Esc leaves with nothing changed');
-
-// --- d ------------------------------------------------------------------------------------------
 
 await fresh(0, 4);
 await t.key('v');
@@ -115,8 +106,6 @@ await t.key('k');
 await t.key('p');
 t.equal(lines(), ['one two three four', 'second line here', '', 'last line'], 'and p puts them back as lines');
 
-// --- y ------------------------------------------------------------------------------------------
-
 await fresh(0, 8);
 await t.key('v');
 await t.key('e');
@@ -133,8 +122,6 @@ await t.key('g');
 await t.key('g');
 await t.key('P');
 t.equal(lines(), ['last line', ...ORIGINAL], 'V y then P puts the line above');
-
-// --- c ------------------------------------------------------------------------------------------
 
 await fresh(0, 4);
 await t.key('v');
@@ -154,8 +141,6 @@ await t.type('new');
 await t.until(() => lines()[1] === 'new', 2000, 'the typed text to land on the emptied line');
 await t.key('Escape');
 
-// --- what else ends it --------------------------------------------------------------------------
-
 await fresh(0, 4);
 await t.key('v');
 await t.key('e');
@@ -171,8 +156,6 @@ await t.settle();
 t.equal([keys.mode, indicator(), vim.visual()], ['insert', '', null], 'turning Vim mode off ends it');
 ui.set({ vim: true });
 await t.settle();
-
-// --- a mode of the keymap -----------------------------------------------------------------------
 
 {
   const writeKeys = async (content) => {
@@ -197,7 +180,6 @@ await t.settle();
   await writeKeys(null);
 }
 
-// --- custom editorial selection: multi-paragraph charwise, single-line pill, Visual Line --------
 {
   const { theme } = window.writeOn;
   const settings = (params = {}) => t.call('test.settings', params);
@@ -255,7 +237,6 @@ await t.settle();
     t.assert(pills.every((p) => p.multiline), `${label}: every pill is marked is-multiline`);
     t.assert(pills.every((p) => p.boxShadow === 'none'), `${label}: multi-line pills have no hard 1px inset border`);
 
-    // Zero vertical overlap between any two pills (no nested double-tinted boxes inside a <p> container).
     for (let i = 0; i < pills.length; i += 1) {
       for (let j = i + 1; j < pills.length; j += 1) {
         const overlapY = Math.min(pills[i].bottom, pills[j].bottom) - Math.max(pills[i].top, pills[j].top);
@@ -263,7 +244,6 @@ await t.settle();
       }
     }
 
-    // Blank <p><br></p> paragraphs (blocks 1 and 4) paint no empty full-width bar.
     const ps = [...editor.root.querySelectorAll('p')];
     for (const blankIndex of [1, 4]) {
       const blankRect = ps[blankIndex].getBoundingClientRect();
@@ -272,18 +252,15 @@ await t.settle();
       t.equal(hit, undefined, `${label}: blank paragraph ${blankIndex} has no highlight bar`);
     }
 
-    // Single-line enclosed quote paragraph (block 2) stays tight to its text rather than full column width.
     const quoteRect = ps[2].getBoundingClientRect();
     const quoteMid = (quoteRect.top + quoteRect.bottom) / 2;
     const quotePill = pills.find((p) => p.top <= quoteMid && p.bottom >= quoteMid);
     t.assert(quotePill && quotePill.width < quoteRect.width - 100, `${label}: enclosed single-line paragraph stays snug (${quotePill?.width} vs ${quoteRect.width})`);
   };
 
-  // --- Tokyo Night (dark): single-line pill, multi-paragraph charwise, Visual Line (V) ----------
   await switchTheme('dark', 'tokyo-night', false);
   await loadRepro();
 
-  // (b) Single-line inline word selection keeps crisp snug rounded pill + subtle edge.
   editor.select({ block: 0, offset: 28 }); // "Verification"
   await t.settle();
   await t.key('v');
@@ -299,7 +276,6 @@ await t.settle();
   await t.snap('selection-single-dark');
   await t.key('Escape');
 
-  // (a) Multi-paragraph charwise selection across blank lines & wrapped paragraphs (ending before ".").
   editor.select({ block: 0, offset: 0 });
   await t.settle();
   await t.key('v');
@@ -310,7 +286,6 @@ await t.settle();
   assertCleanMultiline('tokyo-night');
   await t.snap('selection-multiline-dark');
 
-  // (c) Vim Visual Line (V) keeps Option A unified editorial frame + left accent rail.
   await t.key('Escape');
   editor.select({ block: 2, offset: 0 });
   await t.settle();
@@ -324,7 +299,6 @@ await t.settle();
   t.equal(pillMetrics().length, 0, 'dark V: inline pills are hidden');
   await t.snap('selection-linewise-dark');
 
-  // --- Write On Light: Visual Line (V), multi-paragraph charwise, single-line pill --------------
   await switchTheme('light', 'write-on-light', false);
   t.assert(document.querySelector('#underlay .sel-frame.is-on'), 'light V: unified editorial frame stays visible');
   await t.snap('selection-linewise-light');
@@ -348,7 +322,6 @@ await t.settle();
   await t.settle();
   await t.snap('selection-single-light');
 
-  // --- Translucent dark (Tokyo Night): multi-paragraph charwise ---------------------------------
   await t.key('Escape');
   await switchTheme('dark', 'tokyo-night', true);
   editor.select({ block: 0, offset: 0 });

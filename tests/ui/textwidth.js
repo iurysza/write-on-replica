@@ -1,6 +1,3 @@
-// The width of the writing column: chosen in Settings ▸ Appearance ▸ Text, from narrow up
-// to wide and full; live-synced across open windows; marks, block caret and source view
-// re-measure immediately when the width changes.
 const { editor, ui, textWidth } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -29,8 +26,6 @@ editor.focus();
 editor.select({ block: 1, offset: 60 });
 await t.settle();
 
-// --- default ------------------------------------------------------------------------------------
-
 t.equal([textWidth.width, await saved()], ['usual', null], 'starts at usual width with nothing written to settings');
 t.equal(document.documentElement.style.getPropertyValue('--column'), '', 'no inline --column override at default');
 t.near(pageWidth(), 780, 0.5, 'default column is 780px');
@@ -45,7 +40,6 @@ t.assert(
   `Settings offers widths from narrow to full with usual marked: ${shown.textWidths.join(', ')}`,
 );
 
-// --- Swift and JS agree on kept values ----------------------------------------------------------
 {
   const { widthFrom } = await import('./dist/modules/textwidth.js');
   const kept = ['narrow', 'compact', 'usual', 'wide', 'wider', 'full', true, false, 780, '780', 'huge', null];
@@ -55,26 +49,21 @@ t.assert(
   t.equal([shell[0], shell[5], shell[6], shell[10]], ['narrow', 'full', 'usual', 'usual'], 'known ids pass, odd values fall back to usual');
 }
 
-// --- width changes relayout marks and block caret immediately -----------------------------------
-
 const checkAlignment = (label) => {
   const pageBox = pageEl.getBoundingClientRect();
   t.near(pageBox.left, innerWidth - pageBox.right, 1, `${label}: column stays centered`);
   t.assert(document.documentElement.scrollWidth <= window.innerWidth, `${label}: nothing overflows horizontally`);
 
-  // Word underline stays under its word (without calling decor.draw() manually).
   const wordBox = root.querySelector('[data-vid="w1"]').getBoundingClientRect();
   const wordLine = document.querySelector('#decor .mark[data-vid="w1"] .line').getBoundingClientRect();
   t.near(wordLine.left, wordBox.left, 1.5, `${label}: word underline left stays aligned`);
   t.near(wordLine.top, wordBox.bottom, 5, `${label}: word underline stays beneath word`);
 
-  // Paragraph bar stays 19.1px left of its paragraph and inside the window.
   const paraBox = root.querySelector('[data-vid="p1"]').getBoundingClientRect();
   const paraBar = document.querySelector('#decor .mark[data-vid="p1"] .line').getBoundingClientRect();
   t.near((paraBar.left + paraBar.right) / 2, paraBox.left - 19.1, 1.5, `${label}: paragraph bar tracks column edge`);
   t.assert(paraBar.left >= 4, `${label}: paragraph bar stays inside window (${paraBar.left})`);
 
-  // Vim block caret stays on top of its character.
   const pos = editor.selection().start;
   const charBoxes = [...editor.rangeFor(pos.block, pos.offset, pos.offset + 1).getClientRects()].filter((b) => b.height > 0);
   const charBox = charBoxes.findLast((b) => b.width > 0) ?? charBoxes[charBoxes.length - 1];
@@ -100,7 +89,6 @@ for (const [id, expected] of [
   if (id === 'narrow' || id === 'wide' || id === 'full') await t.snap(`textwidth-${id}`);
 }
 
-// Source view relayout stays clean while open across width change.
 await t.key('u', { ctrl: true });
 await t.until(() => ui.get('source'), 1500, 'source view to open');
 await settings({ textWidth: 'compact' });
@@ -111,15 +99,12 @@ t.assert(sourceLines.length > 0 && sourceLines.every((el) => parseFloat(el.style
 await t.key('Escape');
 await t.until(() => !ui.get('source'), 1500, 'source view to close');
 
-// Returning to usual clears inline --column property.
 await settings({ textWidth: 'usual' });
 await t.until(() => textWidth.width === 'usual', 2000, 'page width to return to usual');
 await t.settle();
 t.equal(document.documentElement.style.getPropertyValue('--column'), '', 'usual removes inline --column override');
 t.near(pageWidth(), 780, 0.5, 'back to 780px');
 checkAlignment('usual');
-
-// --- live sync across open windows --------------------------------------------------------------
 
 await t.call('test.multiWindow', { enabled: true });
 await t.call('test.pick', { path: ['File', 'New'] });
@@ -144,7 +129,6 @@ await t.until(() => textWidth.width === 'wide', 2000, 'first window becomes wide
 await t.until(async () => (await otherWidth())[0] === 'wide', 2000, 'second window becomes wide');
 t.equal(await otherWidth(), ['wide', 920], 'second window column updates live to 920px');
 
-// A third window opened afterward opens with the chosen width.
 await t.call('test.pick', { path: ['File', 'New'] });
 await t.until(async () => {
   const shell = await t.call('test.shell', {});

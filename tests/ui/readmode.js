@@ -1,4 +1,3 @@
-// Read mode, the word count, the chrome and its tooltips (design spec 4.3 and 6.1).
 const { editor, ui } = window.writeOn;
 const { countWords } = await import('./dist/modules/doc/text.js');
 const $ = (selector) => document.querySelector(selector);
@@ -10,7 +9,6 @@ const hidden = (el) => {
   const style = getComputedStyle(el);
   return style.visibility === 'hidden' || Number(style.opacity) < 0.01;
 };
-// The marks never take the pointer, so only how they look counts.
 const marksShow = () => {
   const style = getComputedStyle($('#decor'));
   return style.visibility !== 'hidden' && Number(style.opacity) > 0.99;
@@ -21,14 +19,12 @@ const center = (el) => {
 };
 const CHROME = ['#toggle-alternates', '#open-source', '#open-shortcuts', '#save', '#open', '#post-x', '#linkedin', '#lab', '#toggle-overflow'];
 
-// It opens as a bare editor: only the text and the word count.
 t.assert(ui.get('read'), 'the app starts in read mode');
 const wordcount = $('#wordcount');
 t.assert(shown(wordcount), 'the word count is visible in read mode');
 for (const id of CHROME) t.assert(hidden($(id)), `${id} is hidden in read mode`);
 t.assert(!marksShow(), 'alternative marks are hidden in read mode');
 
-// The count: whitespace-separated words, characters with spaces, line breaks not counted.
 const texts = editor.blocks.map((b) => b.runs.map((r) => r.text).join(''));
 const words = texts.reduce((n, s) => n + countWords(s), 0);
 const chars = texts.reduce((n, s) => n + s.length, 0);
@@ -39,10 +35,8 @@ const wc = wordcount.getBoundingClientRect();
 t.near(wc.left + parseFloat(getComputedStyle(wordcount).paddingLeft), 24, 0.6, 'word count left edge');
 t.near(wc.top + wc.height / 2, 32, 0.6, 'word count sits on the top row');
 
-// Clicking it turns the rest on.
 await t.click(...center(wordcount));
 t.assert(!ui.get('read'), 'clicking the word count leaves read mode');
-// In the clip every icon and mark is at full strength in the frame after the click.
 t.assert(CHROME.every((id) => shown($(id))), 'the chrome is all there at once: nothing fades in');
 t.assert(marksShow(), 'and so are the marks of the alternatives');
 
@@ -65,7 +59,6 @@ drawn('#post-x', [12.04, 12], [101, 944]);
 drawn('#linkedin', [0, 0], [136, 944]);
 drawn('#lab', [23.1, 13], [774.1, 950]);
 drawn('#toggle-overflow', [0, 0], [1513, 944]);
-// The drawings themselves: 17px of ink for the square icons, 24.5 x 17 for the boxed ones.
 const ink = (id, selector) => {
   const shape = $(`${id} ${selector}`);
   const b = shape.getBBox();
@@ -84,7 +77,6 @@ t.near(ink('#open-source', 'rect')[1], 16.95, 0.25, 'source icon height');
 t.near(ink('#toggle-overflow', 'rect')[0], 24.45, 0.25, 'Overflow toggle width');
 await t.snap('chrome');
 
-// The shortcut toggles it back and forth.
 await t.key('r', { ctrl: true, shift: true });
 t.assert(ui.get('read'), 'Ctrl+Shift+R enters read mode');
 t.assert(CHROME.every((id) => hidden($(id))), 'and the chrome goes at once');
@@ -92,11 +84,9 @@ await t.key('r', { ctrl: true, shift: true });
 t.assert(!ui.get('read'), 'and leaves it again');
 t.assert(shown($('#save')), 'and the chrome is back at once');
 
-// With a selection the count is of the selection.
 editor.select({ block: 1, offset: 0 }, { block: 1, offset: 8 });
 await t.settle();
 t.equal(wordcount.textContent, '2 words 8 chars selected', 'a selection is counted on its own');
-// One of a thing is not "1 words": the clips read "1 word 5 chars selected" and "1 word 1 char selected".
 editor.select({ block: 1, offset: 0 }, { block: 1, offset: 5 });
 await t.settle();
 t.equal(wordcount.textContent, '1 word 5 chars selected', 'one word is a word');
@@ -107,13 +97,11 @@ editor.select({ block: 1, offset: 0 });
 await t.settle();
 t.equal(wordcount.textContent, `${words} words ${chars} chars`, 'and the document count returns');
 
-// The count follows typing.
 editor.select({ block: 1, offset: 5 });
 await t.type(' now');
 t.equal(wordcount.textContent, `${words + 1} words ${chars + 4} chars`, 'typing updates the count');
 await t.key('z', { meta: true });
 
-// The alternates toggle hides only the marks.
 t.assert(ui.get('alternates'), 'alternates start on');
 await t.click(...center($('#toggle-alternates')));
 t.assert(!ui.get('alternates'), 'the toggle turns the marks off');
@@ -122,11 +110,9 @@ t.assert(shown($('#save')), 'the rest of the chrome stays');
 await t.click(...center($('#toggle-alternates')));
 await t.until(marksShow, 1000, 'the marks to show again');
 
-// The mode is remembered. The toggle is not: the marks are on in every window that opens.
 const saved = await t.call('settings.get', {});
 t.equal([saved.read, 'alternates' in saved], [false, false], 'the mode is stored through the shell, and the toggle is not');
 
-// Tooltips: a plain shortcut label centered over the icon.
 const tip = $('#tooltip');
 for (const [id, label] of [['#save', 'Ctrl+S'], ['#open', 'Ctrl+O'], ['#post-x', 'Ctrl+Shift+P'], ['#toggle-overflow', 'Ctrl+Shift+D']]) {
   const [x, y] = center($(id));
@@ -145,8 +131,6 @@ await t.hover(600, 500);
 await t.until(() => Number(getComputedStyle(tip).opacity) < 0.01, 1500, 'the tooltip to go');
 t.assert(!document.querySelector('.is-hovered'), 'nothing stays lit once the pointer has left');
 
-// A press on a control does not put its label away: in the clips it stays for as long as
-// the pointer rests there.
 {
   const [x, y] = center($('#toggle-overflow'));
   await t.hover(x, y);
@@ -161,7 +145,6 @@ t.assert(!document.querySelector('.is-hovered'), 'nothing stays lit once the poi
   await t.until(() => Number(getComputedStyle(tip).opacity) < 0.01, 1500, 'the label to go when the pointer leaves');
 }
 
-// Icons at the top have no room above them, so their tooltip goes below.
 {
   const [x, y] = center($('#open-source'));
   await t.hover(x, y);
@@ -172,7 +155,6 @@ t.assert(!document.querySelector('.is-hovered'), 'nothing stays lit once the poi
   await t.hover(600, 500);
 }
 
-// Using the chrome leaves the writing alone: the selection survives a click on a control.
 editor.select({ block: 3, offset: 0 }, { block: 3, offset: 4 });
 await t.settle();
 await t.click(...center($('#toggle-alternates')));

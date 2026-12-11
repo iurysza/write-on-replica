@@ -17,9 +17,7 @@ const zips = join(folder, 'updates');
 execFileSync(join(dirname(fileURLToPath(import.meta.url)), 'make-updates.sh'), [app, zips], { stdio: ['ignore', 'inherit', 'inherit'] });
 const current = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', join(app, 'Contents/Info.plist')]).toString().trim();
 
-// As scripts/release-notes.sh writes them: the changes, then the rest, which is not a change.
 const NOTES = '## What changed\n\n- One change.\n- Another change, on a line of its own.\n\n## The download\n\n- Not a change.\n';
-// Each case: the release's tag, and which zip its asset is (or an address of its own).
 const CASES = {
   current: { tag: `v${current}` },
   older: { tag: 'v0.9.0' },
@@ -28,13 +26,9 @@ const CASES = {
   adhoc: { tag: 'v99.0.0', zip: 'adhoc' },
   tampered: { tag: 'v99.0.0', zip: 'tampered' },
   mismatch: { tag: 'v99.0.0', zip: 'mismatch' },
-  // The release has no zip for the app.
   bare: { tag: 'v99.0.0', assets: [] },
-  // Its tag is not a version.
   untagged: { tag: 'nightly' },
-  // The zip is said to be somewhere that is not this Mac.
   away: { tag: 'v99.0.0', url: 'https://example.com/Write_On-99.0.0.zip' },
-  // The answer takes 4 s, long enough to call the check off.
   slow: { tag: 'v99.0.0', zip: 'good', delay: 4000 },
 };
 

@@ -1,6 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Vim motions (h j k l, w b e, 0 ^ $, gg G, counts), insert entries (i a I A o O),
-// fields of their own staying in insert, and rebinding via keys.load.
 const { editor, ui, keys, panel } = window.writeOn;
 await document.fonts.ready;
 
@@ -24,8 +22,6 @@ editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
 
-// --- basic motions, counts, goalCol ---------------------------------------------------------
-
 await t.key('l');
 t.equal(pos(), { block: 0, offset: 1 }, 'l moves right');
 await t.key('3');
@@ -37,13 +33,11 @@ t.equal(indicator.textContent, 'NORMAL', 'indicator clears after motion');
 await t.key('h');
 t.equal(pos(), { block: 0, offset: 3 }, 'h moves left');
 
-// Multi-digit count containing 0 (10l): 0 extends count rather than jumping to lineStart.
 await t.key('1');
 await t.key('0');
 await t.key('l');
 t.equal(pos(), { block: 0, offset: 13 }, '10l uses 0 as part of count');
 
-// Vertical movement remembers goalCol across short and blank lines.
 await t.key('j');
 t.equal(pos(), { block: 1, offset: 1 }, 'j clamps on short line');
 await t.key('j');
@@ -54,7 +48,6 @@ await t.key('3');
 await t.key('k');
 t.equal(pos(), { block: 0, offset: 13 }, '3k jumps back up with goalCol');
 
-// 0, ^, $
 await t.key('0');
 t.equal(pos(), { block: 0, offset: 0 }, '0 moves to column 0');
 await t.key('^');
@@ -62,7 +55,6 @@ t.equal(pos(), { block: 0, offset: 2 }, '^ moves to first non-blank');
 await t.key('$');
 t.equal(pos(), { block: 0, offset: text(0).length - 1 }, '$ moves to last character');
 
-// w, b, e with counts
 await t.key('0');
 await t.key('w');
 t.equal(pos(), { block: 0, offset: 2 }, 'w from leading spaces goes to alpha');
@@ -75,7 +67,6 @@ await t.key('2');
 await t.key('b');
 t.equal(pos(), { block: 0, offset: 12 }, '2b goes back to comma');
 
-// gg, G, line counts, pending key display, and Esc cancelling pending count
 await t.key('G');
 t.equal(pos(), { block: 3, offset: 0 }, 'G jumps to last line');
 await t.key('g');
@@ -94,8 +85,6 @@ await t.key('5');
 t.equal(indicator.textContent, 'NORMAL · 5', 'count 5 pending');
 await t.key('Escape');
 t.equal(indicator.textContent, 'NORMAL', 'Esc clears pending count');
-
-// --- insert entries: i a I A o O ------------------------------------------------------------
 
 editor.select({ block: 1, offset: 0 });
 await t.settle();
@@ -123,7 +112,6 @@ await t.key('*');
 await t.key('Escape');
 t.equal(text(0).startsWith('  *alpha'), true, 'I inserted at first non-blank');
 
-// o and O open lines below and above
 editor.select({ block: 1, offset: 1 });
 await t.settle();
 await t.key('o');
@@ -135,8 +123,6 @@ await t.key('O');
 await t.key('a');
 await t.key('Escape');
 t.equal([text(2), text(3)], ['a', 'b'], 'O opened a line above');
-
-// --- fields of their own stay in insert while editor is in normal ---------------------------
 
 t.equal(keys.mode, 'normal', 'editor is in normal mode');
 ui.set({ overflow: true });
@@ -150,7 +136,6 @@ t.equal(overflowField.value, 'jk', 'Overflow textarea accepts typing while Vim m
 ui.set({ overflow: false });
 await t.settle();
 
-// Alternatives panel row also stays in insert
 editor.focus();
 const lastBlock = editor.blocks.length - 1;
 editor.select({ block: lastBlock, offset: text(lastBlock).indexOf('three') + 1 });
@@ -166,8 +151,6 @@ await t.key('j');
 t.equal(editor.groups.w1.variants.includes('hj'), true, 'panel row types h/j as text in normal mode');
 await t.key('Escape');
 await t.until(() => !ui.get('panel'), 1500, 'panel closes on Esc');
-
-// --- key rebinding via keybindings.json (test.keys + keys.changed) --------------------------
 
 editor.focus();
 editor.select({ block: 0, offset: 0 });

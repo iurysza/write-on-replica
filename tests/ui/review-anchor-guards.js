@@ -1,6 +1,3 @@
-// Review anchor guards (M12): applying a suggestion never overwrites text that changed since
-// it was made, for every scope (Finding 4 / B2), and an inline anchor whose words were deleted
-// detaches instead of jumping to another copy of its quote elsewhere (Finding 10 / B7).
 const { editor, ui, review } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -16,8 +13,6 @@ editor.setState({
   overflow: '',
 });
 await t.settle();
-
-// --- Finding 4: an edited paragraph-scope suggestion is refused, then undo re-attaches --------
 
 {
   const sug = review.suggest({ block: 2, replace: 'The draft says less.', body: 'Cut it down.' });
@@ -40,7 +35,6 @@ await t.settle();
   t.equal(textOf(2), edited, 'the user edit is NOT overwritten');
   t.equal(itemOf(id).status, 'open', 'the suggestion stays open');
 
-  // Undo the typing until the paragraph is back to the exact text the suggestion was made for.
   for (let i = 0; i < 10 && textOf(2) !== PARA; i += 1) {
     await t.key('z', { meta: true });
     await t.settle();
@@ -57,8 +51,6 @@ await t.settle();
   await t.settle();
 }
 
-// --- Finding 10: deleting an anchored "the" detaches, it does not jump to block 4 -----------
-
 {
   editor.setState({
     html: ['<p>Read the opening line.</p>', '<p><br></p>', '<p>A middle line.</p>', '<p><br></p>', '<p>Keep the closing bright.</p>'].join(''),
@@ -70,7 +62,6 @@ await t.settle();
   t.equal([sug.ok, sug.review.anchor.block, sug.review.anchor.start], [true, 0, 5], 'inline suggestion on "the" in block 0');
   const id = sug.review.id;
 
-  // Delete "the " in block 0 with the keyboard.
   editor.select({ block: 0, offset: 9 });
   editor.root.focus();
   for (let i = 0; i < 4; i += 1) await t.key('Backspace');

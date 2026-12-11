@@ -1,5 +1,3 @@
-// The size of the text of the piece: larger, smaller and back to the usual, from the keys,
-// the View menu and Settings; kept between launches (textsize-kept.js); the layout sound.
 const { editor, ui, commands, textSize, decor } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -25,8 +23,6 @@ editor.setState({
 });
 await t.settle();
 
-// --- as the app comes --------------------------------------------------------------------------
-
 t.equal([textSize.size, look(), await saved()], [20, [20, 36], null], 'the text is 20px on lines 36px apart, and nothing is kept about it');
 t.equal(
   [(await item('Larger Text', 'View'))?.key, (await item('Smaller Text', 'View'))?.key, (await item('Default Text Size', 'View'))?.key],
@@ -46,8 +42,6 @@ const under = () => {
 decor.draw();
 const usual = under();
 
-// --- the keys ------------------------------------------------------------------------------------
-
 editor.focus();
 await t.key('=', { meta: true });
 await t.settle();
@@ -57,8 +51,6 @@ await t.settle();
 t.equal([textSize.size, look()], [24, [24, 43]], 'so does Command+Plus');
 t.assert((await item('Default Text Size', 'View')).enabled, 'now there is a default size to go back to');
 
-// The layout holds: the text keeps to its column, lines are whole pixels apart, and the
-// mark of a word is still under the word.
 {
   const column = document.getElementById('page')?.getBoundingClientRect() ?? root.parentElement.getBoundingClientRect();
   const box = root.getBoundingClientRect();
@@ -142,13 +134,10 @@ const marksAt = async (size) => {
   t.assert(boxes.length >= 9 && left >= 4 && right <= innerWidth - 4, `no mark is cut off by the window's edge, ${at}: they run from ${left.toFixed(1)} to ${right.toFixed(1)}`);
 };
 
-// --- the marks of a sentence and of a paragraph, at both ends ------------------------------------
-
 await marksAt(12);
 await marksAt(40);
 await marksAt(20);
 
-// --- what is kept, read by the shell as by the page -----------------------------------------------
 {
   const { sizeFrom } = await import('./dist/modules/textsize.js');
   const kept = [true, false, 21, 19, 13, 11, 20.9, 21.2, 4, 400, 26, '24', null];
@@ -157,8 +146,6 @@ await marksAt(20);
   t.equal(shell, kept.map(sizeFrom), `the shell makes the same size of what is kept as the page does: ${JSON.stringify(kept)}`);
   t.equal([shell[0], shell[2]], [20, 22], 'a flag is no size, and a half step goes up');
 }
-
-// --- the ends --------------------------------------------------------------------------------------
 
 for (let i = 0; i < 14; i++) commands.run('view.fontLarger');
 await t.settle();
@@ -170,8 +157,6 @@ for (let i = 0; i < 20; i++) commands.run('view.fontSmaller');
 await t.settle();
 t.equal([textSize.size, look(), commands.can('view.fontSmaller')], [12, [12, 22], false], 'and at 12px');
 t.equal((await item('Smaller Text', 'View')).enabled, false, 'where the menu says there is no smaller');
-
-// --- the menu, and Settings ------------------------------------------------------------------------
 
 t.equal(await pick('View', 'Default Text Size'), true, 'View ▸ Default Text Size can be chosen');
 await t.until(() => textSize.size === 20, 1500, 'the text to be its usual size');
@@ -189,13 +174,11 @@ await t.until(() => textSize.size === 22, 1500, 'View ▸ Larger Text to make it
   t.equal((await t.call('test.settings', {})).textSize, 26, 'and Settings follows the window');
 }
 
-// The Markdown of the piece and the panels are not the text of the piece: they stay as they are.
 ui.set({ overflow: true });
 await t.settle();
 t.equal(parseFloat(getComputedStyle(document.querySelector('#overflow textarea')).fontSize), 15, 'Overflow keeps its own size');
 ui.set({ overflow: false });
 
-// A key of one's own for it, as for any command.
 {
   let heard = false;
   const stop = window.writeOn.keys.on(() => (heard = true));

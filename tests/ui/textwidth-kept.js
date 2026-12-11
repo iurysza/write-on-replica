@@ -1,5 +1,4 @@
 // launch: --setting textWidth=wide
-// The column width left in Settings comes back at the next launch.
 const { textWidth } = window.writeOn;
 await document.fonts.ready;
 await t.settle();

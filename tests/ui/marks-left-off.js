@@ -1,10 +1,4 @@
 // launch: --setting vim=true --setting read=false --setting alternates=false --setting textSize=26
-// The app as Iury had it on 10 December 2026: the marks of alternatives had been switched off
-// (the toggle at the top, or View ▸ Alternates) and that was remembered between launches, so
-// text with alternatives looked like plain text, with only the caret's tint on it. "Off" is
-// no longer remembered: with it stored, the app opens with the marks on. Alternatives made by
-// keys alone are underlined and dotted. The toggle still hides them, in this window, and
-// making alternatives does not undo that.
 const { editor, ui, keys, alternatives, native } = window.writeOn;
 await document.fonts.ready;
 await t.settle();
@@ -55,7 +49,6 @@ await t.snap('opened-on');
 await t.key('n', { ctrl: true });
 t.equal([text(0), shown()], ['Hi there this is a trial', true], 'Ctrl+N shows its next version');
 
-// Alternatives made by keys alone.
 await t.key('0');
 await t.key('w');
 await t.key('a', { ctrl: true, shift: true });
@@ -77,7 +70,6 @@ t.equal([alternatives.careted(), tints(), keys.mode], [vid, 1, 'normal'], 'Esc: 
 }
 await t.snap('made-on');
 
-// The toggle is still the person's, for this window.
 await t.click(...t.center(toggle));
 t.equal([ui.get('alternates'), shown(), await paintedOf(vid)], [false, false, { line: 0, dots: 0 }], 'the toggle switches the marks off');
 t.equal(tints(), 1, 'the caret\u2019s tint stays: it says where the keys act, and the toggle is in sight');

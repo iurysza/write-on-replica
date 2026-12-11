@@ -1,5 +1,3 @@
-// The translucent window: off unless asked for, and then what is behind the window shows
-// through the theme's ground, blurred, as strongly as Settings says.
 const settings = (params = {}) => t.call('test.settings', params);
 const { theme } = window.writeOn;
 await theme.ready;
@@ -24,7 +22,6 @@ t.equal([window.innerWidth, window.innerHeight], before, 'the page keeps its siz
 t.equal((await t.call('settings.get', {})).translucent, true, 'it is kept');
 await t.snap('translucent-50');
 
-// Stronger shows more, and never so much that the text is hard to read (tests/unit/theme.test.js).
 let last = through.solid;
 for (const strength of [0, 100]) {
   await settings({ strength });
@@ -35,7 +32,6 @@ for (const strength of [0, 100]) {
   await t.snap(`translucent-${strength}`);
 }
 
-// In a light theme too.
 await settings({ themeMode: 'light' });
 await t.until(() => theme.kind === 'light', 3000, 'the page is light');
 const light = await t.call('test.look', {});

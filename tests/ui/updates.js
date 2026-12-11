@@ -1,10 +1,5 @@
 // launch: --timeout 180
 // releases: tests/ui/support/fake-releases.mjs
-// Check for Updates (design spec 6.14 and 9 item 63), against a stand-in for GitHub's
-// releases that answers as each case asks: nothing later; a later version that is good; later
-// versions signed by a stranger, signed ad hoc, changed after signing, or not the version they
-// say; and answers that go wrong. The run is a copy of the app, which the stand-in signed for
-// the run and made a release, so that it may update itself. Nothing of the run leaves this Mac.
 const { editor } = window.writeOn;
 await document.fonts.ready;
 
@@ -18,9 +13,6 @@ const told = (said) => said.map((d) => [d.kind, d.kind === 'update' ? d.version 
 const ended = (said) => said.some((d) => ['tell', 'inform', 'update'].includes(d.kind));
 let heard = 0;
 let base = '';
-// Chooses Check for Updates with the stand-in's case `name`, and `answers` for what it asks.
-// Waits for the check to be done and for `ready` to hold of what it asked and told since the
-// last check, and gives that.
 const check = async (name, answers = [], ready = ended) => {
   await updates({ feed: `${base}/${name}/releases/latest` });
   await answer(...answers);
@@ -39,8 +31,6 @@ const check = async (name, answers = [], ready = ended) => {
   return said;
 };
 
-// --- the copy, and where it asks ---------------------------------------------------------------------
-
 const start = await updates();
 base = (start.feed ?? '').replace(/\/current\/releases\/latest$/, '');
 t.assert(base.startsWith('http://127.0.0.1:'), `the run asks the stand-in, on this Mac: ${start.feed}`);
@@ -50,8 +40,6 @@ t.equal([start.whyNot, start.signed, start.source], [null, true, `v${start.versi
   const items = (await t.call('test.menu', { path: ['Write On'] })).items.slice(0, 2).map((item) => [item.title, item.enabled]);
   t.equal(items, [['About Write On', true], ['Check for Updates…', true]], 'Check for Updates is in the app’s menu, under About');
 }
-
-// --- copies that cannot update themselves ------------------------------------------------------------
 
 const cannot = async (why, what, change, undo) => {
   t.assert(why.test((await updates(change)).whyNot ?? ''), `${what}: the copy knows it cannot update itself`);
@@ -70,16 +58,12 @@ await t.call('test.file', { name: 'Applications', mode: '555' });
 await cannot(/cannot change the folder it is in/, 'a copy in a folder it cannot change', {}, () => t.call('test.file', { name: 'Applications', mode: '755' }));
 t.equal((await updates()).whyNot, null, 'and each copy could again');
 
-// --- nothing later -------------------------------------------------------------------------------------
-
 {
   const said = await check('current');
   t.equal(told(said), [['working', 'Checking for updates…'], ['inform', 'Write On is up to date.']], 'the latest release is this version: there is nothing to install');
   t.equal(said[1]?.detail, `You have version ${start.version}, the latest.`, 'and it says which version that is');
 }
 t.equal(told(await check('older')), [['working', 'Checking for updates…'], ['inform', 'Write On is up to date.']], 'a release older than this copy is not offered');
-
-// --- answers that go wrong ---------------------------------------------------------------------------
 
 const failure = async (name, message, detail) => {
   const said = await check(name);
@@ -91,8 +75,6 @@ await failure('broken', 'Write On could not read GitHub’s answer.', /does not 
 await failure('untagged', 'Write On could not read GitHub’s answer.', /“nightly”, which is not a version/);
 await failure('bare', 'The latest release, 99.0.0, has no app to download.', /It has no Write_On-99\.0\.0\.zip/);
 await failure('away', 'A scripted run asks only a service on this Mac.');
-
-// --- later versions that are not installed ---------------------------------------------------------------
 
 const refused = async (name, detail) => {
   const said = await check(name);
@@ -111,15 +93,12 @@ await refused('adhoc', UNSIGNED);
 await refused('tampered', UNSIGNED);
 await refused('mismatch', /The release is 99\.0\.0, but the app in its zip is 98\.0\.0/);
 
-// --- calling the check off -----------------------------------------------------------------------------
-
 {
   const said = await check('slow', [{ working: 'cancel', after: 300 }], (now) => now.length > 0);
   t.equal(told(said), [['working', 'Checking for updates…']], 'Cancel calls the check off, and nothing more is said');
   t.equal((await updates()).version, start.version, 'nothing changed');
 }
 {
-  // Finding 18: Cancel once the download is under way (download, unzip, verify) is honoured too.
   const said = await check('good', [{ working: 'go' }, { working: 'cancel' }], (now) => now.length > 1);
   await t.wait(300);
   const after = (await dialogs()).slice(heard);
@@ -127,8 +106,6 @@ await refused('mismatch', /The release is 99\.0\.0, but the app in its zip is 98
   t.equal(told([...said, ...after]), [['working', 'Checking for updates…'], ['working', 'Downloading Write On 99.0.0…']], 'Cancel during the download never ends in the Install offer');
   t.equal([(await updates()).busy, (await updates()).version], [false, start.version], 'and the check is over, with nothing changed');
 }
-
-// --- a later version, and not now --------------------------------------------------------------------------
 
 {
   const said = await check('good', [{ update: 'later' }]);
@@ -138,10 +115,6 @@ await refused('mismatch', /The release is 99\.0\.0, but the app in its zip is 98
   t.equal([now.version, now.reopened], [start.version, null], 'Not Now leaves the copy as it was');
 }
 
-// --- checking by itself, at most once a day, if Settings says so -------------------------------------------
-
-// Has the app check by itself, as it would when it opens, with the clock `later` hours on, and
-// `answers` for what it asks. Gives what it asked and told.
 const byItself = async (later, name, answers = []) => {
   await updates({ feed: `${base}/${name}/releases/latest` });
   await answer(...answers);
@@ -167,8 +140,6 @@ const byItself = async (later, name, answers = []) => {
   t.equal(told(await check('good', [{ update: 'later' }])).at(-1), ['update', '99.0.0'], 'Check for Updates still does');
   t.equal(await byItself(75, 'missing'), [], 'a check by itself that goes wrong says nothing');
 }
-
-// --- installing it flushes open work without prompting, as Quit does ---------------------------------------
 
 await answer({ save: 'kept.md' });
 await t.chord('Cmd+S');

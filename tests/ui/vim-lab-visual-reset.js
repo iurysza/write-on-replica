@@ -1,8 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Vim's mode machine keeps its own state: the Lab's scan restarting ends visual mode through
-// Vim, so no stale selection is left behind NORMAL (C1); a waiting operator does not survive
-// an undo (S2); two insert sessions are two undo steps (S4); and an input method cannot
-// write into the text in normal mode (S1).
 const { editor, ui, lab, keys, vim } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -28,8 +24,6 @@ const load = async () => {
   t.equal(vim.mode(), 'normal', 'Vim is in normal mode after loading');
 };
 
-// --- C1: the Lab's scan restarting ends visual mode through Vim ----------------------------------
-
 await load();
 await t.call('test.ai', { set: { chunks: [JSON.stringify({ marks: [{ n: 1, text: 'really quite', reason: 'Two hedges.' }] })], firstMs: 0, everyMs: 10, hold: true } });
 await t.chord('Cmd+K');
@@ -47,7 +41,6 @@ await t.key('l');
 await t.key('l');
 t.equal([vim.mode(), vim.visual()?.cursor], ['visual', { block: 3, offset: 2 }], 'v l l makes a visual selection while the pass reads');
 
-// The window changing size restarts the scan (lab.js startSweep).
 window.dispatchEvent(new Event('resize'));
 await t.settle();
 t.equal([vim.mode(), keys.mode, vim.visual(), vim.state().kind], ['normal', 'normal', null, 'normal'], 'the scan restarting leaves visual mode through Vim: no selection survives');
@@ -62,7 +55,6 @@ await t.until(() => lab.pass() !== 'reading', 4000, 'the pass finishes reading')
 lab.dismiss();
 await t.settle();
 
-// Any setMode from outside Vim reconciles too.
 editor.focus();
 editor.select({ block: 3, offset: 0 });
 await t.key('v');
@@ -76,15 +68,11 @@ t.equal(textOf(3), P1.slice(1), 'x deletes one character at the caret, not an ol
 await t.chord('Cmd+Z');
 await t.settle();
 
-// --- Escape ends a chord prefix (g) in Vim ------------------------------------------------------
-
 await load();
 await t.key('g');
 t.equal(vim.pending(), 'g', 'g waits for its second key');
 await t.key('Escape');
 t.equal([vim.pending(), keys.keymap.pending], ['', ''], 'Escape after g ends the prefix');
-
-// --- S2: a waiting operator does not survive an undo --------------------------------------------
 
 await load();
 await t.key('x');
@@ -98,8 +86,6 @@ t.equal([textOf(3), vim.pending()], [P1, ''], 'the undo restores the text and cl
 editor.select({ block: 3, offset: 0 });
 await t.key('w');
 t.equal(textOf(3), P1, 'w after the undo moves, it deletes nothing');
-
-// --- S4: two insert sessions are two undo steps -------------------------------------------------
 
 await load();
 editor.select({ block: 5, offset: 0 });
@@ -116,15 +102,13 @@ t.equal(textOf(5), `abc${P2}`, 'u undoes only the second session');
 await t.key('u');
 t.equal(textOf(5), P2, 'u again undoes the first');
 
-// --- S1: an input method writes nothing in normal mode ------------------------------------------
-
 await load();
 t.equal([keys.typing, vim.mode()], [false, 'normal'], 'normal mode does not type');
 const before = editor.getState().html;
 const p = editor.blockElement(3);
 editor.root.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
 t.equal(editor.editSession(), 'composing', 'the editor knows an input method is composing');
-p.firstChild.data = `\u00e9${p.firstChild.data}`; // what the input method put in the page
+p.firstChild.data = `\u00e9${p.firstChild.data}`;
 editor.root.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '\u00e9' }));
 editor.root.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromComposition', data: '\u00e9' }));
 await t.settle();
@@ -134,7 +118,6 @@ const refused = new InputEvent('beforeinput', { bubbles: true, cancelable: true,
 editor.root.dispatchEvent(refused);
 t.equal(refused.defaultPrevented, true, 'a dead key or character palette cannot type in normal mode either');
 
-// Insert mode still takes composed text.
 await t.key('i');
 const q = editor.blockElement(3);
 editor.root.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));

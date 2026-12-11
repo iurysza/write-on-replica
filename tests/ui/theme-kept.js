@@ -1,5 +1,4 @@
 // launch: --setting themeMode=light --setting themeLight=gruvbox-light --setting themeDark=tokyo-night
-// The themes that were chosen come back at the next launch, with no flash of another.
 const { theme } = window.writeOn;
 await theme.ready;
 t.equal([theme.chosen, theme.shown, theme.kind], ['gruvbox-light', 'gruvbox-light', 'light'], 'it opens in the light theme that was chosen');

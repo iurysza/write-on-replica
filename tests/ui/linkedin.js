@@ -1,5 +1,3 @@
-// Sharing (design spec 6.11): the piece goes to X's compose window, and the LinkedIn button
-// will not be pressed. A scripted run opens no browser: the shell notes what it would open.
 const { editor, ui, commands, native, sound, explosions, tooltips } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -10,8 +8,6 @@ const copied = async () => (await t.call('test.clipboard')).text;
 const tip = $('#tooltip');
 const noteShows = () => Number(getComputedStyle(tip).opacity) > 0.99;
 const noteGone = () => Number(getComputedStyle(tip).opacity) < 0.01;
-
-// --- Post to X ------------------------------------------------------------------------------------
 
 editor.setState({
   html:
@@ -42,7 +38,6 @@ await t.click(...t.center('#post-x'));
 t.equal((await opened()).length, 2, 'the X button does the same');
 t.equal((await opened())[1], (await opened())[0], 'with the same page');
 
-// The shell opens X's compose window and nothing else, whatever the page asks for.
 for (const url of [
   'https://example.com/intent/post',
   'http://x.com/intent/post',
@@ -59,9 +54,6 @@ for (const url of [
   t.assert(refused, `the shell will not open ${url}`);
 }
 t.equal((await opened()).length, 2, 'and has opened none of them');
-// Nor does anything else the page might do get a page opened. It has no links, and the one
-// way to the browser is the request the shell checks. (Found in review: a link followed in
-// the page, or a window opened from it, was handed to the browser whatever its address.)
 {
   window.open('https://example.com/?with=the-text');
   const link = Object.assign(document.createElement('a'), { href: 'https://example.com/elsewhere', target: '_blank', textContent: 'elsewhere' });
@@ -75,8 +67,6 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   t.assert(location.href.startsWith('writeon://app/'), 'and the page stays where it is');
 }
 
-// A piece too long to hand over in a link goes to the clipboard instead, and a note says so:
-// in read mode too, where the button it stands by is out of sight.
 {
   const long = Array.from({ length: 42 }, (_, i) => `Paragraph ${i + 1} goes on for a while so that forty-two of them come to more than four thousand characters.`);
   editor.setState({ html: long.map((text) => `<p>${text}</p><p><br></p>`).join(''), groups: {}, overflow: '' });
@@ -100,10 +90,8 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   await t.snap('too-long');
 }
 
-// So does a shorter piece whose link would be too long for X's servers: in a link, a character
-// from outside the Latin alphabet takes many times the room.
 {
-  const piece = '長い文章を書きました。'.repeat(100); // 1,100 characters, nine in a link to each
+  const piece = '長い文章を書きました。'.repeat(100);
   editor.setState({ html: `<p>${piece}</p>`, groups: {}, overflow: '' });
   await t.settle();
   await t.key('p', { ctrl: true, shift: true });
@@ -118,8 +106,6 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   await t.hover(700, 500);
 }
 
-// A note waits to be read. The browser has just come to the front, so its time starts over
-// when the window is back, and the pointer passing over other controls does not wipe it.
 {
   tooltips.say($('#post-x'), 'A note to come back to.', 400);
   await t.settle();
@@ -135,7 +121,6 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   await t.until(noteGone, 1500, 'the label to go with the pointer');
 }
 
-// When X cannot be opened the piece is not posted, and a note says why.
 {
   const call = native.call;
   native.call = (method, params) => (method === 'browser.open' ? Promise.reject(new Error('the browser could not be opened')) : call.call(native, method, params));
@@ -149,14 +134,11 @@ t.equal((await opened()).length, 2, 'and has opened none of them');
   await t.settle();
 }
 
-// Nothing to post.
 editor.setState({ html: '<p><br></p><p><span data-ghost>Only ghosted text.</span></p>', groups: {}, overflow: 'Only overflow.' });
 await t.settle();
 t.equal(commands.can('post'), false, 'a page with nothing to read on it has nothing to post');
 await t.key('p', { ctrl: true, shift: true });
 t.equal((await opened()).length, 4, 'and nothing is opened');
-
-// --- the LinkedIn button ----------------------------------------------------------------------------
 
 editor.setState({ html: '<p>The page behind the chase.</p>', groups: {}, overflow: '' });
 await t.settle();
@@ -166,7 +148,6 @@ const middle = () => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 const landed = () => t.until(() => button.getAnimations().length === 0, 1500, 'the button to land');
-// The hop it is making. Its color fading as the pointer leaves it is an animation too, and not this one.
 const hopping = () => button.getAnimations().find((animation) => !(animation instanceof CSSTransition));
 const inWindow = (p) => p.x >= 18 && p.x <= innerWidth - 18 && p.y >= 18 && p.y <= innerHeight - 18;
 const degrees = (from, to) => (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
@@ -177,11 +158,9 @@ sound.boom = () => booms.push('boom');
 t.equal([Math.round(middle().x), Math.round(middle().y)], [136, 944], 'it sits fourth in the row of icons');
 t.equal([button.tabIndex, button.getAttribute('aria-hidden'), button.dataset.tip ?? null], [-1, 'true', null], 'out of reach of the keyboard, and with no shortcut to show');
 
-// A pointer that keeps its distance leaves it be.
 await t.hover(middle().x + 26, middle().y - 12);
 t.equal([Math.round(middle().x), Math.round(middle().y), button.getAnimations().length], [136, 944, 0], 'a pointer 29px off does not move it');
 
-// Each approach sends it off: straight away from the pointer, 90 to 120px, inside the window.
 const approach = async (dx, dy) => {
   const from = middle();
   const pointer = { x: from.x + dx, y: from.y + dy };
@@ -202,15 +181,13 @@ const approach = async (dx, dy) => {
   t.assert(inWindow(to), 'inside the window');
   await t.snap('fled');
 }
-// Chased into the corner it turns aside; it never leaves the window or stops short.
 for (let escape = 2; escape <= 4; escape++) {
-  const { from } = await approach(14, -14); // from above and to the right: toward the bottom-left corner
+  const { from } = await approach(14, -14);
   await landed();
   const to = middle();
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   t.assert(length >= 89.5 && length <= 120.5 && inWindow(to), `escape ${escape}: a full hop that stays in the window (${length.toFixed(1)}px to ${Math.round(to.x)}, ${Math.round(to.y)})`);
 }
-// Caught in the air it is off again from where it is: the fifth escape, and the sixth.
 {
   const { from } = await approach(0, -20);
   const hop = hopping();
@@ -230,7 +207,6 @@ for (let escape = 2; escape <= 4; escape++) {
 t.equal([booms.length, explosions.active()], [0, 0], 'six escapes, and it is still in one piece');
 t.equal(getComputedStyle(button).display !== 'none' && getComputedStyle(button).visibility, 'visible', 'and in sight');
 
-// In read mode it is out of sight with the rest, and the pointer passing where it is does not count.
 {
   const at = middle();
   ui.set({ read: true });
@@ -241,7 +217,6 @@ t.equal(getComputedStyle(button).display !== 'none' && getComputedStyle(button).
   await t.hover(at.x + 300, at.y - 300);
 }
 
-// The seventh approach is the end of it.
 {
   const { from } = await approach(10, -10);
   t.equal(booms, ['boom'], 'the seventh approach blows it up, with a boom');

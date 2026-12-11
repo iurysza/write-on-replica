@@ -1,8 +1,3 @@
-// Tab in the text, Vim mode off: it writes a tab character, in place of a selection if there
-// is one, as a step of its own to undo, and the keyboard stays in the text. Shift+Tab writes
-// nothing and stays too. Outside the text (the panel, Overflow, the Markdown view, a card, a
-// button) both are left to the browser, which moves to another control. The tab is in the
-// saved file, comes back when the file is opened, shows in the Markdown view and is copied.
 const { editor, ui, keys, commands } = window.writeOn;
 const { serialize } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
@@ -32,9 +27,6 @@ const kept = async (key, options) => {
 t.equal([ui.get('vim'), keys.mode], [false, 'insert'], 'Vim mode is off');
 t.equal([keys.keymap.keysFor('text.tab'), keys.keymap.keysFor('text.tabBack')], [['Tab'], ['Shift+Tab']], 'Tab and Shift+Tab are the keys of two commands');
 
-// --- opened, saved, shown as Markdown, copied ---------------------------------------------------
-
-// First, in the window as it opens: a file opens in it only while nothing has been written.
 {
   const { parse } = await import('./dist/modules/doc/format.js');
   const base64 = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
@@ -77,7 +69,6 @@ t.equal([keys.keymap.keysFor('text.tab'), keys.keymap.keysFor('text.tabBack')], 
   await t.key('Escape');
   await t.settle();
 
-  // Copied out of the text itself.
   editor.focus();
   editor.select({ block: 1, offset: 0 }, { block: 1, offset: 20 });
   await t.settle();
@@ -89,8 +80,6 @@ t.equal([keys.keymap.keysFor('text.tab'), keys.keymap.keysFor('text.tabBack')], 
   editor.root.dispatchEvent(new ClipboardEvent('copy', { clipboardData: first, bubbles: true, cancelable: true }));
   t.equal(first.getData('text/plain'), '\tA line', 'and a tab that begins a line');
 }
-
-// --- Tab writes a tab ---------------------------------------------------------------------------
 
 await fresh(0);
 await t.key('Tab');
@@ -108,7 +97,6 @@ t.equal([text(0), editor.canUndo], ['One two three.', false], 'and another the o
 await t.key('z', { meta: true, shift: true });
 t.equal(text(0), 'One\t two three.', 'redo puts it back');
 
-// Typed letters, then a tab: the tab is not one step with the letters.
 await fresh(3);
 await t.type('ab');
 await t.key('Tab');
@@ -116,7 +104,6 @@ t.equal(text(0), 'Oneab\t two three.', 'letters, then a tab');
 await t.key('z', { meta: true });
 t.equal(text(0), 'Oneab two three.', 'undo takes the tab and leaves the letters');
 
-// A selection is replaced, as typing replaces it.
 await fresh(0);
 editor.select({ block: 0, offset: 4 }, { block: 0, offset: 7 });
 await t.settle();
@@ -131,19 +118,15 @@ t.equal([editor.blocks.length, text(0)], [1, 'One \t line.'], 'a selection over 
 await t.key('z', { meta: true });
 t.equal([editor.blocks.length, text(1)], [2, 'Second line.'], 'undone in one');
 
-// --- Shift+Tab ----------------------------------------------------------------------------------
-
 await fresh(3);
 {
   const was = editor.getState().html;
   t.equal([await kept('Tab', { shift: true }), editor.getState().html, inText(), editor.selection().start.offset, editor.canUndo], [true, was, true, 3, false], 'Shift+Tab writes nothing, and the keyboard and the caret stay where they are');
 }
 
-// --- how wide it is -----------------------------------------------------------------------------
-
 await fresh(0);
 {
-  const one = editor.rangeFor(0, 0, 1).getBoundingClientRect().width; // a character of the text
+  const one = editor.rangeFor(0, 0, 1).getBoundingClientRect().width;
   await t.key('Tab');
   t.equal(getComputedStyle(editor.root).tabSize, '4', 'a tab is four characters wide');
   t.near(editor.rangeFor(0, 1, 2).getBoundingClientRect().left - editor.rangeFor(0, 0, 1).getBoundingClientRect().left, 4 * one, 0.5, 'at the start of a line the text begins four characters in');
@@ -152,8 +135,6 @@ await fresh(0);
   await t.key('Tab');
   t.near(editor.rangeFor(0, 4, 5).getBoundingClientRect().left - before, one, 0.5, 'after three characters it goes to the next stop: one character on');
 }
-
-// --- outside the text, Tab is the browser's -----------------------------------------------------
 
 await fresh(4);
 await t.key('a', { ctrl: true, shift: true });
@@ -191,10 +172,6 @@ t.assert(![...document.querySelectorAll('#card .shortcut .keys')].some((node) =>
 await t.key('Escape');
 await t.settle();
 
-// --- something open over the text: Tab writes nothing behind it ---------------------------------
-
-// The Lab's menu and the Markdown view open without taking the keyboard out of the text.
-// Only what happens to the text is checked here: what Tab does in the menu is the menu's.
 for (const [name, command, isOpen] of [
   ['the Lab menu', 'lab', () => ui.get('lab')],
   ['the Markdown view', 'source', () => ui.get('source')],
@@ -219,8 +196,6 @@ for (const [name, command, isOpen] of [
 editor.focus();
 await t.settle();
 
-// --- read mode: the text is still the text ------------------------------------------------------
-
 ui.set({ read: true });
 await t.settle();
 editor.focus();
@@ -229,8 +204,6 @@ await t.settle();
 await t.key('Tab');
 t.equal([text(0), inText(), ui.get('read')], ['One\t two three.', true, true], 'in read mode Tab writes a tab, as any key writes there');
 ui.set({ read: false });
-
-// --- the keys are the person's to change --------------------------------------------------------
 
 {
   let heard = false;

@@ -1,6 +1,3 @@
-// The Lab's marking passes, its typo pass and its guide (design spec 6.10 and section 9,
-// items 2, 4 and 5). The clips name these but never run them, so this is the replica's own
-// reading of them: the model points, and only the typo pass may change a letter, by asking.
 const { editor, ui, lab } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -26,7 +23,6 @@ const act = async (label) => {
 };
 const title = () => card.querySelector('.title').textContent.replace(/\s+/g, ' ').trim();
 const hint = () => card.querySelector('.hint').textContent;
-/** What is marked, one string per mark, in the order of the page. */
 const marked = () => {
   const marks = new Map();
   for (const span of editor.root.querySelectorAll('[data-mark]')) marks.set(span.dataset.mark, (marks.get(span.dataset.mark) ?? '') + span.textContent);
@@ -41,10 +37,8 @@ const pick = async (label) => {
   await openMenu();
   await t.click(...t.center(row(label)));
 };
-/** What the model is made to answer, and how soon. */
 const answer = (payload, { firstMs = 60, error = null, hold = false } = {}) =>
   t.call('test.ai', { set: error ? { error, firstMs, hold } : { chunks: [JSON.stringify(payload)], firstMs, everyMs: 20, hold } });
-/** Lets a held answer come. */
 const release = () => t.call('test.ai', { release: true });
 const lastAsked = async () => {
   const { requests } = await t.call('test.ai');
@@ -68,8 +62,6 @@ const load = async () => {
 await load();
 const before = html();
 
-// --- a marking pass -------------------------------------------------------------------------------
-
 const MARKS = {
   marks: [
     { n: 1, text: 'really quite', reason: 'Two hedges in a row.' },
@@ -78,8 +70,6 @@ const MARKS = {
   ],
 };
 const WHY = 'Hover a mark to see why. Click to dismiss.';
-// The answer waits until the test releases it, so the test sees the reading state on a slow
-// Mac too. A delay of 0.9 s was used before, and on a slow Mac at GitHub the answer came first.
 await answer(MARKS, { firstMs: 0, hold: true });
 await pick('Mark hedges and filler');
 t.assert(!ui.get('lab'), 'choosing an idea closes the popover');
@@ -115,7 +105,6 @@ t.assert(!editor.canUndo, 'and there is nothing to undo');
   await t.key('Escape');
 }
 
-// The reason shows by the mark the pointer is on.
 {
   t.assert(!shown(tip), 'no label to begin with');
   const mark = markOf('really quite').getBoundingClientRect();
@@ -132,7 +121,6 @@ t.assert(!editor.canUndo, 'and there is nothing to undo');
   t.assert(!shown(tip), 'and moving away puts it away');
 }
 
-// A click dismisses a mark; the last one takes the card with it.
 {
   const mark = markOf('really quite').getBoundingClientRect();
   await t.click(mark.left + mark.width / 2, mark.top + mark.height / 2);
@@ -144,7 +132,6 @@ t.assert(!editor.canUndo, 'and there is nothing to undo');
   t.equal([marked().length, getComputedStyle(card).visibility], [0, 'hidden'], 'dismissing the last mark puts the card away');
 }
 
-// Done clears them all. An edit takes away only the marks on the words it changes.
 await answer(MARKS);
 await pick('Mark hedges and filler');
 await t.until(() => marked().length === 2, 4000, 'the marks again');
@@ -166,7 +153,6 @@ await t.type('n');
 t.equal(textOf(5), 'Keep this aside the second realy plain ,and stop there.', 'and the caret stays where the edit was');
 await load();
 
-// Each idea asks its own question.
 for (const [label, asks] of [
   ['Mark the weakest sentences', /weakest sentences/],
   ['Mark sentences that run long', /run long/],
@@ -182,7 +168,6 @@ for (const [label, asks] of [
   await act('Done');
 }
 
-// Nothing to mark, and a request that fails.
 {
   const asks = await count();
   await answer({ marks: [] });
@@ -199,7 +184,6 @@ t.equal([title(), hint(), actions().join(' | ')], ['Mark convoluted sentences', 
 t.same(html(), before, 'and the text is untouched');
 await act('Done');
 
-// A pass replaces whatever pass was out.
 await answer({ sentences: [{ s: 3, text: 'The third is.', need: 5 }] });
 await openMenu();
 await t.click(...t.center([...menu.querySelectorAll('.level')][1]));
@@ -215,9 +199,6 @@ t.equal(marked().length, 0, 'and a trim puts marks away');
 await t.until(() => editor.root.querySelectorAll('[data-trim]').length > 0, 4000, 'the trim proposal');
 await act('Cancel');
 
-// --- the typo pass --------------------------------------------------------------------------------
-
-// The typo pass reads the heading too, so the heading is [1] and the paragraphs follow it.
 const FIXES = {
   fixes: [
     { n: 2, find: 'Teh', replace: 'The', reason: 'Misspelled.' },
@@ -262,7 +243,6 @@ t.same(html(), before, 'one undo takes every fix back');
 t.assert(!editor.canUndo, 'it was a single step');
 await load();
 
-// Mending a slip by hand takes its mark away and leaves the others, even beside it.
 await answer(FIXES);
 await pick('Fix punctuation and typos');
 await t.until(() => marked().length === 4, 4000, 'the fixes');
@@ -287,11 +267,10 @@ t.equal(
 );
 await load();
 
-// Walking through the fixes: Fix makes the fix there and then, Keep leaves the words as they are.
 await answer(FIXES);
 await pick('Fix punctuation and typos');
 await t.until(() => marked().length === 4, 4000, 'the fixes');
-editor.select({ block: 3, offset: P1.length }); // the caret at the end of the first paragraph
+editor.select({ block: 3, offset: P1.length });
 await act('Walk through');
 t.equal([title(), hint(), actions().join(' | ')], ['Fix punctuation and typos 1 of 4', 'Teh → The · Misspelled.', 'Fix | Keep | Stop'], 'the walk asks about each fix in turn, showing it');
 t.equal(editor.root.querySelector('[data-mark].is-current')?.textContent, 'Teh', 'and points it out');
@@ -320,7 +299,6 @@ await t.key('z', { meta: true });
 t.same(html(), before, 'and three undos take the three fixes back');
 await load();
 
-// The typo pass finds and fixes a slip in a heading. The heading stays a heading.
 editor.setState({ html: '<p># A haeding with a slip</p><p><br></p><p>The body has teh slip too.</p>', groups: {}, overflow: '' });
 editor.focus();
 await t.settle();
@@ -332,8 +310,6 @@ await act('Fix all');
 t.equal([editor.blocks[0].kind, textOf(0), textOf(2)], ['h', 'A heading with a slip', 'The body has the slip too.'], 'and fixed, and the heading is still a heading');
 await load();
 
-// No slips at all. The model misses slips now and then and answers with none, so an empty
-// answer is asked for once more.
 {
   const asks = await count();
   await answer({ fixes: [] });
@@ -344,9 +320,6 @@ await load();
   await act('Done');
 }
 
-// --- when the model misbehaves --------------------------------------------------------------------
-// Found with the real models: now and then an answer quotes nothing that is in the text. It
-// gives a number, a word that is not there, or its own notes. The Lab then asks once more.
 for (const [what, first, also = {}] of [
   ['an answer that quotes nothing in the text', JSON.stringify({ fixes: [{ n: 2, find: 'foo', replace: 'bar', reason: 'Not there.' }, { n: 3, find: '3', replace: 'really', reason: 'A number.' }] })],
   ['an answer that is not in the expected form', 'I would fix Teh and realy.'],
@@ -375,7 +348,6 @@ for (const [what, first, also = {}] of [
   await act('Done');
 }
 
-// Multi-word typo fix and distinct rejection-reason messages on the typo pass.
 {
   const REPRO =
     "It's cold and grey here in Berlin which forces me to realize that the year is almost gone. When I look back at that short piece I can't avoid to be take a back at how fast things have changed.";
@@ -399,7 +371,6 @@ for (const [what, first, also = {}] of [
     'Fix all applies the multi-word typo fix cleanly',
   );
 
-  // Restore REPRO and verify each rejection reason reports an accurate message instead of blaming unmatched quotes.
   editor.setState({ html: `<p>${REPRO}</p>`, groups: {}, overflow: '' });
   editor.focus();
   await t.settle();
@@ -430,8 +401,6 @@ for (const [what, first, also = {}] of [
   }
   await load();
 }
-
-// --- the guide ------------------------------------------------------------------------------------
 
 {
   const sheet = $('#card');

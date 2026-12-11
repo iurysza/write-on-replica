@@ -1,7 +1,3 @@
-// Scoped Lab passes: running marks, typos, and trims on a selected passage (10-word minimum),
-// scope toggle UX (<10 words disabled vs >=10 words defaulting to Selection), scoped #scan sweep
-// bounds, scoped trim percentages & cache isolation, active-scope preservation across trim levels,
-// trimmed() export isolation, and Vim V visual line selection.
 const { editor, ui, lab, keys } = window.writeOn;
 const { plainText } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
@@ -83,15 +79,11 @@ const load = async () => {
 await load();
 const initialHtml = html();
 
-// --- 1. Collapsed caret: no scope bar shown ------------------------------------------------------
-
 await t.chord('Cmd+K');
 await waitMenuOpen();
 t.equal(scopeBar().hidden, true, 'collapsed caret hides the scope bar');
 await t.key('Escape');
 await waitMenuClosed();
-
-// --- 2. Short selection (< 10 words): Selection disabled, defaults to Whole piece ----------------
 
 editor.select({ block: 5, offset: 0 }, { block: 5, offset: 19 }); // "Lead teh untouched." (3 words)
 await t.settle();
@@ -104,12 +96,10 @@ t.equal(documentBtn().classList.contains('is-active'), true, 'Whole piece is act
 t.equal(scopeNote().textContent, 'Selection needs 10+ words', 'explains the 10-word minimum');
 await t.snap('popover-too-short');
 
-// Clicking the disabled Selection button or pressing Left keeps Whole piece active.
 await t.click(...t.center(selectionBtn()));
 await t.key('ArrowLeft');
 t.equal(documentBtn().classList.contains('is-active'), true, 'disabled Selection cannot be activated');
 
-// Running a pass from a <10-word selection sends the whole document.
 await answer({ marks: [{ n: 1, text: 'really quite', reason: 'Hedge in P0.' }] });
 await t.click(...t.center(row('Mark hedges and filler')));
 await waitMenuClosed();
@@ -123,14 +113,11 @@ t.equal(card.querySelector('.scope-wrap').hidden, true, 'card hides Selection pi
 await act('Done');
 await load();
 
-// --- 3. Eligible selection (>= 10 words): defaults to Selection, toggleable, button preserves ----
-
 const targetStart = P1.indexOf(TARGET);
 const targetEnd = targetStart + TARGET.length;
 editor.select({ block: 5, offset: targetStart }, { block: 5, offset: targetEnd });
 await t.settle();
 
-// Open via clicking the LAB button: mousedown preventDefault keeps the editor selection intact!
 await t.click(...t.center('#lab'));
 await waitMenuOpen();
 t.equal(scopeBar().hidden, false, 'eligible selection shows the scope bar');
@@ -140,7 +127,6 @@ t.equal(selectionBtn().classList.contains('is-active'), true, 'defaults to Selec
 t.equal(documentBtn().classList.contains('is-active'), false, 'Whole piece is inactive by default');
 await t.snap('popover-eligible');
 
-// Toggle via click and via Right / Left keys.
 await t.click(...t.center(documentBtn()));
 t.equal([selectionBtn().classList.contains('is-active'), documentBtn().classList.contains('is-active')], [false, true], 'clicking Whole piece switches scope');
 await t.key('ArrowLeft');
@@ -154,8 +140,6 @@ await waitMenuClosed();
 t.equal(editor.selection().start, { block: 5, offset: targetStart }, 'Escape restores exact selection start');
 t.equal(editor.selection().end, { block: 5, offset: targetEnd }, 'Escape restores exact selection end');
 
-// --- 4. Scoped marking pass + scoped #scan sweep bounds ------------------------------------------
-
 await answer({ marks: [{ n: 1, text: 'really quite', reason: 'Two hedges in a row.' }] }, { firstMs: 0, hold: true });
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -168,7 +152,6 @@ t.equal(card.querySelector('.scope-wrap').hidden, false, 'reading card shows Sel
 t.equal(cardScope().textContent, 'Selection', 'card scope badge says Selection');
 t.equal(cardTitle(), 'Mark hedges and filler Selection Reading…', 'card title names pass, scope, and reading state');
 
-// Check AI received ONLY the selected slice (not P0, not P2, not Lead/Tail).
 {
   const prompt = await lastPrompt();
   t.assert(prompt.includes('[1] In my view, this first selected sentence'), 'AI received the selected slice');
@@ -178,7 +161,6 @@ t.equal(cardTitle(), 'Mark hedges and filler Selection Reading…', 'card title 
   t.assert(!prompt.includes('Tail teh untouched'), 'AI did NOT receive suffix outside selection');
 }
 
-// Check #scan sweep stays strictly within the selected passage's vertical bounds!
 {
   const origin = page.getBoundingClientRect().top;
   const selRects = [...editor.rangeFor(5, targetStart, targetEnd).getClientRects()].filter((r) => r.height > 0 && r.width > 0);
@@ -212,8 +194,6 @@ t.equal(editor.blockElement(7).querySelectorAll('[data-mark]').length, 0, 'parag
 t.equal(cardTitle(), 'Mark hedges and filler Selection 1 marked', 'marks card keeps Selection pill');
 await act('Done');
 
-// --- 5. Scoped typo pass: fixes ONLY inside selection, outside typos untouched, Cmd+Z undoes -----
-
 editor.select({ block: 5, offset: targetStart }, { block: 5, offset: targetEnd });
 await t.settle();
 await answer({ fixes: [{ n: 1, find: 'teh', replace: 'the', reason: 'Misspelled.' }] });
@@ -232,8 +212,6 @@ t.equal(
 );
 await t.chord('Cmd+Z');
 t.same(html(), initialHtml, 'Cmd+Z cleanly undoes scoped typo fix');
-
-// --- 6. Scoped trim: percentages against selection, cache, level switching, trimmed(), undo ------
 
 editor.select({ block: 5, offset: targetStart }, { block: 5, offset: targetEnd });
 await t.settle();
@@ -258,7 +236,6 @@ t.equal(editor.blockElement(3).querySelectorAll('[data-trim]').length, 0, 'parag
 t.equal(editor.blockElement(7).querySelectorAll('[data-trim]').length, 0, 'paragraph below has no faded spans');
 await t.snap('scoped-trim-proposal');
 
-// Clicking a faded passage revives it and updates the scoped word count on the card.
 {
   const firstFaded = [...editor.root.querySelectorAll('[data-trim]')].find((span) => span.textContent.includes('In my view'));
   await t.click(...t.center(firstFaded));
@@ -267,7 +244,6 @@ await t.snap('scoped-trim-proposal');
   t.equal(cardTitle(), 'Slight trim Selection 39 → 34 words · −13%', 'clicking again fades it back');
 }
 
-// trimmed() (used by Markdown export & Post to X) leaves text outside the selection untouched.
 {
   const preview = plainText(lab.trimmed(), { withoutGhost: true });
   t.assert(preview.includes(P0), 'trimmed() leaves paragraph above untouched');
@@ -276,9 +252,8 @@ await t.snap('scoped-trim-proposal');
   t.assert(preview.includes('Tail teh untouched.'), 'trimmed() keeps suffix outside selection');
 }
 
-// Clear selection, re-open Lab menu -> preserves active pass scope, switching to Tighten more is instant (0 new AI requests)!
 const reqCountBeforeSwitch = (await aiRequests()).length;
-editor.select({ block: 3, offset: 0 }); // collapsed caret elsewhere
+editor.select({ block: 3, offset: 0 });
 await t.settle();
 await t.chord('Cmd+K');
 await waitMenuOpen();
@@ -290,7 +265,6 @@ await t.until(() => lab.pass() === 'proposal' && cardTitle().startsWith('Tighten
 t.equal((await aiRequests()).length, reqCountBeforeSwitch, 'switching scoped trim levels reuses cached scoped answer');
 t.equal(cardTitle(), 'Tighten more Selection 39 → 34 words · −13%', 'Tighten more stays scoped to Selection');
 
-// Toggle to Whole piece from the popover -> cache key differs, triggers a fresh full-doc AI request!
 await answer({
   sentences: [
     { s: 1, text: 'Above paragraph has teh decoy typo and lots of decoy padding that must never be touched when scoped.', need: 5 },
@@ -314,7 +288,6 @@ t.equal((await aiRequests()).length, reqCountBeforeSwitch + 1, 'switching to Who
 t.equal(card.querySelector('.scope-wrap').hidden, true, 'whole-piece trim hides Selection pill');
 await act('Cancel');
 
-// Ghost all + Undo on a scoped trim leaves surrounding paragraphs untouched.
 editor.select({ block: 5, offset: targetStart }, { block: 5, offset: targetEnd });
 await t.settle();
 await answer(SCOPED_TRIM);
@@ -330,8 +303,6 @@ t.equal(editor.blocks[5].runs.some((r) => r.ghost), true, 'cuts inside selection
 t.assert(plainText(editor.getState(), { withoutGhost: true }).includes('Lead teh untouched. This first selected sentence has obvious teh padding here.'), 'ghosted cuts trim only inside selection');
 await t.chord('Cmd+Z');
 t.same(html(), initialHtml, 'Cmd+Z undoes scoped Ghost all cleanly');
-
-// --- 7. Vim Visual Line (V) selection defaults to Selection and scopes the pass ------------------
 
 await load();
 ui.set({ vim: true });

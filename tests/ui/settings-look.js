@@ -1,6 +1,3 @@
-// The Settings window, section by section, in the system's light look and its dark one:
-// pictures to look at, and the checks a picture cannot make for itself. Nothing in it is
-// anyone's: the key is a made-up one, kept in memory.
 const settings = (params = {}) => t.call('test.settings', params);
 
 const first = await settings();
@@ -16,12 +13,10 @@ for (const section of ['general', 'appearance', 'ai', 'shortcuts']) {
     t.equal(shown.clipped, [], `none of its words are cut short (${dark ? 'dark' : 'light'})`);
     t.equal(shown.keyField, '', 'and the key is not left on show');
   }
-  // At the smallest size the window can have, everything still fits.
   const small = await settings({ section, size: [680, 400], picture: `settings-${section}-smallest` });
   t.equal(small.clipped, [], `nor at the smallest size (${section})`);
 }
 
-// The chooser behind "Other…".
 await settings({ section: 'appearance', otherFont: true });
 for (const dark of [false, true]) await settings({ chooserPicture: `font-chooser-${dark ? 'dark' : 'light'}`, dark });
 await settings({ fontCancel: true });

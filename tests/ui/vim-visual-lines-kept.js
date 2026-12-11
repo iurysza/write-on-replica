@@ -1,5 +1,4 @@
 // launch: --setting vim=true --setting vimVisualLines=true --setting read=false
-// Vim wrapped-line navigation persists across relaunch.
 const { editor, ui } = window.writeOn;
 await document.fonts.ready;
 

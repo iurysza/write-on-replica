@@ -1,7 +1,3 @@
-// Settings ▸ AI, saving and removing the key when the keychain will not (Finding 17 / B9). The
-// run's keychain is one in memory; `keychainFails` has it refuse, as a locked one would. The
-// key saved before stays, the one typed stays in the field, and Settings says what went wrong
-// instead of "No key yet". Nothing in it is anyone's: the keys are made up.
 const settings = (params = {}) => t.call('test.settings', params);
 
 {
@@ -18,8 +14,6 @@ const settings = (params = {}) => t.call('test.settings', params);
   t.assert(/^Could not remove key from Keychain: /.test(s.keyNote), `a failed removal says so: ${s.keyNote}`);
 }
 {
-  // The keychain works again: the key saved before is still the one in use.
-  // A refresh looks the key up again.
   const s = await settings({ keychainFails: false, environment: {} });
   t.equal([s.keyNote, s.forgettable], ['Using the key saved here.', true], 'the first key was never lost');
 }

@@ -1,7 +1,3 @@
-// UI font size (Settings ▸ Appearance ▸ Interface): Small, Default, Large.
-// Scales all web chrome (cards, Lab menu/card/tip, Command Palette, Review sidebar,
-// Overflow, Alternatives panel, Source view, context menu, tooltips, word count, Vim badge)
-// while leaving editor prose size controlled solely by Text size. Syncs live across windows.
 const { editor, ui, uiSize, cards, palette, review, theme } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -23,8 +19,6 @@ editor.focus();
 editor.select({ block: 1, offset: 4 });
 await t.settle();
 
-// --- 1. Default state & Settings control ---------------------------------------------------------
-
 t.equal([uiSize.size, await saved()], ['usual', null], 'starts at default UI size with nothing persisted');
 t.equal(document.documentElement.style.getPropertyValue('--ui-scale'), '', 'no inline --ui-scale at default');
 t.near(px($('#editor')), 20, 0.2, 'editor prose starts at 20px');
@@ -35,7 +29,6 @@ t.equal(shown.uiSize, 'usual', 'Settings selects Default');
 t.equal(shown.uiSizes, ['Small', 'Default', 'Large'], 'Settings offers Small, Default, Large');
 t.equal(shown.clipped, [], 'Appearance has no clipped text');
 
-// --- 2. Swift and JS parity on kept values -------------------------------------------------------
 {
   const { uiSizeFrom } = await import('./dist/modules/uisize.js');
   const kept = ['small', 'usual', 'default', 'large', true, false, 14, 'xl', '', null];
@@ -44,8 +37,6 @@ t.equal(shown.clipped, [], 'Appearance has no clipped text');
   t.equal(shell, kept.map(uiSizeFrom), `shell and page agree on kept uiSize values: ${JSON.stringify(kept)}`);
   t.equal([shell[0], shell[2], shell[3], shell[7]], ['small', 'usual', 'large', 'usual'], 'known ids pass, default alias resolves, odd values fall back');
 }
-
-// --- 3. Measure chrome scaling vs fixed editor prose across Small / Default / Large --------------
 
 const measureAll = async (id) => {
   const res = await settings({ uiSize: id });
@@ -57,7 +48,6 @@ const measureAll = async (id) => {
   const wordcountSize = px($('#wordcount'));
   const vimSize = px($('#vim-mode'));
 
-  // Open Lab guide card for measurement and visual comparison snapshot.
   cards.open('lab-guide');
   await t.until(() => $('#card').getAnimations({ subtree: false }).length === 0, 1500, `${id}: card entrance animation`);
   await t.settle();
@@ -72,7 +62,6 @@ const measureAll = async (id) => {
   cards.close();
   await t.settle();
 
-  // Command palette scales too.
   palette.open();
   await t.settle();
   const paletteQuerySize = px($('#palette .query'));
@@ -80,14 +69,12 @@ const measureAll = async (id) => {
   palette.close();
   await t.settle();
 
-  // Review sidebar scales too.
   review.open();
   await t.settle();
   const reviewEmptySize = px($('#review .review-empty'));
   review.close();
   await t.settle();
 
-  // Overflow and Source view scale too.
   ui.set({ overflow: true });
   await t.settle();
   const overflowSize = px($('#overflow .text'));
@@ -119,12 +106,10 @@ const small = await measureAll('small');
 const usual = await measureAll('usual');
 const large = await measureAll('large');
 
-// Editor prose stays strictly 20px across every UI font size!
 t.near(small.editorSize, 20, 0.2, 'editor prose unchanged at Small');
 t.near(usual.editorSize, 20, 0.2, 'editor prose unchanged at Default');
 t.near(large.editorSize, 20, 0.2, 'editor prose unchanged at Large');
 
-// Every measured chrome surface grows strictly Small < Default < Large.
 for (const key of [
   'wordcountSize',
   'vimSize',
@@ -143,12 +128,9 @@ for (const key of [
   );
 }
 
-// Returning to default removes inline --ui-scale override.
 await settings({ uiSize: 'usual' });
 await t.until(() => uiSize.size === 'usual', 2000, 'page uiSize to return to usual');
 t.equal(document.documentElement.style.getPropertyValue('--ui-scale'), '', 'default clears inline --ui-scale');
-
-// --- 4. Visual snapshots of redesigned Lab guide (Tokyo Night dark + Write On Light) & Shortcuts ---
 
 await settings({ section: 'appearance', themeMode: 'dark', themeList: 'dark', theme: 'tokyo-night' });
 await t.until(() => theme.shown === 'tokyo-night', 3000, 'Tokyo Night dark theme to apply');
@@ -171,8 +153,6 @@ cards.close();
 
 await settings({ section: 'appearance', themeMode: 'dark', themeList: 'dark', theme: 'write-on' });
 await t.until(() => theme.shown === 'write-on', 3000, 'Write On dark theme restored');
-
-// --- 5. Live sync across open windows + new window inherits persisted uiSize ---------------------
 
 await t.call('test.multiWindow', { enabled: true });
 await t.call('test.pick', { path: ['File', 'New'] });

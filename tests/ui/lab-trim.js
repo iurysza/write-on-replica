@@ -1,5 +1,3 @@
-// The Lab's trims (design spec 6.10): the model says what could go, by fading it where it
-// stands; nothing is cut until the writer says so.
 const { editor, ui, lab, commands, alternatives } = window.writeOn;
 const { plainText } = await import('./dist/modules/doc/format.js');
 ui.set({ read: false });
@@ -27,7 +25,6 @@ const act = async (label) => {
   await t.click(...t.center(button));
 };
 const title = () => card.querySelector('.title').textContent.replace(/\s+/g, ' ').trim();
-/** The ghosted stretches of block `i`, one string each. */
 const ghosted = (i) => {
   const out = [];
   let open = false;
@@ -38,9 +35,7 @@ const ghosted = (i) => {
   }
   return out;
 };
-/** The piece as it reads, a paragraph each: no ghosted words, as the Markdown tab has it. */
 const reading = () => plainText(editor.getState(), { withoutGhost: true }).split('\n\n');
-/** The faded passages, one string per cut, with the cuts the writer keeps left out. */
 const faded = () => {
   const cuts = new Map();
   for (const span of editor.root.querySelectorAll('[data-trim]')) {
@@ -75,7 +70,6 @@ const asked = async () => (await t.call('test.ai')).requests;
 const S1 = 'Much of the trouble, in my view, comes from wanting every line to stay.';
 const S2 = 'It rarely works out that way.';
 const P1 = `${S1} ${S2}`;
-// The second paragraph as the model is offered it: without what is ghosted.
 const P2 = 'Keep what earns its place and really nothing else, then stop.';
 const P3 = [
   'A last paragraph that the trim leaves alone, at least to begin with.',
@@ -92,15 +86,12 @@ const DOC =
   '<p>Keep <span data-ghost>this aside </span>what earns its place and <span data-vid="r3ally1">really</span> nothing else, then stop.</p><p><br></p>' +
   `<p>${P3.join(' ')}</p>`;
 const GROUPS = { r3ally1: { scope: 'word', variants: ['really', 'truly'], active: 0 } };
-// The piece has ten sentences. Of each the model says what it could lose and, from 1 to 5,
-// how much the piece needs it; the first three have padding, and the second could go.
 const SAID = [
   { s: 1, text: 'The trouble comes from wanting every line to stay.', need: 5 },
   { s: 2, text: 'It rarely works out that way.', need: 1 },
   { s: 3, text: 'Keep what earns its place and nothing else.', need: 5 },
   ...[5, 4, 5, 2, 3, 4, 5].map((need, i) => ({ s: 4 + i, text: P3[i], need })),
 ];
-// A slight trim takes the padding and the sentence the piece is better without.
 const CUTS = ['Much of ', ', in my view,', 'It rarely works out that way.', 'really ', ', then stop'];
 // Words that are not ghosted: 3 in the heading, then 20, 11 and 104 in the paragraphs. What
 // each level takes of them, and which sentences of the last paragraph go with the cuts above:
@@ -122,12 +113,9 @@ const load = async () => {
 await load();
 const before = html();
 
-// --- the popover ----------------------------------------------------------------------------------
-
 t.assert(!shown(menu) && !shown(card) && !shown(scan), 'nothing of the Lab shows to begin with');
 await t.click(...t.center('#lab'));
 t.assert(ui.get('lab'), 'the LAB button opens the popover');
-// It opens outwards from the button with an interruptible transform + opacity transition.
 {
   const transitions = menu.getAnimations({ subtree: false });
   const transformAnim = transitions.find((anim) => anim.transitionProperty === 'transform') ?? transitions[0];
@@ -196,7 +184,6 @@ await t.until(() => menu.getAnimations({ subtree: false }).length === 0, 1500, '
   await t.snap('popover');
 }
 
-// The line under the pointer is lit, and stays lit when the pointer goes on to the levels.
 await t.hover(...t.center(rows()[4]));
 t.equal(current(), 'Mark convoluted sentences', 'the line under the pointer is lit');
 t.equal(getComputedStyle(rows()[4]).backgroundColor, 'rgba(245, 209, 192, 0.09)', 'as a band');
@@ -210,8 +197,6 @@ await t.click(...t.center('#lab'));
 await t.click(300, 300);
 t.assert(!ui.get('lab'), 'and so does a click away from it');
 t.same(html(), before, 'none of which touches the text');
-
-// --- reading --------------------------------------------------------------------------------------
 
 await answer(SAID, { firstMs: 1500 });
 await choose('Slight trim');
@@ -232,8 +217,6 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
   await t.until(() => !shown(menu), 1000, 'the popover to be out of the way');
   await t.snap('reading');
 }
-// The model is offered the paragraphs a sentence at a time: not the heading, and not what is
-// ghosted. It is not told how much to cut. That is counted here, from what it says.
 {
   const [request] = await asked();
   const said = request.messages.map((m) => m.content).join('\n');
@@ -243,7 +226,6 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
   t.assert(!/\d\s*%|\d+ words/.test(said), 'and with no amount to cut to');
   t.equal(Object.keys(request.schema.properties), ['sentences'], 'the answer is to be a list of sentences');
 }
-// A crimson line reads continuously from the first block to the last (including empty paragraphs) at a steady speed.
 {
   t.assert(shown(scan), 'a line sweeps the text while it reads');
   const style = getComputedStyle(scan);
@@ -273,8 +255,6 @@ t.assert(shown(card), 'and puts a card at the foot of the page');
 t.same(html(), before, 'while it reads, the text is as it was');
 t.equal(faded(), [], 'and nothing is faded yet');
 
-// --- the proposal ---------------------------------------------------------------------------------
-
 await t.until(() => lab.pass() === 'proposal' && faded().length > 0, 4000, 'the proposal to arrive');
 t.equal(faded(), CUTS, 'what could go is faded where it stands');
 t.same(html(), before, 'the text itself is untouched');
@@ -296,7 +276,6 @@ await openMenu();
 t.equal(pending(), 'Slight trim', 'in the popover, the level that is proposed is the one marked');
 await t.key('Escape');
 
-// A click on a faded passage keeps it; another gives it back.
 {
   const [x, y] = t.center(spanOf('in my view'));
   await t.click(x, y);
@@ -308,10 +287,6 @@ await t.key('Escape');
   await t.click(x, y);
   t.equal(faded(), CUTS, 'a second click lets it go again');
 }
-
-// --- making the cuts ------------------------------------------------------------------------------
-// "Ghost all" ghosts the cuts. It deletes nothing and changes no letter, so Ghost brings any
-// of them back. (Asked for by the owner on 18 October 2026: before, the cuts were deleted.)
 
 await t.click(...t.center(spanOf('really')));
 t.equal(faded().length, 4, 'one cut is kept');
@@ -332,7 +307,6 @@ await t.key('z', { meta: true, shift: true });
 t.equal(ghosted(3), ['Much of ', ', in my view,', 'It rarely works out that way.'], 'and redo ghosts the cuts again');
 await load();
 
-// A cut that takes all of a group ghosts its words, and the group stays.
 await answer(SAID);
 await choose('Slight trim');
 await t.until(() => lab.pass() === 'proposal' && faded().length > 0, 4000, 'the proposal');
@@ -341,8 +315,6 @@ t.equal(ghosted(5), ['this aside ', 'really ', ', then stop'], 'every cut ghoste
 t.equal(reading()[2], 'Keep what earns its place and nothing else.', 'and the piece reads without them');
 t.equal(Object.keys(editor.groups), ['r3ally1'], 'the group whose only word was cut is still there');
 await load();
-
-// --- putting a proposal away ----------------------------------------------------------------------
 
 await answer(SAID);
 await choose('Slight trim');
@@ -354,11 +326,6 @@ await openMenu();
 t.equal(pending(), 'Original', 'Original is marked again');
 await t.key('Escape');
 
-// --- one answer, every level ----------------------------------------------------------------------
-// In the clip "Tighten more" is chosen some seconds after "Slight trim" was read, and its
-// card is there at once, numbers and all: no reading, no line through the text. The model
-// is asked once, what each sentence could lose and how much the piece needs it, and each
-// level is counted out from that for as long as the piece does not change.
 {
   await answer(SAID, { firstMs: 120 });
   const asks = (await asked()).length;
@@ -384,11 +351,9 @@ await t.key('Escape');
   await choose('Slight trim');
   t.equal([title(), faded()], [summary('Slight trim'), CUTS], 'the first is there again after Cancel, as it was');
   t.equal((await asked()).length, asks + 1, 'and for all of it the model was asked once');
-  // Original puts it away.
   await choose('Original');
   t.equal([faded().length, shown(card), ui.get('lab')], [0, false, false], 'Original puts the proposal away and closes the popover');
 
-  // What is kept is about the piece as it was: a change to it and the model is asked afresh.
   editor.focus();
   editor.select({ block: 7, offset: 0 });
   await t.type('z');
@@ -403,14 +368,10 @@ await t.key('Escape');
   await load();
 }
 
-// --- cuts arrive as the answer does ----------------------------------------------------------------
-// The answer is every sentence over again, and it takes a while to arrive. In the clip the
-// first cuts fade, and "Walk through" appears, while the card still reads "Reading…". What
-// fades meanwhile is judged a sentence at a time, since nothing can be counted yet.
 {
   lab.forget();
   const whole = JSON.stringify({ sentences: SAID });
-  const cut = whole.indexOf('{"s":3'); // the first paragraph's two sentences whole, and no more
+  const cut = whole.indexOf('{"s":3');
   t.assert(cut > 2, 'the answer has more than two sentences');
   await t.call('test.ai', { set: { chunks: [whole.slice(0, cut), whole.slice(cut)], firstMs: 100, everyMs: 3000 } });
   await choose('Slight trim');
@@ -431,7 +392,6 @@ await t.key('Escape');
   t.equal(faded(), CUTS, 'which brings the rest of the cuts');
   await act('Cancel');
 
-  // A deeper level shows sentences going as they come, and settles on its amount at the end.
   lab.forget();
   const later = whole.indexOf('{"s":9');
   await t.call('test.ai', { set: { chunks: [whole.slice(0, later), whole.slice(later)], firstMs: 100, everyMs: 3000 } });
@@ -443,9 +403,6 @@ await t.key('Escape');
   await act('Cancel');
 }
 
-// --- putting a trim away stops the reading ---------------------------------------------------------
-// Cancel while the model is still being asked calls the request off, and nothing is kept of an
-// answer that never came: the next trim asks again.
 {
   await answer(SAID, { firstMs: 600 });
   const asks = (await asked()).length;
@@ -461,7 +418,6 @@ await t.key('Escape');
   t.equal(title(), 'Tighten more Reading…', 'so the next trim asks again');
   await t.until(() => title() === summary('Tighten more'), 4000, 'and is answered');
   t.equal((await asked()).length, asks + 2, 'by a request of its own');
-  // Another level chosen while the first is still being read waits for the same answer.
   await answer(SAID, { firstMs: 2000 });
   const again = (await asked()).length;
   await choose('Slight trim');
@@ -473,7 +429,6 @@ await t.key('Escape');
   await act('Cancel');
 }
 
-// An edit, an undo or a redo makes a proposal stale, so it goes.
 for (const [what, change] of [
   ['typing', () => t.type('x')],
   ['undo', () => t.key('z', { meta: true })],
@@ -490,7 +445,6 @@ for (const [what, change] of [
 t.assert(textOf(7).startsWith('xA last'), 'and the edit itself stands');
 await load();
 
-// While it is still reading, an edit calls the request off.
 {
   await answer(SAID, { firstMs: 3000 });
   await choose('Slight trim');
@@ -503,7 +457,6 @@ await load();
   await load();
 }
 
-// Read mode is just the text: the popover and anything proposed are put away.
 {
   await answer(SAID);
   await choose('Slight trim');
@@ -515,7 +468,6 @@ await load();
   ui.set({ read: false });
 }
 
-// With no paragraphs there is nothing to ask about.
 {
   editor.setState({ html: '<p># Only a title</p><p><br></p>', groups: {}, overflow: '' });
   await t.settle();
@@ -541,8 +493,6 @@ await load();
   await act('Cancel');
 }
 
-// --- when the model misbehaves --------------------------------------------------------------------
-
 await answer(null, { error: 'The AI service is busy. Try again in a moment.' });
 await choose('Even sharper');
 await t.until(() => /busy/.test(card.textContent), 3000, 'the reason to show');
@@ -555,7 +505,6 @@ t.equal(lab.read(), false, 'nothing is kept of a request that failed');
 await act('Done');
 t.assert(!shown(card), 'Done puts it away');
 
-// A sentence the model rewrote is left as it is; one it only cut is still proposed.
 await answer([
   { s: 1, text: 'Most trouble comes from wanting to keep every line.', need: 5 },
   { s: 3, text: 'Keep what earns its place and nothing else.', need: 5 },
@@ -563,44 +512,36 @@ await answer([
 await choose('Even sharper');
 await t.until(() => lab.pass() === 'proposal' && faded().length > 0, 4000, 'the proposal');
 t.equal(faded(), ['really ', ', then stop'], 'a sentence that came back reworded is not touched');
-// Both are sentences the piece is said not to work without: only a trim to half takes such.
-// (The Lab does not keep an answer about two sentences in ten, so it asks the model again.)
 await choose('Cut in half');
 await t.until(() => lab.pass() === 'proposal' && !/Reading/.test(title()), 4000, 'the deeper level');
 t.equal(faded(), [S1, P2], 'to halve a piece, something it needs may have to go');
 await act('Cancel');
-// Nothing usable at all.
 await answer([{ s: 1, text: 'Something else entirely.', need: 5 }]);
 await choose('Cut in half');
 await t.until(() => actions().length === 1, 3000, 'the card to give up');
 t.equal(card.querySelector('.hint').textContent, 'Nothing could be cut without rewording.', 'an answer with nothing usable says so');
 t.same(html(), before, 'and changes nothing');
 await act('Done');
-// A piece the model would not shorten.
 await answer(SAID.map((said, i) => ({ s: said.s, text: [S1, S2, P2][i] ?? said.text, need: 5 })));
 await choose('Slight trim');
 await t.until(() => actions().length === 1, 3000, 'the card to give up');
 t.equal(card.querySelector('.hint').textContent, 'Nothing to cut.', 'an answer that would cut nothing says that');
 await act('Done');
-// An answer that leaves out most of the piece is asked for once more. (The real model did
-// it once in a dozen askings: one sentence of twenty-seven, and then it stopped.)
 {
   await answer([SAID[0]], { firstMs: 1500 });
   const asks = (await asked()).length;
   await choose('Slight trim');
-  await answerQuietly(SAID, { firstMs: 200 }); // for the second asking: the first has its answer already
+  await answerQuietly(SAID, { firstMs: 200 });
   await t.until(() => lab.pass() === 'proposal', 6000, 'a proposal');
   t.equal([title(), faded()], [summary('Slight trim'), CUTS], 'the fuller answer is the one that counts');
   t.equal((await asked()).length, asks + 2, 'the model having been asked a second time');
   await act('Cancel');
-  // If the second answer is thin too, the Lab joins the two answers, and the card tells how
-  // much the AI read. The Lab does not keep the answer, so the next level asks again.
   lab.forget();
   await t.call('test.ai', { set: { chunks: [JSON.stringify({ sentences: [SAID[0]] })], firstMs: 0, everyMs: 20, hold: true } });
   const again = (await asked()).length;
   await choose('Slight trim');
   await t.until(async () => (await asked()).length === again + 1, 2000, 'the first asking');
-  await answerQuietly([SAID[2]], { firstMs: 0 }); // for the second asking
+  await answerQuietly([SAID[2]], { firstMs: 0 });
   await t.call('test.ai', { release: true });
   await t.until(() => lab.pass() === 'proposal', 4000, 'a proposal');
   t.equal([title(), faded()], [summary('Slight trim', 8), ['Much of ', ', in my view,', 'really ', ', then stop']], 'what the two answers say between them is used');
@@ -613,7 +554,6 @@ await act('Done');
   await t.until(() => lab.pass() === 'proposal', 4000, 'a proposal');
   t.equal((await asked()).length, again + 4, 'twice, as the answers are as thin as before');
   await act('Cancel');
-  // If the second request fails, the Lab uses the first answer.
   lab.forget();
   await t.call('test.ai', { set: { chunks: [JSON.stringify({ sentences: [SAID[0]] })], firstMs: 0, everyMs: 20, hold: true } });
   const third = (await asked()).length;
@@ -626,9 +566,6 @@ await act('Done');
   t.equal(card.querySelector('.hint').textContent, 'The AI read only 1 of the 10 sentences. Choose a level to ask again.', 'and the card says how little that is');
   await act('Cancel');
 }
-// An answer that runs out of room is an answer as far as it went. (Found with muse-spark-open
-// on a 500-word draft.) The Lab uses the sentences that came whole. If they are fewer than
-// half, it asks again and joins the two answers.
 {
   const RAN_OUT = 'The AI ran out of room before it finished its answer. Try again.';
   const whole = JSON.stringify({ sentences: SAID });
@@ -652,7 +589,6 @@ await act('Done');
   t.equal(lab.read(), true, 'and kept');
   await act('Cancel');
 }
-// Cancel while the second asking is out calls that off too, and keeps nothing.
 {
   await answer([SAID[0]], { firstMs: 200 });
   const asks = (await asked()).length;
@@ -667,7 +603,6 @@ await act('Done');
   await t.wait(300);
   t.equal((await asked()).length, asks + 2, 'nor is anything more asked');
 }
-// A level's share is of the words the card counts, the heading's among them.
 {
   const names = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
   editor.setState({ html: `<p># One two three four five six seven eight nine ten</p><p><br></p><p>${names.map((name) => `${name} really works here now.`).join(' ')}</p>`, groups: {}, overflow: '' });
@@ -677,12 +612,11 @@ await act('Done');
   await t.until(() => lab.pass() === 'proposal', 4000, 'a proposal');
   t.equal(title(), 'Slight trim 40 → 36 words · −10%', 'a tenth of forty words is four of the six that could go: of the thirty offered it would be three');
   t.equal(faded(), ['really ', 'really ', 'really ', 'really '], 'taken evenly from first to last');
-  const word = (span) => span.previousSibling.textContent.trim().split(' ').pop(); // the word a cut follows
+  const word = (span) => span.previousSibling.textContent.trim().split(' ').pop();
   t.equal([...editor.root.querySelectorAll('[data-trim]')].map(word), ['Alpha', 'Gamma', 'Delta', 'Zeta'], 'through the piece, not from its start alone');
   await act('Cancel');
   await load();
 }
-// An answer that cannot be read is not kept: asking again asks again.
 {
   lab.forget();
   await t.call('test.ai', { set: { chunks: ['I would cut the second sentence, ', 'and tighten the first.'], firstMs: 60, everyMs: 20 } });
@@ -698,12 +632,6 @@ await act('Done');
   t.equal((await asked()).length, asks + 2, 'the model having been asked again');
   await act('Cancel');
 }
-
-// --- walking through ------------------------------------------------------------------------------
-// One passage at a time: Ghost, Revive or Next. A choice shows at once, but nothing in the text
-// changes until the walk ends with every passage chosen, or until "Ghost all". Cancel puts the
-// whole set away. (The owner chose the words, and that Cancel undoes the set, on 18 and 19
-// October 2026.)
 
 const pointed = () => editor.root.querySelector('[data-trim].is-current')?.textContent;
 const strength = (text) => getComputedStyle(spanOf(text)).opacity;
@@ -738,7 +666,6 @@ await act('Cancel');
 t.equal([faded().length, shown(card)], [0, false], 'Cancel puts the trim away');
 t.same(html(), before, 'with nothing ghosted, whatever the walk chose');
 
-// A walk that ends with every passage chosen ghosts the set, as one step.
 await choose('Slight trim');
 await t.until(() => lab.pass() === 'proposal' && faded().length > 0, 4000, 'the proposal');
 await act('Walk through');
@@ -752,7 +679,6 @@ t.same(html(), before, 'one undo takes the whole set back');
 t.assert(!editor.canUndo, 'it was a single step');
 await load();
 
-// A walk that leaves a passage unchosen ends at the summary. Cancel there puts the whole set away.
 await answer(SAID);
 await choose('Slight trim');
 await t.until(() => lab.pass() === 'proposal' && faded().length > 0, 4000, 'the proposal');
@@ -763,14 +689,12 @@ t.equal(strength('in my view'), '0.22', 'with that passage still faded');
 await act('Cancel');
 t.same(html(), before, 'and Cancel there puts away what the walk chose too');
 
-// Each passage is brought into view as its turn comes.
 {
   const line = (i, padded = true) => `Paragraph ${i + 1} is ${padded ? 'honestly ' : ''}a line with a word to lose.`;
   const many = Array.from({ length: 30 }, (_, i) => `<p>${line(i)}</p><p><br></p>`).join('');
   editor.setState({ html: many, groups: {}, overflow: '' });
   await t.settle();
   $('#scroll').scrollTop = 0;
-  // Each paragraph is a sentence. The first and the last could lose a word.
   const said = Array.from({ length: 30 }, (_, i) => ({ s: i + 1, text: line(i, i !== 0 && i !== 29), need: 5 }));
   await answer(said);
   await choose('Slight trim');
@@ -786,9 +710,6 @@ t.same(html(), before, 'and Cancel there puts away what the walk chose too');
   await t.key('Escape');
   await act('Cancel');
 
-  // --- a paragraph that goes whole -----------------------------------------------------------------
-  // Where every sentence of a paragraph goes, the whole paragraph is ghosted. The blank lines stay,
-  // and the piece reads without the paragraph.
   await answer(said.map((one) => (one.s === 2 ? { ...one, need: 1 } : one)));
   $('#scroll').scrollTop = 0;
   await choose('Slight trim');
@@ -803,10 +724,6 @@ t.same(html(), before, 'and Cancel there puts away what the walk chose too');
   t.equal([editor.blocks.length, ghosted(2), textOf(2)], [blocks, [], line(1)], 'undo brings it back');
 }
 
-// --- a trim and the rest of the app ---------------------------------------------------------------
-// Faded words go when the cuts are made, as ghosted words have gone. So the Markdown tab and
-// Post to X use the piece with the cuts made, and the tab says so. "As saved" and Save use the
-// file, which has no cuts until the writer makes them.
 await load();
 {
   const source = $('#source');
@@ -844,9 +761,6 @@ await load();
   await t.until(() => !ui.get('source'), 1500, 'the source view to close');
 }
 
-// The alternatives panel makes a group of one from the word that it looks at. This is not an
-// edit: each word stays in its place, so the trim stays out. Another alternative shown in the
-// text changes the words, so the trim goes.
 {
   await answer(SAID);
   await choose('Slight trim');

@@ -1,5 +1,3 @@
-// The context menu, the keyboard shortcuts and the card that lists them (design spec 6.9
-// and 6.13).
 const { editor, ui, panel, commands } = window.writeOn;
 ui.set({ read: false });
 await document.fonts.ready;
@@ -28,8 +26,6 @@ commands.run = (name) => {
 };
 const wanted = () => asked.splice(0).join(' ');
 
-// --- on a word, with nothing selected -----------------------------------------------------------
-
 const [wx, wy] = t.pointOfText('corner');
 await t.rightClick(wx, wy);
 t.assert(isOpen(), 'a right-click in the text opens the menu');
@@ -37,7 +33,6 @@ t.equal(labels(), ['Alternatives for “corner”', 'AI Alternatives for “corn
 t.equal(keys(), KEYS, 'each with its shortcut');
 t.equal(current(), 0, 'the first item is lit as the menu opens, before the pointer is on any');
 {
-  // The item last pointed at stays lit when the pointer leaves the menu, as in the clip.
   const third = items()[2].getBoundingClientRect();
   await t.hover(third.left + 40, third.top + third.height / 2);
   t.equal(current(), 2, 'the item under the pointer is lit');
@@ -72,7 +67,6 @@ t.equal(current(), 0, 'the first item is lit as the menu opens, before the point
   t.equal(getComputedStyle(label).color, 'rgb(245, 209, 192)', 'labels are not');
 }
 
-// The row under the pointer is lit; Esc puts the menu away.
 {
   const r = items()[1].getBoundingClientRect();
   await t.hover(r.left + 40, r.top + 15);
@@ -87,8 +81,6 @@ t.equal(current(), 0, 'the first item is lit as the menu opens, before the point
   t.equal(wanted(), '', 'nothing was asked for');
 }
 
-// --- with a selection ---------------------------------------------------------------------------
-
 const from = docText(5).indexOf('top-left corner');
 editor.select({ block: 5, offset: from }, { block: 5, offset: from + 'top-left corner'.length });
 await t.rightClick(wx, wy);
@@ -97,7 +89,6 @@ t.equal(dimmed().slice(0, 2), [false, false], 'and are live');
 {
   const kept = editor.selection();
   t.equal([kept.start.offset, kept.end.offset], [from, from + 15], 'a right-click inside the selection keeps it');
-  // Choosing the first item opens the panel on the selection.
   const r = items()[0].getBoundingClientRect();
   await t.click(r.left + 60, r.top + 15);
   t.assert(!isOpen(), 'choosing an item closes the menu');
@@ -108,20 +99,17 @@ t.equal(dimmed().slice(0, 2), [false, false], 'and are live');
   t.assert(!ui.get('panel'), 'the panel closes again');
 }
 
-// A right-click outside the selection drops it and takes the word there.
 editor.select({ block: 5, offset: from }, { block: 5, offset: from + 15 });
 {
   const [x, y] = t.pointOfText('pointer');
   await t.rightClick(x, y);
   t.equal(labels()[0], 'Alternatives for “pointer”', 'a right-click elsewhere is about the word there');
   t.assert(editor.selection().collapsed, 'and the old selection is gone');
-  // Clicking away closes the menu without doing anything.
   await t.click(300, 520);
   t.assert(!isOpen(), 'a click outside closes the menu');
   t.equal(wanted(), '', 'and asks for nothing');
 }
 
-// A selection that runs across paragraphs cannot have alternatives.
 editor.select({ block: 5, offset: 10 }, { block: 7, offset: 12 });
 {
   const [x, y] = t.pointOfText('Right-click');
@@ -135,7 +123,6 @@ editor.select({ block: 5, offset: 10 }, { block: 7, offset: 12 });
   await t.key('Escape');
 }
 
-// On a blank line there is no word to name.
 editor.select({ block: 5, offset: 0 });
 {
   const blank = editor.blockElement(6).getBoundingClientRect();
@@ -145,7 +132,6 @@ editor.select({ block: 5, offset: 0 });
   await t.key('Escape');
 }
 
-// Inside ghosted text the third item revives.
 {
   const [x, y] = t.pointOfText('actually');
   await t.rightClick(x, y);
@@ -153,12 +139,10 @@ editor.select({ block: 5, offset: 0 });
   await t.key('Escape');
 }
 
-// Inside an existing group the items name the whole group.
 {
   const el = editor.elementFor('k33ps01').getBoundingClientRect();
   await t.rightClick(el.left + 8, el.top + 12);
   t.equal(labels()[0], 'Alternatives for “keeps”', 'a group is named by what it shows');
-  // Arrow keys walk the live items, from the first, which is lit already, and Return chooses.
   t.equal(current(), 0, 'the first item is lit');
   await t.key('ArrowDown');
   t.equal(current(), 1, 'Down lights the next');
@@ -173,14 +157,12 @@ editor.select({ block: 5, offset: 0 });
   t.equal(html(), before, 'and none of those keys reached the text');
 }
 
-// Near the edges the menu stays inside the window.
 {
   const last = editor.blockElement(5).getBoundingClientRect();
   document.getElementById('scroll').scrollTop = 0;
   await t.rightClick(last.right - 20, last.top + 18);
   const box = menu.getBoundingClientRect();
   t.assert(box.right <= innerWidth - 8 && box.bottom <= innerHeight - 8 && box.left >= 8 && box.top >= 8, 'the menu fits in the window');
-  // Scrolling the page puts it away.
   document.getElementById('scroll').dispatchEvent(new Event('scroll'));
   await t.settle();
   t.assert(!isOpen(), 'scrolling closes the menu');
@@ -206,10 +188,6 @@ ui.set({ read: true });
 ui.set({ read: false });
 wanted();
 
-// --- shortcuts ----------------------------------------------------------------------------------
-
-// Every shortcut asks for its command and keeps the key from the text. WebKit would
-// otherwise act on some of them: Ctrl+O opens a line, Ctrl+D deletes forward.
 editor.select({ block: 5, offset: 8 });
 {
   const TABLE = [
@@ -236,7 +214,6 @@ editor.select({ block: 5, offset: 8 });
 }
 await t.key('r', { ctrl: true, shift: true });
 t.equal([wanted(), ui.get('read')], ['read', true], 'Ctrl+Shift+R is read mode');
-// A feature shortcut leaves read mode.
 editor.select({ block: 5, offset: 8 });
 await t.key('a', { ctrl: true, shift: true });
 t.equal([wanted(), ui.get('read'), ui.get('panel')], ['alternatives', false, true], 'Ctrl+Shift+A opens the panel, leaving read mode');
@@ -254,7 +231,6 @@ ui.set({ read: false });
 only = false;
 wanted();
 
-// Undo and redo, with Command or Control, wherever the focus is.
 editor.select({ block: 5, offset: 0 });
 await t.type('Zed ');
 t.assert(docText(5).startsWith('Zed Click'), 'something typed');
@@ -271,8 +247,6 @@ await t.key('z', { meta: true });
 t.assert(docText(5).startsWith('Click'), 'and undo works with the focus out of the text');
 t.equal(wanted(), 'undo redo undo redo undo', 'all through the same two commands');
 editor.focus();
-
-// --- the card behind the keyboard icon ------------------------------------------------------------
 
 {
   const card = $('#card');

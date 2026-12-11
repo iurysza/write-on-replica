@@ -1,8 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Vim wrapped-line vertical navigation toggle in Settings ▸ Shortcuts ▸ Vim:
-// off keeps logical-paragraph j/k; on steps one visual screen line at a time in Normal and
-// Visual character mode (with counts, preferred x position, and paragraph boundaries), while
-// keeping Visual Line (V) and operator motions predictable and syncing across open windows.
 const { editor, ui, keys, vim } = window.writeOn;
 await document.fonts.ready;
 
@@ -40,7 +36,6 @@ const setupDoc = async () => {
 
 await setupDoc();
 
-// Confirm block 0 wraps to >= 3 visual lines and block 2 wraps to >= 2 visual lines.
 const visualLineTops = (blockIdx) => {
   const t0 = text(blockIdx);
   const tops = [];
@@ -55,8 +50,6 @@ const p2Tops = visualLineTops(2);
 t.assert(p0Tops.length >= 3, `block 0 wraps to ${p0Tops.length} visual lines`);
 t.assert(p2Tops.length >= 2, `block 2 wraps to ${p2Tops.length} visual lines`);
 
-// --- toggle OFF by default: logical paragraph j/k unchanged -------------------------------------
-
 t.equal(ui.get('vimVisualLines'), false, 'vimVisualLines starts off');
 const initialSettings = await settings({ section: 'shortcuts' });
 t.equal([initialSettings.vim, initialSettings.vimVisualLines, initialSettings.clipped], [true, false, []], 'Settings shows toggle off beside Vim mode with no clipping');
@@ -69,14 +62,11 @@ await t.key('2');
 await t.key('k');
 t.equal(pos(), { block: 0, offset: 12 }, '2k jumps back to block 0');
 
-// --- toggle ON via Settings ---------------------------------------------------------------------
-
 const onSettings = await settings({ section: 'shortcuts', vimVisualLines: true, picture: 'settings-vim-visual-lines' });
 t.equal(onSettings.vimVisualLines, true, 'Settings turns vimVisualLines on');
 await t.until(() => ui.get('vimVisualLines') === true, 1500, 'page receives vimVisualLines=true');
 t.equal((await t.call('settings.get', {})).vimVisualLines, true, 'setting is persisted');
 
-// Normal mode: j/k step one visual line at a time, keeping preferred x position.
 editor.select({ block: 0, offset: 12 });
 await t.settle();
 const startRect = charRect(pos());
@@ -101,14 +91,12 @@ t.near(centerX(line2Rect), wantX, 13, 'keeps preferred horizontal x on visual li
 await t.key('k');
 t.equal(pos(), line1Pos, 'k steps back up one visual line inside block 0');
 
-// Counts: 2j and 3k across wrapped lines and paragraph boundaries.
 editor.select({ block: 0, offset: 12 });
 await t.settle();
 await t.key('2');
 await t.key('j');
 t.equal(pos(), line2Pos, '2j moves down two visual lines inside block 0');
 
-// Step from last visual line of block 0 across blank block 1 onto block 2 top visual line.
 const remainingInP0 = p0Tops.length - 1 - 2;
 for (let i = 0; i < remainingInP0; i++) await t.key('j');
 await t.key('j');
@@ -121,7 +109,6 @@ t.equal(p2Line0Pos.block, 2, 'j from blank block 1 steps onto block 2');
 t.near(p2Line0Rect.top, p2Tops[0], 2, 'lands on top visual line of block 2');
 t.near(centerX(p2Line0Rect), wantX, 13, 'restores preferred horizontal x across blank paragraph');
 
-// Step down to visual line 2 of block 2, then 3k climbs back into block 0's bottom visual line.
 await t.key('j');
 const p2Line1Pos = pos();
 t.equal(p2Line1Pos.block, 2, 'j steps to visual line 2 of block 2');
@@ -132,8 +119,6 @@ await t.key('k');
 const backInP0 = pos();
 t.equal(backInP0.block, 0, '3k climbs across block 2 line 0 and blank block 1 into block 0');
 t.near(charRect(backInP0).top, p0Tops.at(-1), 2, 'lands on bottom visual line of block 0');
-
-// --- Visual character mode (v) steps by visual line ---------------------------------------------
 
 editor.select({ block: 0, offset: 12 });
 await t.settle();
@@ -149,8 +134,6 @@ await t.snap('vim-visual-lines-char');
 await t.key('Escape');
 t.equal(keys.mode, 'normal', 'Escape leaves visual mode');
 
-// --- Visual Line mode (V) stays linewise across whole paragraphs --------------------------------
-
 editor.select({ block: 0, offset: 12 });
 await t.settle();
 await t.key('V');
@@ -158,8 +141,6 @@ t.equal([keys.mode, vim.visual().linewise], ['visual', true], 'V enters visual l
 await t.key('j');
 t.equal([editor.selection().start.block, editor.selection().end.block], [0, 1], 'V then j extends to the next paragraph (block 1)');
 await t.key('Escape');
-
-// --- Operators (yj, dj) stay linewise and predictable -------------------------------------------
 
 editor.select({ block: 0, offset: 12 });
 await t.settle();
@@ -172,8 +153,6 @@ await t.key('j');
 t.equal(lines(), [P2, P3], 'dj deletes whole paragraphs 0 and 1 linewise');
 await t.key('u');
 t.equal(lines(), [P0, '', P2, P3], 'u restores deleted paragraphs');
-
-// --- live sync across open windows --------------------------------------------------------------
 
 await t.call('test.multiWindow', { enabled: true });
 await t.call('test.pick', { path: ['File', 'New'] });
@@ -191,7 +170,6 @@ await settings({ vimVisualLines: false });
 await t.until(() => ui.get('vimVisualLines') === false, 1500, 'first window turns vimVisualLines off');
 await t.until(async () => (await otherFlag()) === false, 1500, 'second window turns vimVisualLines off live');
 
-// With toggle off again, j returns to jumping the whole wrapped paragraph.
 editor.focus();
 editor.select({ block: 0, offset: 12 });
 await t.settle();

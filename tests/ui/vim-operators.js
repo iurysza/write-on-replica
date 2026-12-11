@@ -1,6 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Vim operators (d c y + motions, dd cc yy, x, p P, u, Ctrl+r) and safe interaction with
-// Write On's alternatives, ghosted text, undo history and dirty state.
 const { editor, keys } = window.writeOn;
 await document.fonts.ready;
 
@@ -22,8 +20,6 @@ editor.focus();
 editor.select({ block: 0, offset: 0 });
 await t.settle();
 
-// --- dw, u, Ctrl+r, cw, yw + p/P ------------------------------------------------------------
-
 await t.key('d');
 t.equal(document.getElementById('vim-mode').textContent, 'NORMAL · d', 'pending operator d shows in indicator');
 await t.key('w');
@@ -35,7 +31,6 @@ t.equal(text(0), 'one two three four', 'u undoes dw through app history');
 await t.key('r', { ctrl: true });
 t.equal(text(0), 'two three four', 'Ctrl+r redoes dw through app history');
 
-// cw keeps trailing space and enters insert mode
 await t.key('c');
 await t.key('w');
 t.equal([keys.mode, text(0)], ['insert', ' three four'], 'cw deletes word only and enters insert');
@@ -43,7 +38,6 @@ await t.key('2');
 await t.key('Escape');
 t.equal([keys.mode, text(0)], ['normal', '2 three four'], 'typing after cw and Esc returns to normal');
 
-// yw + p / P
 editor.select({ block: 0, offset: 2 });
 await t.settle();
 await t.key('y');
@@ -58,8 +52,6 @@ await t.key('0');
 await t.key('P');
 t.equal(text(0), 'three 2 three four', '0 + P pastes before first char');
 await t.key('u');
-
-// --- d$, d0, x, 2x, de, db, d2w -------------------------------------------------------------
 
 editor.select({ block: 0, offset: 2 });
 await t.settle();
@@ -89,8 +81,6 @@ await t.key('e');
 t.equal(text(0), '2  four', 'de deletes inclusively to end of word');
 await t.key('u');
 
-// --- linewise: dd, yy, p, P, cc, 2dd --------------------------------------------------------
-
 editor.select({ block: 2, offset: 0 });
 await t.settle();
 await t.key('y');
@@ -109,7 +99,6 @@ t.equal(lines().length, 5, 'P pastes deleted line above');
 await t.key('d');
 await t.key('d');
 
-// cc clears line and enters insert
 editor.select({ block: 3, offset: 0 });
 await t.settle();
 await t.key('c');
@@ -122,19 +111,15 @@ await t.key('u');
 await t.key('u');
 t.equal(text(3), 'last line', 'undo restores original last line');
 
-// --- alternatives & ghosted text stay consistent through Vim edits --------------------------
-
 const tensionAt = text(1).indexOf('tension');
 editor.select({ block: 1, offset: tensionAt });
 await t.settle();
 
-// Partial edit inside a marked word updates its active variant without breaking the group.
 await t.key('x');
 t.equal(editor.groups.w1.variants, ['ension', 'pressure'], 'x inside marked word updates active variant and preserves alternatives');
 await t.key('u');
 t.equal(editor.groups.w1.variants, ['tension', 'pressure'], 'u restores marked word cleanly');
 
-// Deleting the entire marked word removes its group and leaves ghosted text intact.
 editor.select({ block: 1, offset: tensionAt });
 await t.settle();
 await t.key('d');
@@ -145,7 +130,6 @@ t.assert(editor.getState().html.includes('<span data-ghost>noise</span>'), 'ghos
 await t.key('u');
 t.equal(editor.groups.w1.variants, ['tension', 'pressure'], 'u restores deleted alternative group');
 
-// dd then p moves a line with its alternatives and ghosted text intact; a second p does not duplicate group ids.
 editor.select({ block: 1, offset: 0 });
 await t.settle();
 await t.key('d');
@@ -163,7 +147,6 @@ await t.key('u');
 await t.key('u');
 await t.key('u');
 
-// Emoji / grapheme safety: l steps over whole emoji, x deletes whole emoji, and Ctrl+S writes valid UTF-8 with no U+FFFD.
 editor.setState({ html: '<p>a😀b 👨‍👩‍👧‍👦 caf\u0065\u0301 end</p>', groups: {}, overflow: '' });
 await t.settle();
 editor.focus();
@@ -186,7 +169,6 @@ await t.until(async () => (await t.call('test.shell')).file === 'emoji-vim.md', 
   t.equal(saved.trim(), 'ab 👨‍👩‍👧‍👦 caf\u0065\u0301 end', 'saved file preserves remaining emoji and combining mark cleanly');
 }
 
-// Autosave / dirty tracking sees Vim edits.
 editor.select({ block: 0, offset: 0 });
 await t.settle();
 await t.key('x');

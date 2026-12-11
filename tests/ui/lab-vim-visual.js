@@ -1,6 +1,4 @@
 // launch: --setting vim=true --setting read=false
-// Lab typo punctuation-fix regression (no infinite `increased..` loop on repeated `f`)
-// and first-class Vim visual mode support across Lab marks, typos, and trims.
 const { editor, ui, lab, keys } = window.writeOn;
 ui.set({ read: false, vim: true });
 await document.fonts.ready;
@@ -97,8 +95,6 @@ const load = async () => {
 // Move pointer away from the text so hover never interferes with visual-mode tooltips.
 await t.hover(10, 10);
 
-// --- 1. Regression: walk-through typo punctuation fix never loops (`increased` -> `increased.`) ---
-
 await load();
 await t.call('test.ai', { set: { chunks: [JSON.stringify(TYPO_FIXES)], firstMs: 10, everyMs: 10 } });
 await pickIdea('Fix punctuation and typos');
@@ -116,8 +112,6 @@ t.equal(textOf(3), 'Our retention rate increased. Then we tested the checkout fl
 t.assert(!textOf(3).includes('increased..'), 'still exactly one period after second f');
 t.equal([lab.pass(), marked().length, getComputedStyle(card).visibility], [null, 0, 'hidden'], 'walk finishes and closes card');
 
-// --- 2. Vim Normal & Visual mode on Marks ---------------------------------------------------------
-
 await load();
 const marksBefore = html();
 await t.call('test.ai', { set: { chunks: [JSON.stringify(FILLER_MARKS)], firstMs: 10, everyMs: 10 } });
@@ -125,7 +119,6 @@ await pickIdea('Mark hedges and filler');
 await t.until(() => lab.pass() === 'proposal' && marked().length === 3, 4000, 'marks proposal ready');
 t.assert(!shown(tip), 'no tooltip in normal mode off a mark');
 
-// Place cursor in Normal mode on 1 single character inside "In my view,".
 editor.select({ block: 5, offset: 3 });
 await t.settle();
 await t.until(() => shown(tip), 1500, 'tooltip auto-shows in normal mode on a mark');
@@ -137,7 +130,6 @@ t.equal(editor.root.querySelectorAll('[data-mark].is-visual-focus').length, 1, '
 await t.until(() => tip.getAnimations({ subtree: false }).length === 0 && card.getAnimations({ subtree: false }).length === 0, 1000, 'normal mark UI settled');
 await t.snap('normal-mark');
 
-// Entering Insert mode clears the hint and tooltip (so typing and Enter stay untouched).
 await t.type('i');
 t.equal(keys.mode, 'insert', 'entered insert mode');
 t.equal(editor.root.querySelectorAll('[data-mark].is-visual-focus').length, 0, 'focus highlight clears in insert mode');
@@ -147,14 +139,12 @@ await t.key('Escape');
 t.equal([keys.mode, lab.pass()], ['normal', 'proposal'], 'Escape leaves insert mode back to normal without dismissing pass');
 await t.until(() => shown(tip), 1500, 'returning to normal mode on the mark restores tooltip');
 
-// Moving off the mark with a Normal-mode motion hides the hint; moving back restores it.
 editor.select({ block: 7, offset: 0 });
 await t.settle();
 t.equal(editor.root.querySelectorAll('[data-mark].is-visual-focus').length, 0, 'focus highlight clears on plain text');
 t.equal(buttons(), ['Done Esc'], 'bottom bar drops Dismiss ↵ on plain text');
 t.assert(!tip.classList.contains('is-showing'), 'tooltip hides on plain text');
 
-// Visual mode (`v`) on "In my view," keeps the hint and Escape exits visual mode WITHOUT dismissing the Lab pass.
 editor.select({ block: 5, offset: 3 });
 await t.settle();
 await t.type('v');
@@ -167,21 +157,18 @@ t.equal(editor.root.querySelectorAll('[data-mark].is-visual-focus').length, 1, '
 await t.until(() => tip.getAnimations({ subtree: false }).length === 0 && card.getAnimations({ subtree: false }).length === 0, 1000, 'visual mark UI settled');
 await t.snap('visual-mark');
 
-// Escape exits visual mode WITHOUT dismissing the Lab pass, keeping Normal-mode focus on the mark.
 await t.key('Escape');
 t.equal([keys.mode, lab.pass()], ['normal', 'proposal'], 'Escape exits visual mode while keeping the Lab marks pass open');
 t.equal(editor.root.querySelectorAll('[data-mark].is-visual-focus').length, 1, 'normal mode keeps focus highlight while cursor stays on the mark');
 t.equal(buttons(), ['Dismiss ↵', 'Done Esc'], 'normal mode keeps Dismiss ↵ while cursor stays on the mark');
 t.assert(tip.classList.contains('is-showing'), 'tooltip stays showing in normal mode while cursor stays on the mark');
 
-// Press Enter directly in Normal mode to dismiss that single mark.
 await t.key('Enter');
 t.equal([keys.mode, lab.pass(), marked()], ['normal', 'proposal', ['really quite', 'without filler']], 'Enter in normal mode dismisses only the focused mark');
 t.same(html(), marksBefore, 'Enter did not modify text or insert a newline');
 t.assert(!tip.classList.contains('is-showing'), 'tooltip hides after mark is dismissed');
 t.equal(buttons(), ['Done Esc'], 'Dismiss ↵ disappears once cursor is on plain text');
 
-// Visual Line `V` on paragraph 3 (which contains 1 mark: "without filler") focuses and dismisses it even from plain text.
 editor.select({ block: 7, offset: 0 });
 await t.settle();
 t.assert(!tip.classList.contains('is-showing'), 'plain text in normal mode has no tooltip before V');
@@ -192,14 +179,11 @@ t.equal(marked(), ['really quite'], 'Enter dismisses the single mark on the visu
 t.same(html(), marksBefore, 'text still untouched');
 await t.key('Escape');
 
-// --- 3. Vim Normal & Visual mode on Typos ---------------------------------------------------------
-
 await load();
 await t.call('test.ai', { set: { chunks: [JSON.stringify(TYPO_FIXES)], firstMs: 10, everyMs: 10 } });
 await pickIdea('Fix punctuation and typos');
 await t.until(() => lab.pass() === 'proposal' && marked().length === 2, 4000, 'typos proposal ready for normal and visual mode');
 
-// Move onto 1 char of "increased" in Normal mode: hint, tooltip, and actions appear immediately.
 const incAt = textOf(3).indexOf('increased');
 editor.select({ block: 3, offset: incAt + 2 });
 await t.settle();
@@ -214,14 +198,12 @@ t.equal(keys.mode, 'visual', 'entered visual mode on typo');
 await t.until(() => tip.getAnimations({ subtree: false }).length === 0 && card.getAnimations({ subtree: false }).length === 0, 1000, 'visual typo UI settled');
 await t.snap('visual-typo');
 
-// Press Enter: applies single punctuation fix once, retires its mark, leaves `again again` marked.
 await t.key('Enter');
 t.equal(textOf(3), 'Our retention rate increased. Then we tested the checkout flow again again yesterday.', 'Enter applies the punctuation suffix fix once cleanly');
 t.assert(!textOf(3).includes('increased..'), 'no doubled period in visual mode either');
 t.equal([keys.mode, lab.pass(), marked()], ['normal', 'proposal', ['again again']], 'returns to normal mode with remaining typo still marked');
 t.assert(!tip.classList.contains('is-showing'), 'tooltip hides after fix');
 
-// Move onto "again again" in Normal mode and press Shift+Enter directly to Keep the original.
 const againAt = textOf(3).indexOf('again again');
 editor.select({ block: 3, offset: againAt + 1 });
 await t.settle();
@@ -232,8 +214,6 @@ t.equal(buttons().slice(0, 2), ['Fix ↵', 'Keep ⇧↵'], 'Fix and Keep badges 
 await t.key('Enter', { shift: true });
 t.equal(textOf(3), 'Our retention rate increased. Then we tested the checkout flow again again yesterday.', 'Shift+Enter in normal mode keeps the original words');
 t.equal([lab.pass(), marked().length, getComputedStyle(card).visibility], [null, 0, 'hidden'], 'keeping the last typo dismisses the pass cleanly');
-
-// --- 4. Vim Normal & Visual mode on Trims ---------------------------------------------------------
 
 await load();
 const trimBefore = html();
@@ -246,7 +226,6 @@ const trimPhrase = firstTrim.textContent;
 const trimOffset = textOf(5).indexOf(trimPhrase);
 t.assert(trimOffset >= 0, `found trim phrase "${trimPhrase}" in paragraph 2`);
 
-// Normal mode cursor on faded trim passage shows hint, highlight, and Revive ↵.
 editor.select({ block: 5, offset: trimOffset + 1 });
 await t.settle();
 t.equal(keys.mode, 'normal', 'in normal mode on faded trim passage');
@@ -256,7 +235,6 @@ t.assert(firstTrim.classList.contains('is-visual-focus'), 'faded trim passage ha
 t.assert(!firstTrim.classList.contains('is-kept'), 'not revived yet');
 const countBeforeRevive = stateText();
 
-// Enter in Normal mode revives the faded passage and flips button to Cut again ↵.
 await t.key('Enter');
 t.equal(keys.mode, 'normal', 'stays in normal mode when toggling trim');
 t.assert(editor.root.querySelector(`[data-trim="${trimId}"]`).classList.contains('is-kept'), 'passage is now revived in normal mode');
@@ -264,7 +242,6 @@ t.equal(hint(), 'Revived · Enter marks it to ghost again', 'card hint flips to 
 t.equal(buttons()[0], 'Cut again ↵', 'button flips to Cut again ↵');
 t.assert(stateText() !== countBeforeRevive, 'word count updates when passage is revived');
 
-// Enter Visual mode and press Enter to toggle it back to ghosted.
 await t.type('v');
 t.equal(keys.mode, 'visual', 'entered visual mode on revived trim passage');
 await t.key('Enter');
@@ -275,7 +252,6 @@ t.equal(buttons()[0], 'Revive ↵', 'button flips back to Revive ↵');
 t.equal(stateText(), countBeforeRevive, 'word count returns to original proposed count');
 t.same(html(), trimBefore, 'trim toggling did not alter document text');
 
-// Escape exits visual mode first, second Escape cancels trim.
 await t.key('Escape');
 t.equal([keys.mode, lab.pass()], ['normal', 'proposal'], 'first Escape exits visual mode and keeps trim');
 await t.key('Escape');

@@ -1,7 +1,4 @@
 // launch: --state build/results/ui/recover-1-crash/state
-// Recovery, part two (design spec 6.11 and 8): the launch after a crash. It starts from what
-// recover-1-crash.js left behind, so that scenario runs first (scripts/check.sh runs them in
-// order). The unsaved fallback copy comes back as a recovered document.
 const { editor, ui, commands } = window.writeOn;
 const { serialize } = await import('./dist/modules/doc/format.js');
 await document.fonts.ready;
@@ -17,7 +14,6 @@ if (!editor.getState().html.includes('Written but never saved')) {
   return;
 }
 
-// It is all there: the text, the alternatives and which was showing, the ghosting, the overflow.
 t.equal(
   editor.getState().html,
   '<p># Lost and found</p><p><br></p><p>Saved, this much of it. Written but never saved: <span data-vid="rec0ver">safe</span> <span data-ghost>all the same</span>.</p>',
@@ -25,7 +21,6 @@ t.equal(
 );
 t.equal([editor.groups.rec0ver?.variants, editor.groups.rec0ver?.active, editor.overflow], [['kept', 'safe'], 1, 'And its overflow.'], 'marks, alternatives and overflow included');
 
-// As a recovered document whose file does not have these changes, and it says so.
 {
   const s = await shell();
   t.equal([s.file, s.dirty, s.edited, s.title], [null, true, true, 'Lost and found'], 'it is a recovered document, called by its heading');
@@ -38,14 +33,12 @@ t.equal([editor.groups.rec0ver?.variants, editor.groups.rec0ver?.active, editor.
 }
 ui.set({ read: false });
 
-// Explicit Save asks where, starting from the file it used to be. Calling that off keeps everything.
 await answer({ save: null });
 commands.run('save');
 await t.until(async () => (await asked()).length === 1, 1500, 'Save panel to open');
 t.equal(await asked(), [['save', 'kept.md', 'recover-1-crash']], 'the panel offers the name and the folder it had');
 t.equal((await shell()).drafts.length, 1, 'and the copy stays');
 
-// Saved, it is a document like any other, and the copy is gone.
 await answer({ save: 'found.md' });
 commands.run('save');
 {
