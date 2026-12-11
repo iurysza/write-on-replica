@@ -221,6 +221,11 @@ function stepWordEnd(blocks, pos) {
  * `count` is null when the user typed no explicit count (matters for `G` vs `3G`, `gg` vs `3gg`).
  * `goalCol` is a grapheme column index (or `Infinity` after `$`).
  * Returns `{ pos, goalCol }`.
+ * @param {any[]} blocks
+ * @param {{ block: number, offset: number }} pos
+ * @param {string} motion
+ * @param {number | null} [count]
+ * @param {number | null} [goalCol]
  */
 export function applyMotion(blocks, pos, motion, count = null, goalCol = null) {
   const from = clampNormal(blocks, pos);
@@ -333,6 +338,12 @@ export function pickVisualLineOffset(line, targetX) {
  * `measure(blockIndex)` to read a block's visual lines on demand. Keeps `goalX` across
  * wrapped lines and steps cleanly across paragraph boundaries at the top/bottom visual line.
  * Returns `{ pos, goalX }`.
+ * @param {any[]} blocks
+ * @param {{ block: number, offset: number }} pos
+ * @param {'up' | 'down'} motion
+ * @param {number | null} [count]
+ * @param {number | null} [goalX]
+ * @param {(blockIndex: number) => Array<{ items: any[] }>} [measure]
  */
 export function applyVisualVerticalMotion(blocks, pos, motion, count = null, goalX = null, measure = () => [{ items: [] }]) {
   const from = clampNormal(blocks, pos);
@@ -679,7 +690,13 @@ function materializeLineBlock(saved, savedGroups, activeGroups) {
   return copy;
 }
 
-/** `p` / `P`: pastes `register` after (`before: false`) or before (`before: true`) `pos`, `count` times. */
+/**
+ * `p` / `P`: pastes `register` after (`before: false`) or before (`before: true`) `pos`, `count` times.
+ * @param {any[]} blocks
+ * @param {{ block: number, offset: number }} pos
+ * @param {any} register
+ * @param {{ before?: boolean, count?: number, groups?: Record<string, any> | null }} [options]
+ */
 export function putRegister(blocks, pos, register, { before = false, count = 1, groups = null } = {}) {
   if (!register) return null;
   const from = clampNormal(blocks, pos);

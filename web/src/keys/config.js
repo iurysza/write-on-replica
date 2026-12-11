@@ -43,7 +43,8 @@ export function readConfig(text) {
   try {
     return { config: JSON.parse(plainJSON(text)), problems: [] };
   } catch (reason) {
-    return { config: {}, problems: [`The file is not JSON, so none of it is used: ${reason.message}`] };
+    const msg = reason instanceof Error ? reason.message : String(reason);
+    return { config: {}, problems: [`The file is not JSON, so none of it is used: ${msg}`] };
   }
 }
 

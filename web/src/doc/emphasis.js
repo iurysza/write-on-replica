@@ -32,6 +32,7 @@ function merge(runs) {
  */
 export function readEmphasis(line) {
   if (!line.includes('*')) return line ? [{ text: line }] : []; // most lines: nothing to read
+  /** @type {Array<{ text: string, size?: undefined, style: { bold?: boolean, italic?: boolean } } | { text?: undefined, count: number, size: number, canOpen: boolean, canClose: boolean, style: { bold?: boolean, italic?: boolean } }>} */
   const nodes = [];
   let text = '';
   const flush = () => {
@@ -78,23 +79,27 @@ export function readEmphasis(line) {
       }
       if (found < 0) break;
       const opener = nodes[found];
+      if (!opener.size) break;
       const use = opener.count >= 2 && closer.count >= 2 ? 2 : 1;
       for (let k = found + 1; k < c; k++) {
-        nodes[k].style[use === 2 ? 'bold' : 'italic'] = true;
-        if (nodes[k].size) nodes[k].canOpen = nodes[k].canClose = false; // left inside: now text
+        const inner = nodes[k];
+        inner.style[use === 2 ? 'bold' : 'italic'] = true;
+        if (inner.size) inner.canOpen = inner.canClose = false; // left inside: now text
       }
       opener.count -= use;
       closer.count -= use;
     }
   }
-  return merge(nodes.map((node) => ({ text: node.size ? '*'.repeat(node.count) : node.text, ...node.style })));
+  return merge(nodes.map((node) => ({ text: node.size ? '*'.repeat(node.count ?? 0) : (node.text ?? ''), ...node.style })));
 }
 
 // The line with markers around each bold or italic stretch. A stretch's spaces at either edge
 // go outside its markers, and italic is split where bold starts or ends, so that the
 // markers nest. `escape` gives what to write for the character at an index.
 function emit(text, flags, escape) {
+  /** @type {(flag: 'bold' | 'italic', part?: (index: number) => number) => Array<[number, number]>} */
   const stretches = (flag, part = () => 0) => {
+    /** @type {Array<[number, number]>} */
     const found = [];
     for (let i = 0; i < text.length; ) {
       if (!flags[i][flag]) {

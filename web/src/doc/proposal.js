@@ -42,6 +42,8 @@ function normalizeRange(blocks, range) {
  * is offered, trimmed of leading/trailing whitespace while keeping `map` exact.
  * Where this function removes ghosted text, it also closes the gap. Thus the model does not
  * see two spaces, or a space before a comma, that the page does not have.
+ * @param {any[]} blocks
+ * @param {{ headings?: boolean, range?: { start: { block: number, offset: number }, end: { block: number, offset: number } } | null }} [options]
  * @returns {Array<{n: number, block: number, text: string, map: number[]}>} `map[i]` is
  *   where character `i` of `text` stands in the block's own text
  */
@@ -72,7 +74,7 @@ export function offered(blocks, { headings = false, range = null } = {}) {
         const sub = lo === runStart && hi === runEnd ? piece.text : piece.text.slice(lo - runStart, hi - runStart);
         let from = 0;
         if (dropped) {
-          const space = /^\s*/.exec(sub)[0].length;
+          const space = /^\s*/.exec(sub)?.[0].length ?? 0;
           if (space && (text === '' || /\s$/.test(text))) from = space;
           if (/[,.;:!?]/.test(sub[from] ?? '')) {
             const kept = text.trimEnd().length;
@@ -293,9 +295,13 @@ function locate(starts, at) {
  * changed any of its words or the text between its parts, ran its words together with letters
  * they stood apart from, or edited boundary punctuation on a typo mark whose fix changes that
  * edge: it was about words that are no longer there as they were.
- * @returns the marks that are left, in the same order; one that has not moved is the same mark
+ * @param {any[]} before
+ * @param {any[]} after
+ * @param {any[]} marks
+ * @param {{ dropIds?: Iterable<string> | null }} [options]
+ * @returns {any[]} the marks that are left, in the same order; one that has not moved is the same mark
  */
-export function followMarks(before, after, marks, { dropIds } = {}) {
+export function followMarks(before, after, marks, { dropIds = null } = {}) {
   const dropped = dropIds ? (dropIds instanceof Set ? dropIds : new Set(dropIds)) : null;
   const kept = dropped?.size ? marks.filter((mark) => !dropped.has(mark.id)) : marks;
   // Whole blocks that are the same at either end are left out of the reckoning.
@@ -385,9 +391,9 @@ function positionInPassage(passage, pos) {
  * passage, or visual line `V` containing one passage). When two or more passages intersect `span`,
  * falls back to whichever of them contains `cursor`, or null if `cursor` lies outside all of them.
  *
- * @param passages Array<{ id, block, ranges: Array<{ start, end }> }> | null | undefined
- * @param span     { start: { block, offset }, end: { block, offset } } | null
- * @param cursor   { block, offset } | null
+ * @param {Array<{ id: string, block: number, ranges: Array<{ start: number, end: number }> }> | null | undefined} passages
+ * @param {{ start: { block: number, offset: number }, end: { block: number, offset: number } } | null} span
+ * @param {{ block: number, offset: number } | null} [cursor]
  */
 export function passageForSelection(passages, span, cursor = null) {
   if (!passages?.length || !span?.start || !span?.end) return null;

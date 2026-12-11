@@ -54,9 +54,15 @@ function splitRuns(runs, offset) {
   return [left, right];
 }
 
-/** A block like `like` (its heading level and paragraph group) holding `runs`. */
+/**
+ * A block like `like` (its heading level and paragraph group) holding `runs`.
+ * @param {any} like
+ * @param {any[]} runs
+ * @returns {{ kind: string, level?: number, runs: any[], vid?: string }}
+ */
 function withRuns(like, runs) {
   const merged = mergeRuns(runs);
+  /** @type {{ kind: string, level?: number, runs: any[], vid?: string }} */
   let block;
   if (like.kind === 'h') block = { kind: 'h', level: like.level, runs: merged };
   else block = merged.length ? { kind: 'p', runs: merged } : { kind: 'blank', runs: [] };
@@ -442,7 +448,7 @@ export function showVariant(blocks, vid, text, { agreeArticle = false } = {}) {
     const before = textOf(block).slice(0, start);
     const found = ARTICLE.exec(before);
     const agreed = found ? fixArticle(before, text) : before;
-    if (agreed !== before) {
+    if (found && agreed !== before) {
       const from = found.index + found[1].length;
       const [left, rest] = splitRuns(block.runs, from);
       const [old, right] = splitRuns(rest, found[2].length);

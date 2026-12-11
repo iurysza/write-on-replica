@@ -17,6 +17,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  PAGE_TO_SHELL,
+  SHELL_TO_PAGE_EVENTS,
+  SHELL_TO_PAGE_REQUESTS,
+  SHELL_ONLY_OR_INJECTED,
+} from '../web/src/bridge-contract.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -415,6 +421,101 @@ function stripCommentsAndStrings(src) {
     }
   } catch {
     // Non-git archive copy; skip.
+  }
+}
+
+// 10. Swift <-> WKWebView bridge contract parity
+{
+  const swiftFiles = walk(join(ROOT, 'Sources/WriteOn')).filter(
+    (f) => f.endsWith('.swift') && !f.endsWith('UITestHarness.swift'),
+  );
+  const jsFiles = walk(join(ROOT, 'web/src')).filter((f) => f.endsWith('.js'));
+
+  const swiftOn = new Set();
+  const swiftEmit = new Set();
+  const swiftAsk = new Set();
+  for (const file of swiftFiles) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/\bbridge\.on\(\s*"([^"]+)"/g)) swiftOn.add(m[1]);
+    for (const m of src.matchAll(/\bbridge\.emit\(\s*"([^"]+)"/g)) swiftEmit.add(m[1]);
+    for (const m of src.matchAll(/\bemit\(\s*"(ai\.[^"]+)"/g)) swiftEmit.add(m[1]);
+    for (const m of src.matchAll(/\bbridge\.ask\(\s*"([^"\\]+)"/g)) swiftAsk.add(m[1]);
+  }
+  const controlSwift = readFileSync(join(ROOT, 'Sources/WriteOn/ControlServer.swift'), 'utf8');
+  const allowMatch = controlSwift.match(/static let allowedMethods:\s*Set<String>\s*=\s*\[([\s\S]*?)\]/);
+  if (allowMatch) {
+    for (const m of allowMatch[1].matchAll(/"([^"]+)"/g)) {
+      if (m[1] !== 'windows') swiftAsk.add(`cli.${m[1]}`);
+    }
+  }
+
+  const jsCall = new Set();
+  const jsOn = new Set();
+  const jsAnswer = new Set();
+  for (const file of jsFiles) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/\bnative\s*\.\s*call\(\s*['"]([^'"]+)['"]/g)) jsCall.add(m[1]);
+    for (const m of src.matchAll(/\bnative\s*\.\s*on\(\s*['"]([^'"]+)['"]/g)) jsOn.add(m[1]);
+    for (const m of src.matchAll(/\bnative\s*\.\s*answer\(\s*['"]([^'"]+)['"]/g)) jsAnswer.add(m[1]);
+  }
+
+  const pageToShell = new Set(PAGE_TO_SHELL);
+  const shellEvents = new Set(SHELL_TO_PAGE_EVENTS);
+  const shellRequests = new Set(SHELL_TO_PAGE_REQUESTS);
+  const injectedPageToShell = new Set(SHELL_ONLY_OR_INJECTED.pageToShell);
+  const injectedRequests = new Set(SHELL_ONLY_OR_INJECTED.shellToPageRequests);
+
+  for (const m of swiftOn) {
+    if (!pageToShell.has(m)) fail('bridge-parity', `Swift bridge.on("${m}") is missing from web/src/bridge-contract.js PAGE_TO_SHELL`);
+  }
+  for (const m of jsCall) {
+    if (!pageToShell.has(m)) fail('bridge-parity', `JS native.call('${m}') is missing from web/src/bridge-contract.js PAGE_TO_SHELL`);
+  }
+  for (const m of pageToShell) {
+    if (!swiftOn.has(m)) fail('bridge-parity', `PAGE_TO_SHELL '${m}' has no Swift bridge.on handler`);
+    if (!jsCall.has(m) && !injectedPageToShell.has(m)) fail('bridge-parity', `PAGE_TO_SHELL '${m}' has no JS native.call caller`);
+  }
+
+  for (const e of swiftEmit) {
+    if (!shellEvents.has(e)) fail('bridge-parity', `Swift emit("${e}") is missing from web/src/bridge-contract.js SHELL_TO_PAGE_EVENTS`);
+  }
+  for (const e of jsOn) {
+    if (!shellEvents.has(e)) fail('bridge-parity', `JS native.on('${e}') is missing from web/src/bridge-contract.js SHELL_TO_PAGE_EVENTS`);
+  }
+  for (const e of shellEvents) {
+    if (!swiftEmit.has(e)) fail('bridge-parity', `SHELL_TO_PAGE_EVENTS '${e}' is never emitted by Swift`);
+    if (!jsOn.has(e)) fail('bridge-parity', `SHELL_TO_PAGE_EVENTS '${e}' has no JS native.on listener`);
+  }
+
+  for (const q of swiftAsk) {
+    if (!shellRequests.has(q)) fail('bridge-parity', `Swift bridge.ask("${q}") is missing from web/src/bridge-contract.js SHELL_TO_PAGE_REQUESTS`);
+  }
+  for (const q of jsAnswer) {
+    if (!shellRequests.has(q)) fail('bridge-parity', `JS native.answer('${q}') is missing from web/src/bridge-contract.js SHELL_TO_PAGE_REQUESTS`);
+  }
+  for (const q of shellRequests) {
+    if (!jsAnswer.has(q)) fail('bridge-parity', `SHELL_TO_PAGE_REQUESTS '${q}' has no JS native.answer handler`);
+    if (!swiftAsk.has(q) && !injectedRequests.has(q)) fail('bridge-parity', `SHELL_TO_PAGE_REQUESTS '${q}' is never asked by Swift`);
+  }
+
+  const bridgeDts = readFileSync(join(ROOT, 'web/src/types/bridge.d.ts'), 'utf8');
+  for (const name of [...pageToShell, ...shellEvents, ...shellRequests]) {
+    const quoted = `'${name}':`;
+    const bare = `${name}:`;
+    if (!bridgeDts.includes(quoted) && !bridgeDts.includes(bare)) {
+      fail('bridge-parity', `web/src/types/bridge.d.ts is missing type entry for '${name}'`);
+    }
+  }
+}
+
+// 11. TypeScript check on pure JS modules and bridge (via deno check, zero npm deps)
+{
+  try {
+    await execFileAsync(process.execPath, [join(ROOT, 'scripts/typecheck.mjs')]);
+  } catch (err) {
+    const out = [err.stdout, err.stderr].filter(Boolean).join('\n').trim();
+    const first = out.split('\n').slice(0, 6).join('\n');
+    fail('typecheck', first || err.message);
   }
 }
 

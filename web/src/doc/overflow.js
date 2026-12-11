@@ -27,8 +27,10 @@ export function closeGap(blocks, index) {
  * Stash: takes the selection out of the page, or with nothing selected the whole paragraph
  * at the caret, and adds it to the end of the overflow as a paragraph of its own. Marks
  * do not travel: a group is stashed as the words it was showing.
- * @param selection { start, end } as the editor reports it, or null
- * @returns {{ blocks, overflow: string, caret } | null} null where there is nothing to take
+ * @param {any[]} blocks
+ * @param {string} overflow
+ * @param {{ start: { block: number, offset: number }, end: { block: number, offset: number } } | null} selection
+ * @returns {{ blocks: any[], overflow: string, caret: { block: number, offset: number } } | null}
  */
 export function stash(blocks, overflow, selection) {
   if (!selection) return null;

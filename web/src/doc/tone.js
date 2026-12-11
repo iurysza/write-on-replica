@@ -13,10 +13,14 @@
 // The session is a small tagged state:
 //   { kind: 'inactive' }                    no session is running
 //   { kind: 'active', home, lastChange }    a session whose home is `home`
+/** @typedef {{ readonly kind: 'inactive' } | { kind: 'active', home: any, lastChange: number }} ToneState */
+
+/** @type {ToneState} */
 const INACTIVE = Object.freeze({ kind: 'inactive' });
 
 export class ToneSession {
   #idleMs;
+  /** @type {ToneState} */
   #state = INACTIVE;
 
   constructor({ idleMs = 1750 } = {}) {
@@ -45,7 +49,7 @@ export class ToneSession {
   change(from, to, now = Date.now()) {
     const state = this.#state;
     if (state.kind !== 'active' || now - state.lastChange > this.#idleMs) this.begin(from, now);
-    const home = this.#state.home;
+    const home = this.#state.kind === 'active' ? this.#state.home : from;
     this.#state = { kind: 'active', home, lastChange: now };
     return to === home ? 'low' : 'high';
   }

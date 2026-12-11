@@ -88,6 +88,7 @@ function finishBlock(vid, runs) {
 
   const text = merged.map((r) => r.text).join('');
   const marker = /^(#{1,6}) /.exec(text);
+  /** @type {{ kind: string, level?: number, runs: any[], vid?: string }} */
   let block;
   if (marker && merged[0].text.length >= marker[0].length) {
     merged[0].text = merged[0].text.slice(marker[0].length);
@@ -103,7 +104,8 @@ function finishBlock(vid, runs) {
 /**
  * Reads html in the file's shape. Unknown tags are dropped and their text kept, and so is
  * a mark whose id is not an id (see ids.js): its text is read as plain text.
- * @param unread if given, `unread.ids` (a Set) collects the ids that were not taken
+ * @param {string} html
+ * @param {{ ids: Set<string> } | null} [unread] if given, `unread.ids` (a Set) collects the ids that were not taken
  */
 export function htmlToBlocks(html, unread = null) {
   const blocks = [];
@@ -304,10 +306,12 @@ function blockToLine(block, options = {}) {
 
 /**
  * One line per block, with nothing trimmed.
- * @param {{marks?: boolean}} options false for the text as 1.2.3 and earlier wrote it: no `*` for bold or
+ * @param {any[]} blocks
+ * @param {{marks?: boolean}} [options] false for the text as 1.2.3 and earlier wrote it: no `*` for bold or
  *   italic, and no `\*` for an asterisk
  */
-export function blocksToMarkdown(blocks, { marks = true } = {}) {
+export function blocksToMarkdown(blocks, options = {}) {
+  const { marks = true } = options;
   return blocks.map((block) => blockToLine(block, { markdown: marks })).join('\n');
 }
 
@@ -435,9 +439,11 @@ export function readable(state) {
 /**
  * The file a line at a time, for showing it: `[{ kind, text }]`, with `kind` as above.
  * Joined with line breaks, and one more at the end, the lines are the file.
- * @param {{readable?: boolean}} options the recorded state as saved, or laid out for reading
+ * @param {any} state
+ * @param {{readable?: boolean}} [options] the recorded state as saved, or laid out for reading
  */
-export function sourceLines(state, { readable: pretty = false } = {}) {
+export function sourceLines(state, options = {}) {
+  const { readable: pretty = false } = options;
   const lines = [];
   parts(state, pretty).forEach((part, index) => {
     if (index > 0) lines.push({ kind: 'text', text: '' });
@@ -603,10 +609,12 @@ export function parse(fileText) {
 
 /**
  * The document as text, without blank lines at either end.
- * @param {{withoutGhost?: boolean, headingMarker?: boolean, markdown?: boolean}} options
+ * @param {any} state
+ * @param {{withoutGhost?: boolean, headingMarker?: boolean, markdown?: boolean}} [options]
  *   `markdown` writes bold and italic with `*`, as the file does
  */
-export function plainText(state, { withoutGhost = false, headingMarker = true, markdown = false } = {}) {
+export function plainText(state, options = {}) {
+  const { withoutGhost = false, headingMarker = true, markdown = false } = options;
   const lines = [];
   for (const block of trimBlankBlocks(htmlToBlocks(state.html))) {
     // Nothing left of it (all of it ghosted, or a heading never written): it goes, mark and all.

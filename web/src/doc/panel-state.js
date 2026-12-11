@@ -22,17 +22,30 @@
 //   { type: 'commit' }              put the batch in the document
 //   { type: 'failed', reason }      show the asking row shaking with `??` and the reason
 
+/**
+ * @typedef {import('../types/machines.d.ts').PanelState} PanelState
+ * @typedef {import('../types/machines.d.ts').PanelEffect} PanelEffect
+ */
+
+/** @type {PanelState} */
 export const CLOSED = Object.freeze({ kind: 'closed' });
 
+/** @param {PanelState} state @returns {{ state: PanelState, effects: PanelEffect[] }} */
 const none = (state) => ({ state, effects: [] });
 
+/** @returns {Extract<PanelState, { kind: 'browsing' }>} */
 function browsing(from, patch = {}) {
   return { kind: 'browsing', vid: from.vid, heldId: from.heldId, spot: from.spot, draft: false, before: from.before, ...patch };
 }
 
-/** @returns {{ state, effects }} */
+/**
+ * @param {PanelState} state
+ * @param {any} event
+ * @returns {{ state: PanelState, effects: PanelEffect[] }}
+ */
 export function transitionPanel(state, event) {
   const asking = state.kind === 'asking';
+  /** @type {PanelEffect[]} */
   const offAI = asking ? [{ type: 'cancelAI' }] : [];
   switch (event.type) {
     case 'take':

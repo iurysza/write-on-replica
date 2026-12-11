@@ -149,7 +149,7 @@ export function articleFor(phrase) {
     // eight, eighty, eight hundred; eleven; eighteen
     return /^(8|11(?!\d)|18(?!\d))/.test(first) ? 'an' : 'a';
   }
-  const letters = /^\p{L}+/u.exec(first)[0];
+  const letters = /^\p{L}+/u.exec(first)?.[0] ?? '';
   if (letters.length <= 5 && letters === letters.toUpperCase() && letters !== letters.toLowerCase() && (letters.length > 1 || first.length === 1)) {
     // An initialism, read letter by letter.
     return VOWEL_NAMED_LETTERS.has(letters[0]) ? 'an' : 'a';
@@ -169,6 +169,7 @@ export function fixArticle(before, variant) {
   const match = /(^|[^\p{L}\p{N}'’])(an?|An?|AN)( )$/u.exec(before);
   if (!match) return before;
   const current = match[2];
+  /** @type {string} */
   let wanted = articleFor(variant);
   if (current === 'AN') wanted = wanted.toUpperCase();
   else if (current[0] === 'A') wanted = wanted[0].toUpperCase() + wanted.slice(1);

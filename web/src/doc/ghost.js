@@ -25,10 +25,9 @@ function stretches(block) {
 }
 
 /**
- * @param selection { start, end, collapsed } as the editor reports it, or null
- * @returns {{ revive: boolean, ranges: Array<{start, end}> } | null} what the command would
- *   do, or null where there is nothing for it to act on: no selection, a blank line, a
- *   caret among spaces, a selection with no words in it
+ * @param {any[]} blocks
+ * @param {{ start: { block: number, offset: number }, end: { block: number, offset: number }, collapsed?: boolean } | null} selection
+ * @returns {{ revive: boolean, ranges: Array<{ start: { block: number, offset: number }, end: { block: number, offset: number } }> } | null}
  */
 export function ghostPlan(blocks, selection) {
   if (!selection) return null;

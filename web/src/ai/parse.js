@@ -14,7 +14,7 @@ export class LineStream {
   push(chunk) {
     this.#pending += chunk;
     const lines = this.#pending.split(/\r?\n/);
-    this.#pending = lines.pop();
+    this.#pending = lines.pop() ?? '';
     return lines.filter((line) => line.trim() !== '');
   }
 

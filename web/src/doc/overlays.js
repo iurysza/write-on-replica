@@ -16,17 +16,31 @@
 // Pure: features/ do the closing. createOverlays() runs the effects through closers the
 // features register, and never touches the page itself.
 
+/**
+ * @typedef {import('../types/machines.d.ts').OverlayState} OverlayState
+ * @typedef {import('../types/machines.d.ts').ActiveOverlay} ActiveOverlay
+ * @typedef {import('../types/machines.d.ts').OverlayEvent} OverlayEvent
+ * @typedef {import('../types/machines.d.ts').OverlayEffect} OverlayEffect
+ */
+
+/** @type {OverlayState} */
 export const NONE = Object.freeze({ kind: 'none' });
 export const KINDS = Object.freeze(['palette', 'card', 'source', 'labMenu']);
 
 const same = (a, b) => a.kind === b.kind && (a.kind !== 'card' || a.name === b.name);
 
+/**
+ * @param {OverlayState | null | undefined} state
+ * @param {OverlayEvent | null | undefined} event
+ * @returns {{ state: OverlayState, effects: OverlayEffect[] }}
+ */
 export function transitionOverlay(state, event) {
   const current = state ?? NONE;
   switch (event?.type) {
     case 'open': {
       const next = event.overlay;
       if (!next || !KINDS.includes(next.kind)) return { state: current, effects: [] };
+      /** @type {OverlayEffect[]} */
       const effects = [{ type: 'closeMenu' }];
       // Another kind is open: it closes first. (One card for another just swaps the card.)
       if (current.kind !== 'none' && current.kind !== next.kind) effects.push({ type: 'close', overlay: current });

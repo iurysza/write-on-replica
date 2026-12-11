@@ -4,6 +4,12 @@
 
 import { acceptSettingsGeneration, withoutGeneration } from './doc/settings-generation.js';
 
+/**
+ * @typedef {import('./types/bridge.d.ts').BridgePageToShell} BridgePageToShell
+ * @typedef {import('./types/bridge.d.ts').BridgeShellEvents} BridgeShellEvents
+ * @typedef {import('./types/bridge.d.ts').BridgeShellRequests} BridgeShellRequests
+ */
+
 const handler = globalThis.webkit?.messageHandlers?.writeon;
 const listeners = new Map();
 const answers = new Map();
@@ -11,12 +17,14 @@ const answers = new Map();
 const SETTINGS = 'write_on.settings';
 const stored = () => {
   try {
-    return JSON.parse(localStorage.getItem(SETTINGS)) ?? {};
+    const raw = localStorage.getItem(SETTINGS);
+    return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 };
 
+/** @type {Record<string, (params: any) => any>} */
 const shim = {
   'app.info': () => ({ inApp: false, version: 'browser' }),
   'app.ready': () => null,
@@ -33,6 +41,7 @@ const shim = {
     return null;
   },
   'ai.cancel': () => null,
+  'ai.model': () => ({ model: null }),
   // A browser has no file of keys, no menu bar to show them in and no shell to ask.
   'keys.get': () => ({ text: null }),
   'keys.resolved': () => null,
@@ -59,28 +68,45 @@ const shim = {
 export const native = {
   inApp: Boolean(handler),
 
-  /** Ask the shell to do something. Rejects with an Error carrying the shell's message. */
-  async call(method, params = {}) {
+  /**
+   * Ask the shell to do something. Rejects with an Error carrying the shell's message.
+   * @template {keyof BridgePageToShell} M
+   * @param {M} method
+   * @param {BridgePageToShell[M]['params']} [params]
+   * @returns {Promise<BridgePageToShell[M]['reply']>}
+   */
+  async call(method, params = /** @type {any} */ ({})) {
     if (handler) {
       try {
-        return await handler.postMessage({ method, params });
+        return /** @type {any} */ (await handler.postMessage({ method, params: /** @type {any} */ (params) }));
       } catch (reason) {
         throw reason instanceof Error ? reason : new Error(String(reason));
       }
     }
     const answer = shim[method];
     if (!answer) throw new Error(`unknown bridge method: ${method}`);
-    return answer(params);
+    return /** @type {any} */ (answer(params));
   },
 
-  /** Listen for an event pushed by the shell. Returns a function that stops listening. */
+  /**
+   * Listen for an event pushed by the shell. Returns a function that stops listening.
+   * @template {keyof BridgeShellEvents} E
+   * @param {E} event
+   * @param {(payload: BridgeShellEvents[E]) => void} listener
+   * @returns {() => void}
+   */
   on(event, listener) {
     if (!listeners.has(event)) listeners.set(event, new Set());
     listeners.get(event).add(listener);
     return () => listeners.get(event)?.delete(listener);
   },
 
-  /** Says how to answer a question the shell may ask (`Bridge.ask` there). */
+  /**
+   * Says how to answer a question the shell may ask (`Bridge.ask` there).
+   * @template {keyof BridgeShellRequests} Q
+   * @param {Q} question
+   * @param {(params: BridgeShellRequests[Q]['params']) => BridgeShellRequests[Q]['reply'] | Promise<BridgeShellRequests[Q]['reply']>} reply
+   */
   answer(question, reply) {
     answers.set(question, reply);
   },

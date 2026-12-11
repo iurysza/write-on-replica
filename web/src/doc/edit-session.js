@@ -20,8 +20,16 @@
 //
 // Pure: no DOM.
 
+/**
+ * @typedef {import('../types/machines.d.ts').EditSessionState} EditSessionState
+ * @typedef {import('../types/machines.d.ts').EditSessionEvent} EditSessionEvent
+ * @typedef {import('../types/machines.d.ts').EditSessionEffect} EditSessionEffect
+ */
+
+/** @returns {EditSessionState} */
 export const initialEditSession = () => ({ kind: 'idle' });
 
+/** @type {EditSessionState} */
 const IDLE = { kind: 'idle' };
 
 /**
@@ -34,6 +42,11 @@ export function insertsText(inputType) {
   return !inputType.startsWith('insertFrom') || inputType === 'insertFromComposition';
 }
 
+/**
+ * @param {EditSessionState} state
+ * @param {EditSessionEvent} event
+ * @returns {{ state: EditSessionState, effects: EditSessionEffect[] }}
+ */
 export function transitionEditSession(state, event) {
   switch (event.type) {
     case 'beforeInput':
@@ -57,7 +70,10 @@ export function transitionEditSession(state, event) {
     }
     case 'reset':
       return { state: IDLE, effects: [] };
-    default:
-      throw new Error(`edit session: unknown event ${event.type}`);
+    default: {
+      /** @type {never} */
+      const unknown = event;
+      throw new Error(`edit session: unknown event ${/** @type {any} */ (unknown)?.type}`);
+    }
   }
 }

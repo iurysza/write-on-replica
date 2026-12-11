@@ -21,6 +21,12 @@ export function recoveredNote(start) {
   return start?.unexpected === false ? RECOVERED_KEPT : RECOVERED_UNEXPECTED;
 }
 
+/**
+ * @typedef {import('../types/machines.d.ts').FileViewState} FileViewState
+ * @typedef {import('../types/machines.d.ts').FileViewEffect} FileViewEffect
+ */
+
+/** @returns {FileViewState} */
 export function initialFileView() {
   return { kind: 'loading', dirty: false, settling: false, told: null };
 }
@@ -48,7 +54,13 @@ function tell(s, payload, force, effects) {
  *   { type: 'ui', payload }                           a view flag changed
  *   { type: 'seal' }                                  the shell asked for the closing flush
  */
+/**
+ * @param {FileViewState} state
+ * @param {any} event
+ * @returns {{ state: FileViewState, effects: FileViewEffect[] }}
+ */
 export function transitionFileView(state, event) {
+  /** @type {FileViewEffect[]} */
   const effects = [];
   let s = state;
   if (s.kind === 'closing' && event.type !== 'seal') return { state: s, effects };

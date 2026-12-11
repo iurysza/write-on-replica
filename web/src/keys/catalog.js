@@ -100,6 +100,7 @@ function inferGlobalGroup(entry) {
 /**
  * Builds the live command catalog from `defaults` (DEFAULTS in defaults.js) and `keymap`.
  * Commands added to defaults.js at runtime appear automatically without copying the list.
+ * @param {{ defaults: any[], keymap: any, yields?: (command: string) => boolean }} options
  */
 export function buildCatalog({ defaults, keymap, yields = () => false }) {
   const byCommand = new Map(defaults.map((entry) => [entry.command, entry]));

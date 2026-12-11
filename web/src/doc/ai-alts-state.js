@@ -22,7 +22,14 @@
 
 import { textOf, locateGroup } from './blocks.js';
 
+/**
+ * @typedef {import('../types/machines.d.ts').AIAltsState} AIAltsState
+ * @typedef {import('../types/machines.d.ts').AIAltsEffect} AIAltsEffect
+ */
+
+/** @type {AIAltsState} */
 export const IDLE = Object.freeze({ kind: 'idle' });
+/** @type {AIAltsState} */
 export const SEALED = Object.freeze({ kind: 'sealed' });
 export const NOTHING_NEW = 'The AI had nothing new to offer.';
 
@@ -45,13 +52,19 @@ export function contextFor(blocks, vid) {
 }
 
 const streaming = (state, patch) => ({ ...state, ...patch });
-const stale = (state, event) => state.kind !== 'streaming' || event.id !== state.id;
+/** @param {AIAltsState} state @param {number} id @returns {state is Extract<AIAltsState, { kind: 'streaming' }>} */
+const isFor = (state, id) => state.kind === 'streaming' && state.id === id;
 
-/** @returns {{ state, effects }} */
+/**
+ * @param {AIAltsState} state
+ * @param {any} event
+ * @returns {{ state: AIAltsState, effects: AIAltsEffect[] }}
+ */
 export function transitionAIAlts(state, event) {
   switch (event.type) {
     case 'start': {
       if (state.kind === 'sealed') return { state, effects: [] };
+      /** @type {AIAltsEffect[]} */
       const effects = state.kind === 'streaming' ? [{ type: 'cancel' }] : [];
       return {
         state: { kind: 'streaming', id: event.id, vid: event.vid, returning: Boolean(event.returning), context: event.context, waiting: [], shown: [], ended: null },
@@ -61,7 +74,7 @@ export function transitionAIAlts(state, event) {
     case 'accept': {
       // Lines that came and passed the filter. Once all that was asked for is here, the
       // stream is called off: some models go on until they run out of room.
-      if (stale(state, event) || state.ended) return { state, effects: [] };
+      if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       const waiting = [...state.waiting, ...event.texts];
       if (state.shown.length + waiting.length >= event.count) {
         return { state: streaming(state, { waiting, ended: { kind: 'ok' } }), effects: [{ type: 'cancel' }] };
@@ -69,17 +82,17 @@ export function transitionAIAlts(state, event) {
       return { state: streaming(state, { waiting }), effects: [] };
     }
     case 'done':
-      if (stale(state, event) || state.ended) return { state, effects: [] };
+      if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       return { state: streaming(state, { ended: { kind: 'ok' } }), effects: [] };
     case 'error': {
-      if (stale(state, event) || state.ended) return { state, effects: [] };
+      if (!isFor(state, event.id) || state.ended) return { state, effects: [] };
       // The line that was still coming is not whole, and is left out; what came whole stands.
       const some = state.shown.length + state.waiting.length > 0;
       return { state: streaming(state, { ended: some ? { kind: 'ok' } : { kind: 'error', message: event.message } }), effects: [] };
     }
     case 'step': {
       // One suggestion at a time; when the answer is over and all are shown, the outcome.
-      if (stale(state, event)) return { state, effects: [] };
+      if (!isFor(state, event.id)) return { state, effects: [] };
       if (state.waiting.length) {
         const [text, ...rest] = state.waiting;
         return { state: streaming(state, { waiting: rest, shown: [...state.shown, text] }), effects: [{ type: 'show', text }] };

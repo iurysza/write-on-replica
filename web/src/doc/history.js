@@ -9,6 +9,9 @@ export const BURST_MS = 700;
 // The grouping state: whether the next change may join the step the last one made.
 //   { kind: 'ungrouped' }      the next change is a step of its own
 //   { kind: 'open', key, at }  a change with `key` before `at + BURST_MS` joins it
+/** @typedef {{ readonly kind: 'ungrouped' } | { kind: 'open', key: string, at: number }} HistoryGroup */
+
+/** @type {HistoryGroup} */
 const UNGROUPED = Object.freeze({ kind: 'ungrouped' });
 
 /** Whether a change with `key` at `now` joins the open group. */
@@ -20,6 +23,7 @@ export class History {
   #limit;
   #undo = [];
   #redo = [];
+  /** @type {HistoryGroup} */
   #group = UNGROUPED;
 
   constructor(limit = 500) {
@@ -36,9 +40,8 @@ export class History {
 
   /**
    * Call with the current state just before changing it.
-   * @param state      an immutable snapshot
-   * @param coalesceKey changes with the same key within 700 ms of each other are one step
-   * @param meta       describes the change; handed back when it is undone or redone
+   * @param {any} state an immutable snapshot
+   * @param {{ coalesceKey?: string | null, now?: number, meta?: any }} [options]
    */
   record(state, { coalesceKey = null, now = Date.now(), meta = null } = {}) {
     const continues = shouldCoalesce(this.#group, coalesceKey, now);

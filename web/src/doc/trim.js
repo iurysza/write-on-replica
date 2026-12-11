@@ -238,6 +238,11 @@ export function sentenceCuts(unit, shorter) {
  * @returns [{ n, runs: [{ index, start, end }], caseFixes }] for the paragraphs that lose
  *   something, as `makeProposal` takes them
  */
+/**
+ * @param {any[]} paragraphs
+ * @param {any[]} found
+ * @param {{ percent?: number, after?: any[], of?: number, depth?: number }} [options]
+ */
 export function chooseCuts(paragraphs, found, { percent = 0, after = [], of, depth } = {}) {
   const texts = new Map(paragraphs.map((paragraph) => [paragraph.n, paragraph.text]));
   const said = found.filter((item) => texts.has(item.n)).sort((a, b) => a.s - b.s);
@@ -285,7 +290,7 @@ export function chooseCuts(paragraphs, found, { percent = 0, after = [], of, dep
     for (const stage of stages.slice(0, most)) {
       if (cut >= wanted) return;
       const open = stage.filter((candidate) => step(candidate));
-      const all = open.reduce((sum, candidate) => sum + step(candidate).cost, 0);
+      const all = open.reduce((sum, candidate) => sum + (step(candidate)?.cost ?? 0), 0);
       if (all === 0) continue;
       const share = Math.min(1, (wanted - cut) / all);
       // Each sentence in turn adds its share to what is owed, and goes when that comes to
@@ -313,7 +318,9 @@ export function chooseCuts(paragraphs, found, { percent = 0, after = [], of, dep
     if (cut > 0) continue;
     // Nothing came near enough: the least there is, in the first stage that has anything.
     for (const stage of stages.slice(0, SPARED)) {
-      const open = stage.map((candidate) => ({ candidate, made: step(candidate) })).filter(({ made }) => made);
+      const open = stage
+        .map((candidate) => ({ candidate, made: step(candidate) }))
+        .filter(/** @returns {entry is { candidate: any, made: { to: string, cost: number } }} */ (entry) => entry.made !== null);
       if (open.length === 0) continue;
       const least = open.reduce((best, one) => (one.made.cost < best.made.cost ? one : best));
       take(least.candidate.item, least.made);

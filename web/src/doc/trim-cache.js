@@ -20,11 +20,22 @@
 // `stop` leaves `reading` at once (B9): a cancelled request is never left in the cache
 // waiting for a microtask to clear it, so a trim asked for in the same task asks afresh.
 
+/**
+ * @typedef {import('../types/machines.d.ts').TrimCacheState} TrimCacheState
+ * @typedef {import('../types/machines.d.ts').TrimCacheEffect} TrimCacheEffect
+ */
+
+/** @type {TrimCacheState} */
 export const EMPTY = Object.freeze({ kind: 'empty' });
 
+/** @param {unknown} entry @returns {TrimCacheEffect[]} */
 const cancel = (entry) => [{ type: 'cancel', entry }];
 
-/** @returns {{ state, effects }} */
+/**
+ * @param {TrimCacheState} state
+ * @param {any} event
+ * @returns {{ state: TrimCacheState, effects: TrimCacheEffect[] }}
+ */
 export function transitionTrimCache(state, event) {
   switch (event.type) {
     case 'start':

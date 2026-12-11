@@ -31,6 +31,7 @@ export function isPaletteCommand(entry) {
  * Builds the snapshot of palette items from the live catalog and command availability.
  * Must be called before moving focus into the palette input so focus/selection predicates
  * (`commands.can`) evaluate against the active editor/Overflow state.
+ * @param {{ catalog: any[], can?: (command: string) => boolean, keyLabel?: ((command: string) => string | null | undefined) | null, extra?: any[] }} options
  */
 export function buildPaletteItems({ catalog, can = () => true, keyLabel = null, extra = [] }) {
   const items = [];
@@ -288,8 +289,8 @@ export function filterPaletteItems(items, query, { recent = [] } = {}) {
       .sort((a, b) => {
         if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
         if (a.enabled) {
-          const ra = recentRank.has(a.command) ? recentRank.get(a.command) : Infinity;
-          const rb = recentRank.has(b.command) ? recentRank.get(b.command) : Infinity;
+          const ra = recentRank.get(a.command) ?? Infinity;
+          const rb = recentRank.get(b.command) ?? Infinity;
           if (ra !== rb) return ra - rb;
         }
         return (a.order ?? 0) - (b.order ?? 0);
@@ -301,7 +302,8 @@ export function filterPaletteItems(items, query, { recent = [] } = {}) {
   for (const item of items) {
     const hit = scoreItem(item, q);
     if (!hit) continue;
-    const recencyBonus = recentRank.has(item.command) ? (recent.length - recentRank.get(item.command)) * 3 : 0;
+    const rank = recentRank.get(item.command);
+    const recencyBonus = rank !== undefined ? (recent.length - rank) * 3 : 0;
     matched.push({
       ...item,
       indices: hit.indices,

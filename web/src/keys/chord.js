@@ -66,11 +66,9 @@ export function parseChord(text) {
     return spell(held, name);
   }
   if (heavy(held)) {
-    if (SHIFTED[key]) {
-      held.add('Shift');
-      key = SHIFTED[key];
-    }
-    return spell(held, key.toUpperCase());
+    const unshifted = SHIFTED[key];
+    if (unshifted) held.add('Shift');
+    return spell(held, (unshifted ?? key).toUpperCase());
   }
   if (held.has('Shift')) {
     if (!isLetter(key)) throw new Error(`"${written}": write the character that Shift gives instead`);

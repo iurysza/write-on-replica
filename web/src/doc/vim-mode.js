@@ -26,6 +26,12 @@ export function keysModeOf(kind) {
   return 'insert';
 }
 
+/**
+ * @typedef {import('../types/machines.d.ts').VimModeState} VimModeState
+ * @typedef {import('../types/machines.d.ts').VimModeEffect} VimModeEffect
+ */
+
+/** @returns {VimModeState} */
 export const initialVimMode = () => ({ kind: 'off' });
 
 const normal = (count = '', pendingOp = null, opCount = '') => ({ kind: 'normal', count, pendingOp, opCount });

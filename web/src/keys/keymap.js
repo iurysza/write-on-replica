@@ -85,7 +85,8 @@ export function createKeymap() {
      * Takes the person's keys: `{ keys: { command: keys }, modes: { mode: { command: keys } } }`,
      * where keys is one ("Ctrl+B"), a list, or null or [] for none. What cannot be used is
      * left out and said in the list that comes back; the rest holds.
-     * @param known whether a name is a command, for one that has no default keys
+     * @param {any} config
+     * @param {(command: string) => boolean} [known] whether a name is a command, for one that has no default keys
      */
     configure(config, known = () => false) {
       const problems = [];
@@ -113,7 +114,8 @@ export function createKeymap() {
             try {
               parsed.push(parseKeys(one));
             } catch (reason) {
-              syntaxErrors.push(`${where}, "${command}": ${reason.message}.`);
+              const msg = reason instanceof Error ? reason.message : String(reason);
+              syntaxErrors.push(`${where}, "${command}": ${msg}.`);
             }
           }
           let reservedHit = null;

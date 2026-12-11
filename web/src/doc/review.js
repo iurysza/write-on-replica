@@ -156,6 +156,8 @@ export function cloneReviews(list) {
 /**
  * Resolves a paragraph or inline quote anchor against `blocks`.
  * Returns `{ ok: true, scope, anchor }` or `{ ok: false, code, error, matches? }`.
+ * @param {any[]} blocks
+ * @param {{ block?: number | null, quote?: string | null, occurrence?: number | null }} [options]
  */
 export function resolveAnchor(blocks, { block = null, quote = null, occurrence = null } = {}) {
   const hasBlock = block !== undefined && block !== null;
@@ -253,6 +255,7 @@ export function resolveAnchor(blocks, { block = null, quote = null, occurrence =
   }
 
   const ctx = contextAround(chosen.text, chosen.start, chosen.end);
+  /** @type {{ block: number, start: number, end: number, quote: string, contentHash: string, contextBefore?: string, contextAfter?: string }} */
   const anchor = makeAnchor(chosen.block, chosen.start, chosen.end, quote);
   if (ctx.contextBefore) anchor.contextBefore = ctx.contextBefore;
   if (ctx.contextAfter) anchor.contextAfter = ctx.contextAfter;

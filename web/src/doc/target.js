@@ -41,11 +41,10 @@ function inlineGroupOver(block, groups, start, end) {
 }
 
 /**
- * @param selection { start, end, collapsed } as the editor reports it, or null
- * @param scope     ask for the 'word', 'sentence' or 'paragraph' around the start of the
- *                  selection instead of reading the scope from the selection
- * @returns the target, or null where there is nothing to act on: no selection, a blank
- *   line, only spaces, or a selection that runs across paragraphs
+ * @param {any[]} blocks
+ * @param {Record<string, any>} groups
+ * @param {{ start: { block: number, offset: number }, end: { block: number, offset: number }, collapsed?: boolean } | null} selection
+ * @param {'word' | 'sentence' | 'paragraph' | null} [scope]
  */
 export function resolveTarget(blocks, groups, selection, scope = null) {
   if (!selection || selection.start.block !== selection.end.block) return null;
@@ -56,6 +55,7 @@ export function resolveTarget(blocks, groups, selection, scope = null) {
 
   const existing = (vid) => {
     const where = locateGroup(blocks, vid);
+    if (!where) return null;
     return { vid, scope: groups[vid].scope, block: index, start: where.start, end: where.end, text: text.slice(where.start, where.end) };
   };
   const fresh = (kind, start, end) => ({ vid: null, scope: kind, block: index, start, end, text: text.slice(start, end) });
@@ -99,13 +99,14 @@ const isMultiVariant = (groups, vid) => Boolean(vid && groups[vid] && groups[vid
 
 /**
  * The group a caret is on, or null.
- * @param position { block, offset }
- * @param onCharacter the caret is a block that stands on the character after `offset`
- *   (Vim's normal mode), so it is on a group only when that character is in it. Otherwise
- *   it is a line between two characters, and is on a group from its one edge to the other.
+ * @param {any[]} blocks
+ * @param {Record<string, any>} groups
+ * @param {{ block: number, offset: number } | null} position
+ * @param {{ onCharacter?: boolean }} [options]
  */
 export function groupAtCaret(blocks, groups, position, { onCharacter = false } = {}) {
-  const block = position ? blocks[position.block] : null;
+  if (!position) return null;
+  const block = blocks[position.block];
   if (!block) return null;
   if (block.vid && groups[block.vid]) return block.vid;
   if (!onCharacter) return inlineGroupAt(block, groups, position.offset);
@@ -127,8 +128,10 @@ export function groupAtCaret(blocks, groups, position, { onCharacter = false } =
  * overlapping the span): returns the group when exactly one intersects, and null when none
  * or two or more overlap (requiring exact full-text selection to disambiguate).
  *
- * @param span   { start: { block, offset }, end: { block, offset } } | null
- * @param cursor { block, offset } | null
+ * @param {any[]} blocks
+ * @param {Record<string, any>} groups
+ * @param {{ start: { block: number, offset: number }, end: { block: number, offset: number } } | null} span
+ * @param {{ block: number, offset: number } | null} [cursor]
  */
 export function groupForSelection(blocks, groups, span, cursor = null) {
   if (!span || !span.start || !span.end || !blocks.length) return null;
