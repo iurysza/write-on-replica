@@ -70,7 +70,7 @@ A chord is one key press written with modifiers joined by `+`, such as `Ctrl+Shi
 Default global commands defined in `web/src/keys/defaults.js`:
 
 - editing and formatting: `alternatives`, `ai-alternatives`, `alternatives.next`, `alternatives.previous`, `text.tab`, `text.tabBack`, `ghost`, `bold`, `italic`, `stash`, `use`, `undo`, `redo`
-- views, Lab, Review and panels: `palette`, `read`, `alternates`, `overflow`, `review`, `review.next`, `review.previous`, `review.apply`, `review.resolve`, `source`, `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
+- views, Lab, Review and panels: `palette`, `read`, `alternates`, `overflow`, `review`, `review.next`, `review.previous`, `review.apply`, `review.resolve`, `review.copySkill`, `source`, `lab`, `lab.apply`, `lab.walk`, `shortcuts`, `view.fontLarger`, `view.fontSmaller`, `view.fontReset`
 - files and sharing: `save`, `save-as`, `open`, `post`
 - shell-owned window commands: `new`, `close`, `settings`, `minimize`, `quit`
 - Vim toggle: `vim.toggle` (registered in `web/src/features/vim.js`, unbound by default)

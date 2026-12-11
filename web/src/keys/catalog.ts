@@ -45,6 +45,7 @@ const GLOBAL_GROUPS: CommandGroups = {
   'review.previous': 'Review',
   'review.apply': 'Review',
   'review.resolve': 'Review',
+  'review.copySkill': 'Review',
   stash: 'Overflow & Lab',
   overflow: 'Overflow & Lab',
   use: 'Overflow & Lab',

@@ -33,6 +33,7 @@ export const DEFAULTS = [
   { command: 'review.previous', keys: ['Ctrl+Shift+['], label: 'Review: Previous Note', card: false },
   { command: 'review.apply', keys: ['Ctrl+Shift+Return'], label: 'Review: Apply Suggestion', card: false },
   { command: 'review.resolve', keys: ['Ctrl+Shift+E'], label: 'Review: Resolve Note', card: false },
+  { command: 'review.copySkill', keys: [], label: 'Review: Copy Agent Skill', card: false },
   { command: 'source', keys: ['Ctrl+U'], label: 'Markdown Source', feature: true },
   { command: 'save', keys: ['Ctrl+S', 'Cmd+S'], label: 'Save' },
   { command: 'open', keys: ['Ctrl+O', 'Cmd+O'], label: 'Open' },

@@ -51,6 +51,10 @@ cp "$BIN_DIR/WriteOn" "$APP/Contents/MacOS/WriteOn"
 if [ -f "$BIN_DIR/WriteOnCLI" ]; then
   cp "$BIN_DIR/WriteOnCLI" "$APP/Contents/SharedSupport/bin/writeon"
 fi
+if [ -d "$ROOT/skills/writeon" ]; then
+  mkdir -p "$APP/Contents/SharedSupport/skills"
+  cp -R "$ROOT/skills/writeon" "$APP/Contents/SharedSupport/skills/writeon"
+fi
 # A release build may go to someone else's Mac. What a debugger would use to find the source
 # names every file by its full path on the Mac that built it, home folder and all, so it is
 # taken out. (The signature this breaks is made again below.)

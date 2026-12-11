@@ -7,6 +7,7 @@ import {
   canApplySuggestion,
   transitionReview,
 } from '../doc/review.ts';
+import { AGENT_SKILL_PROMPT } from '../doc/review-skill.ts';
 import type { ApplySuggestionResult, ResolveAnchorOptions, ResolveAnchorResult } from '../doc/review.ts';
 import { deleteRange, insertText, lengthOf, textOf } from '../doc/blocks.ts';
 import { plainText } from '../doc/format.ts';
@@ -17,11 +18,13 @@ import type { Decor } from '../editor/decor.ts';
 import type { Editor, EditorSelection } from '../editor/editor.ts';
 import type { Native } from '../native.ts';
 import type { UI } from '../state.ts';
+import type { Tooltips } from './tooltips.ts';
 import type { CliReviewParams } from '../types/bridge.ts';
 import { isJsonArray, isJsonObject, isNumber, isString as isText, type JsonValue } from '../types/json.ts';
 import type { BlockKind, Pos, ReviewAnchor, ReviewItem, ReviewKind } from '../types/doc.ts';
 
 const SCROLL_EDGE = 124;
+const COPIED_MS = 1500;
 const KINDS: readonly ReviewKind[] = ['general', 'comment', 'suggestion'];
 
 export type ReviewFilter = 'open' | 'all';
@@ -32,6 +35,7 @@ export interface ReviewOptions {
   decor: Decor;
   commands: Commands;
   native: Native;
+  tooltips?: Tooltips;
 }
 
 export interface ReviewCounts {
@@ -128,6 +132,7 @@ export interface Review {
   clear(options?: { resolvedOnly?: boolean }): ReviewCleared;
   next(): boolean;
   previous(): boolean;
+  copySkill(): Promise<boolean>;
 }
 
 interface OrderedReviews {
@@ -185,7 +190,7 @@ function reducedMotion(): boolean {
   return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
-export function createReview({ editor, ui, decor, commands, native }: ReviewOptions): Review {
+export function createReview({ editor, ui, decor, commands, native, tooltips }: ReviewOptions): Review {
   const panel = byId('review', HTMLElement);
   const toggle = byId('toggle-review', HTMLButtonElement);
   const badge = within(toggle, '.badge', HTMLElement);
@@ -193,6 +198,8 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   const filterWrap = within(panel, '.review-filter', HTMLElement);
   const filterButtons = [...panel.querySelectorAll<HTMLButtonElement>('.review-filter-btn')];
   const clearButton = within(panel, '.review-clear', HTMLButtonElement);
+  const skillButton = within(panel, '.review-skill', HTMLButtonElement);
+  const skillLabel = within(skillButton, '.review-skill-label', HTMLElement);
   const bodyEl = within(panel, '.review-body', HTMLElement);
   const emptyEl = within(panel, '.review-empty', HTMLElement);
   const generalSection = within(panel, '.review-section[data-section="general"]', HTMLElement);
@@ -204,6 +211,7 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   let activeId: string | null = null;
   let hoveredId: string | null = null;
   let filter: ReviewFilter = 'open';
+  let skillLabelTimer = 0;
   const arrivedIds = new Set<string>();
 
   function allReviews(): ReviewItem[] {
@@ -772,8 +780,37 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     });
   }
 
+  async function copyAgentSkill(): Promise<boolean> {
+    let copied = false;
+
+    try {
+      await native.call('clipboard.write', { text: AGENT_SKILL_PROMPT });
+      copied = true;
+    } catch {
+      copied = false;
+    }
+
+    skillLabel.textContent = copied ? 'Copied' : 'Not copied';
+    skillButton.classList.toggle('is-copied', copied);
+    clearTimeout(skillLabelTimer);
+    skillLabelTimer = setTimeout(() => {
+      skillLabel.textContent = 'Skill';
+      skillButton.classList.remove('is-copied');
+    }, COPIED_MS);
+
+    if (!ui.get('review') || ui.get('read')) {
+      tooltips?.say(toggle, copied ? 'Agent skill instructions copied.' : 'Could not copy agent skill instructions.', 2200);
+    }
+
+    return copied;
+  }
+
   clearButton.addEventListener('click', () => {
     clear({ resolvedOnly: false });
+  });
+
+  skillButton.addEventListener('click', () => {
+    void copyAgentSkill();
   });
 
   // Keep editor focus intact when pressing buttons inside the sidebar header/actions.
@@ -907,6 +944,9 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
   commands.register('review.resolve', () => resolveItem(activeId), {
     enabled: canResolveActive,
   });
+  commands.register('review.copySkill', () => {
+    void copyAgentSkill();
+  });
 
   function documentStats(): DocumentStats {
     let words = 0;
@@ -1027,5 +1067,6 @@ export function createReview({ editor, ui, decor, commands, native }: ReviewOpti
     clear,
     next: () => step(1),
     previous: () => step(-1),
+    copySkill: copyAgentSkill,
   };
 }

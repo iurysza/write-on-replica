@@ -184,6 +184,7 @@ await t.settle();
   t.assert(cmds.includes('review'), 'Command Palette lists review toggle');
   t.assert(cmds.includes('review.next'), 'Command Palette lists review.next');
   t.assert(cmds.includes('review.resolve'), 'Command Palette lists review.resolve');
+  t.assert(cmds.includes('review.copySkill'), 'Command Palette lists review.copySkill');
   await t.key('Escape');
   await t.until(() => !ui.get('palette'), 1500, 'palette to close');
 }
@@ -194,6 +195,44 @@ t.equal(review.list({ status: 'all' }).length, 0, 'Clear removes all review item
 t.equal(panel.querySelector('.review-empty').hidden, false, 'empty state shows "No review notes yet"');
 t.equal('reviews' in editor.getState(), false, 'getState() omits reviews when cleared');
 
+{
+  const skillButtons = $$('#review .review-skill');
+  t.equal(skillButtons.length, 1, 'Review sidebar exposes exactly one agent skill button');
+  const [skillBtn] = skillButtons;
+  const skillLabel = skillBtn.querySelector('.review-skill-label');
+  t.equal(skillLabel.textContent, 'Skill', 'skill button starts with compact "Skill" label');
+
+  await t.call('test.settings', { section: 'appearance', themeMode: 'dark', theme: 'tokyo-night' });
+  await t.until(() => theme.shown === 'tokyo-night', 3000, 'Tokyo Night theme to apply');
+  await t.settle();
+  await t.snap('review-empty-tokyo-night');
+
+  await t.click(...t.center(skillBtn));
+  await t.until(() => skillLabel.textContent === 'Copied', 1500, 'skill button confirms copy');
+  const clipText = (await t.call('test.clipboard')).text;
+  t.assert(clipText.includes('https://github.com/iurysza/write-on-replica'), 'copied prompt includes GitHub link');
+  t.assert(clipText.includes('npx skills add'), 'copied prompt installs via npx skills');
+  t.assert(clipText.includes('--skill writeon'), 'copied prompt targets the writeon skill');
+  t.equal(document.activeElement, editor.root, 'clicking Skill keeps editor focus intact');
+
+  await t.call('test.settings', { section: 'appearance', themeMode: 'dark', theme: 'write-on' });
+  await t.until(() => theme.shown === 'write-on', 3000, 'Write On dark theme to apply');
+  await t.settle();
+}
+
 await t.chord('Ctrl+Shift+C');
 await settled();
 t.equal(ui.get('review'), false, 'Ctrl+Shift+C closes Review sidebar');
+
+{
+  await t.chord('Cmd+P');
+  await t.until(() => ui.get('palette'), 1500, 'palette to open');
+  await t.type('copy agent skill');
+  await t.settle();
+  const rows = $$('#palette .row');
+  t.equal(rows[0]?.dataset.command, 'review.copySkill', 'Command Palette top match is review.copySkill');
+  await t.key('Enter');
+  await t.until(() => !ui.get('palette'), 1500, 'palette to close after running review.copySkill');
+  const clipText = (await t.call('test.clipboard')).text;
+  t.assert(clipText.includes('npx skills add https://github.com/iurysza/write-on-replica --skill writeon'), 'Command Palette copies agent skill instructions');
+}

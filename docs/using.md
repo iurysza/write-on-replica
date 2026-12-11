@@ -64,6 +64,8 @@ writeon review open | close
 
 Use `--window <id>` to target a specific window (defaults to the frontmost document) and `--socket <path>` (or `WRITEON_SOCKET`) to override the socket path.
 
+An agent skill for the `writeon` CLI lives at [skills/writeon/SKILL.md](../skills/writeon/SKILL.md) (also bundled in `Write_On.app/Contents/SharedSupport/skills/writeon/`). Click **Skill** in the Review sidebar header, or run **Review: Copy Agent Skill** from the `Cmd+P` Command Palette, to copy short setup instructions that install it via `npx skills add https://github.com/iurysza/write-on-replica --skill writeon -g -y`.
+
 ### Bold, italic and spelling
 
 Toggle bold with **Format > Bold** (`Ctrl+B` or `Cmd+B`) and italic with **Format > Italic** (`Ctrl+I` or `Cmd+I`) on the selection or the word at the caret. You can also type Markdown directly: `**words**` turns bold and `*words*` turns italic as you type the closing marker, removing the asterisks. Undo once to get the asterisks back. An asterisk surrounded by spaces stays literal, as in `5 * 3`.

@@ -363,7 +363,7 @@ function stripCommentsAndStrings(src) {
 }
 
 {
-  const textRoots = ['Sources', 'web', 'scripts', 'docs', '.agents'];
+  const textRoots = ['Sources', 'web', 'scripts', 'docs', 'skills', '.agents'];
   const rootFiles = ['README.md', 'AGENTS.md', 'Package.swift', 'package.json'];
   const textFiles = [
     ...rootFiles.map((f) => join(ROOT, f)).filter((f) => existsSync(f)),
@@ -391,6 +391,7 @@ function stripCommentsAndStrings(src) {
     join(ROOT, 'AGENTS.md'),
     join(ROOT, 'CHANGELOG.md'),
     ...walk(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')),
+    ...walk(join(ROOT, 'skills')).filter((f) => f.endsWith('.md')),
     ...walk(join(ROOT, '.agents')).filter((f) => f.endsWith('.md')),
   ].filter((f) => existsSync(f));
 

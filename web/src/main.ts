@@ -126,8 +126,9 @@ initEmphasis({ editor, commands });
 
 initFormat({ editor, commands });
 
+const tooltips = initTooltips();
 const overflow = createOverflow({ editor, ui, commands });
-const review = createReview({ editor, ui, decor, commands, native });
+const review = createReview({ editor, ui, decor, commands, native, tooltips });
 
 // While a trim is out, the Markdown tab and Post to X use the piece with the trim's cuts made.
 const trimmed = () => lab.trimmed();
@@ -135,8 +136,6 @@ const source = createSourceView({ editor, ui, commands, native, trimmed, overlay
 const lab = createLab({ editor, ui, ai, commands, cards, source, keys, native, overlays, savedScanStrength: saved.scanStrength, savedScanSpeed: saved.scanSpeed, savedScanStyle: saved.scanStyle });
 
 initReadMode({ editor, ui, commands });
-
-const tooltips = initTooltips();
 
 initReach({ editor });
 

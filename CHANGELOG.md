@@ -6,6 +6,7 @@ release that brings it.
 
 ## Unreleased
 
+- Added a repo agent skill (`skills/writeon/SKILL.md`, also bundled in `Contents/SharedSupport/skills/writeon/`) teaching coding agents how to inspect drafts and leave review comments/suggestions via the `writeon` CLI, plus a **Skill** button in the Review sidebar header and a **Review: Copy Agent Skill** Command Palette action (`review.copySkill`) that copies short `npx skills add` setup instructions.
 - Bound `Ctrl+D` and `Ctrl+U` in **Vim Normal and Visual modes** to half-page scroll down and up
   (keeping `Ctrl+U` available for **Markdown Source** in Insert mode, when Vim is off, or to close
   the Source view).

@@ -1,5 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  AGENT_SKILL_INSTALL_CMD,
+  AGENT_SKILL_NAME,
+  AGENT_SKILL_PROMPT,
+  AGENT_SKILL_REPO_URL,
+} from '../../web/src/doc/review-skill.ts';
 import {
   newReviewId,
   isReviewId,
@@ -502,4 +511,34 @@ test('property: canApplySuggestion ok implies the target slice equals the quote,
     }
   }
   assert.ok(oks > 100 && oks < checks, `exercised both outcomes (${oks}/${checks})`);
+});
+
+test('agent skill prompt and skills/writeon/SKILL.md stay in sync with the CLI surface', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const skillPath = join(root, 'skills', AGENT_SKILL_NAME, 'SKILL.md');
+  const skillDoc = readFileSync(skillPath, 'utf8');
+
+  assert.match(skillDoc, /^---\n[\s\S]*?name:\s*writeon\b[\s\S]*?description:\s*.+[\s\S]*?\n---/, 'SKILL.md has valid frontmatter');
+  assert.ok(AGENT_SKILL_PROMPT.includes(AGENT_SKILL_REPO_URL), 'copy prompt includes the GitHub repo URL');
+  assert.ok(AGENT_SKILL_PROMPT.includes(AGENT_SKILL_INSTALL_CMD), 'copy prompt includes the npx skills add command');
+  assert.ok(AGENT_SKILL_INSTALL_CMD.startsWith('npx skills add '), 'install command uses npx skills add');
+  assert.ok(AGENT_SKILL_PROMPT.includes('writeon windows --json'), 'copy prompt verifies the live CLI connection');
+
+  for (const token of [
+    'writeon windows',
+    'writeon read --format json',
+    'writeon review list',
+    'writeon review comment',
+    'writeon review suggest',
+    'writeon review batch',
+    'writeon review focus',
+    'writeon review resolve',
+    'writeon review delete',
+    'writeon review clear',
+    'writeon review open',
+    'writeon review close',
+    '--request-id',
+  ]) {
+    assert.ok(skillDoc.includes(token), `skills/writeon/SKILL.md documents ${token}`);
+  }
 });

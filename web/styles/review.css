@@ -122,6 +122,44 @@ body.is-review:not(.is-read) #review {
     background-color 140ms ease,
     transform 140ms var(--ease-out);
 }
+#review .review-skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--review-card-edge);
+  border-radius: 4px;
+  background: var(--review-card-bg);
+  color: var(--dim-text);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: calc(10px * var(--ui-scale));
+  line-height: calc(14px * var(--ui-scale));
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+#review .review-skill svg {
+  width: calc(10.5px * var(--ui-scale));
+  height: calc(10.5px * var(--ui-scale));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+#review .review-skill.is-copied {
+  color: var(--review);
+  border-color: var(--review-card-edge-active);
+  background: var(--review-badge-bg);
+}
 
 #review .review-body {
   flex: 1;
@@ -352,7 +390,8 @@ body.is-review:not(.is-read) #review {
 }
 #review .review-btn:not(:disabled):active,
 #review .review-filter-btn:active,
-#review .review-clear:active {
+#review .review-clear:active,
+#review .review-skill:active {
   transform: scale(0.97);
 }
 #review .review-status {
@@ -398,6 +437,10 @@ body.is-review:not(.is-read) #review {
   #review .review-filter-btn:hover:not(.is-active) {
     color: var(--text);
   }
+  #review .review-skill:hover:not(.is-copied) {
+    color: var(--text);
+    background: var(--review-btn-bg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -419,7 +462,8 @@ body.is-review:not(.is-read) #review {
   }
   #review .review-btn:not(:disabled):active,
   #review .review-filter-btn:active,
-  #review .review-clear:active {
+  #review .review-clear:active,
+  #review .review-skill:active {
     transform: none;
   }
 }
